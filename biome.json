@@ -14,7 +14,8 @@
       "!node_modules",
       "!worker-configuration.d.ts",
       "!src/routeTree.gen.ts",
-      "!migrations"
+      "!migrations",
+      "!.kiro"
     ]
   },
   "formatter": {
