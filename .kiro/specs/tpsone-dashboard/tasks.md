@@ -1,0 +1,396 @@
+# Implementation Plan
+
+Catatan eksekusi:
+
+- Kerjakan satu task top-level per sesi, lalu berhenti supaya user bisa mencoba demo dan me-review hasilnya.
+- Ikuti `.kiro/steering/product.md`, `tech.md`, dan `structure.md`. Desain lengkap ada di `design.md`.
+- Langkah bertanda **[USER]** membutuhkan aksi user (login CLI, konsol web, atau memasukkan secret). Berhenti di langkah itu dan berikan instruksi langkah per langkah.
+- Langkah bertanda **[VERIFY]** wajib dicek di dokumentasi terbaru sebelum kodenya ditulis, karena API library tersebut berubah cepat.
+- Jangan menjalankan dev server atau watcher dari agent. Minta user menjalankan `npm run dev` di terminal sendiri.
+- Setiap task selesai dengan: test hijau, typecheck dan lint bersih, commit dengan pesan yang jelas, dan push ke `origin main`.
+
+- [-] 1. Scaffold, repo, CI, dan deploy pertama
+  - **Objective:** kerangka app berjalan lokal, ter-push ke GitHub, dan live di custom domain.
+  - **Demo:** `https://tpsone-dashboard.rroihans.id` menampilkan shell placeholder bergaya shadcn, `/api/health` merespons, dan CI hijau di GitHub.
+  - [ ] 1.1 Cek prasyarat dan scaffold template React + Worker
+    - Pastikan `node -v` ≥ 22 (saat spec ditulis: v22.22.0) dan `npx wrangler whoami` sudah login. **[USER]** Jika belum login, minta user menjalankan `npx wrangler login`.
+    - Jalankan `npm create cloudflare@latest -- --framework=react` (React SPA + Worker API dengan `@cloudflare/vite-plugin`). Workspace sudah berisi `.kiro/` dan `docs/`. Jika C3 menolak direktori yang tidak kosong, scaffold ke folder sementara lalu pindahkan isinya ke root workspace tanpa folder `.git` hasil C3.
+    - Pindahkan entry Worker ke `worker/index.ts` jika template memakai lokasi lain, dan sesuaikan `main` di `wrangler.jsonc`.
+    - _Requirements: 15.1_
+  - [ ] 1.2 Pasang tooling dan fondasi frontend
+    - TypeScript strict (`strict`, `noUncheckedIndexedAccess`) dan path alias `@/` (src) serta `@shared/` (shared).
+    - Biome untuk lint dan format.
+    - Tailwind v4 dan `npx shadcn@latest init` **[VERIFY]**, lalu tambahkan komponen dasar (button, card, sidebar, sonner).
+    - TanStack Router dengan plugin Vite file-based dan TanStack Query. Buat layout placeholder di `src/routes/__root.tsx`.
+    - Buat folder `shared/` dengan helper awal `shared/dates.ts` (tanggal hari ini Asia/Jakarta) dan `shared/format.ts` (format Rupiah dan tanggal `id-ID`).
+    - _Requirements: 15.3_
+  - [ ] 1.3 Siapkan Hono API dasar dan RPC client
+    - `worker/index.ts`: Hono dengan `basePath('/api')`, middleware request id dan error handler (`worker/middleware/`), route `GET /api/health` yang membalas `{ status: "ok", version }`, export `AppType`, dan `export default { fetch: app.fetch }`.
+    - `src/lib/api.ts`: client `hc<AppType>` dan contoh pemanggilan health di halaman placeholder.
+    - _Requirements: 15.2, 15.7_
+  - [ ] 1.4 Konfigurasi `wrangler.jsonc`
+    - Isi: `name: "tpsone-dashboard"`, `compatibility_date` terbaru, `compatibility_flags: ["nodejs_compat"]`, `assets.not_found_handling: "single-page-application"`, `assets.run_worker_first: ["/api/*"]`, `routes: [{ "pattern": "tpsone-dashboard.rroihans.id", "custom_domain": true }]`, dan `observability.enabled: true`.
+    - Jalankan `npx wrangler types` dan commit file tipe `Env` yang dihasilkan.
+    - _Requirements: 15.1, 15.7_
+  - [ ] 1.5 Siapkan file environment dan gitignore
+    - `.gitignore`: `node_modules`, `dist`, `.wrangler`, `.dev.vars*` kecuali `.dev.vars.example`, dan `.env*`.
+    - `.dev.vars.example` berisi nama variabel tanpa nilai: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OPENROUTER_API_KEY`.
+    - _Requirements: 14.2_
+  - [ ] 1.6 Siapkan test runner dan test health
+    - Pasang `vitest@^4.1` dan `@cloudflare/vitest-plugin`. Konfigurasi `vitest.config.ts` dengan `cloudflareTest({ wrangler: { configPath: "./wrangler.jsonc" } })` dan `test/tsconfig.json` **[VERIFY]**.
+    - Tulis `test/integration/health.test.ts`: `GET /api/health` membalas 200 dengan `status` dan `version`.
+    - Tambahkan script `typecheck`, `lint`, `test` (`vitest run`), `build`, dan `deploy` di `package.json`.
+    - _Requirements: 15.2, 15.3_
+  - [ ] 1.7 Siapkan GitHub Actions
+    - `.github/workflows/ci.yml`: trigger push dan pull request ke `main`, Node 22, `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`.
+    - _Requirements: 15.3_
+  - [ ] 1.8 Inisialisasi git dan push
+    - `git init`, branch `main`, remote `origin https://github.com/rroihans/tpsone-dashboard.git`.
+    - Commit pertama mencakup kode, `.kiro/`, dan `docs/`. Pastikan `.dev.vars` tidak ikut ter-commit, lalu push.
+    - _Requirements: 15.3_
+  - [ ] 1.9 Deploy pertama
+    - `npm run deploy`, lalu verifikasi `https://tpsone-dashboard.rroihans.id` dan `/api/health`.
+    - Laporkan URL, hasil CI, dan cara menjalankan lokal (`npm run dev`) ke user.
+    - _Requirements: 15.1, 15.2_
+
+- [ ] 2. D1, Drizzle, dan login Google @berca.co.id
+  - **Objective:** hanya personnel aktif ber-email @berca.co.id yang bisa masuk.
+  - **Demo:** login dengan akun berca menampilkan nama dan role. Akun pribadi atau akun berca yang tidak terdaftar ditolak dengan pesan yang jelas.
+  - [ ] 2.1 Buat D1 dan siapkan alur migrasi
+    - `npx wrangler d1 create tpsone-db`, tambahkan binding `DB` dengan `migrations_dir: "migrations"` di `wrangler.jsonc`, lalu jalankan ulang `wrangler types`.
+    - Konfigurasi `drizzle.config.ts` (`dialect: "sqlite"`, `out: "migrations"`, schema dari `worker/db/schema.ts` dan `worker/db/auth-schema.ts`).
+    - **[VERIFY]** Pastikan format output `drizzle-kit generate` berupa file `.sql` datar yang dibaca `wrangler d1 migrations apply`. Pin versi drizzle-kit yang cocok di `package.json`.
+    - Script: `db:generate`, `db:migrate:local`, `db:migrate:remote`.
+    - _Requirements: 15.4_
+  - [ ] 2.2 Buat schema auth, personnel, dan seed akun awal
+    - **[VERIFY]** Generate tabel Better Auth dengan Better Auth CLI memakai config khusus Node (tanpa binding Workers), lalu simpan di `worker/db/auth-schema.ts`.
+    - Tabel `personnel` sesuai `design.md` dan `worker/db/client.ts` (`getDb(env)`).
+    - Migrasi seed untuk `rizki.soeharto@berca.co.id` (Rizki Roihan Soeharto, `staff`, `is_admin = 1`) dan `rizki.ardiansyah@berca.co.id` (Rizki Ardiansyah, `manager`, `is_admin = 0`).
+    - _Requirements: 2.1, 1.8_
+  - [ ] 2.3 Konfigurasi Better Auth
+    - `worker/auth.ts` berisi `createAuth(env)`: adapter Drizzle (sqlite), `baseURL` dari `BETTER_AUTH_URL`, `trustedOrigins`, Google provider dengan `hd: "berca.co.id"`, `prompt: "select_account"`, dan scope `openid email profile`.
+    - Aktifkan `account.encryptOAuthTokens: true` dan `session.cookieCache` (5 menit).
+    - Mount handler di Hono: `app.on(["GET", "POST"], "/auth/*", (c) => auth.handler(c.req.raw))`.
+    - Client: `src/lib/auth-client.ts` dengan `createAuthClient`.
+    - _Requirements: 1.2, 1.3, 1.4, 14.4, 14.7_
+  - [ ] 2.4 Tegakkan allowlist dengan database hooks
+    - `databaseHooks.user.create.before`: tolak jika email tidak terdaftar atau nonaktif.
+    - `databaseHooks.session.create.before`: tolak jika personnel nonaktif.
+    - `databaseHooks.user.create.after`: isi `personnel.user_id`.
+    - Penolakan diarahkan ke `/login?error=<code>` (`domain_not_allowed`, `not_registered`, `inactive`).
+    - Pisahkan logika keputusan ke fungsi murni (contoh `checkLoginAllowed(email, hd, emailVerified, personnel)`) supaya mudah diuji.
+    - _Requirements: 1.4, 1.5, 1.6, 1.8_
+  - [ ] 2.5 Buat middleware session, policy, dan error handling
+    - `worker/middleware/session.ts` berisi `withSession`: ambil session Better Auth, muat `personnel` setiap request, isi `c.var.actor`, balas 401 jika tidak ada atau nonaktif.
+    - `worker/policy.ts` dengan fungsi awal (`canManageUsers`, `canManageSettings`), dilengkapi bertahap di task berikutnya.
+    - `AppError` dan pemetaan ke format error standar (400, 401, 403, 404, 409, 429, 500).
+    - Pasang `csrf()` Hono untuk method yang mengubah data.
+    - _Requirements: 1.7, 2.2, 2.3, 14.3, 14.7_
+  - [ ] 2.6 Buat halaman login, logout, dan halaman sesudah login
+    - `GET /api/me` mengembalikan actor dan flag izin untuk UI.
+    - Halaman `/login` dengan tombol "Masuk dengan Google" dan pesan berdasarkan `?error=`.
+    - Route guard di client: tanpa session diarahkan ke `/login`.
+    - Halaman placeholder sesudah login yang menampilkan nama dan role, dengan tombol Logout.
+    - _Requirements: 1.1, 1.4, 1.5, 1.6, 1.9_
+  - [ ] 2.7 **[USER]** Setup Google Cloud dan secret
+    - Sudah dikerjakan user: project `tpsone-dashboard` (ID `tpsone-dashboard-513610`) di bawah organisasi berca.co.id, Google Auth Platform → Audience = **Internal**, dan OAuth Client tipe Web sudah dibuat. Test users tidak diperlukan.
+    - Konfirmasi ke user sebelum lanjut:
+      1. Gmail API dan Google Calendar API sudah aktif (APIs & Services → Library).
+      2. Authorized redirect URIs di OAuth Client berisi `http://localhost:5173/api/auth/callback/google` (sesuaikan jika port Vite berbeda) dan `https://tpsone-dashboard.rroihans.id/api/auth/callback/google`.
+    - Minta user mengisi `.dev.vars` lokal dan menjalankan `npx wrangler secret put` untuk `BETTER_AUTH_SECRET` (acak, minimal 32 karakter), `GOOGLE_CLIENT_ID`, dan `GOOGLE_CLIENT_SECRET`. Agent tidak boleh menerima atau menulis nilai secret ke file yang di-commit.
+    - _Requirements: 14.2_
+  - [ ] 2.8 Tulis test autentikasi dan otorisasi dasar
+    - Setup test: terapkan migrasi dengan `readD1Migrations` dan `applyD1Migrations`, lalu tetapkan pola isolasi data antar test **[VERIFY]**.
+    - Helper `createTestActor()`: buat user, session, dan personnel di D1, lalu hasilkan cookie session yang sah.
+    - Unit test `checkLoginAllowed`: domain gmail.com ditolak, `hd` kosong ditolak, email belum terverifikasi ditolak, berca tidak terdaftar ditolak, nonaktif ditolak, terdaftar lolos.
+    - Integration: tanpa cookie → 401, personnel dinonaktifkan dengan session lama → 401, `/api/me` → 200, aksi admin oleh non-admin → 403.
+    - _Requirements: 1.3, 1.4, 1.5, 1.6, 1.7, 2.2, 2.3, 15.4_
+  - [ ] 2.9 Terapkan migrasi dan deploy
+    - `npm run db:migrate:local` dan `npm run db:migrate:remote`, lalu `npm run deploy`.
+    - Minta user mencoba login di lokal dan produksi dengan akun berca dan akun pribadi.
+    - _Requirements: 15.1, 15.4_
+
+- [ ] 3. App shell, Tim, profil staff, dan master data
+  - **Objective:** navigasi lengkap, profil staff dengan produk yang dipegang, dan master data.
+  - **Demo:** admin menambahkan "Sandika Virgo", manager mengatur produknya (Veeam + Trellix), lalu Virgo login dan melihat profilnya.
+  - [ ] 3.1 Bangun layout aplikasi
+    - shadcn Sidebar dengan menu Dashboard, Funnel, Aktivitas, Sertifikasi, Tim, dan Settings (menu disaring berdasarkan flag izin dari `/api/me`).
+    - Topbar dengan user menu, toggle dark/light, dan tombol pembuka panel AI (placeholder).
+    - Command palette (Ctrl+K) untuk navigasi halaman. Pencarian project dan orang ditambahkan setelah datanya ada.
+    - _Requirements: 2.9_
+  - [ ] 3.2 Tambahkan schema master data dan seed
+    - Tabel `sales_divisions`, `products`, `personnel_products`, `audit_log`, dan `app_settings`.
+    - Seed: 5 divisi (ERI, CI, FSI, ISD, CME), 15 produk dari `design.md`, settings default (`ai_daily_limit`, `ai_zdr_only`, `stale_days`, `poc_warn_days`), dan penugasan produk Rizki Roihan Soeharto (VMware by Broadcom, Check Point).
+    - _Requirements: 3.1, 4.1, 4.2_
+  - [ ] 3.3 Buat helper audit
+    - `worker/services/audit.ts` berisi `auditStatement(ctx, entity, entityId, action, changes)` yang mengembalikan statement untuk dimasukkan ke `db.batch()` yang sama dengan penulisan data.
+    - _Requirements: 14.1_
+  - [ ] 3.4 Kelola personnel
+    - Schema zod di `shared/schemas/personnel.ts`: email huruf kecil berakhiran `@berca.co.id`, role, dan `is_admin`.
+    - Service dan route: list (semua login, nonaktif hanya admin), create, dan update (admin). Tolak perubahan yang membuat tidak ada admin aktif.
+    - _Requirements: 2.7, 2.10, 3.1, 3.6, 3.7_
+  - [ ] 3.5 Kelola penugasan produk
+    - `PUT /api/personnel/:id/products` untuk manager dan admin. Staff wajib minimal 1 produk aktif. Diff penugasan dicatat di audit.
+    - _Requirements: 2.8, 3.2, 3.3, 3.4, 3.5_
+  - [ ] 3.6 Kelola produk dan divisi
+    - Route produk (manager, admin) dan divisi (admin). Produk nonaktif tidak muncul di `?active=1`.
+    - Halaman Settings > Master Data dengan tabel dan dialog edit.
+    - _Requirements: 2.7, 2.8, 4.1, 4.2, 4.3_
+  - [ ] 3.7 Buat halaman Tim dan Profil Saya
+    - Halaman Tim: kartu atau tabel personnel aktif dengan jabatan dan badge produk. Admin bisa tambah, edit, dan nonaktifkan personnel. Manager dan admin bisa mengatur produk. Admin bisa menampilkan personnel nonaktif.
+    - Profil Saya read-only.
+    - _Requirements: 2.4, 2.9, 3.8, 3.9_
+  - [ ] 3.8 Tulis test
+    - Zod: staff tanpa produk ditolak, email non-berca ditolak.
+    - Policy dan API: staff mengubah produk → 403, manager → 200, non-admin mengelola user → 403, menonaktifkan admin terakhir → 409.
+    - Audit tercatat pada setiap penulisan.
+    - _Requirements: 3.2, 3.5, 3.6, 3.7, 14.1_
+
+- [ ] 4. Customer, sales, dan project
+  - **Objective:** project bisa dibuat dan dikelola dengan multi-produk, sesuai aturan produk pemilik.
+  - **Demo:** staff membuat project "Fastrata Buana" dengan 2 produk miliknya (muncul badge Bundle) lewat sales baru "Tiffany – CI". Staff lain bisa melihat project itu tetapi tidak bisa mengeditnya.
+  - [ ] 4.1 Buat helper dan schema bersama
+    - `shared/normalize.ts` berisi `normalizeName()` (huruf kecil, hapus tanda baca, rapikan spasi, abaikan "pt" dan "tbk").
+    - `shared/bant.ts` (total score dan teks tooltip Legend) dan schema zod project di `shared/schemas/project.ts`.
+    - _Requirements: 4.6, 5.9_
+  - [ ] 4.2 Kelola customer dan sales
+    - Tabel `customers` dan `sales_people` sesuai `design.md`.
+    - Service find-or-create berdasarkan `normalized_name` (sales: per divisi, divisi wajib). Pencarian `LIKE` dengan input dipotong 50 byte dan karakter `%`/`_` di-escape, maks 20 hasil.
+    - _Requirements: 4.4, 4.5, 4.7, 4.8_
+  - [ ] 4.3 Buat komponen `EntityCombobox`
+    - Berbasis shadcn Command + Popover: debounce pencarian, daftar entri mirip, dan opsi "Tambah baru" (untuk sales, sekaligus memilih divisi).
+    - _Requirements: 4.4, 4.5_
+  - [ ] 4.4 Buat service dan route project
+    - Tabel `projects` dan `project_products`.
+    - Create: staff → owner = dirinya. Manager/admin → owner wajib staff aktif. Produk wajib ≥ 1 dan semuanya sedang dipegang owner.
+    - Update: produk yang sudah ada boleh dipertahankan walaupun sudah dilepas, tetapi produk baru wajib dipegang owner. Policy `canEditProject`.
+    - Divisi project diisi dari divisi sales jika tidak dikirim. Deal value integer ≥ 0.
+    - Semua penulisan (project + products + audit) dalam satu `db.batch()`. Delete = soft delete.
+    - _Requirements: 2.5, 2.6, 5.1, 5.2, 5.3, 5.5, 5.6, 5.7, 5.10, 5.11, 5.12, 5.13, 14.3_
+  - [ ] 4.5 Buat form project
+    - react-hook-form + zod. Field pemilik hanya tampil untuk manager/admin, dan pilihan produk menyesuaikan pemilik.
+    - `MoneyInput` (format Rp), `BantToggleGroup` (4 toggle 0/25 dengan tooltip Legend dan total score), priority, POC decision, dan notes.
+    - _Requirements: 5.4, 5.9, 5.10, 5.11_
+  - [ ] 4.6 Buat halaman Funnel
+    - `GET /api/projects` dengan filter TPS, produk, divisi, open/closed, dan pencarian customer, serta sort dan pagination server-side (default 50 per halaman).
+    - TanStack Table dengan kolom mengikuti sheet, badge produk dan Bundle, serta filter yang tersimpan di search params URL.
+    - Tombol edit dan hapus hanya tampil jika diizinkan.
+    - _Requirements: 2.4, 5.8, 5.14, 5.15_
+  - [ ] 4.7 Rename dan merge customer/sales
+    - Endpoint admin: rename (tolak dengan 409 jika `normalized_name` bentrok dan sarankan merge) dan merge (pindahkan semua relasi, hapus sumber, audit, dalam satu `db.batch()`). UI di Settings > Master Data.
+    - _Requirements: 4.9, 4.10_
+  - [ ] 4.8 Tulis test
+    - Unit: `normalizeName` (contoh "PT. Bukit Asam Tbk" dan "bukit asam"), total BANT.
+    - API: find-or-create tidak membuat duplikat, staff mengedit project orang lain → 403, manager mengedit project siapa pun → 200, staff menambah produk yang tidak dipegang → 400, project dengan produk lama yang sudah dilepas tetap bisa diedit, create gagal di tengah tidak meninggalkan data parsial, merge memindahkan semua relasi.
+    - _Requirements: 4.6, 4.7, 4.10, 5.5, 5.6, 5.12, 2.5, 2.6_
+
+- [ ] 5. Stage, POC, dan aging
+  - **Objective:** progres funnel tercatat sebagai riwayat dengan indikator aging otomatis.
+  - **Demo:** project dipindah ke POC lalu Close Lost. Chip stage, timeline, dan aging berubah, dan sel merah muncul saat melewati ambang.
+  - [ ] 5.1 Definisikan stage dan derivasinya
+    - `shared/stages.ts`: konstanta `STAGES` (key, label, group, order, warna) dan fungsi `deriveStageState(events)` yang mengembalikan `current_stage` dan `is_closed`.
+    - _Requirements: 6.1, 6.6_
+  - [ ] 5.2 Buat service dan route stage
+    - Tabel `project_stages` dengan unik (project_id, stage).
+    - Tambah, ubah tanggal, dan hapus stage. Validasi: tanggal tidak di masa depan, stage duplikat → 409, Close Won/Close Lost saling eksklusif → 409, stage non-final setelah close → 409.
+    - Perbarui cache `current_stage`, `is_closed`, dan `updated_at` di `db.batch()` yang sama, beserta audit.
+    - _Requirements: 6.2, 6.3, 6.4, 6.5, 6.7, 6.8, 2.5, 2.6_
+  - [ ] 5.3 Validasi field POC
+    - `poc_end` tidak boleh lebih awal dari `poc_start` (zod refine di schema project).
+    - _Requirements: 6.9_
+  - [ ] 5.4 Hitung nilai turunan
+    - Subquery SQL `MIN`/`MAX` untuk First Activity dan Last Update (stage dulu, aktivitas ditambahkan di Task 6). Fungsi `shared/aging.ts` untuk Days Since Update, Aging Card, Aging POC, dan flag basi/POC terlalu lama, dengan ambang dari `app_settings`.
+    - Sort dan filter Funnel berdasarkan Days Since Update.
+    - _Requirements: 6.10, 6.11_
+  - [ ] 5.5 Buat pengaturan ambang
+    - Tab Settings > Ambang (admin) untuk `stale_days` dan `poc_warn_days`, dengan `PATCH /api/settings`.
+    - _Requirements: 6.12_
+  - [ ] 5.6 Perbarui UI Funnel dan detail project
+    - `StageChip` berwarna di tabel, `AgingCell` merah jika melewati ambang, dan filter stage.
+    - `ProjectDrawer` (shadcn Sheet, dibuka lewat `?project=<id>`) dengan timeline stage dan aksi tambah, ubah tanggal, dan hapus stage.
+    - _Requirements: 6.11, 6.13_
+  - [ ] 5.7 Tulis test
+    - Unit: `deriveStageState` termasuk tanggal sama dan event close. Aging dengan `now` tetap di sekitar tengah malam Asia/Jakarta.
+    - API: tanggal masa depan → 400, stage duplikat → 409, close eksklusif → 409, hapus close membuka project kembali, cache selalu konsisten.
+    - _Requirements: 6.3, 6.4, 6.5, 6.6, 6.7, 6.8, 6.10_
+
+- [ ] 6. Aktivitas dan evidence manual
+  - **Objective:** aktivitas harian tercatat dan memengaruhi Last Update.
+  - **Demo:** staff mencatat "Demo Solution" ke sebuah project, lalu timeline dan kolom Last Update di Funnel ikut berubah.
+  - [ ] 6.1 Tambahkan schema aktivitas dan evidence
+    - Tabel `activities` dan `evidence` sesuai `design.md` beserta schema zod di `shared/schemas/activity.ts`.
+    - _Requirements: 7.1_
+  - [ ] 6.2 Buat service dan route aktivitas
+    - Staff: personnel = dirinya dan project (jika ada) wajib miliknya. Manager/admin: personnel wajib dipilih, project bebas.
+    - Validasi tanggal tidak di masa depan dan ringkasan 1 sampai 2.000 karakter. Evidence `link` hanya `https://`. Penulisan beserta audit dalam `db.batch()`.
+    - _Requirements: 2.5, 2.6, 7.2, 7.3, 7.4, 7.5_
+  - [ ] 6.3 Masukkan aktivitas ke nilai turunan
+    - Perluas subquery First Activity dan Last Update agar memperhitungkan aktivitas.
+    - _Requirements: 7.6_
+  - [ ] 6.4 Bangun UI aktivitas
+    - `ActivityQuickAdd` di drawer project dan di halaman Aktivitas. Timeline drawer menggabungkan stage dan aktivitas.
+    - Halaman Aktivitas: tabel dengan filter TPS, tipe, project, dan rentang tanggal di URL.
+    - _Requirements: 6.13, 7.7, 7.8_
+  - [ ] 6.5 Tulis test
+    - Agregasi Last Update dan First Activity dengan kombinasi stage dan aktivitas. Staff mencatat ke project orang lain → 403, manager → 200. Tanggal masa depan → 400. URL non-https → 400.
+    - _Requirements: 7.2, 7.3, 7.4, 7.5, 7.6_
+
+- [ ] 7. Training dan sertifikasi
+  - **Objective:** pengganti sheet Training & Certification.
+  - **Demo:** staff menambah "Veeam Technical Sales Professional" dan badge expiry tampil.
+  - [ ] 7.1 Tambahkan schema dan validasi
+    - Tabel `certifications`. Zod discriminated union berdasarkan `kind` untuk status yang valid, refine expiry > tanggal, dan tanggal tidak di masa depan untuk status `done`, `pass`, dan `failed`.
+    - `shared/expiry.ts` berisi `expiryStatus(expiry, today)`.
+    - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5_
+  - [ ] 7.2 Buat service dan route sertifikasi
+    - CRUD dengan policy milik sendiri untuk staff dan semua untuk manager/admin, ditambah `GET /api/certifications/issuers` untuk saran penerbit.
+    - _Requirements: 2.5, 2.6, 8.7, 8.8_
+  - [ ] 7.3 Bangun UI sertifikasi
+    - Halaman Sertifikasi: tabel dengan `ExpiryBadge`, filter TPS, penerbit, tipe, status, dan status expiry. `CertForm` dengan combobox penerbit dan produk opsional.
+    - _Requirements: 8.6, 8.7, 8.9_
+  - [ ] 7.4 Tulis test
+    - Status tidak valid per tipe → 400, expiry ≤ tanggal → 400, `expiryStatus` di batas 90 hari dan hari ini, staff mengubah sertifikasi orang lain → 403.
+    - _Requirements: 8.2, 8.3, 8.4, 8.5, 8.6, 8.8_
+
+- [ ] 8. Management View dan Dashboard Saya
+  - **Objective:** dashboard yang menggantikan "TPS Monthly Management Report".
+  - **Demo:** manager login, data fixture tampil setara laporan sheet, dan filter bulan berfungsi.
+  - [ ] 8.1 Tulis `docs/metrics.md`
+    - Salin dan rapikan Metric Definitions dari `design.md`, lengkap dengan contoh perhitungan.
+    - _Requirements: 9.11_
+  - [ ] 8.2 Buat service dan endpoint laporan
+    - `worker/services/reports.ts` berisi `summary(ctx, { month, tpsId? })`: KPI dan selisih vs bulan lalu, hitungan per stage, breakdown per TPS, produktivitas per minggu, rekap sertifikasi, dan daftar "Perlu perhatian". Query dijalankan dalam `db.batch()`.
+    - `GET /api/reports/summary?month=&tps=`.
+    - _Requirements: 9.2, 9.3, 9.4, 9.5, 9.6, 9.7, 9.8, 9.9, 9.11_
+  - [ ] 8.3 Bangun Management View
+    - `MonthPicker` (ALL atau YYYY-MM di URL), `KpiCard` dengan selisih, `FunnelChart` (shadcn Chart), `TpsBreakdownTable` dengan grup kolom Above Funnel, In Funnel, Commit, dan Final seperti sheet plus baris TOTAL, `ActivityTrendChart`, `CertRecapTable`, dan `AttentionPanel`.
+    - Layout responsif mulai 360 px dan empty state.
+    - _Requirements: 9.1, 9.3, 9.4, 9.5, 9.6, 9.7, 9.8, 9.9, 9.12, 9.13_
+  - [ ] 8.4 Bangun Dashboard Saya dan landing per role
+    - `/me` memakai endpoint yang sama dengan `tps = actor`. Redirect `/` berdasarkan role. Tambahkan pencarian project dan orang di command palette.
+    - _Requirements: 9.1, 9.10_
+  - [ ] 8.5 Tulis test laporan
+    - Fixture dataset dengan angka yang diketahui. Cocokkan setiap KPI, breakdown, rekap sertifikasi, selisih bulan, dan data di batas bulan Asia/Jakarta (contoh event tanggal `2026-05-31` dan `2026-06-01`).
+    - _Requirements: 9.2, 9.4, 9.6, 9.8, 9.11_
+
+- [ ] 9. Connect Google Workspace
+  - **Objective:** pengguna bisa menghubungkan Gmail dan Calendar miliknya, dan server bisa membacanya dengan aman.
+  - **Demo:** manager menekan Connect, lalu "Tes koneksi" menampilkan email CC dari staff dan event kalender staff.
+  - [ ] 9.1 Buat alur connect
+    - Tombol "Hubungkan Google Workspace" memanggil `authClient.linkSocial` dengan scope `gmail.readonly` dan `calendar.readonly`, `accessType: "offline"`, dan `prompt: "consent"` **[VERIFY]**. Pastikan `allowDifferentEmails` tetap `false`.
+    - **[USER]** Minta user menambahkan scope `gmail.readonly` dan `calendar.readonly` di Google Auth Platform → Data Access jika belum ada.
+    - _Requirements: 10.1, 10.2, 10.3_
+  - [ ] 9.2 Kelola token
+    - `worker/google/token.ts`: ambil access token lewat `auth.api.getAccessToken` (auto-refresh). Petakan `invalid_grant` atau 401 ke `google_reconnect_required`.
+    - _Requirements: 10.4, 10.6_
+  - [ ] 9.3 Buat client Gmail
+    - `worker/google/gmail.ts`: `searchMessages`, `getMessageMetadata` (paralel, maks 8), dan `readMessage` (text/plain atau HTML yang dibersihkan dengan `HTMLRewriter`, decode base64url, potong 3.000 karakter). Respons divalidasi dengan zod.
+    - _Requirements: 10.7, 12.2, 12.3_
+  - [ ] 9.4 Buat client Calendar
+    - `worker/google/calendar.ts` berisi `listEvents`. Petakan 403/404 pada kalender orang lain ke pesan "belum di-share".
+    - _Requirements: 10.7, 10.11_
+  - [ ] 9.5 Tegakkan aturan scope
+    - `worker/google/scope.ts` memakai `canReadCalendarOf` dan `canFilterMailboxBy` dari `policy.ts`. Staff: hanya diri sendiri. Manager: diri sendiri dan personnel aktif. Target tidak valid ditolak sebelum memanggil Google.
+    - _Requirements: 10.8, 10.9, 10.10_
+  - [ ] 9.6 Buat pembuat link bukti
+    - `worker/google/links.ts`: link Gmail `rfc822msgid` dengan `authuser` viewer (Message-ID tanpa `<>`, di-encode) dan link event dengan `authuser`.
+    - _Requirements: 12.4_
+  - [ ] 9.7 Tampilkan status koneksi
+    - `GET /api/google/status`. `GoogleConnectionCard` di Profil Saya dan Settings, ditambah `ReconnectBanner` global jika status `reconnect_required`.
+    - _Requirements: 10.5, 10.6_
+  - [ ] 9.8 Buat fitur tes koneksi
+    - `POST /api/google/test` mengembalikan 5 email terbaru dan 5 event terdekat. UI menampilkan hasilnya dalam daftar ringkas.
+    - _Requirements: 10.12_
+  - [ ] 9.9 Tulis test
+    - Fetch di-mock dengan fixture JSON: parsing metadata, pemilihan bagian MIME, pembersihan HTML, pemotongan body, pembuatan link, pemetaan error `invalid_grant`/401/403/404.
+    - Scope: staff menargetkan kalender orang lain → ditolak tanpa fetch, manager menargetkan personnel aktif → diizinkan, email asing → ditolak.
+    - _Requirements: 10.6, 10.8, 10.9, 10.10, 10.11, 12.3, 12.4_
+
+- [ ] 10. AI chat berbasis data dashboard
+  - **Objective:** AI menjawab dari DB dengan aman dan biaya terkontrol.
+  - **Demo:** manager bertanya "berapa close won bulan ini dan siapa paling banyak?", lalu AI menjawab dengan angka yang sama dengan dashboard.
+  - [ ] 10.1 Siapkan OpenRouter dan pemilih model
+    - **[USER]** Minta user menjalankan `npx wrangler secret put OPENROUTER_API_KEY`, mengisi `.dev.vars`, dan memasang credit limit di dashboard OpenRouter.
+    - `worker/ai/openrouter.ts` memakai `createOpenRouter({ apiKey })` **[VERIFY]** (rilis provider untuk `ai@^7`).
+    - `GET /api/settings/ai-models` meneruskan request ke `/api/v1/models?supported_parameters=tools` dengan cache 1 jam. Tab Settings > AI berisi pemilih model, toggle ZDR, batas harian, dan ringkasan biaya per orang.
+    - _Requirements: 11.2, 11.3, 11.4_
+  - [ ] 10.2 Simpan thread dan pesan chat
+    - Tabel `chat_threads`, `chat_messages`, dan `ai_usage`. Service `chat-store` memuat 20 pesan terakhir dan menyimpan `UIMessage`. Akses thread hanya untuk pemiliknya.
+    - _Requirements: 11.9, 11.10_
+  - [ ] 10.3 Susun system prompt
+    - `worker/ai/prompt.ts` sesuai bagian System prompt di `design.md`: actor, tanggal Jakarta, daftar tim, stage, dan aturan.
+    - _Requirements: 11.7, 11.8_
+  - [ ] 10.4 Buat tools database
+    - `worker/ai/tools/db.ts`: `search_projects`, `get_project`, `funnel_summary`, dan `cert_summary` dengan batas baris. Semua tool memanggil service yang sama dengan dashboard dan mengembalikan error terstruktur.
+    - _Requirements: 11.5, 9.11_
+  - [ ] 10.5 Buat handler `/api/chat`
+    - Cek batas harian (429), muat riwayat, lalu `streamText` dengan `stopWhen: stepCountIs(8)`, provider preference `data_collection: "deny"` dan ZDR opsional **[VERIFY]**, serta usage accounting. Simpan hasil di `onFinish`. Error OpenRouter dikirim sebagai error part di stream.
+    - _Requirements: 11.6, 11.10, 11.11, 11.12, 11.13_
+  - [ ] 10.6 Bangun panel chat
+    - `ChatPanel` (Sheet kanan, bisa dibuka dari halaman mana pun) memakai AI Elements dan `useChat` **[VERIFY]** dengan `prepareSendMessagesRequest` yang hanya mengirim pesan terakhir dan `thread_id`.
+    - Daftar thread, saran pertanyaan, tampilan tool call yang ringkas, dan pesan error.
+    - _Requirements: 11.1, 11.9, 11.13_
+  - [ ] 10.7 Tulis test
+    - Tools pada fixture DB menghasilkan angka yang sama dengan `reports.summary`.
+    - Mock model dari `ai/test`: tool dipanggil dengan benar, berhenti di 8 langkah, model diambil dari `app_settings`, batas harian → 429, thread orang lain → 403.
+    - _Requirements: 11.2, 11.5, 11.6, 11.9, 11.11_
+
+- [ ] 11. AI dengan Gmail, Calendar, dan kartu bukti
+  - **Objective:** AI bisa menjawab "Virgo sedang POC atau nggak?" lengkap dengan bukti.
+  - **Demo:** manager bertanya soal Virgo. AI menjawab customer, produk, dan lama POC, beserta link email dan event yang bisa dibuka.
+  - [ ] 11.1 Buat anggaran per giliran
+    - `worker/ai/budget.ts` berisi `TurnBudget` (maks 24 panggilan Google dan 3 `read_email` per giliran). Tool mengembalikan `budget_exhausted` jika anggaran habis.
+    - _Requirements: 12.7_
+  - [ ] 11.2 Buat tools Google
+    - `worker/ai/tools/google.ts`: `search_email`, `read_email`, dan `list_events` yang memakai modul Task 9 dan `scope.ts`.
+    - Konten email/event dibungkus `untrusted_content`. Jika belum terhubung atau perlu reconnect, kembalikan hasil yang menjelaskan hal itu.
+    - _Requirements: 12.1, 12.2, 12.3, 12.5, 12.8, 14.6_
+  - [ ] 11.3 Perbarui prompt
+    - Tambahkan aturan mencocokkan DB dengan email/kalender, menyebut ketidaksinkronan, dan memperlakukan isi email sebagai data.
+    - _Requirements: 12.6, 14.6_
+  - [ ] 11.4 Tampilkan kartu bukti
+    - `EvidenceCard` dan Sources AI Elements: pengirim/penyelenggara, subjek/judul, tanggal, cuplikan, dan link dengan `authuser` milik viewer.
+    - _Requirements: 12.4_
+  - [ ] 11.5 Tulis test
+    - Mock model menjalankan rantai `search_projects` → `search_email` → `list_events`, dan output stream membawa data bukti.
+    - Staff menargetkan orang lain → ditolak tanpa fetch. Jumlah panggilan Google dan langkah LLM per giliran tetap di bawah anggaran. Belum terhubung → hasil tool yang menjelaskan.
+    - _Requirements: 12.4, 12.5, 12.7, 12.8_
+
+- [ ] 12. Update data lewat AI dengan konfirmasi
+  - **Objective:** pengguna bisa update data lewat chat tanpa risiko penulisan otomatis.
+  - **Demo:** staff menulis "update Indexim, kemarin sudah presentasi". AI menemukan email terkait dan mengusulkan aktivitas. Setelah disetujui, aktivitas muncul di timeline dan dashboard.
+  - [ ] 12.1 Buat tools tulis dengan approval
+    - `worker/ai/tools/write.ts`: `log_activity` dan `add_stage`, didaftarkan dengan `toolApproval: { log_activity: "user-approval", add_stage: "user-approval" }` **[VERIFY]**.
+    - _Requirements: 13.1, 13.2_
+  - [ ] 12.2 Implementasikan eksekusi yang aman
+    - `execute` membuat `ServiceCtx` dari actor session dengan `source = "ai"`, mengecek ulang policy, memanggil service Task 5/6, mengambil ulang metadata evidence dari Google berdasarkan ID, dan menyimpan evidence serta audit. Error dikembalikan sebagai hasil terstruktur.
+    - _Requirements: 13.4, 13.5, 13.6_
+  - [ ] 12.3 Bangun kartu approval
+    - `ApprovalCard` menampilkan project, tipe atau stage, tanggal, ringkasan, bukti, dan peringatan kemungkinan duplikasi, dengan tombol Setujui dan Tolak (API approval `useChat` **[VERIFY]**).
+    - _Requirements: 13.3_
+  - [ ] 12.4 Tambahkan aturan prompt
+    - Wajib memanggil `get_project` sebelum mengusulkan, sebut kemungkinan duplikasi, dan jangan ulangi usulan yang ditolak.
+    - _Requirements: 13.7, 13.8_
+  - [ ] 12.5 Tulis test
+    - Tanpa approval → DB tidak berubah. Approve → aktivitas (`source = ai`), evidence, dan audit tertulis. Staff menyetujui usulan untuk project orang lain → ditolak. Usulan manager untuk project siapa pun → berhasil. Penolakan → tidak ada penulisan.
+    - _Requirements: 13.2, 13.4, 13.5, 13.6_
+
+- [ ] 13. Rapikan dan rilis MVP
+  - **Objective:** siap dipakai manager dan tim.
+  - **Demo:** manager dan 1 sampai 2 staff memakai dashboard dan AI di `tpsone-dashboard.rroihans.id`.
+  - [ ] 13.1 Lengkapi state UI
+    - Empty state, skeleton, error boundary per route, toast Sonner, dan banner reconnect di semua halaman.
+    - _Requirements: 9.13, 10.6_
+  - [ ] 13.2 Cek tampilan mobile
+    - Uji Management View, Funnel, dan panel chat di lebar 360 px dan 768 px. Perbaiki overflow.
+    - _Requirements: 9.12_
+  - [ ] 13.3 Cek batas platform
+    - Tinjau observability untuk CPU time dan error 1102. Pastikan jumlah query per request laporan dan chat sesuai target. Catat rekomendasi Workers Paid jika diperlukan.
+    - _Requirements: 15.5_
+  - [ ] 13.4 Tulis README
+    - Setup lokal, daftar secret dan vars, langkah Google Cloud, perintah migrasi dan deploy, tautan ke `docs/IT-NOTES.md` dan `docs/metrics.md`, serta roadmap dari `design.md`.
+    - _Requirements: 15.6_
+  - [ ] 13.5 Rilis dan smoke test
+    - Terapkan migrasi remote, deploy, dan pastikan CI hijau.
+    - Jalankan checklist smoke test per role (staff, manager, admin): login, input project/stage/aktivitas/sertifikasi, dashboard, connect Google, tanya AI, dan approve usulan.
+    - _Requirements: 15.1, 15.3, 15.4_

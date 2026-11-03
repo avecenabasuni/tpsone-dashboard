@@ -1,0 +1,9 @@
+{
+  "extends": "../tsconfig.worker.json",
+  "compilerOptions": {
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "types": ["@cloudflare/vitest-plugin/types", "../worker-configuration.d.ts"]
+  },
+  "include": ["./**/*.ts", "../worker-configuration.d.ts"]
+}
