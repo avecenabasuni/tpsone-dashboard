@@ -1,0 +1,10 @@
+# Normalize line endings to LF for all text files so Windows and the Linux CI
+# runner (and Biome formatting) stay consistent.
+* text=auto eol=lf
+
+# Binary/generated files that should not be normalized
+*.png binary
+*.jpg binary
+*.gif binary
+*.webp binary
+*.ico binary
