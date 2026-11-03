@@ -9,46 +9,46 @@ Catatan eksekusi:
 - Jangan menjalankan dev server atau watcher dari agent. Minta user menjalankan `npm run dev` di terminal sendiri.
 - Setiap task selesai dengan: test hijau, typecheck dan lint bersih, commit dengan pesan yang jelas, dan push ke `origin main`.
 
-- [-] 1. Scaffold, repo, CI, dan deploy pertama
+- [x] 1. Scaffold, repo, CI, dan deploy pertama
   - **Objective:** kerangka app berjalan lokal, ter-push ke GitHub, dan live di custom domain.
   - **Demo:** `https://tpsone-dashboard.rroihans.id` menampilkan shell placeholder bergaya shadcn, `/api/health` merespons, dan CI hijau di GitHub.
-  - [ ] 1.1 Cek prasyarat dan scaffold template React + Worker
+  - [x] 1.1 Cek prasyarat dan scaffold template React + Worker
     - Pastikan `node -v` ≥ 22 (saat spec ditulis: v22.22.0) dan `npx wrangler whoami` sudah login. **[USER]** Jika belum login, minta user menjalankan `npx wrangler login`.
     - Jalankan `npm create cloudflare@latest -- --framework=react` (React SPA + Worker API dengan `@cloudflare/vite-plugin`). Workspace sudah berisi `.kiro/` dan `docs/`. Jika C3 menolak direktori yang tidak kosong, scaffold ke folder sementara lalu pindahkan isinya ke root workspace tanpa folder `.git` hasil C3.
     - Pindahkan entry Worker ke `worker/index.ts` jika template memakai lokasi lain, dan sesuaikan `main` di `wrangler.jsonc`.
     - _Requirements: 15.1_
-  - [ ] 1.2 Pasang tooling dan fondasi frontend
+  - [x] 1.2 Pasang tooling dan fondasi frontend
     - TypeScript strict (`strict`, `noUncheckedIndexedAccess`) dan path alias `@/` (src) serta `@shared/` (shared).
     - Biome untuk lint dan format.
     - Tailwind v4 dan `npx shadcn@latest init` **[VERIFY]**, lalu tambahkan komponen dasar (button, card, sidebar, sonner).
     - TanStack Router dengan plugin Vite file-based dan TanStack Query. Buat layout placeholder di `src/routes/__root.tsx`.
     - Buat folder `shared/` dengan helper awal `shared/dates.ts` (tanggal hari ini Asia/Jakarta) dan `shared/format.ts` (format Rupiah dan tanggal `id-ID`).
     - _Requirements: 15.3_
-  - [ ] 1.3 Siapkan Hono API dasar dan RPC client
+  - [x] 1.3 Siapkan Hono API dasar dan RPC client
     - `worker/index.ts`: Hono dengan `basePath('/api')`, middleware request id dan error handler (`worker/middleware/`), route `GET /api/health` yang membalas `{ status: "ok", version }`, export `AppType`, dan `export default { fetch: app.fetch }`.
     - `src/lib/api.ts`: client `hc<AppType>` dan contoh pemanggilan health di halaman placeholder.
     - _Requirements: 15.2, 15.7_
-  - [ ] 1.4 Konfigurasi `wrangler.jsonc`
+  - [x] 1.4 Konfigurasi `wrangler.jsonc`
     - Isi: `name: "tpsone-dashboard"`, `compatibility_date` terbaru, `compatibility_flags: ["nodejs_compat"]`, `assets.not_found_handling: "single-page-application"`, `assets.run_worker_first: ["/api/*"]`, `routes: [{ "pattern": "tpsone-dashboard.rroihans.id", "custom_domain": true }]`, dan `observability.enabled: true`.
     - Jalankan `npx wrangler types` dan commit file tipe `Env` yang dihasilkan.
     - _Requirements: 15.1, 15.7_
-  - [ ] 1.5 Siapkan file environment dan gitignore
+  - [x] 1.5 Siapkan file environment dan gitignore
     - `.gitignore`: `node_modules`, `dist`, `.wrangler`, `.dev.vars*` kecuali `.dev.vars.example`, dan `.env*`.
     - `.dev.vars.example` berisi nama variabel tanpa nilai: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OPENROUTER_API_KEY`.
     - _Requirements: 14.2_
-  - [ ] 1.6 Siapkan test runner dan test health
+  - [x] 1.6 Siapkan test runner dan test health
     - Pasang `vitest@^4.1` dan `@cloudflare/vitest-plugin`. Konfigurasi `vitest.config.ts` dengan `cloudflareTest({ wrangler: { configPath: "./wrangler.jsonc" } })` dan `test/tsconfig.json` **[VERIFY]**.
     - Tulis `test/integration/health.test.ts`: `GET /api/health` membalas 200 dengan `status` dan `version`.
     - Tambahkan script `typecheck`, `lint`, `test` (`vitest run`), `build`, dan `deploy` di `package.json`.
     - _Requirements: 15.2, 15.3_
-  - [ ] 1.7 Siapkan GitHub Actions
+  - [x] 1.7 Siapkan GitHub Actions
     - `.github/workflows/ci.yml`: trigger push dan pull request ke `main`, Node 22, `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`.
     - _Requirements: 15.3_
-  - [ ] 1.8 Inisialisasi git dan push
+  - [x] 1.8 Inisialisasi git dan push
     - `git init`, branch `main`, remote `origin https://github.com/rroihans/tpsone-dashboard.git`.
     - Commit pertama mencakup kode, `.kiro/`, dan `docs/`. Pastikan `.dev.vars` tidak ikut ter-commit, lalu push.
     - _Requirements: 15.3_
-  - [ ] 1.9 Deploy pertama
+  - [x] 1.9 Deploy pertama
     - `npm run deploy`, lalu verifikasi `https://tpsone-dashboard.rroihans.id` dan `/api/health`.
     - Laporkan URL, hasil CI, dan cara menjalankan lokal (`npm run dev`) ke user.
     - _Requirements: 15.1, 15.2_
@@ -56,7 +56,7 @@ Catatan eksekusi:
 - [ ] 2. D1, Drizzle, dan login Google @berca.co.id
   - **Objective:** hanya personnel aktif ber-email @berca.co.id yang bisa masuk.
   - **Demo:** login dengan akun berca menampilkan nama dan role. Akun pribadi atau akun berca yang tidak terdaftar ditolak dengan pesan yang jelas.
-  - [ ] 2.1 Buat D1 dan siapkan alur migrasi
+  - [-] 2.1 Buat D1 dan siapkan alur migrasi
     - `npx wrangler d1 create tpsone-db`, tambahkan binding `DB` dengan `migrations_dir: "migrations"` di `wrangler.jsonc`, lalu jalankan ulang `wrangler types`.
     - Konfigurasi `drizzle.config.ts` (`dialect: "sqlite"`, `out: "migrations"`, schema dari `worker/db/schema.ts` dan `worker/db/auth-schema.ts`).
     - **[VERIFY]** Pastikan format output `drizzle-kit generate` berupa file `.sql` datar yang dibaca `wrangler d1 migrations apply`. Pin versi drizzle-kit yang cocok di `package.json`.

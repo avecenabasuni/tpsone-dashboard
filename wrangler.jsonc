@@ -17,6 +17,14 @@
   "observability": {
     "enabled": true
   },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "tpsone-db",
+      "database_id": "ee397fb1-dc33-4fa7-a828-924a065553d4",
+      "migrations_dir": "migrations"
+    }
+  ],
   "vars": {
     "APP_VERSION": "0.1.0",
     "ALLOWED_DOMAIN": "berca.co.id"
