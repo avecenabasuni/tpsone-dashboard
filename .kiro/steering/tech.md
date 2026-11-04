@@ -49,7 +49,7 @@ inclusion: always
   - "Hari ini" dan batas bulan memakai helper `shared/dates.ts`. Jangan memakai `new Date()` mentah untuk logika tanggal bisnis.
   - Service memakai `ctx.now`, bukan `Date.now()`, supaya test deterministik.
 - **Uang:** rupiah disimpan sebagai integer. Format tampilan dengan `Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 })`.
-- **ID:** `crypto.randomUUID()`. Seed memakai ID tetap yang mudah dibaca (contoh `prd_vmware`).
+- **ID:** `crypto.randomUUID()`. Seed memakai ID tetap yang mudah dibaca (contoh `div_eri`).
 - **Error:** lempar `AppError(code, message, fields?)`. Error handler memetakannya ke format `{ error: { code, message, fields?, requestId } }`.
 - **SQL:** hanya lewat Drizzle atau template `sql` berparameter. Jangan pernah menyusun SQL dari string input.
 - **Pencarian `LIKE`:** potong input ke 50 byte dan escape `%` dan `_`.

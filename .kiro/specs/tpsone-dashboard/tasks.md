@@ -7,7 +7,7 @@ Catatan eksekusi:
 - Langkah bertanda **[USER]** membutuhkan aksi user (login CLI, konsol web, atau memasukkan secret). Berhenti di langkah itu dan berikan instruksi langkah per langkah.
 - Langkah bertanda **[VERIFY]** wajib dicek di dokumentasi terbaru sebelum kodenya ditulis, karena API library tersebut berubah cepat.
 - Jangan menjalankan dev server atau watcher dari agent. Minta user menjalankan `npm run dev` di terminal sendiri.
-- Setiap task selesai dengan: test hijau, typecheck dan lint bersih, commit dengan pesan yang jelas, dan push ke `origin main`.
+- Setiap task selesai dengan: test hijau, typecheck dan lint bersih, dan commit dengan pesan yang jelas. `git push`, perintah `--remote`, dan deploy hanya dijalankan jika user memintanya (lihat `.kiro/steering/non-interactive.md`).
 
 - [x] 1. Scaffold, repo, CI, dan deploy pertama
   - **Objective:** kerangka app berjalan lokal, ter-push ke GitHub, dan live di custom domain.
@@ -112,43 +112,69 @@ Catatan eksekusi:
 
 - [ ] 3. App shell, Tim, profil staff, dan master data
   - **Objective:** navigasi lengkap, profil staff dengan produk yang dipegang, dan master data.
-  - **Demo:** admin menambahkan "Sandika Virgo", manager mengatur produknya (Veeam + Trellix), lalu Virgo login dan melihat profilnya.
+  - **Demo:** manager menambahkan produk Veeam dan Trellix, admin menambahkan "Sandika Virgo" dengan produk awal Veeam, manager mengubah produknya menjadi Veeam + Trellix, lalu Virgo login dan melihat profilnya.
+  - **Urutan eksekusi:** kelompok API dulu (3.2, 3.3, 3.4, 3.5, bagian API 3.6, 3.9, 3.8), lalu berhenti untuk review. Lanjut kelompok UI (3.1, bagian UI 3.6, 3.7). Terakhir 3.10.
   - [ ] 3.1 Bangun layout aplikasi
-    - shadcn Sidebar dengan menu Dashboard, Funnel, Aktivitas, Sertifikasi, Tim, dan Settings (menu disaring berdasarkan flag izin dari `/api/me`).
-    - Topbar dengan user menu, toggle dark/light, dan tombol pembuka panel AI (placeholder).
+    - Pasang komponen shadcn yang dibutuhkan dengan `npx --yes shadcn@latest add`. Saat ini baru ada alert, button, card, dan sonner, jadi `sidebar`, `command`, `dialog`, dan komponen lain belum terpasang.
+    - shadcn Sidebar dengan menu Dashboard, Funnel, Aktivitas, Sertifikasi, Tim, dan Settings. Menu Settings tampil jika flag `manageProducts` atau `manageSettings` dari `/api/me` aktif.
+    - Topbar dengan user menu, toggle dark/light memakai `next-themes` yang sudah terpasang di `src/main.tsx`, dan tombol pembuka panel AI (placeholder). Pindahkan tombol Logout dari `src/routes/_authed/index.tsx` ke user menu.
     - Command palette (Ctrl+K) untuk navigasi halaman. Pencarian project dan orang ditambahkan setelah datanya ada.
+    - Buat route placeholder untuk `/dashboard`, `/funnel`, `/activities`, dan `/certifications` di bawah `src/routes/_authed/` supaya menu tidak 404.
+    - Setelah menambah route, jalankan `npm run build` supaya `src/routeTree.gen.ts` ikut diperbarui. File ini di-commit dan dibutuhkan typecheck di CI.
     - _Requirements: 2.9_
   - [ ] 3.2 Tambahkan schema master data dan seed
-    - Tabel `sales_divisions`, `products`, `personnel_products`, `audit_log`, dan `app_settings`.
-    - Seed: 5 divisi (ERI, CI, FSI, ISD, CME), 15 produk dari `design.md`, settings default (`ai_daily_limit`, `ai_zdr_only`, `stale_days`, `poc_warn_days`), dan penugasan produk Rizki Roihan Soeharto (VMware by Broadcom, Check Point).
+    - Tabel `sales_divisions`, `products`, `personnel_products`, `audit_log`, dan `app_settings`. Buat migrasi schema dengan `npm run db:generate`.
+    - Buat migrasi seed terpisah dengan `npx --yes drizzle-kit generate --custom --name=seed_master_data`, mengikuti pola `migrations/0001_seed_initial_personnel.sql` (`INSERT OR IGNORE` dan `--> statement-breakpoint`).
+    - Seed: 5 divisi (ID `div_eri`, `div_ci`, `div_fsi`, `div_isd`, `div_cme`, dengan `name` sama dengan `code`) dan settings default (`ai_daily_limit`, `ai_zdr_only`, `stale_days`, `poc_warn_days`). Jangan men-seed produk atau penugasan produk.
+    - Jalankan `npm run db:migrate:local`.
     - _Requirements: 3.1, 4.1, 4.2_
-  - [ ] 3.3 Buat helper audit
+  - [ ] 3.3 Buat fondasi service
+    - Bagian ini menjadi pola untuk semua service berikutnya.
+    - `worker/services/context.ts` berisi tipe `ServiceCtx` sesuai `design.md` dan `createServiceCtx(c)` yang mengisi `db`, `actor`, `source = "manual"`, dan `now`.
+    - `worker/middleware/validate.ts` berisi `validate(target, schema)`, wrapper `zValidator` dengan hook yang melempar `result.error` supaya error validasi keluar lewat `onError` dengan format standar. Semua route memakai wrapper ini.
     - `worker/services/audit.ts` berisi `auditStatement(ctx, entity, entityId, action, changes)` yang mengembalikan statement untuk dimasukkan ke `db.batch()` yang sama dengan penulisan data.
-    - _Requirements: 14.1_
+    - _Requirements: 14.1, 14.3_
   - [ ] 3.4 Kelola personnel
-    - Schema zod di `shared/schemas/personnel.ts`: email huruf kecil berakhiran `@berca.co.id`, role, dan `is_admin`.
-    - Service dan route: list (semua login, nonaktif hanya admin), create, dan update (admin). Tolak perubahan yang membuat tidak ada admin aktif.
-    - _Requirements: 2.7, 2.10, 3.1, 3.6, 3.7_
+    - Schema zod di `shared/schemas/personnel.ts`: `full_name`, `short_name`, `title` opsional, email huruf kecil berakhiran `@berca.co.id`, role, `is_admin`, dan `product_ids` saat create.
+    - Service dan route: list (semua login, `?include_inactive=1` oleh non-admin dibalas 403), create, dan update (admin).
+    - Create staff wajib minimal 1 produk aktif. Personnel, `personnel_products`, dan audit ditulis dalam satu `db.batch()`.
+    - Perubahan role menjadi `staff` ditolak 400 jika personnel belum memegang produk aktif. Perubahan profil lain pada staff tanpa produk tetap diizinkan, karena seed akun awal belum memegang produk.
+    - Perubahan email ditolak 409 jika `user_id` sudah terisi. Perubahan yang membuat tidak ada admin aktif ditolak 409.
+    - _Requirements: 2.7, 2.10, 3.1, 3.2, 3.6, 3.7, 3.10_
   - [ ] 3.5 Kelola penugasan produk
-    - `PUT /api/personnel/:id/products` untuk manager dan admin. Staff wajib minimal 1 produk aktif. Diff penugasan dicatat di audit.
+    - `PUT /api/personnel/:id/products` untuk manager dan admin, termasuk staff dengan `is_admin`. Target ber-role staff wajib minimal 1 produk aktif, dengan pesan "Staff wajib memegang minimal 1 produk." Produk yang baru ditambahkan wajib aktif. Diff penugasan dicatat di audit.
     - _Requirements: 2.8, 3.2, 3.3, 3.4, 3.5_
   - [ ] 3.6 Kelola produk dan divisi
-    - Route produk (manager, admin) dan divisi (admin). Produk nonaktif tidak muncul di `?active=1`.
-    - Halaman Settings > Master Data dengan tabel dan dialog edit.
-    - _Requirements: 2.7, 2.8, 4.1, 4.2, 4.3_
+    - API: tambah `canManageProducts` dan `canManageDivisions` di `worker/policy.ts`, lalu flag `manageProducts` dan `manageDivisions` di `Permissions` dan `buildMe`. Perbarui ekspektasi `toEqual` di `test/unit/me.test.ts` dan `test/integration/auth.test.ts`.
+    - API: route produk (manager, admin) dan divisi (admin). Produk nonaktif tidak muncul di `?active=1`. Warna default `#64748b`.
+    - API: `DELETE /api/products/:id` menghapus permanen dengan snapshot audit jika produk tidak dipakai, dan membalas 409 jika masih dipakai. Di Task 3 pengecekan mencakup `personnel_products`.
+    - API: penonaktifan produk ditolak 409 jika membuat staff aktif tidak punya produk aktif lagi. Pesan menyebut nama staff.
+    - UI: Settings > Master Data dengan tabel dan dialog untuk tambah, edit, nonaktifkan, dan hapus produk, serta empty state saat belum ada produk. Tab divisi hanya tampil jika `manageDivisions` aktif.
+    - _Requirements: 2.7, 2.8, 4.1, 4.2, 4.3, 4.11, 4.12_
   - [ ] 3.7 Buat halaman Tim dan Profil Saya
+    - Pasang `react-hook-form` dan `@hookform/resolvers`, karena keduanya belum terpasang.
     - Halaman Tim: kartu atau tabel personnel aktif dengan jabatan dan badge produk. Admin bisa tambah, edit, dan nonaktifkan personnel. Manager dan admin bisa mengatur produk. Admin bisa menampilkan personnel nonaktif.
+    - Form tambah staff wajib memilih produk. Jika belum ada produk aktif, tampilkan arahan ke Settings > Master Data. Field email terkunci jika personnel sudah tertaut.
     - Profil Saya read-only.
-    - _Requirements: 2.4, 2.9, 3.8, 3.9_
+    - _Requirements: 2.4, 2.9, 3.2, 3.8, 3.9, 3.10_
   - [ ] 3.8 Tulis test
-    - Zod: staff tanpa produk ditolak, email non-berca ditolak.
-    - Policy dan API: staff mengubah produk → 403, manager → 200, non-admin mengelola user → 403, menonaktifkan admin terakhir → 409.
+    - Seed migrasi berlaku di setiap test, jadi `psn_rizki_soeharto` selalu ada sebagai admin aktif. Test admin terakhir harus menonaktifkan akun ini lebih dulu.
+    - Jangan mengubah ekspektasi test agar lolos. Jika test bertentangan dengan kode, laporkan ke orchestrator.
+    - Seed: 5 divisi dan 0 produk.
+    - Zod: staff tanpa produk ditolak, email non-berca ditolak. Body tidak valid dibalas format standar dengan `error.code = "validation"` dan `fields`.
+    - Policy dan API: staff non-admin mengubah produk → 403, manager → 200, staff dengan `is_admin` mengubah produknya sendiri → 200, non-admin mengelola user → 403, menonaktifkan admin terakhir → 409, mengubah email personnel tertaut → 409, mengubah nama staff tanpa produk → 200.
+    - Produk: hapus produk tak terpakai → 200 dengan snapshot audit, hapus produk yang masih ditugaskan → 409, menonaktifkan satu-satunya produk aktif staff → 409.
     - Audit tercatat pada setiap penulisan.
-    - _Requirements: 3.2, 3.5, 3.6, 3.7, 14.1_
+    - _Requirements: 3.2, 3.5, 3.6, 3.7, 3.10, 4.1, 4.2, 4.11, 4.12, 14.1, 14.3_
   - [ ] 3.9 Rapikan scope login Google
     - Temuan Task 2.9: URL login Google mengirim scope ganda (`email profile openid openid email profile`) karena Better Auth menambahkan scope default di depan scope dari konfigurasi. Google tetap menerimanya.
-    - Tambahkan `disableDefaultScope: true` di `socialProviders.google` pada `worker/auth.ts`, lalu pastikan `POST /api/auth/sign-in/social` menghasilkan `scope=openid email profile` tanpa duplikasi. **[VERIFY]** nama opsi di dokumentasi Better Auth versi terpasang.
+    - Tambahkan `disableDefaultScope: true` di `socialProviders.google` pada `worker/auth.ts`. Opsi ini sudah diverifikasi di `@better-auth/core` terpasang (Better Auth 1.7.15).
+    - Tambahkan test integrasi yang memastikan `POST /api/auth/sign-in/social` menghasilkan `scope=openid email profile` tanpa duplikasi.
     - _Requirements: 1.2_
+  - [ ] 3.10 **[USER]** Terapkan migrasi dan deploy
+    - Laporkan hasil test, typecheck, lint, dan build, lalu minta user mencoba demo di lokal dengan `npm run dev`.
+    - Setelah user memintanya secara eksplisit: `git push`, `npm run db:migrate:remote`, lalu `npm run deploy`.
+    - _Requirements: 15.1, 15.4_
 
 - [ ] 4. Customer, sales, dan project
   - **Objective:** project bisa dibuat dan dikelola dengan multi-produk, sesuai aturan produk pemilik.
@@ -170,7 +196,8 @@ Catatan eksekusi:
     - Update: produk yang sudah ada boleh dipertahankan walaupun sudah dilepas, tetapi produk baru wajib dipegang owner. Policy `canEditProject`.
     - Divisi project diisi dari divisi sales jika tidak dikirim. Deal value integer ≥ 0.
     - Semua penulisan (project + products + audit) dalam satu `db.batch()`. Delete = soft delete.
-    - _Requirements: 2.5, 2.6, 5.1, 5.2, 5.3, 5.5, 5.6, 5.7, 5.10, 5.11, 5.12, 5.13, 14.3_
+    - Perluas pengecekan produk terpakai di `DELETE /api/products/:id` agar mencakup `project_products`.
+    - _Requirements: 2.5, 2.6, 4.11, 5.1, 5.2, 5.3, 5.5, 5.6, 5.7, 5.10, 5.11, 5.12, 5.13, 14.3_
   - [ ] 4.5 Buat form project
     - react-hook-form + zod. Field pemilik hanya tampil untuk manager/admin, dan pilihan produk menyesuaikan pemilik.
     - `MoneyInput` (format Rp), `BantToggleGroup` (4 toggle 0/25 dengan tooltip Legend dan total score), priority, POC decision, dan notes.
@@ -245,7 +272,8 @@ Catatan eksekusi:
   - [ ] 7.1 Tambahkan schema dan validasi
     - Tabel `certifications`. Zod discriminated union berdasarkan `kind` untuk status yang valid, refine expiry > tanggal, dan tanggal tidak di masa depan untuk status `done`, `pass`, dan `failed`.
     - `shared/expiry.ts` berisi `expiryStatus(expiry, today)`.
-    - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5_
+    - Perluas pengecekan produk terpakai di `DELETE /api/products/:id` agar mencakup `certifications`.
+    - _Requirements: 4.11, 8.1, 8.2, 8.3, 8.4, 8.5_
   - [ ] 7.2 Buat service dan route sertifikasi
     - CRUD dengan policy milik sendiri untuk staff dan semua untuk manager/admin, ditambah `GET /api/certifications/issuers` untuk saran penerbit.
     - _Requirements: 2.5, 2.6, 8.7, 8.8_

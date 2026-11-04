@@ -35,8 +35,8 @@ Asumsi berikut dipakai sampai dikoreksi oleh user atau manager.
 | Total Pipeline              | Di sheet nilainya sama dengan Projects Handled (170). MVP memakai definisi Pipeline = project open, ditampilkan sebagai jumlah dan total Rp. **Perlu konfirmasi manager.** |
 | Bahasa UI                   | Navigasi, form, dan pesan dalam Bahasa Indonesia. Label metrik mengikuti sheet (Projects Handled, Close Won, POC). AI menjawab dalam Bahasa Indonesia                      |
 | Kalender                    | Staff share kalender ke manager dengan izin "See all event details"                                                                                                        |
-| Produk seed                 | Hitachi, VMware by Broadcom, Lenovo, Check Point, Veeam, Trellix, Proofpoint, Rubrik, Cohesity, HPE, Wasabi, AWS, CompTIA, Dell, Ivanti                                    |
-| Penghapusan                 | Project: soft delete. Stage, aktivitas, dan sertifikasi: hard delete dengan snapshot di `audit_log`                                                                        |
+| Produk                      | Tidak di-seed. Manager atau admin menambahkannya lewat dashboard                                                                                                           |
+| Penghapusan                 | Project: soft delete. Stage, aktivitas, dan sertifikasi: hard delete dengan snapshot di `audit_log`. Produk: hard delete hanya jika tidak dipakai, dengan snapshot di `audit_log` |
 | Vendor → customer di Legend | Hanya referensi, tidak masuk MVP                                                                                                                                           |
 
 ## Architecture
@@ -250,6 +250,8 @@ reports.summary(ctx: ServiceCtx, q: { month: "all" | `${number}-${number}`; tpsI
 
 Service melempar `AppError(code, message, fields?)` dengan code `unauthorized`, `forbidden`, `validation`, `not_found`, `conflict`, `rate_limited`, `google_reconnect_required`, atau `upstream_error`.
 
+Route membuat context lewat `createServiceCtx(c)` di `worker/services/context.ts`, dan memvalidasi input lewat `validate()` di `worker/middleware/validate.ts`. Wrapper ini memakai hook `zValidator` yang melempar `ZodError` ke `onError`, karena perilaku default `@hono/zod-validator` membalas 400 di luar format error standar.
+
 ### API routes
 
 Semua route di bawah `/api`. Kolom akses merujuk ke Authorization Matrix.
@@ -260,11 +262,11 @@ Semua route di bawah `/api`. Kolom akses merujuk ke Authorization Matrix.
 | GET, POST           | `/auth/*`                                                       | publik                  | Handler Better Auth (`auth.handler(c.req.raw)`)         |
 | GET                 | `/me`                                                           | login                   | Actor, flag izin untuk UI, status koneksi Google        |
 | GET                 | `/personnel`                                                    | login                   | Daftar tim + produk. `?include_inactive=1` hanya admin  |
-| POST                | `/personnel`                                                    | admin                   | Tambah personnel                                        |
-| PATCH               | `/personnel/:id`                                                | admin                   | Ubah profil, role, `is_admin`, `active`                 |
+| POST                | `/personnel`                                                    | admin                   | Tambah personnel. Staff wajib `product_ids`             |
+| PATCH               | `/personnel/:id`                                                | admin                   | Ubah profil, role, `is_admin`, `active`, email sebelum tertaut |
 | PUT                 | `/personnel/:id/products`                                       | manager, admin          | Set penugasan produk (array product id)                 |
 | GET                 | `/products`                                                     | login                   | `?active=1` untuk pilihan form                          |
-| POST, PATCH         | `/products`, `/products/:id`                                    | manager, admin          |                                                         |
+| POST, PATCH, DELETE | `/products`, `/products/:id`                                    | manager, admin          | DELETE hanya untuk produk yang tidak dipakai            |
 | GET                 | `/divisions`                                                    | login                   |                                                         |
 | POST, PATCH         | `/divisions`, `/divisions/:id`                                  | admin                   |                                                         |
 | GET                 | `/customers?q=`                                                 | login                   | Maks 20 hasil                                           |
@@ -320,7 +322,7 @@ Format error standar:
 | `/certifications?tps&issuer&kind&status&expiry`                  | Training & Sertifikasi         |                                                                       |
 | `/team`                                                          | Tim                            | Kartu profil + produk. Aksi admin/manager sesuai izin                 |
 | `/profile`                                                       | Profil Saya                    | Read-only + status dan tombol koneksi Google                          |
-| `/settings`                                                      | Settings                       | Tab: Master Data, Ambang, AI (admin)                                  |
+| `/settings`                                                      | Settings                       | Master Data untuk manager dan admin (divisi hanya admin). Ambang dan AI khusus admin. Menu tidak tampil untuk staff non-admin |
 
 Komponen utama:
 
@@ -380,7 +382,7 @@ erDiagram
 
 ### Konvensi
 
-- Primary key berupa `text` UUID dari `crypto.randomUUID()`. Baris seed memakai ID tetap yang mudah dibaca (contoh `div_eri`, `prd_vmware`).
+- Primary key berupa `text` UUID dari `crypto.randomUUID()`. Baris seed memakai ID tetap yang mudah dibaca (contoh `div_eri`, `psn_rizki_soeharto`).
 - Tanggal bisnis berupa `text` `YYYY-MM-DD` di Asia/Jakarta. Timestamp berupa `integer` epoch ms (UTC).
 - Boolean berupa `integer` 0/1 (Drizzle `mode: "boolean"`).
 - Enum berupa `text` dengan tipe Drizzle `enum` dan divalidasi zod. SQLite tidak menegakkan enum.
@@ -408,11 +410,11 @@ erDiagram
 | user_id                | text null FK `user.id` | diisi saat login pertama                |
 | created_at, updated_at | integer                |                                         |
 
-**`products`**: id, name (unik), color (hex), active, created_at, updated_at.
+**`products`**: id, name (unik), color (hex, default `#64748b`), active, created_at, updated_at. Tidak ada seed.
 
 **`personnel_products`**: personnel_id FK, product_id FK, assigned_at. PK (personnel_id, product_id).
 
-**`sales_divisions`**: id, code (unik: ERI, CI, FSI, ISD, CME), name, active.
+**`sales_divisions`**: id, code (unik: ERI, CI, FSI, ISD, CME), name, active. Seed mengisi `name` sama dengan `code`.
 
 **`customers`**: id, name, normalized_name (unik), created_by, created_at, updated_at.
 
@@ -540,7 +542,7 @@ Aturan:
 | Sertifikasi: create, update, delete          | milik sendiri     | semua                                | semua             |
 | Customer dan sales: create (find-or-create)  | ✓                 | ✓                                    | ✓                 |
 | Customer dan sales: rename, merge            | –                 | –                                    | ✓                 |
-| Produk: create, update, nonaktifkan          | –                 | ✓                                    | ✓                 |
+| Produk: create, update, nonaktifkan, hapus   | –                 | ✓                                    | ✓                 |
 | Penugasan produk ke staff                    | –                 | ✓                                    | ✓                 |
 | Sales division: create, update               | –                 | –                                    | ✓                 |
 | Personnel: create, update, role, nonaktifkan | –                 | –                                    | ✓                 |
@@ -553,6 +555,7 @@ Aturan:
 Catatan:
 
 - Admin bisa ber-role `staff` (contoh: Rizki Roihan Soeharto). Hak admin berasal dari `is_admin`.
+- Kolom `staff` berarti staff non-admin. Staff dengan `is_admin` memakai kolom `admin`.
 - Aturan Google ditentukan oleh `role`, bukan `is_admin`.
 
 Fungsi di `worker/policy.ts`:

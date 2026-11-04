@@ -16,7 +16,7 @@ Konteks operasional:
 - Deploy di Cloudflare Workers + D1 pada `tpsone-dashboard.rroihans.id`. Prototipe berjalan di free tier, tetapi fondasinya disiapkan untuk dilanjutkan secara serius.
 - Login hanya dengan akun Google Workspace `@berca.co.id` yang terdaftar.
 - Aturan kantor: staff wajib CC manager di semua email kerja, dan manager punya akses "See all event details" ke kalender staff.
-- Data mulai kosong. Yang di-seed hanya master data (sales division, produk, settings default) dan 2 akun awal.
+- Data mulai kosong. Yang di-seed hanya sales division, settings default, dan 2 akun awal. Produk ditambahkan lewat dashboard.
 
 Konvensi dokumen ini:
 
@@ -67,14 +67,15 @@ Konvensi dokumen ini:
 #### Acceptance Criteria
 
 1. The system SHALL menyimpan profil dengan struktur yang sama untuk setiap personnel: `full_name`, `short_name`, `email`, `title`, role, `is_admin`, status aktif, dan daftar produk yang dipegang.
-2. IF personnel ber-role `staff` disimpan tanpa produk yang dipegang THEN the system SHALL menolak penyimpanan dengan pesan "Staff wajib memegang minimal 1 produk."
+2. WHEN admin menambah personnel ber-role `staff`, mengubah role personnel menjadi `staff`, atau penugasan produk milik staff disimpan, IF hasilnya tidak berisi minimal 1 produk aktif THEN the system SHALL menolak penyimpanan dengan pesan "Staff wajib memegang minimal 1 produk." Perubahan profil lain pada staff yang belum memegang produk tetap diizinkan.
 3. The system SHALL mengizinkan staff memegang produk dalam jumlah berapa pun, dengan minimal 1.
 4. WHEN manager atau admin mengubah penugasan produk seorang staff THEN the system SHALL menyimpan perubahan dan mencatatnya di `audit_log`.
-5. IF staff mencoba mengubah penugasan produk siapa pun, termasuk dirinya sendiri THEN the system SHALL membalas 403.
+5. IF staff non-admin mencoba mengubah penugasan produk siapa pun, termasuk dirinya sendiri THEN the system SHALL membalas 403. Staff dengan `is_admin` = true mengikuti hak admin.
 6. WHEN admin menambah atau mengubah personnel THEN the system SHALL mewajibkan email unik (huruf kecil) yang berakhiran `@berca.co.id`.
 7. IF perubahan role, `is_admin`, atau status aktif akan menyebabkan tidak ada admin aktif THEN the system SHALL menolak perubahan tersebut.
 8. WHEN pengguna membuka halaman Tim THEN the system SHALL menampilkan semua personnel aktif beserta jabatan dan produk yang dipegang, dan admin dapat menampilkan personnel nonaktif.
 9. WHEN pengguna membuka Profil Saya THEN the system SHALL menampilkan profilnya dalam mode read-only.
+10. IF personnel sudah tertaut ke akun login (`user_id` terisi) THEN the system SHALL menolak perubahan email dengan status 409.
 
 ### Requirement 4: Master data (divisi, produk, customer, sales)
 
@@ -82,8 +83,8 @@ Konvensi dokumen ini:
 
 #### Acceptance Criteria
 
-1. The system SHALL menyediakan sales division hasil seed: ERI, CI, FSI, ISD, dan CME, dan admin dapat menambah atau mengubahnya.
-2. The system SHALL menyediakan daftar produk hasil seed, dan manager atau admin dapat menambah produk, mengubah nama atau warnanya, dan menonaktifkannya.
+1. The system SHALL menyediakan sales division hasil seed: ERI, CI, FSI, ISD, dan CME, dengan `name` sama dengan `code`, dan admin dapat menambah atau mengubahnya.
+2. The system SHALL memulai daftar produk dalam keadaan kosong, dan manager atau admin dapat menambah produk, mengubah nama atau warnanya, menonaktifkannya, dan menghapusnya.
 3. WHILE produk nonaktif, the system SHALL tidak menampilkannya sebagai pilihan baru, tetapi tetap menampilkannya pada data lama.
 4. WHEN pengguna mengetik di combobox customer atau sales THEN the system SHALL menampilkan maksimal 20 entri yang cocok berdasarkan `normalized_name`, dengan input pencarian dipotong maksimal 50 byte.
 5. WHEN tidak ada entri yang cocok THEN the system SHALL menawarkan opsi "Tambah baru" yang bisa dipakai semua role.
@@ -92,6 +93,8 @@ Konvensi dokumen ini:
 8. WHEN pengguna membuat sales baru THEN the system SHALL mewajibkan pemilihan sales division.
 9. WHEN admin me-rename customer atau sales THEN the system SHALL memperbarui `name` dan `normalized_name`, dan IF hasilnya bentrok dengan entri lain THEN the system SHALL menolak rename dan menyarankan merge.
 10. WHEN admin me-merge entri A ke entri B THEN the system SHALL memindahkan semua relasi dari A ke B, menghapus A, dan mencatat audit dalam satu `db.batch()`.
+11. WHEN manager atau admin menghapus produk yang tidak dipakai di penugasan, project, atau sertifikasi THEN the system SHALL menghapusnya permanen dan mencatat snapshot di `audit_log`, dan IF produk masih dipakai THEN the system SHALL membalas 409 dan menyarankan melepas penugasan atau menonaktifkan produk.
+12. IF penonaktifan produk akan membuat staff aktif yang memegangnya tidak punya produk aktif lagi THEN the system SHALL membalas 409 dan menyebut nama staff tersebut.
 
 ### Requirement 5: Funnel (project)
 

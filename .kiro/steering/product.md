@@ -45,7 +45,7 @@ Role (`staff`/`manager`) dan `is_admin` adalah atribut terpisah. Admin bisa ber-
 ## Aturan bisnis inti
 
 - Login hanya dengan akun Google `@berca.co.id` yang terdaftar dan aktif di tabel `personnel`.
-- Staff wajib memegang minimal 1 produk. Penugasan produk hanya diatur oleh manager dan admin.
+- Staff wajib memegang minimal 1 produk. Penugasan produk hanya diatur oleh manager dan admin. Daftar produk mulai kosong dan dikelola lewat dashboard.
 - Pilihan produk di project hanya produk yang sedang dipegang pemilik project. Produk lama yang sudah dilepas boleh tetap ada di project lama.
 - Customer dan sales boleh dibuat siapa pun lewat "cari atau tambah baru". Duplikat dicegah lewat `normalized_name`.
 - Close Won dan Close Lost saling eksklusif. Satu stage hanya tercatat sekali per project.
@@ -58,7 +58,7 @@ Role (`staff`/`manager`) dan `is_admin` adalah atribut terpisah. Admin bisa ber-
 
 | Nama                  | Email                        | Role          | Catatan                                       |
 | --------------------- | ---------------------------- | ------------- | --------------------------------------------- |
-| Rizki Roihan Soeharto | rizki.soeharto@berca.co.id   | staff + admin | Seed. Produk: VMware by Broadcom, Check Point |
+| Rizki Roihan Soeharto | rizki.soeharto@berca.co.id   | staff + admin | Seed. Produk diatur lewat dashboard           |
 | Rizki Ardiansyah      | rizki.ardiansyah@berca.co.id | manager       | Seed                                          |
 
 TPS lain dari sheet ditambahkan admin lewat UI (email belum diketahui): M. Syawalludin, Zoni Chandra, Sandika Virgo (panggilan "Virgo"), B Gunawan, Endra YP, Imam CS, M. Adenan.
