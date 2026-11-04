@@ -529,7 +529,9 @@ Aturan:
 - `is_closed` = ada event `close_won` atau `close_lost`.
 - `close_won` dan `close_lost` saling eksklusif.
 - Setelah close, stage non-final ditolak sampai event close dihapus.
-- Setiap penulisan stage memperbarui cache `projects` dan `updated_at` di `db.batch()` yang sama.
+- Tanggal stage penutup tidak boleh lebih awal dari tanggal stage lain mana pun, dan tanggal stage non-final tidak boleh diubah menjadi sesudah tanggal stage penutup. Pelanggaran dibalas 409. Tanggal yang sama boleh, karena stage penutup menang lewat `order`. Dengan aturan ini project closed selalu ber-`current_stage` stage penutupnya.
+- Setiap penulisan stage memperbarui cache `projects` dan `updated_at` di `db.batch()` yang sama. Cache dihitung di SQL dari baris `project_stages` di dalam statement UPDATE batch itu, bukan dari daftar yang dibaca sebelum batch, supaya request bersamaan tetap menghasilkan cache yang benar.
+- Indeks unik parsial `project_stages(project_id) WHERE stage IN ('close_won', 'close_lost')` menjamin paling banyak satu stage penutup per project. Pelanggarannya dibalas 409.
 
 ## Authorization Matrix
 
@@ -606,6 +608,8 @@ Definisi ini akan disalin ke `docs/metrics.md` di Task 8 dan dikunci dengan test
 | POC terlalu lama  | POC aktif dan Aging POC > `poc_warn_days`                                   |
 
 First Activity dan Last Update dihitung di SQL (subquery `MIN`/`MAX`) supaya daftar Funnel bisa di-sort dan di-filter server-side. Selisih hari dihitung dengan helper di `shared/dates.ts`.
+
+Di tampilan, project basi disebut **Perlu diupdate**. Kata "basi" tidak dipakai di UI. Filter Status di Funnel punya nilai `needs_update` (label "Perlu diupdate") yang menampilkan project open dengan Days Since Update > `stale_days`. Sort `stale_desc` menaruh project open di atas project closed, lalu Last Update paling lama.
 
 **Produktivitas:** jumlah aktivitas per TPS per minggu (minggu dimulai Senin, Asia/Jakarta). Untuk bulan tertentu, yang dihitung adalah minggu-minggu yang beririsan dengan bulan itu. Untuk ALL, 12 minggu terakhir.
 
