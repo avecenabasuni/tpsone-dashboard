@@ -161,3 +161,74 @@ export const salesPeople = sqliteTable(
 
 export type Customer = typeof customers.$inferSelect;
 export type SalesPerson = typeof salesPeople.$inferSelect;
+
+/**
+ * Project (peluang penjualan) di satu customer dengan satu TPS pemilik.
+ * `current_stage` dan `is_closed` adalah cache dari `project_stages` (Task 5),
+ * diperbarui di batch yang sama dengan penulisan stage. Total BANT tidak
+ * disimpan. Hapus = soft delete (`deleted_at`).
+ */
+export const projects = sqliteTable(
+  "projects",
+  {
+    id: text("id").primaryKey(),
+    customerId: text("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => personnel.id),
+    salesPersonId: text("sales_person_id").references(() => salesPeople.id),
+    salesDivisionId: text("sales_division_id").references(
+      () => salesDivisions.id,
+    ),
+    dealValueIdr: integer("deal_value_idr").notNull().default(0),
+    bantBudget: integer("bant_budget").notNull().default(0),
+    bantAuthority: integer("bant_authority").notNull().default(0),
+    bantNeed: integer("bant_need").notNull().default(0),
+    bantTimeline: integer("bant_timeline").notNull().default(0),
+    priority: text("priority", { enum: ["high", "medium", "low"] }),
+    pocDecision: text("poc_decision", {
+      enum: ["pending", "approved", "rejected"],
+    }),
+    pocStart: text("poc_start"),
+    pocEnd: text("poc_end"),
+    notes: text("notes"),
+    currentStage: text("current_stage"),
+    isClosed: integer("is_closed", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => personnel.id),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+    deletedAt: integer("deleted_at"),
+  },
+  (table) => [
+    index("projects_owner_idx").on(table.ownerId),
+    index("projects_customer_idx").on(table.customerId),
+    index("projects_closed_deleted_idx").on(table.isClosed, table.deletedAt),
+  ],
+);
+
+/** Produk sebuah project. Bundle = 2 produk atau lebih. */
+export const projectProducts = sqliteTable(
+  "project_products",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id),
+    productId: text("product_id")
+      .notNull()
+      .references(() => products.id),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.productId] }),
+    // Dipakai filter produk di Funnel dan pengecekan produk terpakai.
+    index("project_products_product_idx").on(table.productId),
+  ],
+);
+
+export type Project = typeof projects.$inferSelect;
+export type NewProject = typeof projects.$inferInsert;

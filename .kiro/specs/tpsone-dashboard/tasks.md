@@ -191,7 +191,7 @@ Catatan eksekusi:
   - [ ] 4.3 Buat komponen `EntityCombobox`
     - Berbasis shadcn Command + Popover: debounce pencarian, daftar entri mirip, dan opsi "Tambah baru" (untuk sales, sekaligus memilih divisi).
     - _Requirements: 4.4, 4.5_
-  - [ ] 4.4 Buat service dan route project
+  - [x] 4.4 Buat service dan route project
     - Tabel `projects` dan `project_products`.
     - Create: staff → owner = dirinya. Manager/admin → owner wajib staff aktif. Produk wajib ≥ 1 dan semuanya sedang dipegang owner.
     - Update: produk yang sudah ada boleh dipertahankan walaupun sudah dilepas, tetapi produk baru wajib dipegang owner. Policy `canEditProject`.

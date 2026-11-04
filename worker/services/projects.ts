@@ -1,0 +1,593 @@
+// Service project (funnel).
+//
+// Aturan utama:
+// - Staff membuat project atas namanya sendiri. Manager dan admin wajib memilih
+//   pemilik dari personnel aktif ber-role `staff`.
+// - Produk baru wajib aktif dan sedang dipegang pemilik. Produk lama yang
+//   sudah dilepas boleh tetap ada saat update.
+// - Ubah dan hapus lewat `canEditProject`. Hapus = soft delete.
+// - Project, produk, dan audit ditulis dalam satu `db.batch()`.
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  type SQL,
+  sql,
+} from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
+import { bantTotal } from "../../shared/bant";
+import { normalizeName } from "../../shared/normalize";
+import type {
+  ProjectCreateInput,
+  ProjectListQuery,
+  ProjectUpdateInput,
+} from "../../shared/schemas/project";
+import type {
+  Actor,
+  PersonnelProduct,
+  ProjectListResponse,
+  ProjectView,
+} from "../../shared/types";
+import { chunkRows } from "../db/bulk";
+import { type Db, schema } from "../db/client";
+import { containsLike } from "../db/like";
+import type { NewProject, Project } from "../db/schema";
+import { AppError } from "../errors";
+import { canAssignOwner, canEditProject, canManageAllRecords } from "../policy";
+import { auditStatement } from "./audit";
+import type { ServiceCtx } from "./context";
+
+const {
+  customers,
+  personnel,
+  personnelProducts,
+  products,
+  projectProducts,
+  projects,
+  salesDivisions,
+  salesPeople,
+} = schema;
+
+type Statements = [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]];
+
+const PRODUCTS_NOT_HELD =
+  "Produk harus aktif dan sedang dipegang pemilik project.";
+
+function invalid(field: string, message: string): AppError {
+  return new AppError("validation", "Input tidak valid", { [field]: message });
+}
+
+/** Project beserta nama customer, pemilik, sales, dan divisi. */
+function selectProjects(db: Db) {
+  return db
+    .select({
+      project: projects,
+      customerName: customers.name,
+      ownerFullName: personnel.fullName,
+      ownerShortName: personnel.shortName,
+      salesName: salesPeople.name,
+      divisionCode: salesDivisions.code,
+    })
+    .from(projects)
+    .innerJoin(customers, eq(customers.id, projects.customerId))
+    .innerJoin(personnel, eq(personnel.id, projects.ownerId))
+    .leftJoin(salesPeople, eq(salesPeople.id, projects.salesPersonId))
+    .leftJoin(salesDivisions, eq(salesDivisions.id, projects.salesDivisionId));
+}
+
+type ProjectRow = Awaited<ReturnType<typeof selectProjects>>[number];
+type ProjectProductRow = PersonnelProduct & { projectId: string };
+
+/** Produk untuk sekumpulan project. Satu query, tanpa N+1. */
+async function selectProjectProducts(
+  db: Db,
+  projectIds: string[],
+): Promise<Map<string, PersonnelProduct[]>> {
+  const grouped = new Map<string, PersonnelProduct[]>();
+  // Satu parameter per id. Ukuran halaman maksimal 100, jadi tetap dipecah
+  // supaya aman dari batas 100 bound parameter D1.
+  for (const chunk of chunkRows(projectIds, 1)) {
+    const rows: ProjectProductRow[] = await db
+      .select({
+        projectId: projectProducts.projectId,
+        id: products.id,
+        name: products.name,
+        color: products.color,
+        active: products.active,
+      })
+      .from(projectProducts)
+      .innerJoin(products, eq(products.id, projectProducts.productId))
+      .where(inArray(projectProducts.projectId, chunk))
+      .orderBy(asc(products.name));
+    for (const { projectId, ...product } of rows) {
+      const bucket = grouped.get(projectId);
+      if (bucket) {
+        bucket.push(product);
+      } else {
+        grouped.set(projectId, [product]);
+      }
+    }
+  }
+  return grouped;
+}
+
+function toView(
+  row: ProjectRow,
+  productList: PersonnelProduct[],
+  actor: Actor,
+): ProjectView {
+  const p = row.project;
+  return {
+    id: p.id,
+    customer: { id: p.customerId, name: row.customerName },
+    owner: {
+      id: p.ownerId,
+      full_name: row.ownerFullName,
+      short_name: row.ownerShortName,
+    },
+    sales_person:
+      p.salesPersonId && row.salesName !== null
+        ? { id: p.salesPersonId, name: row.salesName }
+        : null,
+    sales_division:
+      p.salesDivisionId && row.divisionCode !== null
+        ? { id: p.salesDivisionId, code: row.divisionCode }
+        : null,
+    products: productList,
+    product_ids: productList.map((product) => product.id),
+    is_bundle: productList.length >= 2,
+    deal_value_idr: p.dealValueIdr,
+    bant_budget: p.bantBudget,
+    bant_authority: p.bantAuthority,
+    bant_need: p.bantNeed,
+    bant_timeline: p.bantTimeline,
+    bant_total: bantTotal({
+      bant_budget: p.bantBudget,
+      bant_authority: p.bantAuthority,
+      bant_need: p.bantNeed,
+      bant_timeline: p.bantTimeline,
+    }),
+    priority: p.priority,
+    poc_decision: p.pocDecision,
+    poc_start: p.pocStart,
+    poc_end: p.pocEnd,
+    notes: p.notes,
+    current_stage: p.currentStage,
+    is_closed: p.isClosed,
+    can_edit: canEditProject(actor, p),
+    created_at: p.createdAt,
+    updated_at: p.updatedAt,
+  };
+}
+
+/** Project yang belum dihapus. Project terhapus dibalas 404. */
+async function loadActiveProject(db: Db, id: string): Promise<Project> {
+  const row = await db.query.projects.findFirst({
+    where: and(eq(projects.id, id), isNull(projects.deletedAt)),
+  });
+  if (!row) {
+    throw new AppError("not_found", "Project tidak ditemukan.");
+  }
+  return row;
+}
+
+/** Detail project (belum termasuk stage dan aktivitas, ditambah di Task 5-6). */
+export async function getProject(
+  ctx: ServiceCtx,
+  id: string,
+): Promise<ProjectView> {
+  const [row] = await selectProjects(ctx.db)
+    .where(and(eq(projects.id, id), isNull(projects.deletedAt)))
+    .limit(1);
+  if (!row) {
+    throw new AppError("not_found", "Project tidak ditemukan.");
+  }
+  const productMap = await selectProjectProducts(ctx.db, [id]);
+  return toView(row, productMap.get(id) ?? [], ctx.actor);
+}
+
+function orderFor(sort: ProjectListQuery["sort"]): SQL[] {
+  switch (sort) {
+    case "created_desc":
+      return [desc(projects.createdAt), desc(projects.id)];
+    case "customer_asc":
+      return [asc(customers.name), desc(projects.updatedAt)];
+    case "deal_value_desc":
+      return [desc(projects.dealValueIdr), desc(projects.updatedAt)];
+    default:
+      return [desc(projects.updatedAt), desc(projects.id)];
+  }
+}
+
+/** Daftar project dengan filter, sort, dan pagination server-side. */
+export async function listProjects(
+  ctx: ServiceCtx,
+  query: ProjectListQuery,
+): Promise<ProjectListResponse> {
+  const term = query.q ? normalizeName(query.q) : "";
+  const where = and(
+    isNull(projects.deletedAt),
+    query.tps ? eq(projects.ownerId, query.tps) : undefined,
+    query.division ? eq(projects.salesDivisionId, query.division) : undefined,
+    query.status ? eq(projects.isClosed, query.status === "closed") : undefined,
+    query.product
+      ? exists(
+          ctx.db
+            .select({ one: sql`1` })
+            .from(projectProducts)
+            .where(
+              and(
+                eq(projectProducts.projectId, projects.id),
+                eq(projectProducts.productId, query.product),
+              ),
+            ),
+        )
+      : undefined,
+    term ? containsLike(customers.normalizedName, term) : undefined,
+  );
+
+  const [totalRow] = await ctx.db
+    .select({ value: count() })
+    .from(projects)
+    .innerJoin(customers, eq(customers.id, projects.customerId))
+    .where(where);
+  const total = totalRow?.value ?? 0;
+
+  const rows = await selectProjects(ctx.db)
+    .where(where)
+    .orderBy(...orderFor(query.sort))
+    .limit(query.page_size)
+    .offset((query.page - 1) * query.page_size);
+  const productMap = await selectProjectProducts(
+    ctx.db,
+    rows.map((row) => row.project.id),
+  );
+
+  return {
+    items: rows.map((row) =>
+      toView(row, productMap.get(row.project.id) ?? [], ctx.actor),
+    ),
+    total,
+    page: query.page,
+    page_size: query.page_size,
+  };
+}
+
+/** Pemilik project wajib personnel aktif ber-role `staff`. */
+async function assertOwnerEligible(db: Db, ownerId: string): Promise<void> {
+  const owner = await db.query.personnel.findFirst({
+    where: eq(personnel.id, ownerId),
+  });
+  if (!owner || !owner.active || owner.role !== "staff") {
+    throw invalid("owner_id", "Pemilik project harus staff aktif.");
+  }
+}
+
+async function assertCustomerExists(db: Db, customerId: string) {
+  const row = await db.query.customers.findFirst({
+    where: eq(customers.id, customerId),
+  });
+  if (!row) {
+    throw invalid("customer_id", "Customer tidak ditemukan.");
+  }
+}
+
+async function loadSalesDivisionId(
+  db: Db,
+  salesPersonId: string,
+): Promise<string> {
+  const row = await db.query.salesPeople.findFirst({
+    where: eq(salesPeople.id, salesPersonId),
+  });
+  if (!row) {
+    throw invalid("sales_person_id", "Sales tidak ditemukan.");
+  }
+  return row.divisionId;
+}
+
+async function assertDivisionExists(db: Db, divisionId: string) {
+  const row = await db.query.salesDivisions.findFirst({
+    where: eq(salesDivisions.id, divisionId),
+  });
+  if (!row) {
+    throw invalid("sales_division_id", "Divisi tidak ditemukan.");
+  }
+}
+
+/** Semua produk wajib aktif dan sedang dipegang `ownerId`. */
+async function assertProductsHeldByOwner(
+  db: Db,
+  ownerId: string,
+  productIds: string[],
+): Promise<void> {
+  if (productIds.length === 0) {
+    return;
+  }
+  const held = await db
+    .select({ id: products.id })
+    .from(personnelProducts)
+    .innerJoin(products, eq(products.id, personnelProducts.productId))
+    .where(
+      and(
+        eq(personnelProducts.personnelId, ownerId),
+        eq(products.active, true),
+        inArray(products.id, productIds),
+      ),
+    );
+  if (held.length !== productIds.length) {
+    throw invalid("product_ids", PRODUCTS_NOT_HELD);
+  }
+}
+
+/** Insert relasi produk, dipecah supaya tiap query di bawah 100 parameter. */
+function insertProductLinks(db: Db, projectId: string, productIds: string[]) {
+  const rows = productIds.map((productId) => ({ projectId, productId }));
+  return chunkRows(rows, 2).map((chunk) =>
+    db.insert(projectProducts).values(chunk),
+  );
+}
+
+export async function createProject(
+  ctx: ServiceCtx,
+  input: ProjectCreateInput,
+): Promise<ProjectView> {
+  // Staff: pemilik selalu dirinya, apa pun nilai yang dikirim client.
+  let ownerId = ctx.actor.personnelId;
+  if (canManageAllRecords(ctx.actor)) {
+    if (!input.owner_id) {
+      throw invalid("owner_id", "Pemilik project wajib dipilih.");
+    }
+    ownerId = input.owner_id;
+  }
+  await assertOwnerEligible(ctx.db, ownerId);
+  await assertCustomerExists(ctx.db, input.customer_id);
+  await assertProductsHeldByOwner(ctx.db, ownerId, input.product_ids);
+
+  const salesPersonId = input.sales_person_id ?? null;
+  const salesDivisionFromSales = salesPersonId
+    ? await loadSalesDivisionId(ctx.db, salesPersonId)
+    : null;
+  let salesDivisionId = salesDivisionFromSales;
+  if (input.sales_division_id !== undefined) {
+    salesDivisionId = input.sales_division_id;
+    if (salesDivisionId) {
+      await assertDivisionExists(ctx.db, salesDivisionId);
+    }
+  }
+
+  const id = crypto.randomUUID();
+  const row: NewProject = {
+    id,
+    customerId: input.customer_id,
+    ownerId,
+    salesPersonId,
+    salesDivisionId,
+    dealValueIdr: input.deal_value_idr,
+    bantBudget: input.bant_budget,
+    bantAuthority: input.bant_authority,
+    bantNeed: input.bant_need,
+    bantTimeline: input.bant_timeline,
+    priority: input.priority ?? null,
+    pocDecision: input.poc_decision ?? null,
+    pocStart: input.poc_start ?? null,
+    pocEnd: input.poc_end ?? null,
+    notes: input.notes ?? null,
+    currentStage: null,
+    isClosed: false,
+    createdBy: ctx.actor.personnelId,
+    createdAt: ctx.now,
+    updatedAt: ctx.now,
+    deletedAt: null,
+  };
+
+  await ctx.db.batch([
+    ctx.db.insert(projects).values(row),
+    ...insertProductLinks(ctx.db, id, input.product_ids),
+    auditStatement(ctx, "project", id, "create", {
+      after: {
+        customer_id: row.customerId,
+        owner_id: row.ownerId,
+        sales_person_id: row.salesPersonId,
+        sales_division_id: row.salesDivisionId,
+        deal_value_idr: row.dealValueIdr,
+        bant_budget: row.bantBudget,
+        bant_authority: row.bantAuthority,
+        bant_need: row.bantNeed,
+        bant_timeline: row.bantTimeline,
+        priority: row.priority,
+        poc_decision: row.pocDecision,
+        poc_start: row.pocStart,
+        poc_end: row.pocEnd,
+        notes: row.notes,
+        product_ids: input.product_ids,
+      },
+    }),
+  ]);
+  return getProject(ctx, id);
+}
+
+/** Kolom yang bisa diubah lewat PATCH (selain produk). */
+const UPDATABLE = {
+  customer_id: "customerId",
+  owner_id: "ownerId",
+  sales_person_id: "salesPersonId",
+  sales_division_id: "salesDivisionId",
+  deal_value_idr: "dealValueIdr",
+  bant_budget: "bantBudget",
+  bant_authority: "bantAuthority",
+  bant_need: "bantNeed",
+  bant_timeline: "bantTimeline",
+  priority: "priority",
+  poc_decision: "pocDecision",
+  poc_start: "pocStart",
+  poc_end: "pocEnd",
+  notes: "notes",
+} as const satisfies Record<string, keyof NewProject>;
+
+export async function updateProject(
+  ctx: ServiceCtx,
+  id: string,
+  patch: ProjectUpdateInput,
+): Promise<ProjectView> {
+  const current = await loadActiveProject(ctx.db, id);
+  if (!canEditProject(ctx.actor, current)) {
+    throw new AppError(
+      "forbidden",
+      "Anda hanya dapat mengubah project milik sendiri.",
+    );
+  }
+
+  const next: Partial<NewProject> = {};
+
+  if (patch.owner_id !== undefined && patch.owner_id !== current.ownerId) {
+    if (!canAssignOwner(ctx.actor, patch.owner_id)) {
+      throw new AppError(
+        "forbidden",
+        "Hanya manager atau admin yang dapat mengganti pemilik project.",
+      );
+    }
+    await assertOwnerEligible(ctx.db, patch.owner_id);
+    next.ownerId = patch.owner_id;
+  }
+  const ownerId = next.ownerId ?? current.ownerId;
+
+  if (
+    patch.customer_id !== undefined &&
+    patch.customer_id !== current.customerId
+  ) {
+    await assertCustomerExists(ctx.db, patch.customer_id);
+    next.customerId = patch.customer_id;
+  }
+
+  if (
+    patch.sales_person_id !== undefined &&
+    patch.sales_person_id !== current.salesPersonId
+  ) {
+    next.salesPersonId = patch.sales_person_id;
+    // Sales baru mengisi divisi project, kecuali divisi ikut dikirim.
+    if (patch.sales_person_id && patch.sales_division_id === undefined) {
+      next.salesDivisionId = await loadSalesDivisionId(
+        ctx.db,
+        patch.sales_person_id,
+      );
+    } else if (patch.sales_person_id) {
+      await loadSalesDivisionId(ctx.db, patch.sales_person_id);
+    }
+  }
+  if (
+    patch.sales_division_id !== undefined &&
+    patch.sales_division_id !== current.salesDivisionId
+  ) {
+    if (patch.sales_division_id) {
+      await assertDivisionExists(ctx.db, patch.sales_division_id);
+    }
+    next.salesDivisionId = patch.sales_division_id;
+  }
+
+  const simple = [
+    "deal_value_idr",
+    "bant_budget",
+    "bant_authority",
+    "bant_need",
+    "bant_timeline",
+    "priority",
+    "poc_decision",
+    "poc_start",
+    "poc_end",
+    "notes",
+  ] as const;
+  for (const field of simple) {
+    const value = patch[field];
+    const column = UPDATABLE[field];
+    if (value !== undefined && value !== current[column]) {
+      (next as Record<string, unknown>)[column] = value;
+    }
+  }
+
+  // Produk: yang sudah ada boleh dipertahankan walaupun sudah dilepas atau
+  // nonaktif. Produk baru wajib aktif dan dipegang pemilik.
+  let added: string[] = [];
+  let removed: string[] = [];
+  if (patch.product_ids !== undefined) {
+    const existing = await ctx.db
+      .select({ productId: projectProducts.productId })
+      .from(projectProducts)
+      .where(eq(projectProducts.projectId, id));
+    const existingSet = new Set(existing.map((row) => row.productId));
+    const requestedSet = new Set(patch.product_ids);
+    added = patch.product_ids.filter((pid) => !existingSet.has(pid));
+    removed = [...existingSet].filter((pid) => !requestedSet.has(pid));
+    await assertProductsHeldByOwner(ctx.db, ownerId, added);
+  }
+
+  const before: Record<string, unknown> = {};
+  const after: Record<string, unknown> = {};
+  for (const [field, column] of Object.entries(UPDATABLE)) {
+    if (column in next) {
+      before[field] = current[column];
+      after[field] = next[column];
+    }
+  }
+  const changes: Record<string, unknown> = { before, after };
+  if (added.length > 0 || removed.length > 0) {
+    changes.product_ids = { added, removed };
+  }
+  if (
+    Object.keys(next).length === 0 &&
+    added.length === 0 &&
+    removed.length === 0
+  ) {
+    return getProject(ctx, id);
+  }
+
+  const statements: Statements = [
+    ctx.db
+      .update(projects)
+      .set({ ...next, updatedAt: ctx.now })
+      .where(eq(projects.id, id)),
+    auditStatement(ctx, "project", id, "update", changes),
+  ];
+  for (const chunk of chunkRows(removed, 2)) {
+    statements.push(
+      ctx.db
+        .delete(projectProducts)
+        .where(
+          and(
+            eq(projectProducts.projectId, id),
+            inArray(projectProducts.productId, chunk),
+          ),
+        ),
+    );
+  }
+  statements.push(...insertProductLinks(ctx.db, id, added));
+  await ctx.db.batch(statements);
+  return getProject(ctx, id);
+}
+
+/** Soft delete: `deleted_at` diisi. Snapshot dicatat di audit. */
+export async function deleteProject(
+  ctx: ServiceCtx,
+  id: string,
+): Promise<{ id: string }> {
+  const current = await loadActiveProject(ctx.db, id);
+  if (!canEditProject(ctx.actor, current)) {
+    throw new AppError(
+      "forbidden",
+      "Anda hanya dapat menghapus project milik sendiri.",
+    );
+  }
+  const snapshot = await getProject(ctx, id);
+  await ctx.db.batch([
+    ctx.db
+      .update(projects)
+      .set({ deletedAt: ctx.now })
+      .where(eq(projects.id, id)),
+    auditStatement(ctx, "project", id, "delete", { snapshot }),
+  ]);
+  return { id };
+}

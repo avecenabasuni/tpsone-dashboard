@@ -79,6 +79,43 @@ export type SalesPersonView = {
   updated_at: number;
 };
 
+/** Project untuk tabel Funnel dan detail. Nilai turunan dihitung server. */
+export type ProjectView = {
+  id: string;
+  customer: { id: string; name: string };
+  owner: { id: string; full_name: string; short_name: string };
+  sales_person: { id: string; name: string } | null;
+  sales_division: { id: string; code: string } | null;
+  products: PersonnelProduct[];
+  product_ids: string[];
+  is_bundle: boolean;
+  deal_value_idr: number;
+  bant_budget: number;
+  bant_authority: number;
+  bant_need: number;
+  bant_timeline: number;
+  bant_total: number;
+  priority: "high" | "medium" | "low" | null;
+  poc_decision: "pending" | "approved" | "rejected" | null;
+  poc_start: string | null;
+  poc_end: string | null;
+  notes: string | null;
+  current_stage: string | null;
+  is_closed: boolean;
+  /** Actor boleh mengubah dan menghapus project ini. */
+  can_edit: boolean;
+  created_at: number;
+  updated_at: number;
+};
+
+/** Respons `GET /api/projects`. */
+export type ProjectListResponse = {
+  items: ProjectView[];
+  total: number;
+  page: number;
+  page_size: number;
+};
+
 /** Hasil find-or-create: `created = false` jika entri lama dipakai. */
 export type FindOrCreateResult<T> = { item: T; created: boolean };
 

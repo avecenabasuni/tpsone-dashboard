@@ -23,6 +23,32 @@ export function canManageSettings(actor: Actor): boolean {
   return actor.isAdmin;
 }
 
+/**
+ * Kelola data bisnis milik siapa pun (project, stage, aktivitas, sertifikasi):
+ * manager atau admin.
+ */
+export function canManageAllRecords(actor: Actor): boolean {
+  return actor.role === "manager" || actor.isAdmin;
+}
+
+/** Ubah atau hapus project: pemilik, manager, atau admin. */
+export function canEditProject(
+  actor: Actor,
+  project: { ownerId: string },
+): boolean {
+  return canManageAllRecords(actor) || project.ownerId === actor.personnelId;
+}
+
+/** Tetapkan pemilik project. Staff non-admin hanya boleh dirinya sendiri. */
+export function canAssignOwner(actor: Actor, personnelId: string): boolean {
+  return canManageAllRecords(actor) || personnelId === actor.personnelId;
+}
+
+/** Rename dan merge customer/sales: hanya admin. */
+export function canRenameOrMergeMaster(actor: Actor): boolean {
+  return actor.isAdmin;
+}
+
 /** Kelola divisi penjualan: hanya admin. */
 export function canManageDivisions(actor: Actor): boolean {
   return actor.isAdmin;

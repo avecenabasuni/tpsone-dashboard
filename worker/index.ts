@@ -9,6 +9,7 @@ import { divisionRoutes } from "./routes/divisions";
 import { meRoutes } from "./routes/me";
 import { personnelRoutes } from "./routes/personnel";
 import { productRoutes } from "./routes/products";
+import { projectRoutes } from "./routes/projects";
 import { salesPeopleRoutes } from "./routes/sales-people";
 
 const app = new Hono<AppEnv>().basePath("/api");
@@ -53,7 +54,8 @@ const routes = app
   .route("/products", productRoutes)
   .route("/divisions", divisionRoutes)
   .route("/customers", customerRoutes)
-  .route("/sales-people", salesPeopleRoutes);
+  .route("/sales-people", salesPeopleRoutes)
+  .route("/projects", projectRoutes);
 
 export type AppType = typeof routes;
 
