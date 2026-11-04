@@ -16,6 +16,7 @@ import { Route as AuthedActivitiesRouteImport } from './routes/_authed/activitie
 import { Route as AuthedCertificationsRouteImport } from './routes/_authed/certifications'
 import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
 import { Route as AuthedFunnelRouteImport } from './routes/_authed/funnel'
+import { Route as AuthedMeRouteImport } from './routes/_authed/me'
 import { Route as AuthedProfileRouteImport } from './routes/_authed/profile'
 import { Route as AuthedSettingsRouteImport } from './routes/_authed/settings'
 import { Route as AuthedTeamRouteImport } from './routes/_authed/team'
@@ -54,6 +55,11 @@ const AuthedFunnelRoute = AuthedFunnelRouteImport.update({
   path: '/funnel',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedMeRoute = AuthedMeRouteImport.update({
+  id: '/me',
+  path: '/me',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedProfileRoute = AuthedProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -77,6 +83,7 @@ export interface FileRoutesByFullPath {
   '/certifications': typeof AuthedCertificationsRoute
   '/dashboard': typeof AuthedDashboardRoute
   '/funnel': typeof AuthedFunnelRoute
+  '/me': typeof AuthedMeRoute
   '/profile': typeof AuthedProfileRoute
   '/settings': typeof AuthedSettingsRoute
   '/team': typeof AuthedTeamRoute
@@ -87,6 +94,7 @@ export interface FileRoutesByTo {
   '/certifications': typeof AuthedCertificationsRoute
   '/dashboard': typeof AuthedDashboardRoute
   '/funnel': typeof AuthedFunnelRoute
+  '/me': typeof AuthedMeRoute
   '/profile': typeof AuthedProfileRoute
   '/settings': typeof AuthedSettingsRoute
   '/team': typeof AuthedTeamRoute
@@ -100,6 +108,7 @@ export interface FileRoutesById {
   '/_authed/certifications': typeof AuthedCertificationsRoute
   '/_authed/dashboard': typeof AuthedDashboardRoute
   '/_authed/funnel': typeof AuthedFunnelRoute
+  '/_authed/me': typeof AuthedMeRoute
   '/_authed/profile': typeof AuthedProfileRoute
   '/_authed/settings': typeof AuthedSettingsRoute
   '/_authed/team': typeof AuthedTeamRoute
@@ -114,6 +123,7 @@ export interface FileRouteTypes {
     | '/certifications'
     | '/dashboard'
     | '/funnel'
+    | '/me'
     | '/profile'
     | '/settings'
     | '/team'
@@ -124,6 +134,7 @@ export interface FileRouteTypes {
     | '/certifications'
     | '/dashboard'
     | '/funnel'
+    | '/me'
     | '/profile'
     | '/settings'
     | '/team'
@@ -136,6 +147,7 @@ export interface FileRouteTypes {
     | '/_authed/certifications'
     | '/_authed/dashboard'
     | '/_authed/funnel'
+    | '/_authed/me'
     | '/_authed/profile'
     | '/_authed/settings'
     | '/_authed/team'
@@ -198,6 +210,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedFunnelRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/me': {
+      id: '/_authed/me'
+      path: '/me'
+      fullPath: '/me'
+      preLoaderRoute: typeof AuthedMeRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/profile': {
       id: '/_authed/profile'
       path: '/profile'
@@ -227,6 +246,7 @@ interface AuthedRouteChildren {
   AuthedCertificationsRoute: typeof AuthedCertificationsRoute
   AuthedDashboardRoute: typeof AuthedDashboardRoute
   AuthedFunnelRoute: typeof AuthedFunnelRoute
+  AuthedMeRoute: typeof AuthedMeRoute
   AuthedProfileRoute: typeof AuthedProfileRoute
   AuthedSettingsRoute: typeof AuthedSettingsRoute
   AuthedTeamRoute: typeof AuthedTeamRoute
@@ -238,6 +258,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedCertificationsRoute: AuthedCertificationsRoute,
   AuthedDashboardRoute: AuthedDashboardRoute,
   AuthedFunnelRoute: AuthedFunnelRoute,
+  AuthedMeRoute: AuthedMeRoute,
   AuthedProfileRoute: AuthedProfileRoute,
   AuthedSettingsRoute: AuthedSettingsRoute,
   AuthedTeamRoute: AuthedTeamRoute,
