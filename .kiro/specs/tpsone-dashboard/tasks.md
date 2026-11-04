@@ -194,7 +194,7 @@ Catatan eksekusi:
   - [x] 4.4 Buat service dan route project
     - Tabel `projects` dan `project_products`.
     - Create: staff → owner = dirinya. Manager/admin → owner wajib staff aktif. Produk wajib ≥ 1 dan semuanya sedang dipegang owner.
-    - Update: produk yang sudah ada boleh dipertahankan walaupun sudah dilepas, tetapi produk baru wajib dipegang owner. Policy `canEditProject`.
+    - Update: produk yang sudah ada boleh dipertahankan walaupun sudah dilepas, tetapi produk baru wajib dipegang owner. Policy `canEditProject`. Aturan ini juga berlaku saat manager atau admin mengganti pemilik: produk lama tetap ada walaupun tidak dipegang pemilik baru.
     - Divisi project diisi dari divisi sales jika tidak dikirim. Deal value integer ≥ 0.
     - Semua penulisan (project + products + audit) dalam satu `db.batch()`. Delete = soft delete.
     - Perluas pengecekan produk terpakai di `DELETE /api/products/:id` agar mencakup `project_products`.

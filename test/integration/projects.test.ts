@@ -331,6 +331,37 @@ describe("PATCH dan DELETE /api/projects/:id", () => {
     expect(body.is_bundle).toBe(true);
   });
 
+  it("manager mengganti pemilik, produk lama tetap ada walau tidak dipegang pemilik baru", async () => {
+    const { veeam, trellix, project } = await seedProject();
+    const other = await createTestActor({ role: "staff" });
+    const rubrik = await insertProduct({
+      name: `Rubrik ${other.actor.shortName}`,
+    });
+    await assignProducts(other.actor.personnelId, [rubrik]);
+    const manager = await createTestActor({ role: "manager" });
+
+    const changed = await api("PATCH", `/projects/${project.id}`, {
+      cookie: manager.cookie,
+      body: { owner_id: other.actor.personnelId },
+    });
+    expect(changed.status).toBe(200);
+    const changedBody = await readJson<ProjectView>(changed);
+    expect(changedBody.owner.id).toBe(other.actor.personnelId);
+    expect(changedBody.product_ids).toEqual([veeam]);
+
+    const addHeld = await api("PATCH", `/projects/${project.id}`, {
+      cookie: manager.cookie,
+      body: { product_ids: [veeam, rubrik] },
+    });
+    expect(addHeld.status).toBe(200);
+
+    const addNotHeld = await api("PATCH", `/projects/${project.id}`, {
+      cookie: manager.cookie,
+      body: { product_ids: [veeam, rubrik, trellix] },
+    });
+    expect(addNotHeld.status).toBe(400);
+  });
+
   it("mengganti sales mengisi ulang divisi dari sales baru", async () => {
     const { staff, project } = await seedProject();
     const sales = await createSales(staff, "Andi", "div_eri");
