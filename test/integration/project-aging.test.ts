@@ -276,6 +276,10 @@ describe("GET /api/projects?status=needs_update", () => {
       stage: "presentation",
       date: jakartaOffset(-20),
     });
+    // Dengan ambang default 14, project ini ikut tersaring.
+    expect(
+      (await listProjects(staff.cookie, "?status=needs_update")).total,
+    ).toBe(1);
     const admin = await createTestActor({ role: "manager", isAdmin: true });
     const patched = await api("PATCH", "/settings", {
       cookie: admin.cookie,
