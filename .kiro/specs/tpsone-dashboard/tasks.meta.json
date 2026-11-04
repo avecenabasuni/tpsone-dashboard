@@ -81,6 +81,35 @@
         "executionId": "69552c85-3f27-4fc4-90ef-daeed69f2f83",
         "chatSessionId": "sess_b6c62dde-ea1e-4d4f-837f-1eca79f3f416",
         "timestamp": 1793704137039
+      },
+      {
+        "executionId": "69552c85-3f27-4fc4-90ef-daeed69f2f83",
+        "chatSessionId": "sess_b6c62dde-ea1e-4d4f-837f-1eca79f3f416",
+        "timestamp": 1793704604647
+      }
+    ],
+    "2.2 Buat schema auth, personnel, dan seed akun awal": [
+      {
+        "executionId": "69552c85-3f27-4fc4-90ef-daeed69f2f83",
+        "chatSessionId": "sess_b6c62dde-ea1e-4d4f-837f-1eca79f3f416",
+        "timestamp": 1793704610887
+      },
+      {
+        "executionId": "69552c85-3f27-4fc4-90ef-daeed69f2f83",
+        "chatSessionId": "sess_b6c62dde-ea1e-4d4f-837f-1eca79f3f416",
+        "timestamp": 1793705313095
+      }
+    ],
+    "2.3 Konfigurasi Better Auth": [
+      {
+        "executionId": "69552c85-3f27-4fc4-90ef-daeed69f2f83",
+        "chatSessionId": "sess_b6c62dde-ea1e-4d4f-837f-1eca79f3f416",
+        "timestamp": 1793705317473
+      },
+      {
+        "executionId": "6d4b4af7-1381-4441-92e4-8285fe942d58",
+        "chatSessionId": "sess_b6c62dde-ea1e-4d4f-837f-1eca79f3f416",
+        "timestamp": 1793705977389
       }
     ]
   }

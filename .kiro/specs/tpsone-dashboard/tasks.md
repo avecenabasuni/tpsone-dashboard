@@ -56,18 +56,18 @@ Catatan eksekusi:
 - [ ] 2. D1, Drizzle, dan login Google @berca.co.id
   - **Objective:** hanya personnel aktif ber-email @berca.co.id yang bisa masuk.
   - **Demo:** login dengan akun berca menampilkan nama dan role. Akun pribadi atau akun berca yang tidak terdaftar ditolak dengan pesan yang jelas.
-  - [-] 2.1 Buat D1 dan siapkan alur migrasi
+  - [x] 2.1 Buat D1 dan siapkan alur migrasi
     - `npx wrangler d1 create tpsone-db`, tambahkan binding `DB` dengan `migrations_dir: "migrations"` di `wrangler.jsonc`, lalu jalankan ulang `wrangler types`.
     - Konfigurasi `drizzle.config.ts` (`dialect: "sqlite"`, `out: "migrations"`, schema dari `worker/db/schema.ts` dan `worker/db/auth-schema.ts`).
     - **[VERIFY]** Pastikan format output `drizzle-kit generate` berupa file `.sql` datar yang dibaca `wrangler d1 migrations apply`. Pin versi drizzle-kit yang cocok di `package.json`.
     - Script: `db:generate`, `db:migrate:local`, `db:migrate:remote`.
     - _Requirements: 15.4_
-  - [ ] 2.2 Buat schema auth, personnel, dan seed akun awal
+  - [x] 2.2 Buat schema auth, personnel, dan seed akun awal
     - **[VERIFY]** Generate tabel Better Auth dengan Better Auth CLI memakai config khusus Node (tanpa binding Workers), lalu simpan di `worker/db/auth-schema.ts`.
     - Tabel `personnel` sesuai `design.md` dan `worker/db/client.ts` (`getDb(env)`).
     - Migrasi seed untuk `rizki.soeharto@berca.co.id` (Rizki Roihan Soeharto, `staff`, `is_admin = 1`) dan `rizki.ardiansyah@berca.co.id` (Rizki Ardiansyah, `manager`, `is_admin = 0`).
     - _Requirements: 2.1, 1.8_
-  - [ ] 2.3 Konfigurasi Better Auth
+  - [x] 2.3 Konfigurasi Better Auth
     - `worker/auth.ts` berisi `createAuth(env)`: adapter Drizzle (sqlite), `baseURL` dari `BETTER_AUTH_URL`, `trustedOrigins`, Google provider dengan `hd: "berca.co.id"`, `prompt: "select_account"`, dan scope `openid email profile`.
     - Aktifkan `account.encryptOAuthTokens: true` dan `session.cookieCache` (5 menit).
     - Mount handler di Hono: `app.on(["GET", "POST"], "/auth/*", (c) => auth.handler(c.req.raw))`.

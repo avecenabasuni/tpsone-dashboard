@@ -27,6 +27,7 @@
   ],
   "vars": {
     "APP_VERSION": "0.1.0",
+    "BETTER_AUTH_URL": "https://tpsone-dashboard.rroihans.id",
     "ALLOWED_DOMAIN": "berca.co.id"
   }
 }

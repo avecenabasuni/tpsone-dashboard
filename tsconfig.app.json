@@ -27,5 +27,5 @@
       "@shared/*": ["./shared/*"]
     }
   },
-  "include": ["src", "shared", "worker-configuration.d.ts"]
+  "include": ["src", "shared", "worker-configuration.d.ts", "worker/env.d.ts"]
 }
