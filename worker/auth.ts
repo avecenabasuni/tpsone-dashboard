@@ -158,6 +158,10 @@ export function createAuth(env: Env) {
         hd: "berca.co.id",
         // Selalu tampilkan pemilih akun Google saat login.
         prompt: "select_account",
+        // Better Auth menambahkan scope default (email, profile, openid) di depan
+        // `scope` di bawah. Opsi ini mematikannya supaya scope tidak duplikat
+        // di URL login. Scope login ditentukan sepenuhnya oleh `scope` di bawah.
+        disableDefaultScope: true,
         // Scope login minimal. Scope read-only Gmail/Calendar ditambahkan nanti
         // saat connect (linkSocial) di task Google Workspace.
         scope: ["openid", "email", "profile"],
