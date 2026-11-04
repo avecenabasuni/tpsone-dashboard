@@ -58,6 +58,7 @@ const SORT_LABELS: Record<ProjectSort, string> = {
   created_desc: "Terbaru dibuat",
   customer_asc: "Customer A-Z",
   deal_value_desc: "Deal value terbesar",
+  stale_desc: "Paling lama tidak diupdate",
 };
 
 function FilterSelect({

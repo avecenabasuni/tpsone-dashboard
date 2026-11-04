@@ -108,6 +108,20 @@ export type ProjectView = {
   notes: string | null;
   current_stage: StageKey | null;
   is_closed: boolean;
+  /** Tanggal stage (dan nanti aktivitas) paling awal. Kosong jika belum ada. */
+  first_activity: string | null;
+  /** Tanggal stage (dan nanti aktivitas) paling baru, fallback tanggal dibuat. */
+  last_update: string;
+  /** Hari sejak `last_update` sampai hari ini (Asia/Jakarta). */
+  days_since_update: number;
+  /** Hari sejak `first_activity` (fallback tanggal dibuat) sampai hari ini. */
+  aging_card: number;
+  /** Hari sejak `poc_start` sampai `poc_end` atau hari ini. Null jika POC belum mulai. */
+  aging_poc: number | null;
+  /** Project open dan `days_since_update` melewati `stale_days`. */
+  is_stale: boolean;
+  /** POC aktif dan `aging_poc` melewati `poc_warn_days`. */
+  is_poc_too_long: boolean;
   /** Actor boleh mengubah dan menghapus project ini. */
   can_edit: boolean;
   created_at: number;

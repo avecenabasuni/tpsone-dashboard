@@ -20,7 +20,15 @@ import {
   sql,
 } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
+import {
+  agingCard,
+  agingPoc,
+  daysSinceUpdate,
+  isPocTooLong,
+  isStale,
+} from "../../shared/aging";
 import { bantTotal } from "../../shared/bant";
+import { type IsoDate, todayJakarta } from "../../shared/dates";
 import { normalizeName } from "../../shared/normalize";
 import {
   isPocRangeValid,
@@ -37,6 +45,7 @@ import type {
   ProjectListResponse,
   ProjectStageView,
   ProjectView,
+  SettingsView,
 } from "../../shared/types";
 import { chunkRows } from "../db/bulk";
 import { type Db, schema } from "../db/client";
@@ -46,6 +55,7 @@ import { AppError } from "../errors";
 import { canAssignOwner, canEditProject, canManageAllRecords } from "../policy";
 import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
+import { loadSettings } from "./settings";
 
 const {
   customers,
@@ -68,7 +78,24 @@ function invalid(field: string, message: string): AppError {
   return new AppError("validation", "Input tidak valid", { [field]: message });
 }
 
-/** Project beserta nama customer, pemilik, sales, dan divisi. */
+/**
+ * Tanggal bisnis Asia/Jakarta dari `created_at` (epoch ms UTC). Jakarta selalu
+ * UTC+7 tanpa DST, jadi cukup menambah 7 jam.
+ */
+const createdDateExpr = sql<string>`date(${projects.createdAt} / 1000, 'unixepoch', '+7 hours')`;
+
+/** Tanggal stage paling awal. Task 6: tambahkan tanggal aktivitas ke subquery ini. */
+const firstActivityExpr = sql<
+  string | null
+>`(SELECT MIN(ps.date) FROM project_stages ps WHERE ps.project_id = ${projects.id})`;
+
+/**
+ * Tanggal stage paling baru, fallback tanggal `created_at`. Task 6: tambahkan
+ * tanggal aktivitas ke subquery ini.
+ */
+const lastUpdateExpr = sql<string>`COALESCE((SELECT MAX(ps.date) FROM project_stages ps WHERE ps.project_id = ${projects.id}), ${createdDateExpr})`;
+
+/** Project beserta nama customer, pemilik, sales, divisi, dan tanggal turunan. */
 function selectProjects(db: Db) {
   return db
     .select({
@@ -78,6 +105,9 @@ function selectProjects(db: Db) {
       ownerShortName: personnel.shortName,
       salesName: salesPeople.name,
       divisionCode: salesDivisions.code,
+      createdDate: createdDateExpr,
+      firstActivity: firstActivityExpr,
+      lastUpdate: lastUpdateExpr,
     })
     .from(projects)
     .innerJoin(customers, eq(customers.id, projects.customerId))
@@ -122,12 +152,25 @@ async function selectProjectProducts(
   return grouped;
 }
 
+/** Konteks aging satu request: hari ini dan ambang dari `app_settings`. */
+type AgingContext = { today: IsoDate; thresholds: SettingsView };
+
+async function loadAgingContext(ctx: ServiceCtx): Promise<AgingContext> {
+  return {
+    today: todayJakarta(ctx.now),
+    thresholds: await loadSettings(ctx.db),
+  };
+}
+
 function toView(
   row: ProjectRow,
   productList: PersonnelProduct[],
   actor: Actor,
+  aging: AgingContext,
 ): ProjectView {
   const p = row.project;
+  const daysSince = daysSinceUpdate(row.lastUpdate, aging.today);
+  const pocAging = agingPoc(p.pocStart, p.pocEnd, aging.today);
   return {
     id: p.id,
     customer: { id: p.customerId, name: row.customerName },
@@ -165,6 +208,23 @@ function toView(
     notes: p.notes,
     current_stage: p.currentStage,
     is_closed: p.isClosed,
+    first_activity: row.firstActivity,
+    last_update: row.lastUpdate,
+    days_since_update: daysSince,
+    aging_card: agingCard(row.firstActivity, row.createdDate, aging.today),
+    aging_poc: pocAging,
+    is_stale: isStale(
+      { isClosed: p.isClosed, daysSinceUpdate: daysSince },
+      aging.thresholds.stale_days,
+    ),
+    is_poc_too_long: isPocTooLong(
+      {
+        currentStage: p.currentStage,
+        isClosed: p.isClosed,
+        agingPoc: pocAging,
+      },
+      aging.thresholds.poc_warn_days,
+    ),
     can_edit: canEditProject(actor, p),
     created_at: p.createdAt,
     updated_at: p.updatedAt,
@@ -217,14 +277,18 @@ export async function getProject(
     throw new AppError("not_found", "Project tidak ditemukan.");
   }
   const productMap = await selectProjectProducts(ctx.db, [id]);
+  const aging = await loadAgingContext(ctx);
   return {
-    ...toView(row, productMap.get(id) ?? [], ctx.actor),
+    ...toView(row, productMap.get(id) ?? [], ctx.actor, aging),
     stages: await loadProjectStages(ctx.db, id),
   };
 }
 
 function orderFor(sort: ProjectListQuery["sort"]): SQL[] {
   switch (sort) {
+    case "stale_desc":
+      // Days Since Update terbesar = Last Update paling lama.
+      return [asc(lastUpdateExpr), desc(projects.id)];
     case "created_desc":
       return [desc(projects.createdAt), desc(projects.id)];
     case "customer_asc":
@@ -247,6 +311,7 @@ export async function listProjects(
     query.tps ? eq(projects.ownerId, query.tps) : undefined,
     query.division ? eq(projects.salesDivisionId, query.division) : undefined,
     query.status ? eq(projects.isClosed, query.status === "closed") : undefined,
+    query.stage ? eq(projects.currentStage, query.stage) : undefined,
     query.product
       ? exists(
           ctx.db
@@ -279,10 +344,11 @@ export async function listProjects(
     ctx.db,
     rows.map((row) => row.project.id),
   );
+  const aging = await loadAgingContext(ctx);
 
   return {
     items: rows.map((row) =>
-      toView(row, productMap.get(row.project.id) ?? [], ctx.actor),
+      toView(row, productMap.get(row.project.id) ?? [], ctx.actor, aging),
     ),
     total,
     page: query.page,

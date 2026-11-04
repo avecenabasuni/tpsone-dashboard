@@ -4,6 +4,7 @@
 // Aturan yang bergantung pada DB (produk dipegang pemilik, pemilik staff
 // aktif, customer dan sales ada) dicek di `worker/services/projects.ts`.
 import { z } from "zod";
+import { STAGE_KEYS } from "../stages";
 import { isoDateSchema } from "./common";
 
 export const PROJECT_PRODUCT_MESSAGE =
@@ -169,13 +170,15 @@ export const PROJECT_SORTS = [
   "created_desc",
   "customer_asc",
   "deal_value_desc",
+  // Days Since Update terbesar dulu, yaitu Last Update paling lama.
+  "stale_desc",
 ] as const;
 export type ProjectSort = (typeof PROJECT_SORTS)[number];
 
 export const PROJECT_STATUSES = ["open", "closed"] as const;
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 
-/** Query `GET /api/projects`. Filter stage dan sort aging ditambahkan di Task 5. */
+/** Query `GET /api/projects`. */
 export const projectListQuerySchema = z.object({
   tps: idSchema("Filter TPS tidak valid.").optional(),
   product: idSchema("Filter produk tidak valid.").optional(),
@@ -183,6 +186,8 @@ export const projectListQuerySchema = z.object({
   status: z
     .enum(PROJECT_STATUSES, { error: "status harus open atau closed." })
     .optional(),
+  /** Filter berdasarkan `current_stage`. */
+  stage: z.enum(STAGE_KEYS, { error: "Stage tidak dikenal." }).optional(),
   q: z
     .string()
     .trim()

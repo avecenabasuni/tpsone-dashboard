@@ -231,7 +231,7 @@ Catatan eksekusi:
   - [x] 5.3 Validasi field POC
     - `poc_end` tidak boleh lebih awal dari `poc_start` (zod refine di schema project).
     - _Requirements: 6.9_
-  - [ ] 5.4 Hitung nilai turunan
+  - [x] 5.4 Hitung nilai turunan
     - Subquery SQL `MIN`/`MAX` untuk First Activity dan Last Update (stage dulu, aktivitas ditambahkan di Task 6). Fungsi `shared/aging.ts` untuk Days Since Update, Aging Card, Aging POC, dan flag basi/POC terlalu lama, dengan ambang dari `app_settings`.
     - Sort dan filter Funnel berdasarkan Days Since Update.
     - _Requirements: 6.10, 6.11_
