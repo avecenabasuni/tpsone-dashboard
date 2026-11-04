@@ -260,7 +260,7 @@ Catatan eksekusi:
   - [x] 6.3 Masukkan aktivitas ke nilai turunan
     - Perluas subquery First Activity dan Last Update agar memperhitungkan aktivitas.
     - _Requirements: 7.6_
-  - [ ] 6.4 Bangun UI aktivitas
+  - [x] 6.4 Bangun UI aktivitas
     - `ActivityQuickAdd` di drawer project dan di halaman Aktivitas. Timeline drawer menggabungkan stage dan aktivitas. Stage di timeline hanya ditampilkan tanpa aksi, karena stage diubah lewat form project (6.7).
     - Halaman Aktivitas: tabel dengan filter TPS, tipe, project, dan rentang tanggal di URL.
     - _Requirements: 6.13, 7.7, 7.8_

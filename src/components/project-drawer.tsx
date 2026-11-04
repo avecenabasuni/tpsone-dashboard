@@ -1,31 +1,19 @@
-import { zodResolver } from "@hookform/resolvers/zod";
-import { todayJakarta } from "@shared/dates";
 import { formatRupiah, formatTanggal } from "@shared/format";
-import {
-  type StageCreateInput,
-  stageCreateSchema,
-} from "@shared/schemas/stage";
-import { STAGES, stageOf } from "@shared/stages";
-import type { ProjectDetailView, ProjectStageView } from "@shared/types";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { ACTIVITY_TYPE_LABELS } from "@shared/schemas/activity";
+import type {
+  ActivityView,
+  ProjectDetailView,
+  ProjectStageView,
+} from "@shared/types";
+import { useQuery } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { ActivityQuickAdd } from "@/components/activity-quick-add";
 import { AgingCell } from "@/components/aging-cell";
-import { ConfirmDialog } from "@/components/confirm-dialog";
 import { BundleBadge, ProductBadge } from "@/components/product-badge";
 import { StageChip } from "@/components/stage-chip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Sheet,
   SheetContent,
@@ -34,15 +22,14 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { api } from "@/lib/api";
-import { errorMessage, toastError, unwrap } from "@/lib/api-error";
+import { activitiesQueryOptions } from "@/lib/activities";
+import { errorMessage } from "@/lib/api-error";
 import { projectDetailQueryOptions } from "@/lib/projects";
-import { queryKeys } from "@/lib/query-keys";
 
 /**
- * Detail project dalam panel samping. Dibuka lewat `?project=<id>`. Aksi stage
- * hanya tampil jika server menandai `can_edit`. Pesan error server (misalnya
- * 409) ditampilkan apa adanya.
+ * Detail project dalam panel samping. Dibuka lewat `?project=<id>`. Stage
+ * diubah lewat form project, sehingga timeline di sini hanya untuk dibaca.
+ * Aktivitas bisa dicatat langsung dari panel ini.
  */
 export function ProjectDrawer({
   projectId,
@@ -116,7 +103,7 @@ function ProjectDrawerBody({ projectId }: { projectId: string }) {
       </SheetHeader>
       <div className="flex flex-col gap-6 px-4 pb-6">
         <ProjectSummary project={project} />
-        <StageTimeline project={project} />
+        <ProjectTimeline project={project} />
       </div>
     </>
   );
@@ -189,117 +176,59 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** Mutasi stage. Setiap keberhasilan memuat ulang detail dan daftar project. */
-function useStageMutations(projectId: string) {
-  const queryClient = useQueryClient();
-  const refresh = () =>
-    queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+type TimelineEntry = { key: string; date: string; node: ReactNode };
 
-  const add = useMutation({
-    mutationFn: (values: StageCreateInput) =>
-      unwrap(
-        api.api.projects[":id"].stages.$post({
-          param: { id: projectId },
-          json: values,
-        }),
-      ),
-    onSuccess: async () => {
-      toast.success("Stage ditambahkan.");
-      await refresh();
-    },
-    onError: toastError,
-  });
-
-  const updateDate = useMutation({
-    mutationFn: ({ stageId, date }: { stageId: string; date: string }) =>
-      unwrap(
-        api.api.projects[":id"].stages[":stageId"].$patch({
-          param: { id: projectId, stageId },
-          json: { date },
-        }),
-      ),
-    onSuccess: async () => {
-      toast.success("Tanggal stage diperbarui.");
-      await refresh();
-    },
-    onError: toastError,
-  });
-
-  const remove = useMutation({
-    mutationFn: (stageId: string) =>
-      unwrap(
-        api.api.projects[":id"].stages[":stageId"].$delete({
-          param: { id: projectId, stageId },
-        }),
-      ),
-    onSuccess: async () => {
-      toast.success("Stage dihapus.");
-      await refresh();
-    },
-    onError: toastError,
-  });
-
-  return { add, updateDate, remove };
-}
-
-function StageTimeline({ project }: { project: ProjectDetailView }) {
+/** Stage dan aktivitas project, tanggal terbaru di atas. Stage hanya ditampilkan. */
+function ProjectTimeline({ project }: { project: ProjectDetailView }) {
   const [adding, setAdding] = useState(false);
-  const { add, updateDate, remove } = useStageMutations(project.id);
+  const activities = useQuery(activitiesQueryOptions({ project: project.id }));
 
-  // Form tambah stage ditutup begitu project closed, supaya tidak muncul
-  // lagi dalam keadaan terbuka setelah stage penutup dihapus.
-  if (project.is_closed && adding) {
-    setAdding(false);
-  }
+  const entries: TimelineEntry[] = [
+    ...project.stages.map((stage) => ({
+      key: `stage-${stage.id}`,
+      date: stage.date,
+      node: <StageEntry stage={stage} />,
+    })),
+    ...(activities.data?.items ?? []).map((activity) => ({
+      key: `activity-${activity.id}`,
+      date: activity.date,
+      node: <ActivityEntry activity={activity} />,
+    })),
+  ].sort((a, b) => b.date.localeCompare(a.date));
 
   return (
     <section className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="font-medium">Timeline stage</h3>
-        {project.can_edit && !project.is_closed && !adding ? (
+        <h3 className="font-medium">Timeline</h3>
+        {adding ? null : (
           <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
             <Plus />
-            Tambah stage
+            Catat aktivitas
           </Button>
-        ) : null}
+        )}
       </div>
 
-      {project.can_edit && project.is_closed ? (
-        <p className="text-muted-foreground text-xs">
-          Project sudah ditutup. Hapus stage Close Won atau Close Lost untuk
-          mencatat stage lain.
-        </p>
-      ) : null}
-
-      {project.can_edit && !project.is_closed && adding ? (
-        <AddStageForm
-          recorded={project.stages}
-          pending={add.isPending}
-          onSubmit={(values) =>
-            add.mutate(values, { onSuccess: () => setAdding(false) })
-          }
-          onCancel={() => setAdding(false)}
+      {adding ? (
+        <ActivityQuickAdd
+          projectId={project.id}
+          onDone={() => setAdding(false)}
         />
       ) : null}
 
-      {project.stages.length === 0 ? (
+      {activities.isError ? (
+        <p className="text-destructive text-sm">
+          {errorMessage(activities.error)}
+        </p>
+      ) : null}
+
+      {entries.length === 0 && activities.isSuccess ? (
         <p className="text-muted-foreground text-sm">
-          Belum ada stage. Tambahkan stage pertama untuk memulai timeline.
+          Belum ada stage atau aktivitas untuk project ini.
         </p>
       ) : (
         <ol className="flex flex-col gap-2">
-          {project.stages.map((stage) => (
-            <StageRow
-              key={stage.id}
-              stage={stage}
-              canEdit={project.can_edit}
-              savingDate={updateDate.isPending}
-              deleting={remove.isPending}
-              onSaveDate={(date) =>
-                updateDate.mutate({ stageId: stage.id, date })
-              }
-              onDelete={() => remove.mutate(stage.id)}
-            />
+          {entries.map((entry) => (
+            <li key={entry.key}>{entry.node}</li>
           ))}
         </ol>
       )}
@@ -307,183 +236,49 @@ function StageTimeline({ project }: { project: ProjectDetailView }) {
   );
 }
 
-function AddStageForm({
-  recorded,
-  pending,
-  onSubmit,
-  onCancel,
-}: {
-  recorded: ProjectStageView[];
-  pending: boolean;
-  onSubmit: (values: StageCreateInput) => void;
-  onCancel: () => void;
-}) {
-  const today = todayJakarta();
-  const recordedKeys = new Set(recorded.map((row) => row.stage));
-  const options = STAGES.filter((stage) => !recordedKeys.has(stage.key));
-  const form = useForm<StageCreateInput>({
-    resolver: zodResolver(stageCreateSchema),
-    defaultValues: { date: today },
-  });
-  const {
-    control,
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = form;
-
+function StageEntry({ stage }: { stage: ProjectStageView }) {
   return (
-    <form
-      className="flex flex-col gap-3 rounded-md border p-3"
-      onSubmit={handleSubmit(onSubmit)}
-    >
-      <div className="grid grid-cols-2 gap-3">
-        <div className="flex flex-col gap-1">
-          <label className="text-muted-foreground text-xs" htmlFor="stage-key">
-            Stage
-          </label>
-          <Controller
-            control={control}
-            name="stage"
-            render={({ field }) => (
-              <Select value={field.value} onValueChange={field.onChange}>
-                <SelectTrigger id="stage-key" className="w-full">
-                  <SelectValue placeholder="Pilih stage" />
-                </SelectTrigger>
-                <SelectContent>
-                  {options.map((stage) => (
-                    <SelectItem key={stage.key} value={stage.key}>
-                      {stage.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          />
-          {errors.stage ? (
-            <p className="text-destructive text-xs">{errors.stage.message}</p>
-          ) : null}
-        </div>
-        <div className="flex flex-col gap-1">
-          <label className="text-muted-foreground text-xs" htmlFor="stage-date">
-            Tanggal
-          </label>
-          <Input
-            id="stage-date"
-            type="date"
-            max={today}
-            {...register("date")}
-          />
-          {errors.date ? (
-            <p className="text-destructive text-xs">{errors.date.message}</p>
-          ) : null}
-        </div>
-      </div>
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
-          Batal
-        </Button>
-        <Button type="submit" size="sm" disabled={pending}>
-          Simpan stage
-        </Button>
-      </div>
-    </form>
+    <div className="flex items-center justify-between gap-2 rounded-md border p-3">
+      <StageChip stage={stage.stage} />
+      <span className="text-muted-foreground text-xs tabular-nums">
+        {formatTanggal(stage.date)}
+      </span>
+    </div>
   );
 }
 
-function StageRow({
-  stage,
-  canEdit,
-  savingDate,
-  deleting,
-  onSaveDate,
-  onDelete,
-}: {
-  stage: ProjectStageView;
-  canEdit: boolean;
-  savingDate: boolean;
-  deleting: boolean;
-  onSaveDate: (date: string) => void;
-  onDelete: () => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [date, setDate] = useState(stage.date);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const today = todayJakarta();
-  const label = stageOf(stage.stage).label;
-  const dateValid = date !== "" && date <= today;
-
+function ActivityEntry({ activity }: { activity: ActivityView }) {
   return (
-    <li className="flex flex-col gap-2 rounded-md border p-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex flex-col gap-1">
-          <StageChip stage={stage.stage} />
-          <span className="text-muted-foreground text-xs tabular-nums">
-            {formatTanggal(stage.date)}
-          </span>
-        </div>
-        {canEdit && !editing ? (
-          <div className="flex gap-1">
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={`Ubah tanggal ${label}`}
-              onClick={() => {
-                setDate(stage.date);
-                setEditing(true);
-              }}
-            >
-              <Pencil />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={`Hapus ${label}`}
-              onClick={() => setConfirmOpen(true)}
-            >
-              <Trash2 />
-            </Button>
-          </div>
-        ) : null}
+    <div className="flex flex-col gap-1 rounded-md border p-3">
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="font-medium">
+          {ACTIVITY_TYPE_LABELS[activity.type]} ·{" "}
+          {activity.personnel.short_name}
+          {activity.source === "ai" ? " · AI" : ""}
+        </span>
+        <span className="text-muted-foreground tabular-nums">
+          {formatTanggal(activity.date)}
+        </span>
       </div>
-      {canEdit && editing ? (
-        <div className="flex items-center justify-end gap-2">
-          <Input
-            type="date"
-            aria-label={`Tanggal baru ${label}`}
-            max={today}
-            value={date}
-            onChange={(event) => setDate(event.target.value)}
-            className="w-44"
-          />
-          <Button variant="ghost" size="sm" onClick={() => setEditing(false)}>
-            Batal
-          </Button>
-          <Button
-            size="sm"
-            disabled={!dateValid || savingDate}
-            onClick={() => {
-              onSaveDate(date);
-              setEditing(false);
-            }}
-          >
-            Simpan
-          </Button>
-        </div>
+      <p className="whitespace-pre-wrap text-sm">{activity.summary}</p>
+      {activity.evidence.length > 0 ? (
+        <ul className="flex flex-col gap-0.5 text-xs">
+          {activity.evidence.map((item) =>
+            item.url ? (
+              <li key={item.id}>
+                <a
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary underline underline-offset-2"
+                >
+                  Buka bukti
+                </a>
+              </li>
+            ) : null,
+          )}
+        </ul>
       ) : null}
-      <ConfirmDialog
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
-        title={`Hapus stage ${label}?`}
-        description="Riwayat stage ini dihapus. Jika ini Close Won atau Close Lost, project kembali terbuka."
-        confirmLabel="Hapus"
-        destructive
-        pending={deleting}
-        onConfirm={() => {
-          onDelete();
-          setConfirmOpen(false);
-        }}
-      />
-    </li>
+    </div>
   );
 }
