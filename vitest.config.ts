@@ -34,5 +34,9 @@ export default defineConfig({
   ],
   test: {
     setupFiles: ["./test/setup/apply-migrations.ts"],
+    // File dijalankan satu per satu. Setiap file memuat Better Auth dan
+    // Miniflare sendiri. Saat paralel, memori mesin developer (16 GB) habis dan
+    // pemanasan di `beforeAll` melewati 30 detik. Waktu total hampir sama.
+    fileParallelism: false,
   },
 });
