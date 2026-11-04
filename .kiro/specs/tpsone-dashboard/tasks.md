@@ -320,7 +320,7 @@ Catatan eksekusi:
   - [ ] 8.4 Bangun Dashboard Saya dan landing per role
     - `/me` memakai endpoint yang sama dengan `tps = actor`. Redirect `/` berdasarkan role. Tambahkan pencarian project dan orang di command palette.
     - _Requirements: 9.1, 9.10_
-  - [ ] 8.5 Tulis test laporan
+  - [x] 8.5 Tulis test laporan
     - Fixture dataset dengan angka yang diketahui. Cocokkan setiap KPI, breakdown, rekap sertifikasi, selisih bulan, dan data di batas bulan Asia/Jakarta (contoh event tanggal `2026-05-31` dan `2026-06-01`).
     - _Requirements: 9.2, 9.4, 9.6, 9.8, 9.11_
 
