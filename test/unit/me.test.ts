@@ -17,6 +17,8 @@ describe("buildMe", () => {
     expect(buildMe(base).permissions).toEqual({
       manageUsers: false,
       manageSettings: false,
+      manageProducts: false,
+      manageDivisions: false,
     });
   });
 
@@ -24,6 +26,8 @@ describe("buildMe", () => {
     expect(buildMe({ ...base, role: "manager" }).permissions).toEqual({
       manageUsers: false,
       manageSettings: false,
+      manageProducts: true,
+      manageDivisions: false,
     });
   });
 
@@ -33,6 +37,8 @@ describe("buildMe", () => {
     expect(me.permissions).toEqual({
       manageUsers: true,
       manageSettings: true,
+      manageProducts: true,
+      manageDivisions: true,
     });
   });
 

@@ -22,3 +22,8 @@ export function canManageProducts(actor: Actor): boolean {
 export function canManageSettings(actor: Actor): boolean {
   return actor.isAdmin;
 }
+
+/** Kelola divisi penjualan: hanya admin. */
+export function canManageDivisions(actor: Actor): boolean {
+  return actor.isAdmin;
+}

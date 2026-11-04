@@ -54,6 +54,8 @@ describe("GET /api/me dengan session sah", () => {
     expect(body.permissions).toEqual({
       manageUsers: false,
       manageSettings: false,
+      manageProducts: false,
+      manageDivisions: false,
     });
   });
 
@@ -70,6 +72,8 @@ describe("GET /api/me dengan session sah", () => {
     expect(adminBody.permissions).toEqual({
       manageUsers: true,
       manageSettings: true,
+      manageProducts: true,
+      manageDivisions: true,
     });
     expect(managerBody.actor).toMatchObject({
       role: "manager",
@@ -78,6 +82,8 @@ describe("GET /api/me dengan session sah", () => {
     expect(managerBody.permissions).toEqual({
       manageUsers: false,
       manageSettings: false,
+      manageProducts: true,
+      manageDivisions: false,
     });
   });
 

@@ -21,6 +21,8 @@ export type Actor = {
 export type Permissions = {
   manageUsers: boolean;
   manageSettings: boolean;
+  manageProducts: boolean;
+  manageDivisions: boolean;
 };
 
 /** Respons `GET /api/me`. */
@@ -37,6 +39,24 @@ export type PersonnelProduct = {
   id: string;
   name: string;
   color: string;
+  active: boolean;
+};
+
+/** Produk untuk master data dan pilihan form. */
+export type ProductView = {
+  id: string;
+  name: string;
+  color: string;
+  active: boolean;
+  created_at: number;
+  updated_at: number;
+};
+
+/** Divisi penjualan (ERI, CI, FSI, ISD, CME). */
+export type DivisionView = {
+  id: string;
+  code: string;
+  name: string;
   active: boolean;
 };
 

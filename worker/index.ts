@@ -4,8 +4,10 @@ import type { AppEnv } from "./app-env";
 import { onError, onNotFound } from "./middleware/error";
 import { requestId } from "./middleware/request-id";
 import { withSession } from "./middleware/session";
+import { divisionRoutes } from "./routes/divisions";
 import { meRoutes } from "./routes/me";
 import { personnelRoutes } from "./routes/personnel";
+import { productRoutes } from "./routes/products";
 
 const app = new Hono<AppEnv>().basePath("/api");
 
@@ -45,7 +47,9 @@ const routes = app
   })
   .use("*", withSession)
   .route("/me", meRoutes)
-  .route("/personnel", personnelRoutes);
+  .route("/personnel", personnelRoutes)
+  .route("/products", productRoutes)
+  .route("/divisions", divisionRoutes);
 
 export type AppType = typeof routes;
 

@@ -117,3 +117,4 @@ export const appSettings = sqliteTable("app_settings", {
 });
 
 export type Product = typeof products.$inferSelect;
+export type SalesDivision = typeof salesDivisions.$inferSelect;

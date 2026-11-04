@@ -4,7 +4,12 @@
 // UI hanya memakainya untuk menyembunyikan menu atau tombol; penegakan tetap
 // di service.
 import type { Actor, MeResponse } from "../../shared/types";
-import { canManageSettings, canManageUsers } from "../policy";
+import {
+  canManageDivisions,
+  canManageProducts,
+  canManageSettings,
+  canManageUsers,
+} from "../policy";
 
 export function buildMe(actor: Actor): MeResponse {
   return {
@@ -19,6 +24,8 @@ export function buildMe(actor: Actor): MeResponse {
     permissions: {
       manageUsers: canManageUsers(actor),
       manageSettings: canManageSettings(actor),
+      manageProducts: canManageProducts(actor),
+      manageDivisions: canManageDivisions(actor),
     },
   };
 }
