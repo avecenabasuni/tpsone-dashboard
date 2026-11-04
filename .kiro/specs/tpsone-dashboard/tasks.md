@@ -220,7 +220,7 @@ Catatan eksekusi:
 - [ ] 5. Stage, POC, dan aging
   - **Objective:** progres funnel tercatat sebagai riwayat dengan indikator aging otomatis.
   - **Demo:** project dipindah ke POC lalu Close Lost. Chip stage, timeline, dan aging berubah, dan sel merah muncul saat melewati ambang.
-  - [ ] 5.1 Definisikan stage dan derivasinya
+  - [x] 5.1 Definisikan stage dan derivasinya
     - `shared/stages.ts`: konstanta `STAGES` (key, label, group, order, warna) dan fungsi `deriveStageState(events)` yang mengembalikan `current_stage` dan `is_closed`.
     - _Requirements: 6.1, 6.6_
   - [ ] 5.2 Buat service dan route stage
