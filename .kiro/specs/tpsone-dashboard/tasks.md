@@ -73,14 +73,14 @@ Catatan eksekusi:
     - Mount handler di Hono: `app.on(["GET", "POST"], "/auth/*", (c) => auth.handler(c.req.raw))`.
     - Client: `src/lib/auth-client.ts` dengan `createAuthClient`.
     - _Requirements: 1.2, 1.3, 1.4, 14.4, 14.7_
-  - [ ] 2.4 Tegakkan allowlist dengan database hooks
+  - [x] 2.4 Tegakkan allowlist dengan database hooks
     - `databaseHooks.user.create.before`: tolak jika email tidak terdaftar atau nonaktif.
     - `databaseHooks.session.create.before`: tolak jika personnel nonaktif.
     - `databaseHooks.user.create.after`: isi `personnel.user_id`.
     - Penolakan diarahkan ke `/login?error=<code>` (`domain_not_allowed`, `not_registered`, `inactive`).
     - Pisahkan logika keputusan ke fungsi murni (contoh `checkLoginAllowed(email, hd, emailVerified, personnel)`) supaya mudah diuji.
     - _Requirements: 1.4, 1.5, 1.6, 1.8_
-  - [ ] 2.5 Buat middleware session, policy, dan error handling
+  - [x] 2.5 Buat middleware session, policy, dan error handling
     - `worker/middleware/session.ts` berisi `withSession`: ambil session Better Auth, muat `personnel` setiap request, isi `c.var.actor`, balas 401 jika tidak ada atau nonaktif.
     - `worker/policy.ts` dengan fungsi awal (`canManageUsers`, `canManageSettings`), dilengkapi bertahap di task berikutnya.
     - `AppError` dan pemetaan ke format error standar (400, 401, 403, 404, 409, 429, 500).
@@ -92,7 +92,7 @@ Catatan eksekusi:
     - Route guard di client: tanpa session diarahkan ke `/login`.
     - Halaman placeholder sesudah login yang menampilkan nama dan role, dengan tombol Logout.
     - _Requirements: 1.1, 1.4, 1.5, 1.6, 1.9_
-  - [ ] 2.7 **[USER]** Setup Google Cloud dan secret
+  - [x] 2.7 **[USER]** Setup Google Cloud dan secret
     - Sudah dikerjakan user: project `tpsone-dashboard` (ID `tpsone-dashboard-513610`) di bawah organisasi berca.co.id, Google Auth Platform → Audience = **Internal**, dan OAuth Client tipe Web sudah dibuat. Test users tidak diperlukan.
     - Konfirmasi ke user sebelum lanjut:
       1. Gmail API dan Google Calendar API sudah aktif (APIs & Services → Library).

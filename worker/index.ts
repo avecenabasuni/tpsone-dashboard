@@ -1,16 +1,24 @@
 import { Hono } from "hono";
-import { onError } from "./middleware/error";
+import { csrf } from "hono/csrf";
+import { onError, onNotFound } from "./middleware/error";
 import { type RequestIdVariables, requestId } from "./middleware/request-id";
+import { type SessionVariables, withSession } from "./middleware/session";
 
 type AppEnv = {
   Bindings: Env;
-  Variables: RequestIdVariables;
+  Variables: RequestIdVariables & SessionVariables;
 };
 
 const app = new Hono<AppEnv>().basePath("/api");
 
 app.use("*", requestId);
+// Tolak request pengubah data lintas-origin (cek Origin dan Sec-Fetch-Site).
+// Default Hono: hanya origin yang sama dengan URL request, jadi cocok untuk
+// produksi dan dev lokal tanpa konfigurasi. Better Auth punya pemeriksaan
+// origin sendiri (trustedOrigins); keduanya berlaku untuk `/api/auth/*`.
+app.use("*", csrf());
 app.onError(onError);
+app.notFound(onNotFound);
 
 // Handler Better Auth menangani semua endpoint OAuth/session di bawah
 // `/api/auth/*` (callback Google, sign-in, sign-out, get-session, dll).
@@ -27,12 +35,17 @@ app.on(["GET", "POST"], "/auth/*", async (c) => {
 });
 
 // Routes di-mount secara berantai supaya tipe RPC (`AppType`) terbentuk.
-const routes = app.get("/health", (c) => {
-  return c.json({
-    status: "ok" as const,
-    version: c.env.APP_VERSION ?? "dev",
-  });
-});
+// Urutan penting: route publik (`/health`, dan `/auth/*` di atas) didaftarkan
+// sebelum `withSession`. Semua route sesudahnya wajib login (401 tanpa session
+// valid atau personnel aktif), termasuk path yang tidak dikenal.
+const routes = app
+  .get("/health", (c) => {
+    return c.json({
+      status: "ok" as const,
+      version: c.env.APP_VERSION ?? "dev",
+    });
+  })
+  .use("*", withSession);
 
 export type AppType = typeof routes;
 

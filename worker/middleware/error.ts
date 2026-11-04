@@ -1,6 +1,7 @@
 import type { Context } from "hono";
+import { HTTPException } from "hono/http-exception";
 import { ZodError } from "zod";
-import { AppError } from "../errors";
+import { AppError, type AppErrorCode } from "../errors";
 
 type ErrorBody = {
   error: {
@@ -22,6 +23,16 @@ function zodFields(err: ZodError): Record<string, string> {
   return fields;
 }
 
+// Pesan default untuk error yang berasal dari middleware Hono (bukan AppError).
+const HTTP_ERROR_BY_STATUS: Record<number, [AppErrorCode, string]> = {
+  400: ["validation", "Permintaan tidak valid"],
+  401: ["unauthorized", "Silakan masuk terlebih dahulu."],
+  403: ["forbidden", "Permintaan ditolak"],
+  404: ["not_found", "Data tidak ditemukan"],
+  409: ["conflict", "Terjadi konflik data"],
+  429: ["rate_limited", "Terlalu banyak permintaan"],
+};
+
 /**
  * Memetakan error ke format standar. `AppError` dan `ZodError` menjadi respons
  * yang terstruktur; error lain dicatat dengan request id dan dibalas 500 tanpa
@@ -29,6 +40,15 @@ function zodFields(err: ZodError): Record<string, string> {
  */
 export function onError(err: Error, c: Context): Response {
   const requestId = (c.get("requestId") as string | undefined) ?? "unknown";
+
+  // `HTTPException` dilempar middleware Hono, misalnya `csrf()` (403). Status
+  // yang dikenal dipetakan ke format standar; sisanya diperlakukan sebagai 500.
+  if (err instanceof HTTPException) {
+    const mapped = HTTP_ERROR_BY_STATUS[err.status];
+    if (mapped) {
+      return onError(new AppError(mapped[0], mapped[1]), c);
+    }
+  }
 
   if (err instanceof AppError) {
     const body: ErrorBody = {
@@ -72,4 +92,9 @@ export function onError(err: Error, c: Context): Response {
     },
   };
   return c.json(body, 500);
+}
+
+/** 404 untuk route `/api/*` yang tidak ada, dalam format standar. */
+export function onNotFound(c: Context): Response {
+  return onError(new AppError("not_found", "Endpoint tidak ditemukan"), c);
 }
