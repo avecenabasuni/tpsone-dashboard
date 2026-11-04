@@ -3,27 +3,16 @@
 // Dipanggil dari `worker/auth.ts` (validateUserInfo + database hooks). Dipisah
 // supaya mudah diuji tanpa menjalankan alur OAuth.
 //
-// Kode error muncul sebagai `/login?error=<code>`; halaman login (task 2.6)
-// memetakannya ke pesan.
+// Kode error muncul sebagai `/login?error=<code>`. Kode dan pesannya ada di
+// `shared/login-errors.ts` supaya halaman login (browser) memakai yang sama.
+import {
+  LOGIN_ERROR_MESSAGES,
+  type LoginErrorCode,
+} from "../shared/login-errors";
 import type { Personnel } from "./db/schema";
 
 /** Domain Google Workspace yang diizinkan (klaim `hd` id token). */
 export const ALLOWED_HOSTED_DOMAIN = "berca.co.id";
-
-export const LOGIN_ERROR_CODES = [
-  "domain_not_allowed",
-  "not_registered",
-  "inactive",
-] as const;
-
-export type LoginErrorCode = (typeof LOGIN_ERROR_CODES)[number];
-
-/** Pesan default (Bahasa Indonesia) sesuai requirements 1.4, 1.5, 1.6. */
-export const LOGIN_ERROR_MESSAGES: Record<LoginErrorCode, string> = {
-  domain_not_allowed: "Gunakan akun Google @berca.co.id.",
-  not_registered: "Akun Anda belum terdaftar. Hubungi admin untuk didaftarkan.",
-  inactive: "Akun Anda dinonaktifkan. Hubungi admin.",
-};
 
 export type LoginDecision =
   | { ok: true }

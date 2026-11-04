@@ -1,13 +1,10 @@
 import { Hono } from "hono";
 import { csrf } from "hono/csrf";
+import type { AppEnv } from "./app-env";
 import { onError, onNotFound } from "./middleware/error";
-import { type RequestIdVariables, requestId } from "./middleware/request-id";
-import { type SessionVariables, withSession } from "./middleware/session";
-
-type AppEnv = {
-  Bindings: Env;
-  Variables: RequestIdVariables & SessionVariables;
-};
+import { requestId } from "./middleware/request-id";
+import { withSession } from "./middleware/session";
+import { meRoutes } from "./routes/me";
 
 const app = new Hono<AppEnv>().basePath("/api");
 
@@ -45,7 +42,8 @@ const routes = app
       version: c.env.APP_VERSION ?? "dev",
     });
   })
-  .use("*", withSession);
+  .use("*", withSession)
+  .route("/me", meRoutes);
 
 export type AppType = typeof routes;
 

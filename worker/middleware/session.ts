@@ -52,6 +52,8 @@ export const withSession = createMiddleware<{
     personnelId: person.id,
     userId: session.user.id,
     email: person.email,
+    fullName: person.fullName,
+    shortName: person.shortName,
     role: person.role,
     isAdmin: person.isAdmin,
   });

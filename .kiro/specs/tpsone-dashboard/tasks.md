@@ -86,7 +86,7 @@ Catatan eksekusi:
     - `AppError` dan pemetaan ke format error standar (400, 401, 403, 404, 409, 429, 500).
     - Pasang `csrf()` Hono untuk method yang mengubah data.
     - _Requirements: 1.7, 2.2, 2.3, 14.3, 14.7_
-  - [ ] 2.6 Buat halaman login, logout, dan halaman sesudah login
+  - [x] 2.6 Buat halaman login, logout, dan halaman sesudah login
     - `GET /api/me` mengembalikan actor dan flag izin untuk UI.
     - Halaman `/login` dengan tombol "Masuk dengan Google" dan pesan berdasarkan `?error=`.
     - Route guard di client: tanpa session diarahkan ke `/login`.
