@@ -1,0 +1,367 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import { customerNameSchema } from "@shared/schemas/customer";
+import type { CustomerView, SalesPersonView } from "@shared/types";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Search } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { api } from "@/lib/api";
+import { toastError, unwrap } from "@/lib/api-error";
+import { queryKeys } from "@/lib/query-keys";
+import type { EntityOption } from "./entity-combobox";
+import { applyServerError, FormField } from "./form-field";
+import { CustomerCombobox, SalesCombobox } from "./master-comboboxes";
+
+type Kind = "customer" | "sales";
+
+/** Baris tabel yang sama untuk customer dan sales. */
+type MasterRow = {
+  id: string;
+  name: string;
+  divisionId?: string;
+  divisionCode?: string;
+};
+
+const LABELS: Record<Kind, { noun: string; plural: string }> = {
+  customer: { noun: "customer", plural: "Customer" },
+  sales: { noun: "sales", plural: "Sales" },
+};
+
+function toRow(item: CustomerView | SalesPersonView): MasterRow {
+  return "division" in item
+    ? {
+        id: item.id,
+        name: item.name,
+        divisionId: item.division.id,
+        divisionCode: item.division.code,
+      }
+    : { id: item.id, name: item.name };
+}
+
+function RenameDialog({
+  kind,
+  row,
+  onOpenChange,
+}: {
+  kind: Kind;
+  row: MasterRow | null;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const queryClient = useQueryClient();
+  const form = useForm({
+    resolver: zodResolver(customerNameSchema),
+    defaultValues: { name: "" },
+  });
+  const { register, handleSubmit, reset, setError } = form;
+  const error = form.formState.errors.name?.message;
+
+  useEffect(() => {
+    if (row) reset({ name: row.name });
+  }, [row, reset]);
+
+  const mutation = useMutation({
+    mutationFn: async (name: string) => {
+      if (!row) throw new Error("Data tidak dipilih.");
+      if (kind === "customer") {
+        await unwrap(
+          api.api.customers[":id"].$patch({
+            param: { id: row.id },
+            json: { name },
+          }),
+        );
+      } else {
+        await unwrap(
+          api.api["sales-people"][":id"].$patch({
+            param: { id: row.id },
+            json: { name },
+          }),
+        );
+      }
+    },
+    onSuccess: async () => {
+      toast.success("Nama diperbarui.");
+      await queryClient.invalidateQueries({
+        queryKey:
+          kind === "customer"
+            ? queryKeys.customers.all
+            : queryKeys.salesPeople.all,
+      });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+      onOpenChange(false);
+    },
+    // 409 (bentrok) membawa `fields.name` berisi saran merge.
+    onError: (err) => applyServerError(err, setError, ["name"] as const),
+  });
+
+  return (
+    <Dialog open={row !== null} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Rename {LABELS[kind].noun}</DialogTitle>
+          <DialogDescription>
+            Nama baru juga dipakai untuk mencegah duplikat. Jika bentrok dengan
+            entri lain, gunakan merge.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          id="rename-form"
+          onSubmit={handleSubmit((values) => mutation.mutate(values.name))}
+        >
+          <FormField id="rename-name" label="Nama" error={error}>
+            <Input id="rename-name" autoFocus {...register("name")} />
+          </FormField>
+        </form>
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+          >
+            Batal
+          </Button>
+          <Button
+            type="submit"
+            form="rename-form"
+            disabled={mutation.isPending}
+          >
+            {mutation.isPending ? "Menyimpan..." : "Simpan"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function MergeDialog({
+  kind,
+  row,
+  onOpenChange,
+}: {
+  kind: Kind;
+  row: MasterRow | null;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const queryClient = useQueryClient();
+  const [target, setTarget] = useState<EntityOption | null>(null);
+
+  useEffect(() => {
+    if (row) setTarget(null);
+  }, [row]);
+
+  const mutation = useMutation({
+    mutationFn: async () => {
+      if (!row || !target) throw new Error("Pilih tujuan merge.");
+      const json = { into_id: target.id };
+      if (kind === "customer") {
+        await unwrap(
+          api.api.customers[":id"].merge.$post({ param: { id: row.id }, json }),
+        );
+      } else {
+        await unwrap(
+          api.api["sales-people"][":id"].merge.$post({
+            param: { id: row.id },
+            json,
+          }),
+        );
+      }
+    },
+    onSuccess: async () => {
+      toast.success(`${row?.name} digabungkan ke ${target?.label}.`);
+      await queryClient.invalidateQueries({
+        queryKey:
+          kind === "customer"
+            ? queryKeys.customers.all
+            : queryKeys.salesPeople.all,
+      });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+      onOpenChange(false);
+    },
+    onError: toastError,
+  });
+
+  return (
+    <Dialog open={row !== null} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Merge {row?.name}</DialogTitle>
+          <DialogDescription>
+            Semua project milik "{row?.name}" dipindahkan ke tujuan, lalu "
+            {row?.name}" dihapus. Tindakan ini tidak dapat dibatalkan.
+            {kind === "sales"
+              ? " Merge hanya untuk sales di divisi yang sama."
+              : ""}
+          </DialogDescription>
+        </DialogHeader>
+        <FormField id="merge-target" label="Gabungkan ke">
+          {kind === "customer" ? (
+            <CustomerCombobox
+              id="merge-target"
+              value={target}
+              onChange={setTarget}
+              excludeId={row?.id}
+              allowCreate={false}
+            />
+          ) : (
+            <SalesCombobox
+              id="merge-target"
+              value={target}
+              onChange={setTarget}
+              excludeId={row?.id}
+              divisionId={row?.divisionId}
+              allowCreate={false}
+            />
+          )}
+        </FormField>
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+          >
+            Batal
+          </Button>
+          <Button
+            variant="destructive"
+            disabled={!target || mutation.isPending}
+            onClick={() => mutation.mutate()}
+          >
+            {mutation.isPending ? "Memproses..." : "Merge"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * Settings > Master Data > Customer atau Sales (admin): cari, rename, dan
+ * merge. Daftar menampilkan maksimal 20 hasil pencarian.
+ */
+export function CustomerSalesMaster({ kind }: { kind: Kind }) {
+  const [input, setInput] = useState("");
+  const q = useDebouncedValue(input.trim(), 300);
+  const [renaming, setRenaming] = useState<MasterRow | null>(null);
+  const [merging, setMerging] = useState<MasterRow | null>(null);
+
+  const { data, isPending, isError, error } = useQuery({
+    queryKey:
+      kind === "customer"
+        ? queryKeys.customers.search(q)
+        : queryKeys.salesPeople.search(q),
+    queryFn: async () =>
+      kind === "customer"
+        ? (await unwrap(api.api.customers.$get({ query: { q } }))).map(toRow)
+        : (await unwrap(api.api["sales-people"].$get({ query: { q } }))).map(
+            toRow,
+          ),
+  });
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <p className="text-muted-foreground text-sm">
+          Entri baru dibuat lewat form project. Di sini admin bisa me-rename dan
+          merge entri dobel.
+        </p>
+        <div className="relative w-full max-w-64">
+          <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
+          <Input
+            className="pl-8"
+            placeholder={`Cari ${LABELS[kind].noun}...`}
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+          />
+        </div>
+      </div>
+      {isPending ? (
+        <Skeleton className="h-40" />
+      ) : isError ? (
+        <p className="text-destructive text-sm">{error.message}</p>
+      ) : data.length === 0 ? (
+        <p className="rounded-lg border border-dashed p-8 text-center text-muted-foreground text-sm">
+          {q
+            ? "Tidak ada entri yang cocok."
+            : `Belum ada ${LABELS[kind].noun}.`}
+        </p>
+      ) : (
+        <div className="rounded-md border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Nama</TableHead>
+                {kind === "sales" ? <TableHead>Divisi</TableHead> : null}
+                <TableHead className="w-40" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.map((row) => (
+                <TableRow key={row.id}>
+                  <TableCell>{row.name}</TableCell>
+                  {kind === "sales" ? (
+                    <TableCell>
+                      <Badge variant="outline" className="font-mono">
+                        {row.divisionCode}
+                      </Badge>
+                    </TableCell>
+                  ) : null}
+                  <TableCell className="text-right">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setRenaming(row)}
+                    >
+                      Rename
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setMerging(row)}
+                    >
+                      Merge
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+      <RenameDialog
+        kind={kind}
+        row={renaming}
+        onOpenChange={(open) => {
+          if (!open) setRenaming(null);
+        }}
+      />
+      <MergeDialog
+        kind={kind}
+        row={merging}
+        onOpenChange={(open) => {
+          if (!open) setMerging(null);
+        }}
+      />
+    </div>
+  );
+}

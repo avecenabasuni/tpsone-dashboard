@@ -1,12 +1,20 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
+import { CustomerSalesMaster } from "@/components/customer-sales-master";
 import { DivisionMaster } from "@/components/division-master";
 import { PageHeader } from "@/components/page-header";
 import { ProductMaster } from "@/components/product-master";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-const TABS = ["products", "divisions"] as const;
+const TABS = ["products", "divisions", "customers", "sales"] as const;
 type SettingsTab = (typeof TABS)[number];
+
+const TAB_LABELS: Record<SettingsTab, string> = {
+  products: "Produk",
+  divisions: "Divisi",
+  customers: "Customer",
+  sales: "Sales",
+};
 
 const searchSchema = z.object({
   tab: z.enum(TABS).optional().catch(undefined),
@@ -34,17 +42,24 @@ function SettingsPage() {
     );
   }
 
-  const available: SettingsTab[] = [
-    ...(permissions.manageProducts ? (["products"] as const) : []),
-    ...(permissions.manageDivisions ? (["divisions"] as const) : []),
-  ];
+  // Tab mengikuti flag izin dari `/api/me`. Server tetap menegakkan aturan.
+  const available = TABS.filter((key) => {
+    switch (key) {
+      case "products":
+        return permissions.manageProducts;
+      case "divisions":
+        return permissions.manageDivisions;
+      default:
+        return permissions.mergeMasterData;
+    }
+  });
   const active = tab && available.includes(tab) ? tab : available[0];
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Settings"
-        description="Master Data: produk yang dipegang TPS dan divisi sales."
+        description="Master Data: produk, divisi sales, customer, dan sales."
       />
       {active ? (
         <Tabs
@@ -57,19 +72,32 @@ function SettingsPage() {
           }
         >
           <TabsList>
-            {available.includes("products") ? (
-              <TabsTrigger value="products">Produk</TabsTrigger>
-            ) : null}
-            {available.includes("divisions") ? (
-              <TabsTrigger value="divisions">Divisi</TabsTrigger>
-            ) : null}
+            {available.map((key) => (
+              <TabsTrigger key={key} value={key}>
+                {TAB_LABELS[key]}
+              </TabsTrigger>
+            ))}
           </TabsList>
-          <TabsContent value="products" className="pt-2">
-            <ProductMaster />
-          </TabsContent>
-          <TabsContent value="divisions" className="pt-2">
-            <DivisionMaster />
-          </TabsContent>
+          {available.includes("products") ? (
+            <TabsContent value="products" className="pt-2">
+              <ProductMaster />
+            </TabsContent>
+          ) : null}
+          {available.includes("divisions") ? (
+            <TabsContent value="divisions" className="pt-2">
+              <DivisionMaster />
+            </TabsContent>
+          ) : null}
+          {available.includes("customers") ? (
+            <TabsContent value="customers" className="pt-2">
+              <CustomerSalesMaster kind="customer" />
+            </TabsContent>
+          ) : null}
+          {available.includes("sales") ? (
+            <TabsContent value="sales" className="pt-2">
+              <CustomerSalesMaster kind="sales" />
+            </TabsContent>
+          ) : null}
         </Tabs>
       ) : (
         <p className="text-muted-foreground text-sm">

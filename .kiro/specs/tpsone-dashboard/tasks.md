@@ -208,8 +208,8 @@ Catatan eksekusi:
     - TanStack Table dengan kolom mengikuti sheet, badge produk dan Bundle, serta filter yang tersimpan di search params URL.
     - Tombol edit dan hapus hanya tampil jika diizinkan.
     - _Requirements: 2.4, 5.8, 5.14, 5.15_
-  - [ ] 4.7 Rename dan merge customer/sales
-    - Status: bagian API selesai, UI belum.
+  - [x] 4.7 Rename dan merge customer/sales
+    - Status: bagian API dan UI selesai.
     - Endpoint admin: rename (tolak dengan 409 jika `normalized_name` bentrok dan sarankan merge) dan merge (pindahkan semua relasi, hapus sumber, audit, dalam satu `db.batch()`). UI di Settings > Master Data.
     - _Requirements: 4.9, 4.10_
   - [x] 4.8 Tulis test
