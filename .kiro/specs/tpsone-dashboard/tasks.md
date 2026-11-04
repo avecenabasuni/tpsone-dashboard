@@ -184,7 +184,7 @@ Catatan eksekusi:
     - `shared/normalize.ts` berisi `normalizeName()` (huruf kecil, hapus tanda baca, rapikan spasi, abaikan "pt" dan "tbk").
     - `shared/bant.ts` (total score dan teks tooltip Legend) dan schema zod project di `shared/schemas/project.ts`.
     - _Requirements: 4.6, 5.9_
-  - [ ] 4.2 Kelola customer dan sales
+  - [x] 4.2 Kelola customer dan sales
     - Tabel `customers` dan `sales_people` sesuai `design.md`.
     - Service find-or-create berdasarkan `normalized_name` (sales: per divisi, divisi wajib). Pencarian `LIKE` dengan input dipotong 50 byte dan karakter `%`/`_` di-escape, maks 20 hasil.
     - _Requirements: 4.4, 4.5, 4.7, 4.8_

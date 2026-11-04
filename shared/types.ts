@@ -60,6 +60,28 @@ export type DivisionView = {
   active: boolean;
 };
 
+/** Customer untuk combobox dan master data. */
+export type CustomerView = {
+  id: string;
+  name: string;
+  normalized_name: string;
+  created_at: number;
+  updated_at: number;
+};
+
+/** Sales beserta divisinya. */
+export type SalesPersonView = {
+  id: string;
+  name: string;
+  normalized_name: string;
+  division: { id: string; code: string; name: string };
+  created_at: number;
+  updated_at: number;
+};
+
+/** Hasil find-or-create: `created = false` jika entri lama dipakai. */
+export type FindOrCreateResult<T> = { item: T; created: boolean };
+
 /** Profil personnel untuk daftar Tim dan respons create/update. */
 export type PersonnelView = {
   id: string;

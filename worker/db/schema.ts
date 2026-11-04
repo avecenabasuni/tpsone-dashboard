@@ -15,6 +15,7 @@ import {
   primaryKey,
   sqliteTable,
   text,
+  uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import { user } from "./auth-schema";
 
@@ -118,3 +119,45 @@ export const appSettings = sqliteTable("app_settings", {
 
 export type Product = typeof products.$inferSelect;
 export type SalesDivision = typeof salesDivisions.$inferSelect;
+
+/**
+ * Customer. Duplikat dicegah lewat `normalized_name` (lihat
+ * `shared/normalize.ts`).
+ */
+export const customers = sqliteTable("customers", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  normalizedName: text("normalized_name").notNull().unique(),
+  createdBy: text("created_by")
+    .notNull()
+    .references(() => personnel.id),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
+
+/** Sales (account manager). Unik per divisi berdasarkan `normalized_name`. */
+export const salesPeople = sqliteTable(
+  "sales_people",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    normalizedName: text("normalized_name").notNull(),
+    divisionId: text("division_id")
+      .notNull()
+      .references(() => salesDivisions.id),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => personnel.id),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("sales_people_normalized_division_uq").on(
+      table.normalizedName,
+      table.divisionId,
+    ),
+  ],
+);
+
+export type Customer = typeof customers.$inferSelect;
+export type SalesPerson = typeof salesPeople.$inferSelect;
