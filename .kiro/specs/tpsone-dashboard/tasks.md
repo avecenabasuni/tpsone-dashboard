@@ -110,7 +110,7 @@ Catatan eksekusi:
     - Minta user mencoba login di lokal dan produksi dengan akun berca dan akun pribadi.
     - _Requirements: 15.1, 15.4_
 
-- [ ] 3. App shell, Tim, profil staff, dan master data
+- [x] 3. App shell, Tim, profil staff, dan master data
   - **Objective:** navigasi lengkap, profil staff dengan produk yang dipegang, dan master data.
   - **Demo:** manager menambahkan produk Veeam dan Trellix, admin menambahkan "Sandika Virgo" dengan produk awal Veeam, manager mengubah produknya menjadi Veeam + Trellix, lalu Virgo login dan melihat profilnya.
   - **Urutan eksekusi:** kelompok API dulu (3.2, 3.3, 3.4, 3.5, bagian API 3.6, 3.9, 3.8), lalu berhenti untuk review. Lanjut kelompok UI (3.1, bagian UI 3.6, 3.7). Terakhir 3.10.
@@ -172,7 +172,7 @@ Catatan eksekusi:
     - Tambahkan `disableDefaultScope: true` di `socialProviders.google` pada `worker/auth.ts`. Opsi ini sudah diverifikasi di `@better-auth/core` terpasang (Better Auth 1.7.15).
     - Tambahkan test integrasi yang memastikan `POST /api/auth/sign-in/social` menghasilkan `scope=openid email profile` tanpa duplikasi.
     - _Requirements: 1.2_
-  - [ ] 3.10 **[USER]** Terapkan migrasi dan deploy
+  - [x] 3.10 **[USER]** Terapkan migrasi dan deploy
     - Laporkan hasil test, typecheck, lint, dan build, lalu minta user mencoba demo di lokal dengan `npm run dev`.
     - Setelah user memintanya secara eksplisit: `git push`, `npm run db:migrate:remote`, lalu `npm run deploy`.
     - _Requirements: 15.1, 15.4_
