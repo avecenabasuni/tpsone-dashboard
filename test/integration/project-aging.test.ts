@@ -1,5 +1,8 @@
+import { env } from "cloudflare:workers";
+import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ProjectListResponse, ProjectView } from "../../shared/types";
+import { getDb, schema } from "../../worker/db/client";
 import { api, readJson } from "../helpers/api";
 import { createTestActor } from "../helpers/create-test-actor";
 import {
@@ -131,6 +134,28 @@ describe("nilai turunan project di detail", () => {
     expect(patched.status).toBe(200);
 
     expect((await readDetail(staff, project.id)).is_stale).toBe(false);
+  });
+  it("tanggal dibuat memakai tanggal Asia/Jakarta dari created_at", async () => {
+    const { staff, project } = await createOwnedProject();
+    const db = getDb(env);
+
+    // 00.30 WIB 2 Mei 2026.
+    await db
+      .update(schema.projects)
+      .set({ createdAt: Date.parse("2026-05-01T17:30:00Z") })
+      .where(eq(schema.projects.id, project.id));
+    expect((await readDetail(staff, project.id)).last_update).toBe(
+      "2026-05-02",
+    );
+
+    // 23.30 WIB 1 Mei 2026.
+    await db
+      .update(schema.projects)
+      .set({ createdAt: Date.parse("2026-05-01T16:30:00Z") })
+      .where(eq(schema.projects.id, project.id));
+    expect((await readDetail(staff, project.id)).last_update).toBe(
+      "2026-05-01",
+    );
   });
 });
 
