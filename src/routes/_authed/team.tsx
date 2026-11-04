@@ -1,11 +1,285 @@
+import type { PersonnelView } from "@shared/types";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { PagePlaceholder } from "@/components/page-header";
+import { MoreHorizontal, Plus, Users } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { z } from "zod";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { PageHeader } from "@/components/page-header";
+import {
+  PersonnelCreateDialog,
+  PersonnelEditDialog,
+  PersonnelProductsDialog,
+} from "@/components/personnel-dialogs";
+import { ProductBadge } from "@/components/product-badge";
+import { roleLabel } from "@/components/topbar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import { api } from "@/lib/api";
+import { toastError, unwrap } from "@/lib/api-error";
+import { personnelQueryOptions, productsQueryOptions } from "@/lib/master-data";
+import { queryKeys } from "@/lib/query-keys";
+
+const searchSchema = z.object({
+  inactive: z.boolean().optional().catch(undefined),
+});
 
 export const Route = createFileRoute("/_authed/team")({
-  component: () => (
-    <PagePlaceholder
-      title="Tim"
-      description="Halaman Tim dibangun di Task 3.7."
-    />
-  ),
+  validateSearch: searchSchema,
+  component: TeamPage,
 });
+
+function TeamPage() {
+  const { me } = Route.useRouteContext();
+  const { inactive } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const queryClient = useQueryClient();
+  const { permissions } = me;
+  const canManageUsers = permissions.manageUsers;
+  const canManageProducts = permissions.manageProducts;
+  const includeInactive = canManageUsers && inactive === true;
+
+  const personnelQuery = useQuery(personnelQueryOptions(includeInactive));
+  // Semua produk (termasuk nonaktif) hanya dibutuhkan untuk dialog aksi.
+  const productsQuery = useQuery({
+    ...productsQueryOptions(false),
+    enabled: canManageUsers || canManageProducts,
+  });
+  const allProducts = productsQuery.data ?? [];
+  const activeProducts = allProducts.filter((p) => p.active);
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [editing, setEditing] = useState<PersonnelView | null>(null);
+  const [assigning, setAssigning] = useState<PersonnelView | null>(null);
+  const [toggling, setToggling] = useState<PersonnelView | null>(null);
+
+  const toggleMutation = useMutation({
+    mutationFn: (person: PersonnelView) =>
+      unwrap(
+        api.api.personnel[":id"].$patch({
+          param: { id: person.id },
+          json: { active: !person.active },
+        }),
+      ),
+    onSuccess: async (updated) => {
+      toast.success(
+        updated.active
+          ? `${updated.full_name} diaktifkan.`
+          : `${updated.full_name} dinonaktifkan.`,
+      );
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.personnel.all,
+      });
+      setToggling(null);
+    },
+    onError: (error) => {
+      toastError(error);
+      setToggling(null);
+    },
+  });
+
+  const hasActions = canManageUsers || canManageProducts;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Tim"
+        description="Anggota tim TPS beserta jabatan dan produk yang dipegang."
+        actions={
+          canManageUsers ? (
+            <>
+              <div className="flex items-center gap-2">
+                <Switch
+                  id="show-inactive"
+                  checked={includeInactive}
+                  onCheckedChange={(checked) =>
+                    void navigate({
+                      search: { inactive: checked ? true : undefined },
+                      replace: true,
+                    })
+                  }
+                />
+                <Label htmlFor="show-inactive" className="font-normal">
+                  Tampilkan nonaktif
+                </Label>
+              </div>
+              <Button size="sm" onClick={() => setCreateOpen(true)}>
+                <Plus />
+                Tambah personnel
+              </Button>
+            </>
+          ) : null
+        }
+      />
+
+      {personnelQuery.isPending ? (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <Skeleton className="h-36" />
+          <Skeleton className="h-36" />
+          <Skeleton className="h-36" />
+        </div>
+      ) : personnelQuery.isError ? (
+        <p className="text-destructive text-sm">
+          {personnelQuery.error.message}
+        </p>
+      ) : personnelQuery.data.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed p-10 text-center">
+          <Users className="size-8 text-muted-foreground" />
+          <p className="text-muted-foreground text-sm">Belum ada personnel.</p>
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {personnelQuery.data.map((person) => (
+            <Card
+              key={person.id}
+              className={person.active ? undefined : "opacity-70"}
+            >
+              <CardHeader className="flex flex-row items-start justify-between gap-2">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <CardTitle className="truncate">{person.full_name}</CardTitle>
+                  <CardDescription className="truncate">
+                    {person.title ?? "—"} · {person.email}
+                  </CardDescription>
+                </div>
+                {hasActions ? (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Aksi untuk ${person.full_name}`}
+                      >
+                        <MoreHorizontal />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      {canManageUsers ? (
+                        <DropdownMenuItem onSelect={() => setEditing(person)}>
+                          Edit profil
+                        </DropdownMenuItem>
+                      ) : null}
+                      {canManageProducts ? (
+                        <DropdownMenuItem onSelect={() => setAssigning(person)}>
+                          Atur produk
+                        </DropdownMenuItem>
+                      ) : null}
+                      {canManageUsers ? (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            variant={person.active ? "destructive" : "default"}
+                            onSelect={() => setToggling(person)}
+                          >
+                            {person.active ? "Nonaktifkan" : "Aktifkan"}
+                          </DropdownMenuItem>
+                        </>
+                      ) : null}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                ) : null}
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge variant="secondary">
+                    {roleLabel(person.role, person.is_admin)}
+                  </Badge>
+                  {person.active ? null : (
+                    <Badge variant="outline">Nonaktif</Badge>
+                  )}
+                  {person.linked ? null : (
+                    <Badge variant="outline" className="font-normal">
+                      Belum pernah login
+                    </Badge>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {person.products.length === 0 ? (
+                    <span className="text-muted-foreground text-xs">
+                      Belum memegang produk
+                    </span>
+                  ) : (
+                    person.products.map((product) => (
+                      <ProductBadge
+                        key={product.id}
+                        name={product.name}
+                        color={product.color}
+                        active={product.active}
+                      />
+                    ))
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {canManageUsers ? (
+        <>
+          <PersonnelCreateDialog
+            open={createOpen}
+            onOpenChange={setCreateOpen}
+            products={activeProducts}
+            canManageProducts={canManageProducts}
+          />
+          <PersonnelEditDialog
+            person={editing}
+            onOpenChange={(open) => {
+              if (!open) setEditing(null);
+            }}
+          />
+          <ConfirmDialog
+            open={toggling !== null}
+            onOpenChange={(open) => {
+              if (!open) setToggling(null);
+            }}
+            title={
+              toggling?.active
+                ? `Nonaktifkan ${toggling.full_name}?`
+                : `Aktifkan ${toggling?.full_name ?? ""}?`
+            }
+            description={
+              toggling?.active
+                ? "Personnel nonaktif tidak bisa login. Datanya tetap tersimpan."
+                : "Personnel bisa login kembali."
+            }
+            confirmLabel={toggling?.active ? "Nonaktifkan" : "Aktifkan"}
+            destructive={toggling?.active === true}
+            pending={toggleMutation.isPending}
+            onConfirm={() => {
+              if (toggling) toggleMutation.mutate(toggling);
+            }}
+          />
+        </>
+      ) : null}
+      {canManageProducts ? (
+        <PersonnelProductsDialog
+          person={assigning}
+          onOpenChange={(open) => {
+            if (!open) setAssigning(null);
+          }}
+          products={allProducts}
+          canManageProducts={canManageProducts}
+        />
+      ) : null}
+    </div>
+  );
+}

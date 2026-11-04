@@ -152,7 +152,7 @@ Catatan eksekusi:
     - API: penonaktifan produk ditolak 409 jika membuat staff aktif tidak punya produk aktif lagi. Pesan menyebut nama staff.
     - UI: Settings > Master Data dengan tabel dan dialog untuk tambah, edit, nonaktifkan, dan hapus produk, serta empty state saat belum ada produk. Tab divisi hanya tampil jika `manageDivisions` aktif.
     - _Requirements: 2.7, 2.8, 4.1, 4.2, 4.3, 4.11, 4.12_
-  - [ ] 3.7 Buat halaman Tim dan Profil Saya
+  - [x] 3.7 Buat halaman Tim dan Profil Saya
     - Pasang `react-hook-form` dan `@hookform/resolvers`, karena keduanya belum terpasang.
     - Halaman Tim: kartu atau tabel personnel aktif dengan jabatan dan badge produk. Admin bisa tambah, edit, dan nonaktifkan personnel. Manager dan admin bisa mengatur produk. Admin bisa menampilkan personnel nonaktif.
     - Form tambah staff wajib memilih produk. Jika belum ada produk aktif, tampilkan arahan ke Settings > Master Data. Field email terkunci jika personnel sudah tertaut.
