@@ -6,7 +6,21 @@ import {
   isPocTooLong,
   isStale,
 } from "../../shared/aging";
-import { todayJakarta } from "../../shared/dates";
+import { addDays, todayJakarta } from "../../shared/dates";
+
+describe("addDays", () => {
+  it("mundur melewati awal bulan", () => {
+    expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
+  });
+
+  it("maju melewati akhir tahun", () => {
+    expect(addDays("2025-12-31", 1)).toBe("2026-01-01");
+  });
+
+  it("mundur 14 hari", () => {
+    expect(addDays("2026-11-04", -14)).toBe("2026-10-21");
+  });
+});
 
 describe("daysSinceUpdate", () => {
   it("selisih hari antara Last Update dan hari ini", () => {

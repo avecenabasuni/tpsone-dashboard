@@ -233,6 +233,7 @@ function FunnelPage() {
           options={[
             { value: "open", label: "Open" },
             { value: "closed", label: "Closed" },
+            { value: "needs_update", label: "Perlu diupdate" },
           ]}
         />
         <Select

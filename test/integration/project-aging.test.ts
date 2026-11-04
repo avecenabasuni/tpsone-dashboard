@@ -215,3 +215,61 @@ describe("GET /api/projects: filter stage dan sort stale_desc", () => {
     ]);
   });
 });
+describe("GET /api/projects?status=needs_update", () => {
+  it("hanya project open dengan Days Since Update di atas ambang", async () => {
+    const { staff, project: a } = await createOwnedProject();
+    await addStage(staff, a.id, {
+      stage: "presentation",
+      date: jakartaOffset(-20),
+    });
+    const b = await createOwnedProject({ actor: staff });
+    await addStage(staff, b.project.id, {
+      stage: "presentation",
+      date: jakartaOffset(-14),
+    });
+    const c = await createOwnedProject({ actor: staff });
+    await addStage(staff, c.project.id, {
+      stage: "presentation",
+      date: jakartaOffset(-40),
+    });
+    await addStage(staff, c.project.id, {
+      stage: "close_won",
+      date: jakartaOffset(-30),
+    });
+    await createOwnedProject({ actor: staff });
+
+    const list = await listProjects(staff.cookie, "?status=needs_update");
+
+    // B tepat di ambang 14 hari, jadi belum ikut. C sudah closed.
+    expect(list.items.map((item) => item.id)).toEqual([a.id]);
+    expect(list.total).toBe(1);
+  });
+
+  it("mengikuti stale_days dari settings", async () => {
+    const { staff, project } = await createOwnedProject();
+    await addStage(staff, project.id, {
+      stage: "presentation",
+      date: jakartaOffset(-20),
+    });
+    const admin = await createTestActor({ role: "manager", isAdmin: true });
+    const patched = await api("PATCH", "/settings", {
+      cookie: admin.cookie,
+      body: { stale_days: 30 },
+    });
+    expect(patched.status).toBe(200);
+
+    const list = await listProjects(staff.cookie, "?status=needs_update");
+
+    expect(list.total).toBe(0);
+  });
+
+  it("status di luar daftar dibalas 400", async () => {
+    const { staff } = await createOwnedProject();
+
+    const response = await api("GET", "/projects?status=foo", {
+      cookie: staff.cookie,
+    });
+
+    expect(response.status).toBe(400);
+  });
+});

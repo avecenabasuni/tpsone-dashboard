@@ -28,7 +28,7 @@ import {
   isStale,
 } from "../../shared/aging";
 import { bantTotal } from "../../shared/bant";
-import { type IsoDate, todayJakarta } from "../../shared/dates";
+import { addDays, type IsoDate, todayJakarta } from "../../shared/dates";
 import { normalizeName } from "../../shared/normalize";
 import {
   isPocRangeValid,
@@ -299,17 +299,43 @@ function orderFor(sort: ProjectListQuery["sort"]): SQL[] {
   }
 }
 
+/**
+ * Filter status. `needs_update` = project open dengan Days Since Update di
+ * atas `stale_days`, setara `last_update < hari ini - stale_days`.
+ */
+function statusCondition(
+  status: ProjectListQuery["status"],
+  aging: AgingContext,
+): SQL | undefined {
+  switch (status) {
+    case "open":
+      return eq(projects.isClosed, false);
+    case "closed":
+      return eq(projects.isClosed, true);
+    case "needs_update": {
+      const cutoff = addDays(aging.today, -aging.thresholds.stale_days);
+      return and(
+        eq(projects.isClosed, false),
+        sql`${lastUpdateExpr} < ${cutoff}`,
+      );
+    }
+    default:
+      return undefined;
+  }
+}
+
 /** Daftar project dengan filter, sort, dan pagination server-side. */
 export async function listProjects(
   ctx: ServiceCtx,
   query: ProjectListQuery,
 ): Promise<ProjectListResponse> {
+  const aging = await loadAgingContext(ctx);
   const term = query.q ? normalizeName(query.q) : "";
   const where = and(
     isNull(projects.deletedAt),
     query.tps ? eq(projects.ownerId, query.tps) : undefined,
     query.division ? eq(projects.salesDivisionId, query.division) : undefined,
-    query.status ? eq(projects.isClosed, query.status === "closed") : undefined,
+    statusCondition(query.status, aging),
     query.stage ? eq(projects.currentStage, query.stage) : undefined,
     query.product
       ? exists(
@@ -343,7 +369,6 @@ export async function listProjects(
     ctx.db,
     rows.map((row) => row.project.id),
   );
-  const aging = await loadAgingContext(ctx);
 
   return {
     items: rows.map((row) =>

@@ -55,6 +55,12 @@ export function daysBetween(from: IsoDate, to: IsoDate): number {
   return Math.round((toUtc - fromUtc) / 86_400_000);
 }
 
+/** Tanggal bisnis `date` digeser `days` hari (negatif = mundur). */
+export function addDays(date: IsoDate, days: number): IsoDate {
+  const ms = Date.parse(`${date}T00:00:00Z`) + days * 86_400_000;
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
 /** Apakah string cocok dengan pola tanggal bisnis `YYYY-MM-DD`. */
 export function isIsoDate(value: string): value is IsoDate {
   return /^\d{4}-\d{2}-\d{2}$/.test(value);

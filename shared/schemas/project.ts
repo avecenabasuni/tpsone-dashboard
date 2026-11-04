@@ -175,7 +175,7 @@ export const PROJECT_SORTS = [
 ] as const;
 export type ProjectSort = (typeof PROJECT_SORTS)[number];
 
-export const PROJECT_STATUSES = ["open", "closed"] as const;
+export const PROJECT_STATUSES = ["open", "closed", "needs_update"] as const;
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 
 /** Query `GET /api/projects`. */
@@ -184,7 +184,9 @@ export const projectListQuerySchema = z.object({
   product: idSchema("Filter produk tidak valid.").optional(),
   division: idSchema("Filter divisi tidak valid.").optional(),
   status: z
-    .enum(PROJECT_STATUSES, { error: "status harus open atau closed." })
+    .enum(PROJECT_STATUSES, {
+      error: "status harus open, closed, atau needs_update.",
+    })
     .optional(),
   /** Filter berdasarkan `current_stage`. */
   stage: z.enum(STAGE_KEYS, { error: "Stage tidak dikenal." }).optional(),
