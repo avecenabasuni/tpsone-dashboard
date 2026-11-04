@@ -177,7 +177,7 @@ Catatan eksekusi:
     - Setelah user memintanya secara eksplisit: `git push`, `npm run db:migrate:remote`, lalu `npm run deploy`.
     - _Requirements: 15.1, 15.4_
 
-- [ ] 4. Customer, sales, dan project
+- [x] 4. Customer, sales, dan project
   - **Objective:** project bisa dibuat dan dikelola dengan multi-produk, sesuai aturan produk pemilik.
   - **Demo:** staff membuat project "Fastrata Buana" dengan 2 produk miliknya (muncul badge Bundle) lewat sales baru "Tiffany – CI". Staff lain bisa melihat project itu tetapi tidak bisa mengeditnya.
   - [x] 4.1 Buat helper dan schema bersama
