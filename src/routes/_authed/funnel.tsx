@@ -2,6 +2,7 @@ import {
   PROJECT_SORTS,
   PROJECT_STATUSES,
   type ProjectSort,
+  type ProjectStatus,
 } from "@shared/schemas/project";
 import { STAGE_KEYS, STAGES } from "@shared/stages";
 import type { ProjectView } from "@shared/types";
@@ -63,6 +64,12 @@ const SORT_LABELS: Record<ProjectSort, string> = {
   customer_asc: "Customer A-Z",
   deal_value_desc: "Deal value terbesar",
   stale_desc: "Paling lama tidak diupdate",
+};
+
+const STATUS_LABELS: Record<ProjectStatus, string> = {
+  open: "Open",
+  closed: "Closed",
+  needs_update: "Perlu diupdate",
 };
 
 function FilterSelect({
@@ -230,11 +237,10 @@ function FunnelPage() {
           onChange={(status) =>
             setFilter({ status: status as FunnelFilters["status"] })
           }
-          options={[
-            { value: "open", label: "Open" },
-            { value: "closed", label: "Closed" },
-            { value: "needs_update", label: "Perlu diupdate" },
-          ]}
+          options={PROJECT_STATUSES.map((status) => ({
+            value: status,
+            label: STATUS_LABELS[status],
+          }))}
         />
         <Select
           value={search.sort ?? "updated_desc"}
