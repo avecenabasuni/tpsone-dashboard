@@ -1,6 +1,6 @@
 import { normalizeName } from "@shared/normalize";
 import { type QueryKey, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Check, ChevronsUpDown, Plus, X } from "lucide-react";
+import { Check, ChevronsUpDown, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,7 +44,11 @@ export type EntityComboboxProps = {
    * tidak muncul. `choiceId` berisi pilihan dari `createChoices`.
    */
   onCreate?: (name: string, choiceId?: string) => Promise<EntityOption>;
-  /** Langkah pilihan tambahan sebelum membuat entri, contoh divisi sales. */
+  /**
+   * Pilihan wajib saat membuat entri baru, contoh divisi sales. Setiap pilihan
+   * tampil sebagai opsi "Tambah ke ..." tersendiri di daftar yang sama, tanpa
+   * langkah kedua yang mengganti isi popover.
+   */
   createChoices?: { title: string; options: EntityOption[] };
   /** Entri yang tidak boleh dipilih, contoh sumber merge. */
   excludeId?: string;
@@ -76,7 +80,6 @@ export function EntityCombobox({
 }: EntityComboboxProps) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
-  const [pendingName, setPendingName] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const term = useDebouncedValue(input.trim(), 250);
 
@@ -100,7 +103,6 @@ export function EntityCombobox({
   function close() {
     setOpen(false);
     setInput("");
-    setPendingName(null);
   }
 
   async function create(name: string, choiceId?: string) {
@@ -114,14 +116,6 @@ export function EntityCombobox({
       toastError(error);
     } finally {
       setCreating(false);
-    }
-  }
-
-  function startCreate() {
-    if (createChoices) {
-      setPendingName(typed);
-    } else {
-      void create(typed);
     }
   }
 
@@ -157,99 +151,86 @@ export function EntityCombobox({
           className="w-(--radix-popover-trigger-width) min-w-72 p-0"
           align="start"
         >
-          {pendingName !== null && createChoices ? (
-            <Command>
-              <div className="flex items-center gap-2 border-b px-2 py-2 text-sm">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-7"
-                  aria-label="Kembali"
-                  onClick={() => setPendingName(null)}
-                >
-                  <ArrowLeft />
-                </Button>
-                <span className="truncate">
-                  {createChoices.title} untuk "{pendingName}"
-                </span>
-              </div>
-              <CommandList>
-                <CommandGroup>
-                  {createChoices.options.map((choice) => (
+          <Command shouldFilter={false}>
+            <CommandInput
+              placeholder={searchPlaceholder}
+              value={input}
+              onValueChange={setInput}
+            />
+            <CommandList>
+              <CommandEmpty>
+                {isFetching ? "Mencari..." : "Tidak ada entri yang cocok."}
+              </CommandEmpty>
+              {options.length > 0 ? (
+                <CommandGroup heading={typed ? "Entri yang mirip" : undefined}>
+                  {options.map((option) => (
                     <CommandItem
-                      key={choice.id}
-                      value={choice.id}
-                      disabled={creating}
-                      onSelect={() => void create(pendingName, choice.id)}
+                      key={option.id}
+                      value={option.id}
+                      onSelect={() => {
+                        onChange(option);
+                        close();
+                      }}
                     >
-                      {choice.label}
-                      {choice.hint ? (
+                      <Check
+                        className={cn(
+                          value?.id === option.id ? "opacity-100" : "opacity-0",
+                        )}
+                      />
+                      <span className="truncate">{option.label}</span>
+                      {option.hint ? (
                         <span className="ml-auto text-muted-foreground text-xs">
-                          {choice.hint}
+                          {option.hint}
                         </span>
                       ) : null}
                     </CommandItem>
                   ))}
                 </CommandGroup>
-              </CommandList>
-            </Command>
-          ) : (
-            <Command shouldFilter={false}>
-              <CommandInput
-                placeholder={searchPlaceholder}
-                value={input}
-                onValueChange={setInput}
-              />
-              <CommandList>
-                <CommandEmpty>
-                  {isFetching ? "Mencari..." : "Tidak ada entri yang cocok."}
-                </CommandEmpty>
-                {options.length > 0 ? (
-                  <CommandGroup
-                    heading={typed ? "Entri yang mirip" : undefined}
-                  >
-                    {options.map((option) => (
+              ) : null}
+              {canCreate && createChoices ? (
+                <CommandGroup
+                  heading={`Tambah baru "${typed}": ${createChoices.title.toLowerCase()}`}
+                >
+                  {createChoices.options.length === 0 ? (
+                    <CommandItem value="__create_none__" disabled>
+                      Belum ada pilihan aktif.
+                    </CommandItem>
+                  ) : (
+                    createChoices.options.map((choice) => (
                       <CommandItem
-                        key={option.id}
-                        value={option.id}
-                        onSelect={() => {
-                          onChange(option);
-                          close();
-                        }}
+                        key={choice.id}
+                        value={`__create__${choice.id}`}
+                        disabled={creating}
+                        onSelect={() => void create(typed, choice.id)}
                       >
-                        <Check
-                          className={cn(
-                            value?.id === option.id
-                              ? "opacity-100"
-                              : "opacity-0",
-                          )}
-                        />
-                        <span className="truncate">{option.label}</span>
-                        {option.hint ? (
+                        <Plus />
+                        <span className="truncate">
+                          Tambah ke {choice.label}
+                        </span>
+                        {choice.hint ? (
                           <span className="ml-auto text-muted-foreground text-xs">
-                            {option.hint}
+                            {choice.hint}
                           </span>
                         ) : null}
                       </CommandItem>
-                    ))}
-                  </CommandGroup>
-                ) : null}
-                {canCreate ? (
-                  <CommandGroup>
-                    <CommandItem
-                      value="__create__"
-                      disabled={creating}
-                      onSelect={startCreate}
-                    >
-                      <Plus />
-                      Tambah baru "{typed}"
-                    </CommandItem>
-                  </CommandGroup>
-                ) : null}
-              </CommandList>
-            </Command>
-          )}
+                    ))
+                  )}
+                </CommandGroup>
+              ) : null}
+              {canCreate && !createChoices ? (
+                <CommandGroup>
+                  <CommandItem
+                    value="__create__"
+                    disabled={creating}
+                    onSelect={() => void create(typed)}
+                  >
+                    <Plus />
+                    Tambah baru "{typed}"
+                  </CommandItem>
+                </CommandGroup>
+              ) : null}
+            </CommandList>
+          </Command>
         </PopoverContent>
       </Popover>
       {allowClear && value && !disabled ? (
