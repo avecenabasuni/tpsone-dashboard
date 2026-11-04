@@ -264,7 +264,7 @@ Catatan eksekusi:
     - `ActivityQuickAdd` di drawer project dan di halaman Aktivitas. Timeline drawer menggabungkan stage dan aktivitas. Stage di timeline hanya ditampilkan tanpa aksi, karena stage diubah lewat form project (6.7).
     - Halaman Aktivitas: tabel dengan filter TPS, tipe, project, dan rentang tanggal di URL.
     - _Requirements: 6.13, 7.7, 7.8_
-  - [ ] 6.5 Tulis test
+  - [x] 6.5 Tulis test
     - Agregasi Last Update dan First Activity dengan kombinasi stage dan aktivitas. Staff mencatat ke project orang lain → 403, manager → 200. Tanggal masa depan → 400. URL non-https → 400.
     - _Requirements: 7.2, 7.3, 7.4, 7.5, 7.6_
   - [ ] 6.6 Wajibkan sales dan hitung Priority serta POC Decision dari BANT
