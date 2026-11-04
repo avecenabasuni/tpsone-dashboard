@@ -5,6 +5,7 @@ import { onError, onNotFound } from "./middleware/error";
 import { requestId } from "./middleware/request-id";
 import { withSession } from "./middleware/session";
 import { meRoutes } from "./routes/me";
+import { personnelRoutes } from "./routes/personnel";
 
 const app = new Hono<AppEnv>().basePath("/api");
 
@@ -43,7 +44,8 @@ const routes = app
     });
   })
   .use("*", withSession)
-  .route("/me", meRoutes);
+  .route("/me", meRoutes)
+  .route("/personnel", personnelRoutes);
 
 export type AppType = typeof routes;
 

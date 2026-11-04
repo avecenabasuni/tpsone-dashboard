@@ -31,3 +31,29 @@ export type MeResponse = {
   >;
   permissions: Permissions;
 };
+
+/** Produk ringkas yang ditampilkan di profil personnel. */
+export type PersonnelProduct = {
+  id: string;
+  name: string;
+  color: string;
+  active: boolean;
+};
+
+/** Profil personnel untuk daftar Tim dan respons create/update. */
+export type PersonnelView = {
+  id: string;
+  email: string;
+  full_name: string;
+  short_name: string;
+  title: string | null;
+  role: Role;
+  is_admin: boolean;
+  active: boolean;
+  /** `true` jika personnel sudah tertaut ke akun login (email tidak bisa diubah). */
+  linked: boolean;
+  product_ids: string[];
+  products: PersonnelProduct[];
+  created_at: number;
+  updated_at: number;
+};

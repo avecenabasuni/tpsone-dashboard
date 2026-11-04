@@ -1,0 +1,123 @@
+// Schema zod profil personnel. Dipakai route (validasi di boundary) dan UI
+// (form). Agnostik runtime: tanpa DOM dan tanpa API Workers.
+//
+// Nama field memakai snake_case sesuai kontrak API (`full_name`, `is_admin`,
+// `product_ids`). Penugasan produk tidak diubah lewat PATCH; `product_ids`
+// hanya diterima saat create.
+import { z } from "zod";
+
+/** Batas jumlah produk per personnel pada satu request. */
+export const MAX_PRODUCT_IDS = 50;
+
+const STAFF_PRODUCT_MESSAGE = "Staff wajib memegang minimal 1 produk.";
+const PRODUCT_ASSIGN_MESSAGE =
+  "Penugasan produk diubah lewat PUT /api/personnel/:id/products.";
+
+/**
+ * Email di-trim dan diubah ke huruf kecil, lalu dicek akhirannya. Huruf besar
+ * tidak ditolak, cukup dinormalisasi.
+ */
+export const bercaEmailSchema = z
+  .string({ error: "Email wajib diisi." })
+  .trim()
+  .toLowerCase()
+  .max(254, { error: "Email terlalu panjang." })
+  .regex(/^[^\s@]+@berca\.co\.id$/, {
+    error: "Email harus berakhiran @berca.co.id.",
+  });
+
+const fullNameSchema = z
+  .string({ error: "Nama lengkap wajib diisi." })
+  .trim()
+  .min(1, { error: "Nama lengkap wajib diisi." })
+  .max(120, { error: "Nama lengkap maksimal 120 karakter." });
+
+const shortNameSchema = z
+  .string({ error: "Nama panggilan wajib diisi." })
+  .trim()
+  .min(1, { error: "Nama panggilan wajib diisi." })
+  .max(40, { error: "Nama panggilan maksimal 40 karakter." });
+
+/** Jabatan opsional. String kosong disimpan sebagai null. */
+const titleSchema = z
+  .string({ error: "Jabatan harus berupa teks." })
+  .trim()
+  .max(120, { error: "Jabatan maksimal 120 karakter." })
+  .transform((value) => (value === "" ? null : value))
+  .nullable()
+  .optional();
+
+const roleSchema = z.enum(["staff", "manager"], {
+  error: "Role harus staff atau manager.",
+});
+
+const productIdsSchema = z
+  .array(z.string().min(1, { error: "ID produk tidak valid." }), {
+    error: "product_ids harus berupa daftar.",
+  })
+  .max(MAX_PRODUCT_IDS, {
+    error: `Maksimal ${MAX_PRODUCT_IDS} produk per personnel.`,
+  })
+  .transform((ids) => [...new Set(ids)]);
+
+/**
+ * Body `POST /api/personnel`. Staff wajib memegang minimal 1 produk. Manager
+ * boleh tanpa produk.
+ */
+export const personnelCreateSchema = z
+  .object({
+    full_name: fullNameSchema,
+    short_name: shortNameSchema,
+    title: titleSchema,
+    email: bercaEmailSchema,
+    role: roleSchema,
+    is_admin: z
+      .boolean({ error: "is_admin harus true atau false." })
+      .default(false),
+    product_ids: productIdsSchema.default([]),
+  })
+  .superRefine((value, ctx) => {
+    if (value.role === "staff" && value.product_ids.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["product_ids"],
+        message: STAFF_PRODUCT_MESSAGE,
+      });
+    }
+  });
+
+/**
+ * Body `PATCH /api/personnel/:id`. Semua field opsional, minimal satu field
+ * harus dikirim. `product_ids` ditolak dengan pesan yang menunjuk endpoint
+ * penugasan produk.
+ */
+export const personnelUpdateSchema = z
+  .object({
+    full_name: fullNameSchema.optional(),
+    short_name: shortNameSchema.optional(),
+    title: titleSchema,
+    email: bercaEmailSchema.optional(),
+    role: roleSchema.optional(),
+    is_admin: z
+      .boolean({ error: "is_admin harus true atau false." })
+      .optional(),
+    active: z.boolean({ error: "active harus true atau false." }).optional(),
+    product_ids: z
+      .unknown()
+      .refine(() => false, { error: PRODUCT_ASSIGN_MESSAGE })
+      .optional(),
+  })
+  .refine((value) => Object.values(value).some((v) => v !== undefined), {
+    error: "Tidak ada perubahan yang dikirim.",
+  });
+
+/** Query `GET /api/personnel`. `include_inactive=1` hanya berlaku untuk admin (dicek di service). */
+export const personnelListQuerySchema = z.object({
+  include_inactive: z
+    .enum(["0", "1"], { error: "include_inactive harus 0 atau 1." })
+    .default("0")
+    .transform((value) => value === "1"),
+});
+
+export type PersonnelCreateInput = z.output<typeof personnelCreateSchema>;
+export type PersonnelUpdateInput = z.output<typeof personnelUpdateSchema>;
