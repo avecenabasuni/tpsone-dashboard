@@ -144,7 +144,8 @@ Catatan eksekusi:
   - [x] 3.5 Kelola penugasan produk
     - `PUT /api/personnel/:id/products` untuk manager dan admin, termasuk staff dengan `is_admin`. Target ber-role staff wajib minimal 1 produk aktif, dengan pesan "Staff wajib memegang minimal 1 produk." Target ber-role manager boleh memegang 0 produk, supaya produk bisa disiapkan sebelum role diubah menjadi staff. Produk yang baru ditambahkan wajib aktif. Diff penugasan dicatat di audit.
     - _Requirements: 2.8, 3.2, 3.3, 3.4, 3.5_
-  - [ ] 3.6 Kelola produk dan divisi (bagian API selesai, UI belum)
+  - [ ] 3.6 Kelola produk dan divisi
+    - Status: bagian API selesai, UI belum.
     - API: tambah `canManageProducts` dan `canManageDivisions` di `worker/policy.ts`, lalu flag `manageProducts` dan `manageDivisions` di `Permissions` dan `buildMe`. Perbarui ekspektasi `toEqual` di `test/unit/me.test.ts` dan `test/integration/auth.test.ts`.
     - API: route produk (manager, admin) dan divisi (admin). Produk nonaktif tidak muncul di `?active=1`. Warna default `#64748b`.
     - API: `DELETE /api/products/:id` menghapus permanen dengan snapshot audit jika produk tidak dipakai, dan membalas 409 jika masih dipakai. Di Task 3 pengecekan mencakup `personnel_products`.
