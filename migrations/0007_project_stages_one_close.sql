@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `project_stages_one_close_uq` ON `project_stages` (`project_id`) WHERE stage IN ('close_won', 'close_lost');

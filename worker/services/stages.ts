@@ -6,21 +6,21 @@
 // - Satu event per stage per project. Close Won dan Close Lost saling eksklusif.
 //   Setelah project ditutup, stage non-final ditolak sampai event penutupnya dihapus.
 // - Cache `current_stage`, `is_closed`, dan `updated_at` di project ditulis di
-//   `db.batch()` yang sama dengan stage dan audit. Nilainya dihitung ulang
-//   dengan `deriveStageState` dari daftar stage sesudah perubahan.
-import { eq } from "drizzle-orm";
+//   `db.batch()` yang sama dengan stage dan audit. Nilainya dihitung di SQL
+//   dari baris `project_stages` di dalam batch itu (lihat
+//   `projectCacheStatement`), bukan dari daftar yang dibaca sebelum batch.
+//   Dengan begitu dua request bersamaan tetap menghasilkan cache yang benar.
+// - Cek aturan di service tetap berbasis query lalu tulis. Indeks unik
+//   (project_id, stage) dan indeks unik parsial stage penutup menjadi pengaman
+//   terakhir di database, dan pelanggarannya dipetakan ke 409.
+import { eq, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { todayJakarta } from "../../shared/dates";
 import type {
   StageCreateInput,
   StageDateUpdateInput,
 } from "../../shared/schemas/stage";
-import {
-  deriveStageState,
-  isCloseStage,
-  type StageEvent,
-  stageOf,
-} from "../../shared/stages";
+import { isCloseStage, STAGE_KEYS, STAGES, stageOf } from "../../shared/stages";
 import type { ProjectDetailView, ProjectStageView } from "../../shared/types";
 import { schema } from "../db/client";
 import { isUniqueConstraintError } from "../db/errors";
@@ -58,10 +58,6 @@ async function loadEditableProject(ctx: ServiceCtx, projectId: string) {
   return project;
 }
 
-function toEvents(stages: ProjectStageView[]): StageEvent[] {
-  return stages.map((row) => ({ stage: row.stage, date: row.date }));
-}
-
 function findStage(stages: ProjectStageView[], stageId: string) {
   const target = stages.find((row) => row.id === stageId);
   if (!target) {
@@ -70,18 +66,29 @@ function findStage(stages: ProjectStageView[], stageId: string) {
   return target;
 }
 
-/** Cache project mengikuti daftar stage sesudah perubahan. */
-function projectCacheStatement(
-  ctx: ServiceCtx,
-  projectId: string,
-  events: StageEvent[],
-) {
-  const state = deriveStageState(events);
+/** `order` stage sebagai ekspresi SQL, untuk memilih stage pada tanggal yang sama. */
+const stageOrderSql = sql`CASE ps.stage ${sql.join(
+  STAGES.map((stage) => sql`WHEN ${stage.key} THEN ${stage.order}`),
+  sql` `,
+)} END`;
+
+const closeStageKeysSql = sql.join(
+  STAGE_KEYS.filter(isCloseStage).map((key) => sql`${key}`),
+  sql`, `,
+);
+
+/**
+ * Cache project dihitung dari baris `project_stages` saat statement ini
+ * dijalankan di dalam batch, dengan aturan yang sama seperti
+ * `deriveStageState` (tanggal terbaru, lalu `order` tertinggi; closed jika ada
+ * stage penutup). Test `expectCacheConsistent` memastikan keduanya sama.
+ */
+function projectCacheStatement(ctx: ServiceCtx, projectId: string) {
   return ctx.db
     .update(projects)
     .set({
-      currentStage: state.current_stage,
-      isClosed: state.is_closed,
+      currentStage: sql`(SELECT ps.stage FROM project_stages ps WHERE ps.project_id = ${projectId} ORDER BY ps.date DESC, ${stageOrderSql} DESC LIMIT 1)`,
+      isClosed: sql`EXISTS (SELECT 1 FROM project_stages ps WHERE ps.project_id = ${projectId} AND ps.stage IN (${closeStageKeysSql}))`,
       updatedAt: ctx.now,
     })
     .where(eq(projects.id, projectId));
@@ -121,10 +128,6 @@ export async function addStage(
   }
 
   const id = crypto.randomUUID();
-  const nextEvents: StageEvent[] = [
-    ...toEvents(existing),
-    { stage: input.stage, date },
-  ];
 
   try {
     await ctx.db.batch([
@@ -136,7 +139,7 @@ export async function addStage(
         createdBy: ctx.actor.personnelId,
         createdAt: ctx.now,
       }),
-      projectCacheStatement(ctx, projectId, nextEvents),
+      projectCacheStatement(ctx, projectId),
       auditStatement(ctx, AUDIT_ENTITY, id, "create", {
         project_id: projectId,
         stage: input.stage,
@@ -145,10 +148,13 @@ export async function addStage(
     ]);
   } catch (error) {
     // Pelanggaran unik dari DB (dua permintaan bersamaan) dipetakan ke 409.
+    // Untuk stage penutup, yang bentrok bisa juga Close Won lawan Close Lost.
     if (isUniqueConstraintError(error)) {
       throw new AppError(
         "conflict",
-        `Stage ${label} sudah tercatat. Ubah tanggal stage yang sudah ada.`,
+        isCloseStage(input.stage)
+          ? `Project sudah memiliki stage penutup. Muat ulang detail project sebelum mencatat ${label}.`
+          : `Stage ${label} sudah tercatat. Ubah tanggal stage yang sudah ada.`,
       );
     }
     throw error;
@@ -173,16 +179,12 @@ export async function updateStageDate(
     return getProject(ctx, projectId);
   }
 
-  const nextEvents = existing.map((row) => ({
-    stage: row.stage,
-    date: row.id === stageId ? input.date : row.date,
-  }));
   const statements: Statements = [
     ctx.db
       .update(projectStages)
       .set({ date: input.date })
       .where(eq(projectStages.id, stageId)),
-    projectCacheStatement(ctx, projectId, nextEvents),
+    projectCacheStatement(ctx, projectId),
     auditStatement(ctx, AUDIT_ENTITY, stageId, "update", {
       before: { date: target.date },
       after: { date: input.date },
@@ -205,11 +207,10 @@ export async function deleteStage(
 
   const existing = await loadProjectStages(ctx.db, projectId);
   const target = findStage(existing, stageId);
-  const nextEvents = toEvents(existing.filter((row) => row.id !== stageId));
 
   const statements: Statements = [
     ctx.db.delete(projectStages).where(eq(projectStages.id, stageId)),
-    projectCacheStatement(ctx, projectId, nextEvents),
+    projectCacheStatement(ctx, projectId),
     auditStatement(ctx, AUDIT_ENTITY, stageId, "delete", {
       snapshot: {
         project_id: projectId,

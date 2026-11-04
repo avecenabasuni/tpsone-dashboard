@@ -258,6 +258,11 @@ export const projectStages = sqliteTable(
       table.projectId,
       table.stage,
     ),
+    // Paling banyak satu stage penutup per project. Pengaman terakhir bila dua
+    // request Close Won dan Close Lost lolos cek service bersamaan.
+    uniqueIndex("project_stages_one_close_uq")
+      .on(table.projectId)
+      .where(sql`stage IN ('close_won', 'close_lost')`),
     index("project_stages_project_idx").on(table.projectId),
     index("project_stages_stage_date_idx").on(table.stage, table.date),
   ],
