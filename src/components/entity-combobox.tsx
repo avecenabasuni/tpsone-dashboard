@@ -120,7 +120,7 @@ export function EntityCombobox({
   }
 
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex w-full min-w-0 items-center gap-1">
       <Popover
         open={open}
         onOpenChange={(next) => (next ? setOpen(true) : close())}
@@ -134,7 +134,7 @@ export function EntityCombobox({
             aria-expanded={open}
             aria-invalid={invalid || undefined}
             disabled={disabled}
-            className="w-full justify-between font-normal"
+            className="min-w-0 flex-1 justify-between font-normal"
           >
             <span className={cn("truncate", !value && "text-muted-foreground")}>
               {value ? value.label : placeholder}
@@ -238,6 +238,7 @@ export function EntityCombobox({
           type="button"
           variant="ghost"
           size="icon"
+          className="shrink-0"
           aria-label="Kosongkan pilihan"
           onClick={() => onChange(null)}
         >
