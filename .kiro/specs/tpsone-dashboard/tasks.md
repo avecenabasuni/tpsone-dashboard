@@ -122,29 +122,29 @@ Catatan eksekusi:
     - Buat route placeholder untuk `/dashboard`, `/funnel`, `/activities`, dan `/certifications` di bawah `src/routes/_authed/` supaya menu tidak 404.
     - Setelah menambah route, jalankan `npm run build` supaya `src/routeTree.gen.ts` ikut diperbarui. File ini di-commit dan dibutuhkan typecheck di CI.
     - _Requirements: 2.9_
-  - [ ] 3.2 Tambahkan schema master data dan seed
+  - [x] 3.2 Tambahkan schema master data dan seed
     - Tabel `sales_divisions`, `products`, `personnel_products`, `audit_log`, dan `app_settings`. Buat migrasi schema dengan `npm run db:generate`.
     - Buat migrasi seed terpisah dengan `npx --yes drizzle-kit generate --custom --name=seed_master_data`, mengikuti pola `migrations/0001_seed_initial_personnel.sql` (`INSERT OR IGNORE` dan `--> statement-breakpoint`).
     - Seed: 5 divisi (ID `div_eri`, `div_ci`, `div_fsi`, `div_isd`, `div_cme`, dengan `name` sama dengan `code`) dan settings default (`ai_daily_limit`, `ai_zdr_only`, `stale_days`, `poc_warn_days`). Jangan men-seed produk atau penugasan produk.
     - Jalankan `npm run db:migrate:local`.
     - _Requirements: 3.1, 4.1, 4.2_
-  - [ ] 3.3 Buat fondasi service
+  - [x] 3.3 Buat fondasi service
     - Bagian ini menjadi pola untuk semua service berikutnya.
     - `worker/services/context.ts` berisi tipe `ServiceCtx` sesuai `design.md` dan `createServiceCtx(c)` yang mengisi `db`, `actor`, `source = "manual"`, dan `now`.
     - `worker/middleware/validate.ts` berisi `validate(target, schema)`, wrapper `zValidator` dengan hook yang melempar `result.error` supaya error validasi keluar lewat `onError` dengan format standar. Semua route memakai wrapper ini.
     - `worker/services/audit.ts` berisi `auditStatement(ctx, entity, entityId, action, changes)` yang mengembalikan statement untuk dimasukkan ke `db.batch()` yang sama dengan penulisan data.
     - _Requirements: 14.1, 14.3_
-  - [ ] 3.4 Kelola personnel
+  - [x] 3.4 Kelola personnel
     - Schema zod di `shared/schemas/personnel.ts`: `full_name`, `short_name`, `title` opsional, email berakhiran `@berca.co.id`, role, `is_admin`, dan `product_ids` saat create. Email di-trim dan diubah ke huruf kecil otomatis (bukan ditolak), lalu dicek akhirannya.
     - Service dan route: list (semua login, `?include_inactive=1` oleh non-admin dibalas 403), create, dan update (admin).
     - Create staff wajib minimal 1 produk aktif. Personnel, `personnel_products`, dan audit ditulis dalam satu `db.batch()`.
     - Perubahan role menjadi `staff` ditolak 400 jika personnel belum memegang produk aktif. Perubahan profil lain pada staff tanpa produk tetap diizinkan, karena seed akun awal belum memegang produk. `PATCH` tidak menerima `product_ids`. Untuk mengubah manager menjadi staff, produk diisi dulu lewat `PUT /api/personnel/:id/products` (3.5), lalu role diubah.
     - Perubahan email ditolak 409 jika `user_id` sudah terisi. Perubahan yang membuat tidak ada admin aktif ditolak 409.
     - _Requirements: 2.7, 2.10, 3.1, 3.2, 3.6, 3.7, 3.10_
-  - [ ] 3.5 Kelola penugasan produk
+  - [x] 3.5 Kelola penugasan produk
     - `PUT /api/personnel/:id/products` untuk manager dan admin, termasuk staff dengan `is_admin`. Target ber-role staff wajib minimal 1 produk aktif, dengan pesan "Staff wajib memegang minimal 1 produk." Target ber-role manager boleh memegang 0 produk, supaya produk bisa disiapkan sebelum role diubah menjadi staff. Produk yang baru ditambahkan wajib aktif. Diff penugasan dicatat di audit.
     - _Requirements: 2.8, 3.2, 3.3, 3.4, 3.5_
-  - [ ] 3.6 Kelola produk dan divisi
+  - [ ] 3.6 Kelola produk dan divisi (bagian API selesai, UI belum)
     - API: tambah `canManageProducts` dan `canManageDivisions` di `worker/policy.ts`, lalu flag `manageProducts` dan `manageDivisions` di `Permissions` dan `buildMe`. Perbarui ekspektasi `toEqual` di `test/unit/me.test.ts` dan `test/integration/auth.test.ts`.
     - API: route produk (manager, admin) dan divisi (admin). Produk nonaktif tidak muncul di `?active=1`. Warna default `#64748b`.
     - API: `DELETE /api/products/:id` menghapus permanen dengan snapshot audit jika produk tidak dipakai, dan membalas 409 jika masih dipakai. Di Task 3 pengecekan mencakup `personnel_products`.
@@ -157,7 +157,7 @@ Catatan eksekusi:
     - Form tambah staff wajib memilih produk. Jika belum ada produk aktif, tampilkan arahan ke Settings > Master Data. Field email terkunci jika personnel sudah tertaut.
     - Profil Saya read-only.
     - _Requirements: 2.4, 2.9, 3.2, 3.8, 3.9, 3.10_
-  - [ ] 3.8 Tulis test
+  - [x] 3.8 Tulis test
     - Seed migrasi berlaku di setiap test, jadi `psn_rizki_soeharto` selalu ada sebagai admin aktif. Test admin terakhir harus menonaktifkan akun ini lebih dulu.
     - Jangan mengubah ekspektasi test agar lolos. Jika test bertentangan dengan kode, laporkan ke orchestrator.
     - Seed: 5 divisi dan 0 produk.
@@ -166,7 +166,7 @@ Catatan eksekusi:
     - Produk: hapus produk tak terpakai → 200 dengan snapshot audit, hapus produk yang masih ditugaskan → 409, menonaktifkan satu-satunya produk aktif staff → 409.
     - Audit tercatat pada setiap penulisan.
     - _Requirements: 3.2, 3.5, 3.6, 3.7, 3.10, 4.1, 4.2, 4.11, 4.12, 14.1, 14.3_
-  - [ ] 3.9 Rapikan scope login Google
+  - [x] 3.9 Rapikan scope login Google
     - Temuan Task 2.9: URL login Google mengirim scope ganda (`email profile openid openid email profile`) karena Better Auth menambahkan scope default di depan scope dari konfigurasi. Google tetap menerimanya.
     - Tambahkan `disableDefaultScope: true` di `socialProviders.google` pada `worker/auth.ts`. Opsi ini sudah diverifikasi di `@better-auth/core` terpasang (Better Auth 1.7.15).
     - Tambahkan test integrasi yang memastikan `POST /api/auth/sign-in/social` menghasilkan `scope=openid email profile` tanpa duplikasi.
