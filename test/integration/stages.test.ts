@@ -385,18 +385,26 @@ describe("current_stage dan is_closed selalu sama dengan deriveStageState", () =
     let detail = await expectCacheConsistent(staff, project.id);
     const pocId = stageIdOf(detail, "poc");
     const closeId = stageIdOf(detail, "close_won");
+    const unchanged = [
+      { stage: "close_won", date: jakartaOffset(-1) },
+      { stage: "poc", date: jakartaOffset(-5) },
+    ];
+    const stageDates = (view: ProjectDetailView) =>
+      view.stages.map(({ stage, date }) => ({ stage, date }));
 
     const pocLater = await patchStage(staff, project.id, pocId, {
       date: jakartaOffset(0),
     });
     expect(pocLater.status).toBe(409);
-    await expectCacheConsistent(staff, project.id);
+    detail = await expectCacheConsistent(staff, project.id);
+    expect(stageDates(detail)).toEqual(unchanged);
 
     const closeEarlier = await patchStage(staff, project.id, closeId, {
       date: jakartaOffset(-6),
     });
     expect(closeEarlier.status).toBe(409);
-    await expectCacheConsistent(staff, project.id);
+    detail = await expectCacheConsistent(staff, project.id);
+    expect(stageDates(detail)).toEqual(unchanged);
 
     const pocSameDay = await patchStage(staff, project.id, pocId, {
       date: jakartaOffset(-1),
