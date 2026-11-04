@@ -228,7 +228,7 @@ Catatan eksekusi:
     - Tambah, ubah tanggal, dan hapus stage. Validasi: tanggal tidak di masa depan, stage duplikat → 409, Close Won/Close Lost saling eksklusif → 409, stage non-final setelah close → 409.
     - Perbarui cache `current_stage`, `is_closed`, dan `updated_at` di `db.batch()` yang sama, beserta audit.
     - _Requirements: 6.2, 6.3, 6.4, 6.5, 6.7, 6.8, 2.5, 2.6_
-  - [ ] 5.3 Validasi field POC
+  - [x] 5.3 Validasi field POC
     - `poc_end` tidak boleh lebih awal dari `poc_start` (zod refine di schema project).
     - _Requirements: 6.9_
   - [ ] 5.4 Hitung nilai turunan

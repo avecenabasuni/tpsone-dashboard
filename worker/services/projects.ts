@@ -22,10 +22,12 @@ import {
 import type { BatchItem } from "drizzle-orm/batch";
 import { bantTotal } from "../../shared/bant";
 import { normalizeName } from "../../shared/normalize";
-import type {
-  ProjectCreateInput,
-  ProjectListQuery,
-  ProjectUpdateInput,
+import {
+  isPocRangeValid,
+  POC_END_MESSAGE,
+  type ProjectCreateInput,
+  type ProjectListQuery,
+  type ProjectUpdateInput,
 } from "../../shared/schemas/project";
 import type {
   Actor,
@@ -487,6 +489,14 @@ export async function updateProject(
       await assertDivisionExists(ctx.db, patch.sales_division_id);
     }
     next.salesDivisionId = patch.sales_division_id;
+  }
+
+  // POC: jika hanya satu sisi yang dikirim, bandingkan dengan nilai tersimpan.
+  const pocStart =
+    patch.poc_start !== undefined ? patch.poc_start : current.pocStart;
+  const pocEnd = patch.poc_end !== undefined ? patch.poc_end : current.pocEnd;
+  if (!isPocRangeValid(pocStart, pocEnd)) {
+    throw invalid("poc_end", POC_END_MESSAGE);
   }
 
   const simple = [

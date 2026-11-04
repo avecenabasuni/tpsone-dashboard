@@ -4,7 +4,7 @@
 // Aturan yang bergantung pada DB (produk dipegang pemilik, pemilik staff
 // aktif, customer dan sales ada) dicek di `worker/services/projects.ts`.
 import { z } from "zod";
-import { isIsoDate } from "../dates";
+import { isoDateSchema } from "./common";
 
 export const PROJECT_PRODUCT_MESSAGE =
   "Project wajib memiliki minimal 1 produk.";
@@ -13,6 +13,26 @@ export const NOTES_MAX = 5000;
 /** Ukuran halaman default dan maksimal untuk `GET /api/projects`. */
 export const PROJECT_PAGE_SIZE = 50;
 export const PROJECT_PAGE_SIZE_MAX = 100;
+
+export const POC_END_MESSAGE =
+  "Tanggal akhir POC tidak boleh lebih awal dari tanggal mulai POC.";
+
+/**
+ * Aturan POC: jika mulai dan akhir sama-sama ada, akhir tidak boleh lebih awal
+ * dari mulai. Tanggal `YYYY-MM-DD` bisa dibandingkan sebagai string.
+ */
+export function isPocRangeValid(
+  pocStart: string | null | undefined,
+  pocEnd: string | null | undefined,
+): boolean {
+  if (!pocStart || !pocEnd) {
+    return true;
+  }
+  return pocEnd >= pocStart;
+}
+
+/** Pesan error POC dipasang di field `poc_end`. */
+const pocEndRule = { path: ["poc_end"], error: POC_END_MESSAGE };
 
 export const PRIORITIES = ["high", "medium", "low"] as const;
 export type Priority = (typeof PRIORITIES)[number];
@@ -57,21 +77,6 @@ const dealValueSchema = z
   .min(0, { error: "Deal value tidak boleh negatif." })
   .max(Number.MAX_SAFE_INTEGER, { error: "Deal value terlalu besar." });
 
-const isoDateSchema = z
-  .string({ error: "Tanggal tidak valid." })
-  .refine(isIsoDate, { error: "Tanggal harus berformat YYYY-MM-DD." })
-  .refine(
-    (value) => {
-      // Tolak tanggal yang tidak ada di kalender, contoh 2026-02-31.
-      const parsed = Date.parse(`${value}T00:00:00Z`);
-      return (
-        !Number.isNaN(parsed) &&
-        new Date(parsed).toISOString().slice(0, 10) === value
-      );
-    },
-    { error: "Tanggal tidak valid." },
-  );
-
 /** Catatan opsional. String kosong disimpan sebagai null. */
 const notesSchema = z
   .string({ error: "Catatan harus berupa teks." })
@@ -107,23 +112,28 @@ const projectFields = {
 };
 
 /** Body `POST /api/projects`. */
-export const projectCreateSchema = z.object({
-  customer_id: projectFields.customer_id,
-  owner_id: projectFields.owner_id.optional(),
-  product_ids: projectFields.product_ids,
-  sales_person_id: projectFields.sales_person_id.optional(),
-  sales_division_id: projectFields.sales_division_id.optional(),
-  deal_value_idr: projectFields.deal_value_idr.default(0),
-  bant_budget: projectFields.bant_budget.default(0),
-  bant_authority: projectFields.bant_authority.default(0),
-  bant_need: projectFields.bant_need.default(0),
-  bant_timeline: projectFields.bant_timeline.default(0),
-  priority: projectFields.priority.optional(),
-  poc_decision: projectFields.poc_decision.optional(),
-  poc_start: projectFields.poc_start.optional(),
-  poc_end: projectFields.poc_end.optional(),
-  notes: projectFields.notes.optional(),
-});
+export const projectCreateSchema = z
+  .object({
+    customer_id: projectFields.customer_id,
+    owner_id: projectFields.owner_id.optional(),
+    product_ids: projectFields.product_ids,
+    sales_person_id: projectFields.sales_person_id.optional(),
+    sales_division_id: projectFields.sales_division_id.optional(),
+    deal_value_idr: projectFields.deal_value_idr.default(0),
+    bant_budget: projectFields.bant_budget.default(0),
+    bant_authority: projectFields.bant_authority.default(0),
+    bant_need: projectFields.bant_need.default(0),
+    bant_timeline: projectFields.bant_timeline.default(0),
+    priority: projectFields.priority.optional(),
+    poc_decision: projectFields.poc_decision.optional(),
+    poc_start: projectFields.poc_start.optional(),
+    poc_end: projectFields.poc_end.optional(),
+    notes: projectFields.notes.optional(),
+  })
+  .refine(
+    (value) => isPocRangeValid(value.poc_start, value.poc_end),
+    pocEndRule,
+  );
 
 /** Body `PATCH /api/projects/:id`. Semua field opsional, minimal satu dikirim. */
 export const projectUpdateSchema = z
@@ -146,7 +156,13 @@ export const projectUpdateSchema = z
   })
   .refine((value) => Object.values(value).some((v) => v !== undefined), {
     error: "Tidak ada perubahan yang dikirim.",
-  });
+  })
+  // Jika hanya salah satu yang dikirim, service membandingkan dengan nilai
+  // yang tersimpan (lihat `updateProject`).
+  .refine(
+    (value) => isPocRangeValid(value.poc_start, value.poc_end),
+    pocEndRule,
+  );
 
 export const PROJECT_SORTS = [
   "updated_desc",
