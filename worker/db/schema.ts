@@ -17,6 +17,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+import { ACTIVITY_TYPES } from "../../shared/schemas/activity";
 import { STAGE_KEYS } from "../../shared/stages";
 import { user } from "./auth-schema";
 
@@ -269,3 +270,72 @@ export const projectStages = sqliteTable(
 );
 
 export type ProjectStage = typeof projectStages.$inferSelect;
+
+/**
+ * Aktivitas harian TPS (meeting, presentasi, demo, dan lainnya). `project_id`
+ * boleh kosong. Aktivitas tanpa project tidak masuk Last Update atau First
+ * Activity project mana pun.
+ */
+export const activities = sqliteTable(
+  "activities",
+  {
+    id: text("id").primaryKey(),
+    personnelId: text("personnel_id")
+      .notNull()
+      .references(() => personnel.id),
+    projectId: text("project_id").references(() => projects.id),
+    type: text("type", { enum: ACTIVITY_TYPES }).notNull(),
+    /** Tanggal bisnis `YYYY-MM-DD` (Asia/Jakarta), tidak boleh di masa depan. */
+    date: text("date").notNull(),
+    summary: text("summary").notNull(),
+    source: text("source", { enum: ["manual", "ai"] }).notNull(),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => personnel.id),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("activities_personnel_date_idx").on(table.personnelId, table.date),
+    index("activities_project_date_idx").on(table.projectId, table.date),
+  ],
+);
+
+export type Activity = typeof activities.$inferSelect;
+
+/**
+ * Bukti aktivitas: email Gmail, event Calendar, atau link https manual. Konten
+ * email/event hanya berisi metadata. Isi email tidak disimpan.
+ */
+export const evidence = sqliteTable(
+  "evidence",
+  {
+    id: text("id").primaryKey(),
+    activityId: text("activity_id").references(() => activities.id),
+    projectId: text("project_id").references(() => projects.id),
+    kind: text("kind", { enum: ["gmail", "calendar", "link"] }).notNull(),
+    /** Header `Message-ID` tanpa `<>`, dipakai untuk membuat link Gmail. */
+    gmailMessageIdHeader: text("gmail_message_id_header"),
+    gmailId: text("gmail_id"),
+    eventId: text("event_id"),
+    calendarId: text("calendar_id"),
+    url: text("url"),
+    fromAddr: text("from_addr"),
+    subject: text("subject"),
+    occurredAt: integer("occurred_at"),
+    /** Maks 500 karakter. */
+    snippet: text("snippet"),
+    /** Email pemilik mailbox atau kalender asal. */
+    sourceMailbox: text("source_mailbox"),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => personnel.id),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    index("evidence_activity_idx").on(table.activityId),
+    index("evidence_project_idx").on(table.projectId),
+  ],
+);
+
+export type Evidence = typeof evidence.$inferSelect;

@@ -250,7 +250,7 @@ Catatan eksekusi:
 - [ ] 6. Aktivitas dan evidence manual
   - **Objective:** aktivitas harian tercatat dan memengaruhi Last Update.
   - **Demo:** staff mencatat "Demo Solution" ke sebuah project, lalu timeline dan kolom Last Update di Funnel ikut berubah.
-  - [ ] 6.1 Tambahkan schema aktivitas dan evidence
+  - [x] 6.1 Tambahkan schema aktivitas dan evidence
     - Tabel `activities` dan `evidence` sesuai `design.md` beserta schema zod di `shared/schemas/activity.ts`.
     - _Requirements: 7.1_
   - [ ] 6.2 Buat service dan route aktivitas
