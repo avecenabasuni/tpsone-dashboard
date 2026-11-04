@@ -3,6 +3,7 @@ import {
   PROJECT_STATUSES,
   type ProjectSort,
 } from "@shared/schemas/project";
+import { STAGE_KEYS, STAGES } from "@shared/stages";
 import type { ProjectView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
@@ -12,6 +13,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PageHeader } from "@/components/page-header";
+import { ProjectDrawer } from "@/components/project-drawer";
 import { ProjectFormDialog } from "@/components/project-form";
 import { ProjectTable } from "@/components/project-table";
 import { Button } from "@/components/ui/button";
@@ -35,15 +37,17 @@ import {
 import { type FunnelFilters, projectsQueryOptions } from "@/lib/projects";
 import { queryKeys } from "@/lib/query-keys";
 
-// Filter stage dan sort aging ditambahkan di Task 5.
+// Semua filter, sort, dan project yang dibuka disimpan di URL.
 const searchSchema = z.object({
   tps: z.string().max(64).optional().catch(undefined),
   product: z.string().max(64).optional().catch(undefined),
   division: z.string().max(64).optional().catch(undefined),
   status: z.enum(PROJECT_STATUSES).optional().catch(undefined),
+  stage: z.enum(STAGE_KEYS).optional().catch(undefined),
   q: z.string().max(200).optional().catch(undefined),
   sort: z.enum(PROJECT_SORTS).optional().catch(undefined),
   page: z.number().int().min(1).optional().catch(undefined),
+  project: z.string().max(64).optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/_authed/funnel")({
@@ -98,7 +102,9 @@ function FunnelPage() {
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
 
-  const filters: FunnelFilters = search;
+  // `project` hanya mengatur drawer. Tidak ikut ke query daftar.
+  const { project: openProjectId, ...listSearch } = search;
+  const filters: FunnelFilters = listSearch;
   const projectsQuery = useQuery(projectsQueryOptions(filters));
   const { data: personnel = [] } = useQuery(personnelQueryOptions(false));
   const { data: products = [] } = useQuery(productsQueryOptions(false));
@@ -154,6 +160,7 @@ function FunnelPage() {
     search.product ||
     search.division ||
     search.status ||
+    search.stage ||
     search.q;
 
   return (
@@ -205,6 +212,17 @@ function FunnelPage() {
           value={search.division}
           onChange={(division) => setFilter({ division })}
           options={divisions.map((d) => ({ value: d.id, label: d.code }))}
+        />
+        <FilterSelect
+          label="stage"
+          value={search.stage}
+          onChange={(stage) =>
+            setFilter({ stage: stage as FunnelFilters["stage"] })
+          }
+          options={STAGES.map((stage) => ({
+            value: stage.key,
+            label: stage.label,
+          }))}
         />
         <FilterSelect
           label="status"
@@ -281,6 +299,10 @@ function FunnelPage() {
           <ProjectTable
             data={data.items}
             actions={{
+              onOpen: (project) =>
+                void navigate({
+                  search: (prev) => ({ ...prev, project: project.id }),
+                }),
               onEdit: (project) => {
                 setEditing(project);
                 setFormOpen(true);
@@ -327,6 +349,15 @@ function FunnelPage() {
         </>
       ) : null}
 
+      <ProjectDrawer
+        projectId={openProjectId ?? null}
+        onClose={() =>
+          void navigate({
+            search: (prev) => ({ ...prev, project: undefined }),
+            replace: true,
+          })
+        }
+      />
       <ProjectFormDialog
         open={formOpen}
         onOpenChange={setFormOpen}

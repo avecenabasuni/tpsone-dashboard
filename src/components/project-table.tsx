@@ -30,7 +30,9 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { AgingCell } from "./aging-cell";
 import { BundleBadge, ProductBadge } from "./product-badge";
+import { StageChip } from "./stage-chip";
 
 const features = tableFeatures({
   columnMeta: {} as { className?: string },
@@ -42,6 +44,7 @@ function dateOrDash(value: string | null): string {
 }
 
 export type ProjectTableActions = {
+  onOpen: (project: ProjectView) => void;
   onEdit: (project: ProjectView) => void;
   onDelete: (project: ProjectView) => void;
 };
@@ -59,7 +62,15 @@ function buildColumns(actions: ProjectTableActions) {
     helper.accessor((row) => row.customer.name, {
       id: "customer",
       header: "Customer",
-      cell: (info) => <span className="font-medium">{info.getValue()}</span>,
+      cell: ({ row }) => (
+        <Button
+          variant="link"
+          className="h-auto p-0 font-medium"
+          onClick={() => actions.onOpen(row.original)}
+        >
+          {row.original.customer.name}
+        </Button>
+      ),
       meta: { className: "min-w-44" },
     }),
     helper.display({
@@ -132,6 +143,44 @@ function buildColumns(actions: ProjectTableActions) {
       header: "POC End",
       cell: (info) => dateOrDash(info.getValue()),
       meta: { className: "whitespace-nowrap" },
+    }),
+    helper.accessor("current_stage", {
+      header: "Stage",
+      cell: (info) => <StageChip stage={info.getValue()} />,
+    }),
+    helper.accessor("last_update", {
+      header: "Last Update",
+      cell: (info) => formatTanggal(info.getValue()),
+      meta: { className: "whitespace-nowrap" },
+    }),
+    helper.display({
+      id: "days_since_update",
+      header: "Days Since Update",
+      cell: ({ row }) => (
+        <AgingCell
+          value={row.original.days_since_update}
+          flag={row.original.is_stale}
+        />
+      ),
+      meta: { className: "text-right whitespace-nowrap" },
+    }),
+    helper.accessor("aging_card", {
+      header: "Aging Card",
+      cell: (info) => (
+        <span className="tabular-nums">{info.getValue()} hari</span>
+      ),
+      meta: { className: "text-right whitespace-nowrap" },
+    }),
+    helper.display({
+      id: "aging_poc",
+      header: "Aging POC",
+      cell: ({ row }) => (
+        <AgingCell
+          value={row.original.aging_poc}
+          flag={row.original.is_poc_too_long}
+        />
+      ),
+      meta: { className: "text-right whitespace-nowrap" },
     }),
     helper.accessor("is_closed", {
       header: "Status",

@@ -238,7 +238,7 @@ Catatan eksekusi:
   - [x] 5.5 Buat pengaturan ambang
     - Tab Settings > Ambang (admin) untuk `stale_days` dan `poc_warn_days`, dengan `PATCH /api/settings`.
     - _Requirements: 6.12_
-  - [ ] 5.6 Perbarui UI Funnel dan detail project
+  - [x] 5.6 Perbarui UI Funnel dan detail project
     - `StageChip` berwarna di tabel, `AgingCell` merah jika melewati ambang, dan filter stage.
     - `ProjectDrawer` (shadcn Sheet, dibuka lewat `?project=<id>`) dengan timeline stage dan aksi tambah, ubah tanggal, dan hapus stage.
     - _Requirements: 6.11, 6.13_

@@ -25,6 +25,9 @@ export const queryKeys = {
     all: ["sales-people"] as const,
     search: (q: string) => ["sales-people", "search", q] as const,
   },
+  settings: {
+    all: ["settings"] as const,
+  },
   projects: {
     all: ["projects"] as const,
     list: (filters: Record<string, unknown>) =>

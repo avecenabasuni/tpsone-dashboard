@@ -1,0 +1,117 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  type SettingsUpdateInput,
+  settingsUpdateSchema,
+} from "@shared/schemas/settings";
+import type { SettingsView } from "@shared/types";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { useForm } from "react-hook-form";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { api } from "@/lib/api";
+import { errorMessage, toastError, unwrap } from "@/lib/api-error";
+import { queryKeys } from "@/lib/query-keys";
+import { settingsQueryOptions } from "@/lib/settings";
+
+/** Ambang aging untuk warna merah di Funnel. Hanya admin yang bisa mengubah. */
+export function ThresholdSettings() {
+  const queryClient = useQueryClient();
+  const query = useQuery(settingsQueryOptions);
+
+  const form = useForm<SettingsUpdateInput>({
+    resolver: zodResolver(settingsUpdateSchema),
+    defaultValues: { stale_days: 14, poc_warn_days: 30 },
+  });
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isDirty },
+  } = form;
+
+  useEffect(() => {
+    if (query.data) {
+      reset({
+        stale_days: query.data.stale_days,
+        poc_warn_days: query.data.poc_warn_days,
+      });
+    }
+  }, [query.data, reset]);
+
+  const mutation = useMutation({
+    mutationFn: (values: SettingsUpdateInput) =>
+      unwrap(api.api.settings.$patch({ json: values })),
+    onSuccess: async (saved: SettingsView) => {
+      queryClient.setQueryData(queryKeys.settings.all, saved);
+      // Angka turunan di Funnel ikut berubah, jadi daftar project dimuat ulang.
+      await queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+      toast.success("Ambang disimpan.");
+    },
+    onError: toastError,
+  });
+
+  if (query.isPending) {
+    return <Skeleton className="h-40 max-w-md" />;
+  }
+  if (query.isError) {
+    return (
+      <p className="text-destructive text-sm">{errorMessage(query.error)}</p>
+    );
+  }
+
+  return (
+    <form
+      className="flex max-w-md flex-col gap-4"
+      onSubmit={handleSubmit((values) => mutation.mutate(values))}
+    >
+      <p className="text-muted-foreground text-sm">
+        Project open yang belum diupdate lebih dari jumlah hari ini, dan POC
+        aktif yang lebih lama dari batas ini, ditandai merah di Funnel.
+      </p>
+      <div className="flex flex-col gap-1">
+        <label className="font-medium text-sm" htmlFor="stale-days">
+          Ambang project basi (hari)
+        </label>
+        <Input
+          id="stale-days"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={365}
+          {...register("stale_days", { valueAsNumber: true })}
+        />
+        {errors.stale_days ? (
+          <p className="text-destructive text-xs">
+            {errors.stale_days.message}
+          </p>
+        ) : null}
+      </div>
+      <div className="flex flex-col gap-1">
+        <label className="font-medium text-sm" htmlFor="poc-warn-days">
+          Ambang POC terlalu lama (hari)
+        </label>
+        <Input
+          id="poc-warn-days"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={365}
+          {...register("poc_warn_days", { valueAsNumber: true })}
+        />
+        {errors.poc_warn_days ? (
+          <p className="text-destructive text-xs">
+            {errors.poc_warn_days.message}
+          </p>
+        ) : null}
+      </div>
+      <div>
+        <Button type="submit" disabled={!isDirty || mutation.isPending}>
+          Simpan ambang
+        </Button>
+      </div>
+    </form>
+  );
+}

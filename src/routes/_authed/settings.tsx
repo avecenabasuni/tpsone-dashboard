@@ -4,9 +4,16 @@ import { CustomerSalesMaster } from "@/components/customer-sales-master";
 import { DivisionMaster } from "@/components/division-master";
 import { PageHeader } from "@/components/page-header";
 import { ProductMaster } from "@/components/product-master";
+import { ThresholdSettings } from "@/components/threshold-settings";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-const TABS = ["products", "divisions", "customers", "sales"] as const;
+const TABS = [
+  "products",
+  "divisions",
+  "customers",
+  "sales",
+  "thresholds",
+] as const;
 type SettingsTab = (typeof TABS)[number];
 
 const TAB_LABELS: Record<SettingsTab, string> = {
@@ -14,6 +21,7 @@ const TAB_LABELS: Record<SettingsTab, string> = {
   divisions: "Divisi",
   customers: "Customer",
   sales: "Sales",
+  thresholds: "Ambang",
 };
 
 const searchSchema = z.object({
@@ -49,6 +57,8 @@ function SettingsPage() {
         return permissions.manageProducts;
       case "divisions":
         return permissions.manageDivisions;
+      case "thresholds":
+        return permissions.manageSettings;
       default:
         return permissions.mergeMasterData;
     }
@@ -96,6 +106,11 @@ function SettingsPage() {
           {available.includes("sales") ? (
             <TabsContent value="sales" className="pt-2">
               <CustomerSalesMaster kind="sales" />
+            </TabsContent>
+          ) : null}
+          {available.includes("thresholds") ? (
+            <TabsContent value="thresholds" className="pt-2">
+              <ThresholdSettings />
             </TabsContent>
           ) : null}
         </Tabs>

@@ -1,4 +1,5 @@
 import type { ProjectSort, ProjectStatus } from "@shared/schemas/project";
+import type { StageKey } from "@shared/stages";
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { api } from "./api";
 import { unwrap } from "./api-error";
@@ -10,6 +11,7 @@ export type FunnelFilters = {
   product?: string;
   division?: string;
   status?: ProjectStatus;
+  stage?: StageKey;
   q?: string;
   sort?: ProjectSort;
   page?: number;
@@ -27,5 +29,13 @@ export function projectsQueryOptions(filters: FunnelFilters) {
     queryKey: queryKeys.projects.list(query),
     queryFn: () => unwrap(api.api.projects.$get({ query })),
     placeholderData: keepPreviousData,
+  });
+}
+
+/** Detail project: ringkasan, produk, dan riwayat stage. */
+export function projectDetailQueryOptions(id: string) {
+  return queryOptions({
+    queryKey: queryKeys.projects.detail(id),
+    queryFn: () => unwrap(api.api.projects[":id"].$get({ param: { id } })),
   });
 }
