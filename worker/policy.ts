@@ -10,6 +10,14 @@ export function canManageUsers(actor: Actor): boolean {
   return actor.isAdmin;
 }
 
+/**
+ * Kelola daftar produk dan penugasan produk ke personnel: manager atau admin.
+ * Staff dengan `is_admin` ikut dihitung admin (role `staff` tidak mengurangi hak).
+ */
+export function canManageProducts(actor: Actor): boolean {
+  return actor.role === "manager" || actor.isAdmin;
+}
+
 /** Ubah settings aplikasi dan AI: hanya admin. */
 export function canManageSettings(actor: Actor): boolean {
   return actor.isAdmin;

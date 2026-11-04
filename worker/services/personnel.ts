@@ -1,15 +1,17 @@
-// Service personnel: profil tim, role, `is_admin`, status aktif, dan email.
+// Service personnel: profil tim, role, `is_admin`, status aktif, email, dan
+// penugasan produk.
 //
 // Pola yang dipakai service lain:
 // 1. Izin dicek di awal lewat `worker/policy.ts`, bukan di route.
 // 2. Aturan bisnis dicek dengan membaca DB.
 // 3. Data, relasi, dan `auditStatement` ditulis dalam satu `db.batch()`.
-//
-// Penugasan produk (`PUT /personnel/:id/products`) ada di Task 3.5.
 import { and, asc, count, eq, inArray, ne, type SQL } from "drizzle-orm";
-import type {
-  PersonnelCreateInput,
-  PersonnelUpdateInput,
+import type { BatchItem } from "drizzle-orm/batch";
+import {
+  type PersonnelCreateInput,
+  type PersonnelProductsInput,
+  type PersonnelUpdateInput,
+  STAFF_PRODUCT_MESSAGE,
 } from "../../shared/schemas/personnel";
 import type { Actor, PersonnelView } from "../../shared/types";
 import { chunkRows } from "../db/bulk";
@@ -17,7 +19,7 @@ import { type Db, schema } from "../db/client";
 import { isUniqueConstraintError } from "../db/errors";
 import type { NewPersonnel, Personnel } from "../db/schema";
 import { AppError } from "../errors";
-import { canManageUsers } from "../policy";
+import { canManageProducts, canManageUsers } from "../policy";
 import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
 import { findPersonnelByEmail } from "./personnel-auth";
@@ -362,5 +364,122 @@ export async function updatePersonnel(
     throw error;
   }
 
+  return loadView(ctx.db, id);
+}
+
+function assertCanManageProducts(actor: Actor): void {
+  if (!canManageProducts(actor)) {
+    throw new AppError(
+      "forbidden",
+      "Hanya manager atau admin yang dapat mengubah penugasan produk.",
+    );
+  }
+}
+
+/** Status aktif setiap produk yang diminta. Satu query, tanpa N+1. */
+async function selectProductStatus(
+  db: Db,
+  productIds: string[],
+): Promise<{ id: string; active: boolean }[]> {
+  if (productIds.length === 0) {
+    return [];
+  }
+  return db
+    .select({ id: products.id, active: products.active })
+    .from(products)
+    .where(inArray(products.id, productIds));
+}
+
+/**
+ * Set penugasan produk personnel. `product_ids` berupa daftar penuh setelah
+ * perubahan, bukan delta. Aturan:
+ * - Staff wajib memegang minimal 1 produk aktif setelah perubahan. Manager
+ *   boleh 0, supaya produk bisa disiapkan sebelum role diubah menjadi staff.
+ * - Produk yang baru ditambahkan wajib ada dan aktif. Produk lama yang sudah
+ *   nonaktif tetap boleh dipertahankan.
+ * - Selisih (`added` dan `removed`) dicatat di audit. Tanpa selisih, tidak ada
+ *   tulisan dan tidak ada baris audit.
+ */
+export async function setPersonnelProducts(
+  ctx: ServiceCtx,
+  id: string,
+  input: PersonnelProductsInput,
+): Promise<PersonnelView> {
+  assertCanManageProducts(ctx.actor);
+  const current = await ctx.db.query.personnel.findFirst({
+    where: eq(personnel.id, id),
+  });
+  if (!current) {
+    throw new AppError("not_found", "Personnel tidak ditemukan.");
+  }
+  // `product_ids` sudah unik karena schema men-dedupe input.
+  const requested = input.product_ids;
+  const requestedSet = new Set(requested);
+  const held = await ctx.db
+    .select({ productId: personnelProducts.productId })
+    .from(personnelProducts)
+    .where(eq(personnelProducts.personnelId, id));
+  const heldSet = new Set(held.map((row) => row.productId));
+  const added = requested.filter((productId) => !heldSet.has(productId));
+  const removed = [...heldSet].filter(
+    (productId) => !requestedSet.has(productId),
+  );
+  const statusById = new Map(
+    (await selectProductStatus(ctx.db, requested)).map((row) => [row.id, row]),
+  );
+  if (requested.some((productId) => !statusById.has(productId))) {
+    throw new AppError("validation", "Input tidak valid", {
+      product_ids: "Produk tidak ditemukan.",
+    });
+  }
+  if (added.some((productId) => !statusById.get(productId)?.active)) {
+    throw new AppError("validation", "Input tidak valid", {
+      product_ids: "Produk nonaktif tidak dapat ditambahkan.",
+    });
+  }
+  const activeCount = requested.filter(
+    (productId) => statusById.get(productId)?.active,
+  ).length;
+  if (current.role === "staff" && activeCount === 0) {
+    throw new AppError("validation", "Input tidak valid", {
+      product_ids: STAFF_PRODUCT_MESSAGE,
+    });
+  }
+  if (added.length === 0 && removed.length === 0) {
+    return loadView(ctx.db, id);
+  }
+  const writes: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] = [
+    ctx.db
+      .update(personnel)
+      .set({ updatedAt: ctx.now })
+      .where(eq(personnel.id, id)),
+    auditStatement(ctx, "personnel", id, "update", {
+      product_ids: { added, removed },
+    }),
+  ];
+  // Setiap query menghapus produk dengan satu `personnel_id` dan daftar
+  // `product_id`. Dua kolom per baris dihitung supaya tetap di bawah batas
+  // 100 bound parameter D1.
+  for (const chunk of chunkRows(removed, 2)) {
+    writes.push(
+      ctx.db
+        .delete(personnelProducts)
+        .where(
+          and(
+            eq(personnelProducts.personnelId, id),
+            inArray(personnelProducts.productId, chunk),
+          ),
+        ),
+    );
+  }
+  const links = added.map((productId) => ({
+    personnelId: id,
+    productId,
+    assignedAt: ctx.now,
+  }));
+  for (const chunk of chunkRows(links, 3)) {
+    writes.push(ctx.db.insert(personnelProducts).values(chunk));
+  }
+  await ctx.db.batch(writes);
   return loadView(ctx.db, id);
 }

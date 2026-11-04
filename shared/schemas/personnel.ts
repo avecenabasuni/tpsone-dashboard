@@ -9,7 +9,8 @@ import { z } from "zod";
 /** Batas jumlah produk per personnel pada satu request. */
 export const MAX_PRODUCT_IDS = 50;
 
-const STAFF_PRODUCT_MESSAGE = "Staff wajib memegang minimal 1 produk.";
+/** Pesan saat staff tidak memegang produk aktif. Dipakai server dan form UI. */
+export const STAFF_PRODUCT_MESSAGE = "Staff wajib memegang minimal 1 produk.";
 const PRODUCT_ASSIGN_MESSAGE =
   "Penugasan produk diubah lewat PUT /api/personnel/:id/products.";
 
@@ -51,7 +52,7 @@ const roleSchema = z.enum(["staff", "manager"], {
   error: "Role harus staff atau manager.",
 });
 
-const productIdsSchema = z
+export const productIdsSchema = z
   .array(z.string().min(1, { error: "ID produk tidak valid." }), {
     error: "product_ids harus berupa daftar.",
   })
@@ -119,5 +120,16 @@ export const personnelListQuerySchema = z.object({
     .transform((value) => value === "1"),
 });
 
+/**
+ * Body `PUT /api/personnel/:id/products`: daftar penuh produk yang dipegang
+ * setelah perubahan (bukan delta). Daftar kosong diterima di sini. Aturan
+ * minimal 1 produk aktif untuk staff dicek di service, karena bergantung pada
+ * role target.
+ */
+export const personnelProductsSchema = z.object({
+  product_ids: productIdsSchema,
+});
+
 export type PersonnelCreateInput = z.output<typeof personnelCreateSchema>;
 export type PersonnelUpdateInput = z.output<typeof personnelUpdateSchema>;
+export type PersonnelProductsInput = z.output<typeof personnelProductsSchema>;

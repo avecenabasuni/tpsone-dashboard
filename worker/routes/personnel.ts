@@ -5,6 +5,7 @@ import { idParamSchema } from "../../shared/schemas/common";
 import {
   personnelCreateSchema,
   personnelListQuerySchema,
+  personnelProductsSchema,
   personnelUpdateSchema,
 } from "../../shared/schemas/personnel";
 import type { AppEnv } from "../app-env";
@@ -13,6 +14,7 @@ import { createServiceCtx } from "../services/context";
 import {
   createPersonnel,
   listPersonnel,
+  setPersonnelProducts,
   updatePersonnel,
 } from "../services/personnel";
 
@@ -38,6 +40,20 @@ export const personnelRoutes = new Hono<AppEnv>()
     async (c) => {
       const { id } = c.req.valid("param");
       const updated = await updatePersonnel(
+        createServiceCtx(c),
+        id,
+        c.req.valid("json"),
+      );
+      return c.json(updated);
+    },
+  )
+  .put(
+    "/:id/products",
+    validate("param", idParamSchema),
+    validate("json", personnelProductsSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const updated = await setPersonnelProducts(
         createServiceCtx(c),
         id,
         c.req.valid("json"),
