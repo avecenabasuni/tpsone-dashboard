@@ -306,7 +306,7 @@ Catatan eksekusi:
 - [ ] 8. Management View dan Dashboard Saya
   - **Objective:** dashboard yang menggantikan "TPS Monthly Management Report".
   - **Demo:** manager login, data fixture tampil setara laporan sheet, dan filter bulan berfungsi.
-  - [ ] 8.1 Tulis `docs/metrics.md`
+  - [x] 8.1 Tulis `docs/metrics.md`
     - Salin dan rapikan Metric Definitions dari `design.md`, lengkap dengan contoh perhitungan.
     - _Requirements: 9.11_
   - [ ] 8.2 Buat service dan endpoint laporan
