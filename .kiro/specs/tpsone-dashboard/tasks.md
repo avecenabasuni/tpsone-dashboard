@@ -257,7 +257,7 @@ Catatan eksekusi:
     - Staff: personnel = dirinya dan project (jika ada) wajib miliknya. Manager/admin: personnel wajib dipilih, project bebas.
     - Validasi tanggal tidak di masa depan dan ringkasan 1 sampai 2.000 karakter. Evidence `link` hanya `https://`. Penulisan beserta audit dalam `db.batch()`.
     - _Requirements: 2.5, 2.6, 7.2, 7.3, 7.4, 7.5_
-  - [ ] 6.3 Masukkan aktivitas ke nilai turunan
+  - [x] 6.3 Masukkan aktivitas ke nilai turunan
     - Perluas subquery First Activity dan Last Update agar memperhitungkan aktivitas.
     - _Requirements: 7.6_
   - [ ] 6.4 Bangun UI aktivitas

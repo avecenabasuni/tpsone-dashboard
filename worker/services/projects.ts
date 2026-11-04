@@ -84,15 +84,19 @@ function invalid(field: string, message: string): AppError {
  */
 const createdDateExpr = sql<string>`date(${projects.createdAt} / 1000, 'unixepoch', '+7 hours')`;
 
-// Task 6: tambahkan activities
-/** First Activity: tanggal stage paling awal, kosong jika belum ada. */
+/**
+ * Tanggal yang dihitung untuk project: tanggal stage dan tanggal aktivitas
+ * dengan `project_id` sama. Aktivitas tanpa project tidak ikut.
+ */
+const projectDateRowsSql = sql`SELECT ps.date AS date FROM project_stages ps WHERE ps.project_id = ${projects.id} UNION ALL SELECT a.date AS date FROM activities a WHERE a.project_id = ${projects.id}`;
+
+/** First Activity: tanggal paling awal dari stage dan aktivitas, kosong jika belum ada. */
 const firstActivityExpr = sql<
   string | null
->`(SELECT MIN(ps.date) FROM project_stages ps WHERE ps.project_id = ${projects.id})`;
+>`(SELECT MIN(d.date) FROM (${projectDateRowsSql}) d)`;
 
-// Task 6: tambahkan activities
-/** Last Update: tanggal stage paling baru, fallback tanggal `created_at`. */
-const lastUpdateExpr = sql<string>`COALESCE((SELECT MAX(ps.date) FROM project_stages ps WHERE ps.project_id = ${projects.id}), ${createdDateExpr})`;
+/** Last Update: tanggal paling baru dari stage dan aktivitas, fallback tanggal `created_at`. */
+const lastUpdateExpr = sql<string>`COALESCE((SELECT MAX(d.date) FROM (${projectDateRowsSql}) d), ${createdDateExpr})`;
 
 /** Project beserta nama customer, pemilik, sales, divisi, dan tanggal turunan. */
 function selectProjects(db: Db) {
