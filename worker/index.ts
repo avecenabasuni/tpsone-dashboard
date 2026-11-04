@@ -12,6 +12,7 @@ import { meRoutes } from "./routes/me";
 import { personnelRoutes } from "./routes/personnel";
 import { productRoutes } from "./routes/products";
 import { projectRoutes } from "./routes/projects";
+import { reportRoutes } from "./routes/reports";
 import { salesPeopleRoutes } from "./routes/sales-people";
 import { settingsRoutes } from "./routes/settings";
 
@@ -61,6 +62,7 @@ const routes = app
   .route("/projects", projectRoutes)
   .route("/activities", activityRoutes)
   .route("/certifications", certificationRoutes)
+  .route("/reports", reportRoutes)
   .route("/settings", settingsRoutes);
 
 export type AppType = typeof routes;

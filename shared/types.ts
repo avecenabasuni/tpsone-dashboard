@@ -244,3 +244,83 @@ export type CertificationView = {
 export type CertificationListResponse = {
   items: CertificationView[];
 };
+
+/** Identitas personnel untuk tabel laporan. */
+export type ReportPersonnel = {
+  id: string;
+  short_name: string;
+  full_name: string;
+  active: boolean;
+};
+
+/** Nilai KPI satu periode. `win_rate` null jika Close Won + Close Lost = 0. */
+export type ReportKpi = {
+  projects_handled: number;
+  close_won: number;
+  close_lost: number;
+  poc: number;
+  bundle: number;
+  pipeline_count: number;
+  pipeline_value_idr: number;
+  win_rate: number | null;
+};
+
+/** Satu baris breakdown per TPS. `stages` berisi jumlah project per stage. */
+export type ReportBreakdownRow = {
+  personnel: ReportPersonnel;
+  projects_handled: number;
+  stages: Record<StageKey, number>;
+};
+
+/** Satu baris rekap training dan sertifikasi per TPS. */
+export type ReportCertRow = {
+  personnel: ReportPersonnel;
+  training: number;
+  certification: number;
+  training_planned: number;
+  training_done: number;
+  certification_planned: number;
+  certification_passed: number;
+  certification_failed: number;
+  ongoing: number;
+};
+
+/** Project yang masuk panel "Perlu perhatian". `days` = hari basi atau aging POC. */
+export type ReportAttentionProject = {
+  id: string;
+  customer_name: string;
+  owner_short_name: string;
+  days: number;
+};
+
+/** Sertifikasi yang masuk panel "Perlu perhatian". */
+export type ReportAttentionCert = {
+  id: string;
+  personnel_short_name: string;
+  name: string;
+  expiry: string;
+};
+
+/** Respons `GET /api/reports/summary`. Semua angka mengikuti Metric Definitions. */
+export type ReportSummary = {
+  /** `ALL` atau `YYYY-MM`. */
+  month: string;
+  /** Bulan sebelumnya (`YYYY-MM`) untuk selisih. Null jika `month` ALL. */
+  previous_month: string | null;
+  kpi: ReportKpi;
+  /** Nilai bulan terpilih dikurangi bulan sebelumnya. Null jika `month` ALL. */
+  kpi_delta: ReportKpi | null;
+  funnel: { stage: StageKey; label: string; count: number }[];
+  breakdown: { rows: ReportBreakdownRow[]; total: ReportBreakdownRow };
+  productivity: {
+    /** Tanggal Senin setiap minggu, urut naik. */
+    weeks: string[];
+    series: { personnel_id: string; short_name: string; counts: number[] }[];
+  };
+  cert_recap: { rows: ReportCertRow[]; total: ReportCertRow };
+  attention: {
+    stale: ReportAttentionProject[];
+    poc_too_long: ReportAttentionProject[];
+    expiring_certs: ReportAttentionCert[];
+  };
+};

@@ -309,7 +309,7 @@ Catatan eksekusi:
   - [x] 8.1 Tulis `docs/metrics.md`
     - Salin dan rapikan Metric Definitions dari `design.md`, lengkap dengan contoh perhitungan.
     - _Requirements: 9.11_
-  - [ ] 8.2 Buat service dan endpoint laporan
+  - [x] 8.2 Buat service dan endpoint laporan
     - `worker/services/reports.ts` berisi `summary(ctx, { month, tpsId? })`: KPI dan selisih vs bulan lalu, hitungan per stage, breakdown per TPS, produktivitas per minggu, rekap sertifikasi, dan daftar "Perlu perhatian". Query dijalankan dalam `db.batch()`.
     - `GET /api/reports/summary?month=&tps=`.
     - _Requirements: 9.2, 9.3, 9.4, 9.5, 9.6, 9.7, 9.8, 9.9, 9.11_
