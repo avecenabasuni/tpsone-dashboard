@@ -56,6 +56,8 @@ describe("GET /api/me dengan session sah", () => {
       manageSettings: false,
       manageProducts: false,
       manageDivisions: false,
+      manageAllRecords: false,
+      mergeMasterData: false,
     });
   });
 
@@ -74,6 +76,8 @@ describe("GET /api/me dengan session sah", () => {
       manageSettings: true,
       manageProducts: true,
       manageDivisions: true,
+      manageAllRecords: true,
+      mergeMasterData: true,
     });
     expect(managerBody.actor).toMatchObject({
       role: "manager",
@@ -84,6 +88,8 @@ describe("GET /api/me dengan session sah", () => {
       manageSettings: false,
       manageProducts: true,
       manageDivisions: false,
+      manageAllRecords: true,
+      mergeMasterData: false,
     });
   });
 

@@ -19,6 +19,8 @@ describe("buildMe", () => {
       manageSettings: false,
       manageProducts: false,
       manageDivisions: false,
+      manageAllRecords: false,
+      mergeMasterData: false,
     });
   });
 
@@ -28,6 +30,8 @@ describe("buildMe", () => {
       manageSettings: false,
       manageProducts: true,
       manageDivisions: false,
+      manageAllRecords: true,
+      mergeMasterData: false,
     });
   });
 
@@ -39,6 +43,8 @@ describe("buildMe", () => {
       manageSettings: true,
       manageProducts: true,
       manageDivisions: true,
+      manageAllRecords: true,
+      mergeMasterData: true,
     });
   });
 

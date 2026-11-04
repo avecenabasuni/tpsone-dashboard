@@ -1,18 +1,23 @@
 // Service sales (account manager): pencarian dan find-or-create berdasarkan
-// `normalized_name` per divisi. Semua role boleh membuat sales, divisi wajib.
-import { and, asc, eq, type SQL } from "drizzle-orm";
+// `normalized_name` per divisi (semua role, divisi wajib), serta rename dan
+// merge (admin).
+import { and, asc, count, eq, ne, type SQL } from "drizzle-orm";
 import { normalizeName } from "../../shared/normalize";
-import { SEARCH_LIMIT } from "../../shared/schemas/customer";
-import type { SalesPersonCreateInput } from "../../shared/schemas/sales-person";
+import { type MergeInput, SEARCH_LIMIT } from "../../shared/schemas/customer";
+import type {
+  SalesPersonCreateInput,
+  SalesPersonRenameInput,
+} from "../../shared/schemas/sales-person";
 import type { FindOrCreateResult, SalesPersonView } from "../../shared/types";
 import { type Db, schema } from "../db/client";
 import { isUniqueConstraintError } from "../db/errors";
 import { containsLike } from "../db/like";
 import { AppError } from "../errors";
+import { canRenameOrMergeMaster } from "../policy";
 import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
 
-const { salesPeople, salesDivisions } = schema;
+const { projects, salesPeople, salesDivisions } = schema;
 
 /** Baris sales beserta divisinya (satu query dengan join). */
 function selectSales(db: Db, where?: SQL) {
@@ -156,4 +161,122 @@ export async function findOrCreateSalesPerson(
     throw error;
   }
   return { item: await loadSalesPerson(ctx.db, id), created: true };
+}
+
+function assertCanRenameOrMerge(actor: ServiceCtx["actor"]): void {
+  if (!canRenameOrMergeMaster(actor)) {
+    throw new AppError(
+      "forbidden",
+      "Hanya admin yang dapat me-rename atau merge sales.",
+    );
+  }
+}
+
+/**
+ * Rename sales (admin). Bentrok `normalized_name` di divisi yang sama ditolak
+ * 409 dengan saran merge.
+ */
+export async function renameSalesPerson(
+  ctx: ServiceCtx,
+  id: string,
+  input: SalesPersonRenameInput,
+): Promise<SalesPersonView> {
+  assertCanRenameOrMerge(ctx.actor);
+  const current = await loadSalesPerson(ctx.db, id);
+  const normalizedName = normalizeName(input.name);
+  const [clash] = await selectSales(
+    ctx.db,
+    and(
+      eq(salesPeople.normalizedName, normalizedName),
+      eq(salesPeople.divisionId, current.division.id),
+      ne(salesPeople.id, id),
+    ),
+  ).limit(1);
+  if (clash) {
+    const message = `Nama bentrok dengan sales "${clash.name}" di divisi ${clash.divisionCode}. Gunakan merge untuk menggabungkan keduanya.`;
+    throw new AppError("conflict", message, { name: message });
+  }
+  if (
+    input.name === current.name &&
+    normalizedName === current.normalized_name
+  ) {
+    return current;
+  }
+  try {
+    await ctx.db.batch([
+      ctx.db
+        .update(salesPeople)
+        .set({ name: input.name, normalizedName, updatedAt: ctx.now })
+        .where(eq(salesPeople.id, id)),
+      auditStatement(ctx, "sales_person", id, "update", {
+        before: {
+          name: current.name,
+          normalized_name: current.normalized_name,
+        },
+        after: { name: input.name, normalized_name: normalizedName },
+      }),
+    ]);
+  } catch (error) {
+    if (isUniqueConstraintError(error)) {
+      throw new AppError(
+        "conflict",
+        "Nama bentrok dengan sales lain di divisi yang sama. Gunakan merge.",
+      );
+    }
+    throw error;
+  }
+  return loadSalesPerson(ctx.db, id);
+}
+
+/**
+ * Merge sales `id` ke `intoId` (admin). Semua project dipindahkan, sumber
+ * dihapus, dan audit dicatat dalam satu batch.
+ *
+ * Merge lintas divisi ditolak: divisi project adalah snapshot dari divisi
+ * sales, sehingga memindahkan project ke sales di divisi lain akan membuat
+ * keduanya tidak konsisten. Admin bisa merge di divisi yang sama saja.
+ */
+export async function mergeSalesPerson(
+  ctx: ServiceCtx,
+  id: string,
+  input: MergeInput,
+): Promise<SalesPersonView> {
+  assertCanRenameOrMerge(ctx.actor);
+  if (id === input.into_id) {
+    throw new AppError("validation", "Input tidak valid", {
+      into_id: "Sales tujuan harus berbeda dengan sumber.",
+    });
+  }
+  const source = await loadSalesPerson(ctx.db, id);
+  const target = await loadSalesPerson(ctx.db, input.into_id);
+  if (source.division.id !== target.division.id) {
+    throw new AppError("validation", "Input tidak valid", {
+      into_id: `Merge hanya untuk sales di divisi yang sama (${source.division.code} vs ${target.division.code}).`,
+    });
+  }
+  const [moved] = await ctx.db
+    .select({ value: count() })
+    .from(projects)
+    .where(eq(projects.salesPersonId, id));
+
+  await ctx.db.batch([
+    ctx.db
+      .update(projects)
+      // `updated_at` project sengaja tidak diubah: merge adalah koreksi
+      // master data, bukan perubahan project.
+      .set({ salesPersonId: target.id })
+      .where(eq(projects.salesPersonId, id)),
+    ctx.db.delete(salesPeople).where(eq(salesPeople.id, id)),
+    ctx.db
+      .update(salesPeople)
+      .set({ updatedAt: ctx.now })
+      .where(eq(salesPeople.id, target.id)),
+    auditStatement(ctx, "sales_person", id, "merge", {
+      source,
+      into_id: target.id,
+      into_name: target.name,
+      moved_projects: moved?.value ?? 0,
+    }),
+  ]);
+  return loadSalesPerson(ctx.db, target.id);
 }

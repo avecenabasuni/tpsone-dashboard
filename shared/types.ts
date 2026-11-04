@@ -23,6 +23,10 @@ export type Permissions = {
   manageSettings: boolean;
   manageProducts: boolean;
   manageDivisions: boolean;
+  /** Ubah project, stage, aktivitas, dan sertifikasi milik siapa pun. */
+  manageAllRecords: boolean;
+  /** Rename dan merge customer/sales. */
+  mergeMasterData: boolean;
 };
 
 /** Respons `GET /api/me`. */

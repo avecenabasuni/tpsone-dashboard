@@ -263,7 +263,7 @@ async function assertOwnerEligible(db: Db, ownerId: string): Promise<void> {
   const owner = await db.query.personnel.findFirst({
     where: eq(personnel.id, ownerId),
   });
-  if (!owner || !owner.active || owner.role !== "staff") {
+  if (!owner?.active || owner.role !== "staff") {
     throw invalid("owner_id", "Pemilik project harus staff aktif.");
   }
 }

@@ -5,10 +5,12 @@
 // di service.
 import type { Actor, MeResponse } from "../../shared/types";
 import {
+  canManageAllRecords,
   canManageDivisions,
   canManageProducts,
   canManageSettings,
   canManageUsers,
+  canRenameOrMergeMaster,
 } from "../policy";
 
 export function buildMe(actor: Actor): MeResponse {
@@ -26,6 +28,8 @@ export function buildMe(actor: Actor): MeResponse {
       manageSettings: canManageSettings(actor),
       manageProducts: canManageProducts(actor),
       manageDivisions: canManageDivisions(actor),
+      manageAllRecords: canManageAllRecords(actor),
+      mergeMasterData: canRenameOrMergeMaster(actor),
     },
   };
 }
