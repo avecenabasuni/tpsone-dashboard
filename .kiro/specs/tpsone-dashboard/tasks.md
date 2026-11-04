@@ -180,7 +180,7 @@ Catatan eksekusi:
 - [ ] 4. Customer, sales, dan project
   - **Objective:** project bisa dibuat dan dikelola dengan multi-produk, sesuai aturan produk pemilik.
   - **Demo:** staff membuat project "Fastrata Buana" dengan 2 produk miliknya (muncul badge Bundle) lewat sales baru "Tiffany – CI". Staff lain bisa melihat project itu tetapi tidak bisa mengeditnya.
-  - [ ] 4.1 Buat helper dan schema bersama
+  - [x] 4.1 Buat helper dan schema bersama
     - `shared/normalize.ts` berisi `normalizeName()` (huruf kecil, hapus tanda baca, rapikan spasi, abaikan "pt" dan "tbk").
     - `shared/bant.ts` (total score dan teks tooltip Legend) dan schema zod project di `shared/schemas/project.ts`.
     - _Requirements: 4.6, 5.9_
