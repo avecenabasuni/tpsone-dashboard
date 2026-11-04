@@ -1,23 +1,30 @@
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
-/** Badge produk dengan warna dari `products.color`. Produk nonaktif tampil redup. */
+/**
+ * Badge produk dengan warna dari `products.color`. Produk nonaktif (atau
+ * yang diberi `note`) tampil redup dengan keterangan.
+ */
 export function ProductBadge({
   name,
   color,
   active = true,
+  note,
   className,
 }: {
   name: string;
   color: string;
   active?: boolean;
+  /** Keterangan, contoh "sudah dilepas". Default "nonaktif" jika tidak aktif. */
+  note?: string;
   className?: string;
 }) {
+  const label = note ?? (active ? undefined : "nonaktif");
   return (
     <Badge
       variant="outline"
-      className={cn("gap-1.5 font-normal", !active && "opacity-60", className)}
-      title={active ? name : `${name} (nonaktif)`}
+      className={cn("gap-1.5 font-normal", label && "opacity-60", className)}
+      title={label ? `${name} (${label})` : name}
     >
       <span
         aria-hidden
@@ -25,9 +32,7 @@ export function ProductBadge({
         style={{ backgroundColor: color }}
       />
       {name}
-      {active ? null : (
-        <span className="text-muted-foreground">· nonaktif</span>
-      )}
+      {label ? <span className="text-muted-foreground">· {label}</span> : null}
     </Badge>
   );
 }

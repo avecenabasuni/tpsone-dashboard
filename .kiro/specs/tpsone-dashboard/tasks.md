@@ -199,7 +199,7 @@ Catatan eksekusi:
     - Semua penulisan (project + products + audit) dalam satu `db.batch()`. Delete = soft delete.
     - Perluas pengecekan produk terpakai di `DELETE /api/products/:id` agar mencakup `project_products`.
     - _Requirements: 2.5, 2.6, 4.11, 5.1, 5.2, 5.3, 5.5, 5.6, 5.7, 5.10, 5.11, 5.12, 5.13, 14.3_
-  - [ ] 4.5 Buat form project
+  - [x] 4.5 Buat form project
     - react-hook-form + zod. Field pemilik hanya tampil untuk manager/admin, dan pilihan produk menyesuaikan pemilik.
     - `MoneyInput` (format Rp), `BantToggleGroup` (4 toggle 0/25 dengan tooltip Legend dan total score), priority, POC decision, dan notes.
     - _Requirements: 5.4, 5.9, 5.10, 5.11_

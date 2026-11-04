@@ -4,24 +4,33 @@ import { Label } from "@/components/ui/label";
 import { ProductBadge } from "./product-badge";
 
 /**
- * Daftar centang produk. `products` berisi pilihan yang tampil; produk
- * nonaktif hanya ditampilkan jika sudah tercentang (data lama).
+ * Daftar centang produk. Produk aktif bisa dipilih. Produk nonaktif dan
+ * produk di `legacyIds` (contoh: sudah dilepas pemilik) hanya tampil jika
+ * sudah tercentang, supaya data lama tetap terlihat tetapi tidak bisa dipilih
+ * ulang.
  */
 export function ProductChecklist({
   idPrefix,
   products,
   value,
   onChange,
+  legacyIds,
+  legacyNote = "sudah dilepas",
   disabled,
 }: {
   idPrefix: string;
   products: PersonnelProduct[];
   value: string[];
   onChange: (next: string[]) => void;
+  legacyIds?: ReadonlySet<string>;
+  legacyNote?: string;
   disabled?: boolean;
 }) {
   const selected = new Set(value);
-  const visible = products.filter((p) => p.active || selected.has(p.id));
+  const isLegacy = (p: PersonnelProduct) => legacyIds?.has(p.id) ?? false;
+  const visible = products.filter(
+    (p) => (p.active && !isLegacy(p)) || selected.has(p.id),
+  );
 
   if (visible.length === 0) {
     return (
@@ -54,6 +63,7 @@ export function ProductChecklist({
                 name={product.name}
                 color={product.color}
                 active={product.active}
+                note={isLegacy(product) ? legacyNote : undefined}
               />
             </Label>
           </div>
