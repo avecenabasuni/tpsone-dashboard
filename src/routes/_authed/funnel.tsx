@@ -111,17 +111,17 @@ function FunnelPage() {
   const [qInput, setQInput] = useState(search.q ?? "");
   const debouncedQ = useDebouncedValue(qInput.trim(), 300);
   useEffect(() => {
-    if ((search.q ?? "") !== debouncedQ) {
-      void navigate({
-        search: (prev) => ({
-          ...prev,
-          q: debouncedQ || undefined,
-          page: undefined,
-        }),
-        replace: true,
-      });
-    }
-  }, [debouncedQ, search.q, navigate]);
+    const next = debouncedQ || undefined;
+    void navigate({
+      search: (prev) =>
+        prev.q === next ? prev : { ...prev, q: next, page: undefined },
+      replace: true,
+    });
+  }, [debouncedQ, navigate]);
+  useEffect(() => {
+    const fromUrl = search.q ?? "";
+    setQInput((prev) => (prev.trim() === fromUrl ? prev : fromUrl));
+  }, [search.q]);
 
   function setFilter(patch: Partial<FunnelFilters>) {
     void navigate({
