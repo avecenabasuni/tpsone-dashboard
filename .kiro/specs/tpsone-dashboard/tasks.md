@@ -293,7 +293,7 @@ Catatan eksekusi:
     - `shared/expiry.ts` berisi `expiryStatus(expiry, today)`.
     - Perluas pengecekan produk terpakai di `DELETE /api/products/:id` agar mencakup `certifications`.
     - _Requirements: 4.11, 8.1, 8.2, 8.3, 8.4, 8.5_
-  - [ ] 7.2 Buat service dan route sertifikasi
+  - [x] 7.2 Buat service dan route sertifikasi
     - CRUD dengan policy milik sendiri untuk staff dan semua untuk manager/admin, ditambah `GET /api/certifications/issuers` untuk saran penerbit.
     - _Requirements: 2.5, 2.6, 8.7, 8.8_
   - [ ] 7.3 Bangun UI sertifikasi

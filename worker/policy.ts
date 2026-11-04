@@ -66,3 +66,17 @@ export function canRenameOrMergeMaster(actor: Actor): boolean {
 export function canManageDivisions(actor: Actor): boolean {
   return actor.isAdmin;
 }
+
+/**
+ * Ubah atau hapus training/sertifikasi: manager, admin, atau personnel
+ * pemiliknya. Data staff hanya milik staff itu (requirements 8.8).
+ */
+export function canEditCertification(
+  actor: Actor,
+  certification: { personnelId: string },
+): boolean {
+  return (
+    canManageAllRecords(actor) ||
+    certification.personnelId === actor.personnelId
+  );
+}

@@ -1,6 +1,11 @@
 // Tipe bersama browser dan Worker. Agnostik runtime: hanya tipe.
 
+import type { ExpiryStatus } from "./expiry";
 import type { ActivityType } from "./schemas/activity";
+import type {
+  CertificationKind,
+  CertificationStatus,
+} from "./schemas/certification";
 import type { PocDecision, Priority } from "./schemas/project";
 import type { StageKey } from "./stages";
 
@@ -213,4 +218,29 @@ export type ActivityView = {
 /** Respons `GET /api/activities`. */
 export type ActivityListResponse = {
   items: ActivityView[];
+};
+
+/** Training atau sertifikasi untuk tabel dan form. */
+export type CertificationView = {
+  id: string;
+  personnel: { id: string; full_name: string; short_name: string };
+  issuer: string;
+  product: { id: string; name: string } | null;
+  name: string;
+  kind: CertificationKind;
+  status: CertificationStatus;
+  /** Tanggal bisnis `YYYY-MM-DD` (Asia/Jakarta). */
+  date: string;
+  expiry: string | null;
+  /** Null jika expiry kosong. */
+  expiry_status: ExpiryStatus | null;
+  /** Actor boleh mengubah dan menghapus data ini. */
+  can_edit: boolean;
+  created_at: number;
+  updated_at: number;
+};
+
+/** Respons `GET /api/certifications`. */
+export type CertificationListResponse = {
+  items: CertificationView[];
 };

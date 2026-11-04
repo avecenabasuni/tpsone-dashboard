@@ -73,6 +73,13 @@ const productIdSchema = z
 const EXPIRY_MESSAGE = "Expiry harus lebih besar dari tanggal.";
 
 const baseFields = {
+  /** Wajib untuk manager dan admin. Diabaikan untuk staff (service memakai actor). */
+  personnel_id: z
+    .string({ error: "Personnel tidak valid." })
+    .trim()
+    .min(1, { error: "Personnel tidak valid." })
+    .max(64, { error: "Personnel tidak valid." })
+    .optional(),
   issuer: issuerSchema,
   product_id: productIdSchema,
   name: nameSchema,
