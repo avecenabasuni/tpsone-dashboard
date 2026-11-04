@@ -5,6 +5,7 @@
 // - Tanggal stage tidak boleh di masa depan (Asia/Jakarta, `ctx.now`).
 // - Satu event per stage per project. Close Won dan Close Lost saling eksklusif.
 //   Setelah project ditutup, stage non-final ditolak sampai event penutupnya dihapus.
+// - Tanggal stage penutup tidak boleh lebih awal dari stage lain (409).
 // - Cache `current_stage`, `is_closed`, dan `updated_at` di project ditulis di
 //   `db.batch()` yang sama dengan stage dan audit. Nilainya dihitung di SQL
 //   dari baris `project_stages` di dalam batch itu (lihat
@@ -20,7 +21,13 @@ import type {
   StageCreateInput,
   StageDateUpdateInput,
 } from "../../shared/schemas/stage";
-import { isCloseStage, STAGE_KEYS, STAGES, stageOf } from "../../shared/stages";
+import {
+  isCloseStage,
+  STAGE_KEYS,
+  STAGES,
+  type StageKey,
+  stageOf,
+} from "../../shared/stages";
 import type { ProjectDetailView, ProjectStageView } from "../../shared/types";
 import { schema } from "../db/client";
 import { isUniqueConstraintError } from "../db/errors";
@@ -56,6 +63,27 @@ async function loadEditableProject(ctx: ServiceCtx, projectId: string) {
     );
   }
   return project;
+}
+
+/**
+ * Stage penutup harus menjadi event terakhir: tanggalnya tidak boleh lebih
+ * awal dari stage lain. `events` adalah daftar stage sesudah perubahan.
+ * Tanggal yang sama boleh, karena stage penutup menang lewat `order`.
+ */
+function assertCloseIsLast(events: { stage: StageKey; date: string }[]): void {
+  const closing = events.find((row) => isCloseStage(row.stage));
+  if (!closing) {
+    return;
+  }
+  const later = events.find(
+    (row) => !isCloseStage(row.stage) && row.date > closing.date,
+  );
+  if (later) {
+    throw new AppError(
+      "conflict",
+      `Tanggal ${stageOf(closing.stage).label} (${closing.date}) tidak boleh lebih awal dari ${stageOf(later.stage).label} (${later.date}). Ubah salah satu tanggalnya.`,
+    );
+  }
 }
 
 function findStage(stages: ProjectStageView[], stageId: string) {
@@ -127,6 +155,8 @@ export async function addStage(
     );
   }
 
+  assertCloseIsLast([...existing, { stage: input.stage, date }]);
+
   const id = crypto.randomUUID();
 
   try {
@@ -178,6 +208,12 @@ export async function updateStageDate(
   if (input.date === target.date) {
     return getProject(ctx, projectId);
   }
+
+  assertCloseIsLast(
+    existing.map((row) =>
+      row.id === stageId ? { stage: row.stage, date: input.date } : row,
+    ),
+  );
 
   const statements: Statements = [
     ctx.db

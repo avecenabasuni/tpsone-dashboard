@@ -279,10 +279,10 @@ describe("current_stage dan is_closed selalu sama dengan deriveStageState", () =
     detail = await expectCacheConsistent(staff, id);
     expect(detail.current_stage).toBe("presentation");
 
-    await addStage(staff, id, { stage: "close_won", date: jakartaOffset(-1) });
+    await addStage(staff, id, { stage: "close_won", date: jakartaOffset(0) });
     detail = await expectCacheConsistent(staff, id);
     expect(detail.is_closed).toBe(true);
-    expect(detail.current_stage).toBe("presentation");
+    expect(detail.current_stage).toBe("close_won");
 
     await deleteStage(staff, id, stageIdOf(detail, "close_won"));
     detail = await expectCacheConsistent(staff, id);
@@ -309,21 +309,76 @@ describe("current_stage dan is_closed selalu sama dengan deriveStageState", () =
     expect(detail.current_stage).toBe("assessment");
   });
 
-  it("close dengan tanggal lebih awal dari POC membuat is_closed true tanpa mengubah current_stage", async () => {
+  it("Close Lost bertanggal lebih awal dari POC dibalas 409", async () => {
     const { staff, project } = await createOwnedProject();
 
     await addStage(staff, project.id, {
       stage: "poc",
       date: jakartaOffset(-1),
     });
-    await addStage(staff, project.id, {
+    const response = await addStage(staff, project.id, {
       stage: "close_lost",
       date: jakartaOffset(-5),
     });
 
+    expect(response.status).toBe(409);
+    expect((await readJson<ErrorBody>(response)).error.code).toBe("conflict");
     const detail = await expectCacheConsistent(staff, project.id);
-    expect(detail.is_closed).toBe(true);
+    expect(detail.is_closed).toBe(false);
     expect(detail.current_stage).toBe("poc");
+    expect(detail.stages).toHaveLength(1);
+  });
+
+  it("Close Won bertanggal sama dengan POC diterima dan menjadi current", async () => {
+    const { staff, project } = await createOwnedProject();
+
+    await addStage(staff, project.id, {
+      stage: "poc",
+      date: jakartaOffset(-2),
+    });
+    const response = await addStage(staff, project.id, {
+      stage: "close_won",
+      date: jakartaOffset(-2),
+    });
+
+    expect(response.status).toBe(201);
+    const detail = await expectCacheConsistent(staff, project.id);
+    expect(detail.current_stage).toBe("close_won");
+    expect(detail.is_closed).toBe(true);
+  });
+
+  it("ubah tanggal tidak boleh membuat stage non-final sesudah stage penutup", async () => {
+    const { staff, project } = await createOwnedProject();
+    await addStage(staff, project.id, {
+      stage: "poc",
+      date: jakartaOffset(-5),
+    });
+    await addStage(staff, project.id, {
+      stage: "close_won",
+      date: jakartaOffset(-1),
+    });
+    let detail = await expectCacheConsistent(staff, project.id);
+    const pocId = stageIdOf(detail, "poc");
+    const closeId = stageIdOf(detail, "close_won");
+
+    const pocLater = await patchStage(staff, project.id, pocId, {
+      date: jakartaOffset(0),
+    });
+    expect(pocLater.status).toBe(409);
+    await expectCacheConsistent(staff, project.id);
+
+    const closeEarlier = await patchStage(staff, project.id, closeId, {
+      date: jakartaOffset(-6),
+    });
+    expect(closeEarlier.status).toBe(409);
+    await expectCacheConsistent(staff, project.id);
+
+    const pocSameDay = await patchStage(staff, project.id, pocId, {
+      date: jakartaOffset(-1),
+    });
+    expect(pocSameDay.status).toBe(200);
+    detail = await expectCacheConsistent(staff, project.id);
+    expect(detail.current_stage).toBe("close_won");
   });
 
   it("detail mengurutkan stage dari tanggal terbaru", async () => {
