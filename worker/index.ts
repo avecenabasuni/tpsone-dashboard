@@ -4,6 +4,7 @@ import type { AppEnv } from "./app-env";
 import { onError, onNotFound } from "./middleware/error";
 import { requestId } from "./middleware/request-id";
 import { withSession } from "./middleware/session";
+import { activityRoutes } from "./routes/activities";
 import { customerRoutes } from "./routes/customers";
 import { divisionRoutes } from "./routes/divisions";
 import { meRoutes } from "./routes/me";
@@ -57,6 +58,7 @@ const routes = app
   .route("/customers", customerRoutes)
   .route("/sales-people", salesPeopleRoutes)
   .route("/projects", projectRoutes)
+  .route("/activities", activityRoutes)
   .route("/settings", settingsRoutes);
 
 export type AppType = typeof routes;

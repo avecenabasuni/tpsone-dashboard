@@ -253,7 +253,7 @@ Catatan eksekusi:
   - [x] 6.1 Tambahkan schema aktivitas dan evidence
     - Tabel `activities` dan `evidence` sesuai `design.md` beserta schema zod di `shared/schemas/activity.ts`.
     - _Requirements: 7.1_
-  - [ ] 6.2 Buat service dan route aktivitas
+  - [x] 6.2 Buat service dan route aktivitas
     - Staff: personnel = dirinya dan project (jika ada) wajib miliknya. Manager/admin: personnel wajib dipilih, project bebas.
     - Validasi tanggal tidak di masa depan dan ringkasan 1 sampai 2.000 karakter. Evidence `link` hanya `https://`. Penulisan beserta audit dalam `db.batch()`.
     - _Requirements: 2.5, 2.6, 7.2, 7.3, 7.4, 7.5_

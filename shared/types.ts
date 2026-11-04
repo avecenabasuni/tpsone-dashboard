@@ -1,5 +1,6 @@
 // Tipe bersama browser dan Worker. Agnostik runtime: hanya tipe.
 
+import type { ActivityType } from "./schemas/activity";
 import type { StageKey } from "./stages";
 
 export type Role = "staff" | "manager";
@@ -176,4 +177,37 @@ export type PersonnelView = {
   products: PersonnelProduct[];
   created_at: number;
   updated_at: number;
+};
+
+/** Bukti aktivitas. Untuk `link` hanya `url` yang terisi. */
+export type EvidenceView = {
+  id: string;
+  kind: "gmail" | "calendar" | "link";
+  url: string | null;
+  subject: string | null;
+  from_addr: string | null;
+  occurred_at: number | null;
+  snippet: string | null;
+};
+
+/** Aktivitas untuk halaman Aktivitas dan timeline project. */
+export type ActivityView = {
+  id: string;
+  personnel: { id: string; full_name: string; short_name: string };
+  project: { id: string; customer_name: string } | null;
+  type: ActivityType;
+  /** Tanggal bisnis `YYYY-MM-DD` (Asia/Jakarta). */
+  date: string;
+  summary: string;
+  source: "manual" | "ai";
+  evidence: EvidenceView[];
+  /** Actor boleh mengubah dan menghapus aktivitas ini. */
+  can_edit: boolean;
+  created_at: number;
+  updated_at: number;
+};
+
+/** Respons `GET /api/activities`. */
+export type ActivityListResponse = {
+  items: ActivityView[];
 };

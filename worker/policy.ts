@@ -39,6 +39,19 @@ export function canEditProject(
   return canManageAllRecords(actor) || project.ownerId === actor.personnelId;
 }
 
+/**
+ * Ubah atau hapus aktivitas: manager, admin, atau personnel yang mencatatnya
+ * (`personnelId` aktivitas). Aktivitas staff hanya milik staff itu.
+ */
+export function canEditActivity(
+  actor: Actor,
+  activity: { personnelId: string },
+): boolean {
+  return (
+    canManageAllRecords(actor) || activity.personnelId === actor.personnelId
+  );
+}
+
 /** Tetapkan pemilik project. Staff non-admin hanya boleh dirinya sendiri. */
 export function canAssignOwner(actor: Actor, personnelId: string): boolean {
   return canManageAllRecords(actor) || personnelId === actor.personnelId;
