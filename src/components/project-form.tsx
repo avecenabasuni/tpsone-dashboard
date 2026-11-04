@@ -2,10 +2,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import type { BantKey } from "@shared/bant";
 import {
   NOTES_MAX,
-  POC_DECISION_LABELS,
-  POC_DECISIONS,
-  PRIORITIES,
-  PRIORITY_LABELS,
   PROJECT_PRODUCT_MESSAGE,
   projectCreateSchema,
 } from "@shared/schemas/project";
@@ -66,8 +62,6 @@ const FIELDS = [
   "bant_authority",
   "bant_need",
   "bant_timeline",
-  "priority",
-  "poc_decision",
   "poc_start",
   "poc_end",
   "notes",
@@ -78,15 +72,14 @@ function defaultsFor(project: ProjectView | null, ownerId: string): FormInput {
     customer_id: project?.customer.id ?? "",
     owner_id: project?.owner.id ?? ownerId,
     product_ids: project?.product_ids ?? [],
-    sales_person_id: project?.sales_person?.id ?? null,
+    // Sales wajib. Project lama tanpa sales harus memilih sales saat diedit.
+    sales_person_id: project?.sales_person?.id ?? "",
     sales_division_id: project?.sales_division?.id ?? null,
     deal_value_idr: project?.deal_value_idr ?? 0,
     bant_budget: project?.bant_budget === 25 ? 25 : 0,
     bant_authority: project?.bant_authority === 25 ? 25 : 0,
     bant_need: project?.bant_need === 25 ? 25 : 0,
     bant_timeline: project?.bant_timeline === 25 ? 25 : 0,
-    priority: project?.priority ?? null,
-    poc_decision: project?.poc_decision ?? null,
     poc_start: project?.poc_start ?? null,
     poc_end: project?.poc_end ?? null,
     notes: project?.notes ?? "",
@@ -313,16 +306,17 @@ export function ProjectFormDialog({
 
           <FormField
             id="pf-sales"
-            label="Sales (opsional)"
+            label="Sales"
             error={errors.sales_person_id?.message}
           >
             <SalesCombobox
               id="pf-sales"
               value={sales}
-              allowClear
               onChange={(option) => {
                 setSales(option);
-                setValue("sales_person_id", option?.id ?? null);
+                setValue("sales_person_id", option?.id ?? "", {
+                  shouldValidate: form.formState.isSubmitted,
+                });
                 // Divisi project mengikuti divisi sales, tetap bisa diubah.
                 if (option) setValue("sales_division_id", option.divisionId);
               }}
@@ -380,37 +374,6 @@ export function ProjectFormDialog({
             />
           </FormField>
 
-          <FormField
-            id="pf-priority"
-            label="Priority"
-            error={errors.priority?.message}
-          >
-            <Controller
-              control={control}
-              name="priority"
-              render={({ field }) => (
-                <Select
-                  value={field.value ?? NONE}
-                  onValueChange={(next) =>
-                    field.onChange(next === NONE ? null : next)
-                  }
-                >
-                  <SelectTrigger id="pf-priority" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NONE}>—</SelectItem>
-                    {PRIORITIES.map((priority) => (
-                      <SelectItem key={priority} value={priority}>
-                        {PRIORITY_LABELS[priority]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-          </FormField>
-
           <div className="flex flex-col gap-1.5 sm:col-span-2">
             <Separator className="my-1" />
             <span className="font-medium text-sm">BANT</span>
@@ -427,37 +390,6 @@ export function ProjectFormDialog({
             />
             <Separator className="my-1" />
           </div>
-
-          <FormField
-            id="pf-poc-decision"
-            label="POC decision"
-            error={errors.poc_decision?.message}
-          >
-            <Controller
-              control={control}
-              name="poc_decision"
-              render={({ field }) => (
-                <Select
-                  value={field.value ?? NONE}
-                  onValueChange={(next) =>
-                    field.onChange(next === NONE ? null : next)
-                  }
-                >
-                  <SelectTrigger id="pf-poc-decision" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NONE}>—</SelectItem>
-                    {POC_DECISIONS.map((decision) => (
-                      <SelectItem key={decision} value={decision}>
-                        {POC_DECISION_LABELS[decision]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-          </FormField>
 
           <div className="grid grid-cols-2 gap-2">
             <FormField

@@ -267,7 +267,7 @@ Catatan eksekusi:
   - [x] 6.5 Tulis test
     - Agregasi Last Update dan First Activity dengan kombinasi stage dan aktivitas. Staff mencatat ke project orang lain → 403, manager → 200. Tanggal masa depan → 400. URL non-https → 400.
     - _Requirements: 7.2, 7.3, 7.4, 7.5, 7.6_
-  - [ ] 6.6 Wajibkan sales dan hitung Priority serta POC Decision dari BANT
+  - [x] 6.6 Wajibkan sales dan hitung Priority serta POC Decision dari BANT
     - Masukan user dari demo Task 5 (2026-11-04). Lihat `design.md` bagian Asumsi dan Metric Definitions.
     - `sales_person_id` wajib di create, dan tidak boleh `null` di update ("Sales wajib dipilih."). Form project mewajibkan sales.
     - `shared/bant.ts`: `bantPriority(total)` dan `bantPocDecision(total)` dengan ambang 75 dan 50. `POC_DECISIONS` menjadi `approve`, `review`, `reject`. `ProjectView.priority` dan `poc_decision` dihitung di `toView` dan tidak pernah `null`.

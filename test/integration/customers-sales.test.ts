@@ -10,6 +10,7 @@ import type {
 import { getDb, schema } from "../../worker/db/client";
 import { api, type ErrorBody, readJson } from "../helpers/api";
 import { createTestActor, type TestActor } from "../helpers/create-test-actor";
+import { createSalesFor } from "../helpers/project-fixtures";
 import {
   allAuditRows,
   assignProducts,
@@ -144,13 +145,15 @@ describe("rename dan merge (admin)", () => {
     customerId: string,
     salesId?: string,
   ) {
+    // Sales wajib sejak Task 6.6. Jika tidak diberikan, buat sales baru.
+    const sales = salesId ?? (await createSalesFor(actor));
     return readJson<ProjectView>(
       await api("POST", "/projects", {
         cookie: actor.cookie,
         body: {
           customer_id: customerId,
           product_ids: [product],
-          sales_person_id: salesId,
+          sales_person_id: sales,
         },
       }),
     );

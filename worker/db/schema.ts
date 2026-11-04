@@ -189,10 +189,6 @@ export const projects = sqliteTable(
     bantAuthority: integer("bant_authority").notNull().default(0),
     bantNeed: integer("bant_need").notNull().default(0),
     bantTimeline: integer("bant_timeline").notNull().default(0),
-    priority: text("priority", { enum: ["high", "medium", "low"] }),
-    pocDecision: text("poc_decision", {
-      enum: ["pending", "approved", "rejected"],
-    }),
     pocStart: text("poc_start"),
     pocEnd: text("poc_end"),
     notes: text("notes"),

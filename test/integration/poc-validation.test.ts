@@ -5,6 +5,7 @@ import { createTestActor } from "../helpers/create-test-actor";
 import {
   createCustomerFor,
   createOwnedProject,
+  createSalesFor,
 } from "../helpers/project-fixtures";
 import { assignProducts, insertProduct } from "../helpers/seed-data";
 import { AUTH_WARMUP_TIMEOUT_MS, warmUpAuth } from "../helpers/warm-up-auth";
@@ -17,12 +18,14 @@ describe("validasi tanggal POC", () => {
     const productId = await insertProduct();
     await assignProducts(staff.actor.personnelId, [productId]);
     const customerId = await createCustomerFor(staff, "Customer POC");
+    const salesPersonId = await createSalesFor(staff);
 
     const response = await api("POST", "/projects", {
       cookie: staff.cookie,
       body: {
         customer_id: customerId,
         product_ids: [productId],
+        sales_person_id: salesPersonId,
         poc_start: "2026-05-10",
         poc_end: "2026-05-01",
       },
@@ -38,12 +41,14 @@ describe("validasi tanggal POC", () => {
     const productId = await insertProduct();
     await assignProducts(staff.actor.personnelId, [productId]);
     const customerId = await createCustomerFor(staff, "Customer POC Sama");
+    const salesPersonId = await createSalesFor(staff);
 
     const response = await api("POST", "/projects", {
       cookie: staff.cookie,
       body: {
         customer_id: customerId,
         product_ids: [productId],
+        sales_person_id: salesPersonId,
         poc_start: "2026-05-10",
         poc_end: "2026-05-10",
       },

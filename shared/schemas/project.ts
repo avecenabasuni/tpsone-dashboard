@@ -43,12 +43,13 @@ export const PRIORITY_LABELS: Record<Priority, string> = {
   low: "Low",
 };
 
-export const POC_DECISIONS = ["pending", "approved", "rejected"] as const;
+/** POC Decision dihitung dari Total Score BANT (`bantPocDecision`), tidak diisi manual. */
+export const POC_DECISIONS = ["approve", "review", "reject"] as const;
 export type PocDecision = (typeof POC_DECISIONS)[number];
 export const POC_DECISION_LABELS: Record<PocDecision, string> = {
-  pending: "Pending",
-  approved: "Approved",
-  rejected: "Rejected",
+  approve: "Approve",
+  review: "Review",
+  reject: "Reject",
 };
 
 const idSchema = (message: string) =>
@@ -91,7 +92,8 @@ const projectFields = {
   /** Diabaikan untuk staff (pemilik = dirinya). Wajib untuk manager dan admin. */
   owner_id: idSchema("Pemilik tidak valid."),
   product_ids: productIdsSchema,
-  sales_person_id: idSchema("Sales tidak valid.").nullable(),
+  /** Wajib saat create dan tidak boleh `null` saat update. */
+  sales_person_id: idSchema("Sales wajib dipilih."),
   /** Jika tidak dikirim, diisi dari divisi sales. */
   sales_division_id: idSchema("Divisi tidak valid.").nullable(),
   deal_value_idr: dealValueSchema,
@@ -99,14 +101,6 @@ const projectFields = {
   bant_authority: bantSchema,
   bant_need: bantSchema,
   bant_timeline: bantSchema,
-  priority: z
-    .enum(PRIORITIES, { error: "Priority harus high, medium, atau low." })
-    .nullable(),
-  poc_decision: z
-    .enum(POC_DECISIONS, {
-      error: "POC decision harus pending, approved, atau rejected.",
-    })
-    .nullable(),
   poc_start: isoDateSchema.nullable(),
   poc_end: isoDateSchema.nullable(),
   notes: notesSchema.nullable(),
@@ -118,15 +112,13 @@ export const projectCreateSchema = z
     customer_id: projectFields.customer_id,
     owner_id: projectFields.owner_id.optional(),
     product_ids: projectFields.product_ids,
-    sales_person_id: projectFields.sales_person_id.optional(),
+    sales_person_id: projectFields.sales_person_id,
     sales_division_id: projectFields.sales_division_id.optional(),
     deal_value_idr: projectFields.deal_value_idr.default(0),
     bant_budget: projectFields.bant_budget.default(0),
     bant_authority: projectFields.bant_authority.default(0),
     bant_need: projectFields.bant_need.default(0),
     bant_timeline: projectFields.bant_timeline.default(0),
-    priority: projectFields.priority.optional(),
-    poc_decision: projectFields.poc_decision.optional(),
     poc_start: projectFields.poc_start.optional(),
     poc_end: projectFields.poc_end.optional(),
     notes: projectFields.notes.optional(),
@@ -149,8 +141,6 @@ export const projectUpdateSchema = z
     bant_authority: projectFields.bant_authority.optional(),
     bant_need: projectFields.bant_need.optional(),
     bant_timeline: projectFields.bant_timeline.optional(),
-    priority: projectFields.priority.optional(),
-    poc_decision: projectFields.poc_decision.optional(),
     poc_start: projectFields.poc_start.optional(),
     poc_end: projectFields.poc_end.optional(),
     notes: projectFields.notes.optional(),

@@ -13,6 +13,7 @@ import type {
   FindOrCreateResult,
   ProjectDetailView,
   ProjectView,
+  SalesPersonView,
 } from "../../shared/types";
 import { getDb, schema } from "../../worker/db/client";
 import { api, readJson } from "./api";
@@ -28,6 +29,19 @@ export function jakartaToday(): string {
 export function jakartaOffset(delta: number): string {
   const ms = Date.parse(`${jakartaToday()}T00:00:00Z`) + delta * 86_400_000;
   return new Date(ms).toISOString().slice(0, 10);
+}
+
+/** Sales baru di divisi CI dengan nama unik. Sales wajib untuk setiap project. */
+export async function createSalesFor(actor: TestActor): Promise<string> {
+  const response = await api("POST", "/sales-people", {
+    cookie: actor.cookie,
+    body: {
+      name: `Sales ${crypto.randomUUID().slice(0, 8)}`,
+      division_id: "div_ci",
+    },
+  });
+  return (await readJson<FindOrCreateResult<SalesPersonView>>(response)).item
+    .id;
 }
 
 export async function createCustomerFor(
@@ -55,11 +69,13 @@ export async function createOwnedProject(
     staff,
     `Customer ${crypto.randomUUID().slice(0, 8)}`,
   );
+  const salesPersonId = await createSalesFor(staff);
   const response = await api("POST", "/projects", {
     cookie: staff.cookie,
     body: {
       customer_id: customerId,
       product_ids: [productId],
+      sales_person_id: salesPersonId,
       ...options.body,
     },
   });

@@ -27,7 +27,7 @@ import {
   isPocTooLong,
   isStale,
 } from "../../shared/aging";
-import { bantTotal } from "../../shared/bant";
+import { bantPocDecision, bantPriority, bantTotal } from "../../shared/bant";
 import { addDays, type IsoDate, todayJakarta } from "../../shared/dates";
 import { normalizeName } from "../../shared/normalize";
 import {
@@ -174,6 +174,12 @@ function toView(
   const p = row.project;
   const daysSince = daysSinceUpdate(row.lastUpdate, aging.today);
   const pocAging = agingPoc(p.pocStart, p.pocEnd, aging.today);
+  const totalBant = bantTotal({
+    bant_budget: p.bantBudget,
+    bant_authority: p.bantAuthority,
+    bant_need: p.bantNeed,
+    bant_timeline: p.bantTimeline,
+  });
   return {
     id: p.id,
     customer: { id: p.customerId, name: row.customerName },
@@ -198,14 +204,9 @@ function toView(
     bant_authority: p.bantAuthority,
     bant_need: p.bantNeed,
     bant_timeline: p.bantTimeline,
-    bant_total: bantTotal({
-      bant_budget: p.bantBudget,
-      bant_authority: p.bantAuthority,
-      bant_need: p.bantNeed,
-      bant_timeline: p.bantTimeline,
-    }),
-    priority: p.priority,
-    poc_decision: p.pocDecision,
+    bant_total: totalBant,
+    priority: bantPriority(totalBant),
+    poc_decision: bantPocDecision(totalBant),
     poc_start: p.pocStart,
     poc_end: p.pocEnd,
     notes: p.notes,
@@ -474,11 +475,11 @@ export async function createProject(
   await assertCustomerExists(ctx.db, input.customer_id);
   await assertProductsHeldByOwner(ctx.db, ownerId, input.product_ids);
 
-  const salesPersonId = input.sales_person_id ?? null;
-  const salesDivisionFromSales = salesPersonId
-    ? await loadSalesDivisionId(ctx.db, salesPersonId)
-    : null;
-  let salesDivisionId = salesDivisionFromSales;
+  const salesPersonId = input.sales_person_id;
+  let salesDivisionId: string | null = await loadSalesDivisionId(
+    ctx.db,
+    salesPersonId,
+  );
   if (input.sales_division_id !== undefined) {
     salesDivisionId = input.sales_division_id;
     if (salesDivisionId) {
@@ -498,8 +499,6 @@ export async function createProject(
     bantAuthority: input.bant_authority,
     bantNeed: input.bant_need,
     bantTimeline: input.bant_timeline,
-    priority: input.priority ?? null,
-    pocDecision: input.poc_decision ?? null,
     pocStart: input.poc_start ?? null,
     pocEnd: input.poc_end ?? null,
     notes: input.notes ?? null,
@@ -525,8 +524,6 @@ export async function createProject(
         bant_authority: row.bantAuthority,
         bant_need: row.bantNeed,
         bant_timeline: row.bantTimeline,
-        priority: row.priority,
-        poc_decision: row.pocDecision,
         poc_start: row.pocStart,
         poc_end: row.pocEnd,
         notes: row.notes,
@@ -548,8 +545,6 @@ const UPDATABLE = {
   bant_authority: "bantAuthority",
   bant_need: "bantNeed",
   bant_timeline: "bantTimeline",
-  priority: "priority",
-  poc_decision: "pocDecision",
   poc_start: "pocStart",
   poc_end: "pocEnd",
   notes: "notes",
@@ -596,13 +591,9 @@ export async function updateProject(
   ) {
     next.salesPersonId = patch.sales_person_id;
     // Sales baru mengisi divisi project, kecuali divisi ikut dikirim.
-    if (patch.sales_person_id && patch.sales_division_id === undefined) {
-      next.salesDivisionId = await loadSalesDivisionId(
-        ctx.db,
-        patch.sales_person_id,
-      );
-    } else if (patch.sales_person_id) {
-      await loadSalesDivisionId(ctx.db, patch.sales_person_id);
+    const divisionId = await loadSalesDivisionId(ctx.db, patch.sales_person_id);
+    if (patch.sales_division_id === undefined) {
+      next.salesDivisionId = divisionId;
     }
   }
   if (
@@ -629,8 +620,6 @@ export async function updateProject(
     "bant_authority",
     "bant_need",
     "bant_timeline",
-    "priority",
-    "poc_decision",
     "poc_start",
     "poc_end",
     "notes",

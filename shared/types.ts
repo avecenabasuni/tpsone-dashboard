@@ -1,6 +1,7 @@
 // Tipe bersama browser dan Worker. Agnostik runtime: hanya tipe.
 
 import type { ActivityType } from "./schemas/activity";
+import type { PocDecision, Priority } from "./schemas/project";
 import type { StageKey } from "./stages";
 
 export type Role = "staff" | "manager";
@@ -102,8 +103,10 @@ export type ProjectView = {
   bant_need: number;
   bant_timeline: number;
   bant_total: number;
-  priority: "high" | "medium" | "low" | null;
-  poc_decision: "pending" | "approved" | "rejected" | null;
+  /** Dihitung dari Total Score BANT (`bantPriority`). */
+  priority: Priority;
+  /** Dihitung dari Total Score BANT (`bantPocDecision`). */
+  poc_decision: PocDecision;
   poc_start: string | null;
   poc_end: string | null;
   notes: string | null;

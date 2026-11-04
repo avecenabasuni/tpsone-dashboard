@@ -3,9 +3,12 @@ import {
   BANT_LEGEND,
   type BantKey,
   type BantScores,
+  bantPocDecision,
+  bantPriority,
   bantTooltip,
   bantTotal,
 } from "@shared/bant";
+import { POC_DECISION_LABELS, PRIORITY_LABELS } from "@shared/schemas/project";
 import { Info } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -68,11 +71,26 @@ export function BantToggleGroup({
           );
         })}
       </div>
-      <div className="flex items-center gap-2 text-sm">
-        <span className="text-muted-foreground">Total Score</span>
-        <Badge variant="secondary" className="tabular-nums">
-          {bantTotal(value)}
-        </Badge>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        <div className="flex items-center gap-2">
+          <span className="text-muted-foreground">Total Score</span>
+          <Badge variant="secondary" className="tabular-nums">
+            {bantTotal(value)}
+          </Badge>
+        </div>
+        {/* Priority dan POC Decision dihitung dari total, hanya untuk dibaca. */}
+        <span className="text-muted-foreground">
+          Priority:{" "}
+          <span className="font-medium text-foreground">
+            {PRIORITY_LABELS[bantPriority(bantTotal(value))]}
+          </span>
+        </span>
+        <span className="text-muted-foreground">
+          POC Decision:{" "}
+          <span className="font-medium text-foreground">
+            {POC_DECISION_LABELS[bantPocDecision(bantTotal(value))]}
+          </span>
+        </span>
       </div>
     </div>
   );

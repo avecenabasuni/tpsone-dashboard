@@ -65,7 +65,11 @@ describe("BANT", () => {
   });
 
   it("schema hanya menerima 0 atau 25", () => {
-    const base = { customer_id: "c1", product_ids: ["p1"] };
+    const base = {
+      customer_id: "c1",
+      product_ids: ["p1"],
+      sales_person_id: "s1",
+    };
     expect(
       projectCreateSchema.safeParse({ ...base, bant_need: 25 }).success,
     ).toBe(true);

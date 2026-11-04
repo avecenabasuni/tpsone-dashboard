@@ -48,8 +48,26 @@ async function staffWithProducts() {
   return { staff, veeam, trellix };
 }
 
+/**
+ * Membuat project. Jika `body` tidak memuat kunci `sales_person_id`, sales baru
+ * di divisi CME dibuat dulu, karena sales wajib sejak Task 6.6. Divisi ini
+ * dipilih supaya tidak ikut filter divisi CI pada test Funnel.
+ */
 async function createProject(actor: TestActor, body: Record<string, unknown>) {
-  return api("POST", "/projects", { cookie: actor.cookie, body });
+  const payload =
+    "sales_person_id" in body
+      ? body
+      : {
+          ...body,
+          sales_person_id: (
+            await createSales(
+              actor,
+              `Sales ${crypto.randomUUID().slice(0, 8)}`,
+              "div_cme",
+            )
+          ).id,
+        };
+  return api("POST", "/projects", { cookie: actor.cookie, body: payload });
 }
 
 describe("POST /api/projects", () => {
@@ -218,6 +236,8 @@ describe("POST /api/projects", () => {
   it("create gagal di tengah batch tidak meninggalkan data parsial", async () => {
     const { staff, veeam } = await staffWithProducts();
     const customer = await createCustomer(staff, "Bukit Asam");
+    // Sales dibuat sebelum snapshot, supaya penulisannya tidak ikut dihitung.
+    const sales = await createSales(staff, "Sales Batch", "div_ci");
     const db = getDb(env);
     const projectsBefore = (await db.select().from(schema.projects)).length;
     const auditBefore = (await allAuditRows()).length;
@@ -230,6 +250,7 @@ describe("POST /api/projects", () => {
       const response = await createProject(staff, {
         customer_id: customer.id,
         product_ids: [veeam],
+        sales_person_id: sales.id,
       });
       expect(response.status).toBe(500);
     } finally {
@@ -284,21 +305,21 @@ describe("PATCH dan DELETE /api/projects/:id", () => {
 
     const response = await api("PATCH", `/projects/${project.id}`, {
       cookie: manager.cookie,
-      body: { deal_value_idr: 1_000_000, priority: "high" },
+      body: { deal_value_idr: 1_000_000, notes: "Catatan baru" },
     });
 
     expect(response.status).toBe(200);
     expect(await readJson<ProjectView>(response)).toMatchObject({
       deal_value_idr: 1_000_000,
-      priority: "high",
+      notes: "Catatan baru",
       can_edit: true,
     });
     const update = (await auditRowsFor("project", project.id)).find(
       (row) => row.action === "update",
     );
     expect(JSON.parse(update?.changesJson ?? "{}")).toEqual({
-      before: { deal_value_idr: 0, priority: null },
-      after: { deal_value_idr: 1_000_000, priority: "high" },
+      before: { deal_value_idr: 0, notes: null },
+      after: { deal_value_idr: 1_000_000, notes: "Catatan baru" },
     });
   });
 
