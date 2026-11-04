@@ -188,7 +188,7 @@ Catatan eksekusi:
     - Tabel `customers` dan `sales_people` sesuai `design.md`.
     - Service find-or-create berdasarkan `normalized_name` (sales: per divisi, divisi wajib). Pencarian `LIKE` dengan input dipotong 50 byte dan karakter `%`/`_` di-escape, maks 20 hasil.
     - _Requirements: 4.4, 4.5, 4.7, 4.8_
-  - [ ] 4.3 Buat komponen `EntityCombobox`
+  - [x] 4.3 Buat komponen `EntityCombobox`
     - Berbasis shadcn Command + Popover: debounce pencarian, daftar entri mirip, dan opsi "Tambah baru" (untuk sales, sekaligus memilih divisi).
     - _Requirements: 4.4, 4.5_
   - [x] 4.4 Buat service dan route project
