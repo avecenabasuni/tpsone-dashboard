@@ -1,0 +1,127 @@
+// Helper test: membuat user, session, dan personnel langsung di D1, lalu
+// menghasilkan cookie session yang sah untuk request ke Worker.
+//
+// Cookie dibuat lewat plugin resmi `testUtils` Better Auth (`ctx.test.login`),
+// yang membuat baris session dan menandatangani token dengan secret instance
+// auth. Plugin dipasang pada instance auth khusus test (bukan `createAuth` di
+// produksi) dengan `secret`, `baseURL`, `basePath`, dan database yang sama,
+// jadi cookie yang dihasilkan valid untuk `createAuth(env)` di Worker. Secret
+// berasal dari binding test (`vitest.config.ts`), bukan `.dev.vars`.
+import { env } from "cloudflare:workers";
+import { eq } from "drizzle-orm";
+import type { Actor, Role } from "../../shared/types";
+import { getDb, schema } from "../../worker/db/client";
+
+export type TestActorOptions = {
+  role?: Role;
+  isAdmin?: boolean;
+  /** `false` membuat personnel nonaktif sejak awal. Default `true`. */
+  active?: boolean;
+  /** Awalan email, default unik per pemanggilan. Domain selalu berca.co.id. */
+  emailPrefix?: string;
+  fullName?: string;
+  shortName?: string;
+};
+
+export type TestActor = {
+  actor: Actor;
+  /** Nilai header `Cookie` yang berisi session token bertanda tangan. */
+  cookie: string;
+  /** Header siap pakai: `{ cookie }`. */
+  headers: { cookie: string };
+  sessionToken: string;
+  sessionId: string;
+};
+
+let counter = 0;
+
+async function getTestAuthContext() {
+  // Impor dinamis: memuat Better Auth (dan barrel plugin) butuh beberapa detik
+  // pada panggilan pertama, jadi hanya terjadi bila test benar-benar memakainya.
+  const [{ betterAuth }, { drizzleAdapter }, { testUtils }] = await Promise.all(
+    [
+      import("better-auth"),
+      import("better-auth/adapters/drizzle"),
+      import("better-auth/plugins"),
+    ],
+  );
+
+  const testAuth = betterAuth({
+    secret: env.BETTER_AUTH_SECRET,
+    baseURL: env.BETTER_AUTH_URL,
+    basePath: "/api/auth",
+    database: drizzleAdapter(getDb(env), { provider: "sqlite", schema }),
+    plugins: [testUtils()],
+  });
+
+  return (await testAuth.$context).test;
+}
+
+/**
+ * Buat actor lengkap: user Better Auth, personnel (tertaut lewat `user_id`),
+ * dan session dengan cookie yang sah. Default: staff aktif non-admin.
+ */
+export async function createTestActor(
+  options: TestActorOptions = {},
+): Promise<TestActor> {
+  counter += 1;
+  const role = options.role ?? "staff";
+  const isAdmin = options.isAdmin ?? false;
+  const active = options.active ?? true;
+  const prefix = options.emailPrefix ?? `tes.${role}${counter}`;
+  const email = `${prefix}@berca.co.id`;
+  const fullName = options.fullName ?? `Tes ${role} ${counter}`;
+  const shortName = options.shortName ?? `Tes${counter}`;
+  const personnelId = `psn_test_${counter}`;
+
+  const test = await getTestAuthContext();
+
+  const user = await test.saveUser(
+    test.createUser({ email, name: fullName, emailVerified: true }),
+  );
+
+  const db = getDb(env);
+  await db.insert(schema.personnel).values({
+    id: personnelId,
+    email,
+    fullName,
+    shortName,
+    role,
+    isAdmin,
+    active,
+    userId: user.id,
+  });
+
+  const login = await test.login({ userId: user.id });
+  const cookie = login.headers.get("cookie");
+  if (!cookie) {
+    throw new Error("testUtils.login tidak menghasilkan header cookie");
+  }
+
+  return {
+    actor: {
+      personnelId,
+      userId: user.id,
+      email,
+      fullName,
+      shortName,
+      role,
+      isAdmin,
+    },
+    cookie,
+    headers: { cookie },
+    sessionToken: login.token,
+    sessionId: login.session.id,
+  };
+}
+
+/** Ubah status aktif personnel milik actor (session lama tetap ada). */
+export async function setPersonnelActive(
+  testActor: TestActor,
+  active: boolean,
+): Promise<void> {
+  await getDb(env)
+    .update(schema.personnel)
+    .set({ active })
+    .where(eq(schema.personnel.id, testActor.actor.personnelId));
+}

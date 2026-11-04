@@ -18,6 +18,15 @@ describe("checkLoginAllowed", () => {
   it.each([
     ["hd tidak ada", undefined, true, "a@berca.co.id"],
     ["hd domain lain", "gmail.com", true, "a@berca.co.id"],
+    ["hd string kosong", "", true, "a@berca.co.id"],
+    ["hd null", null, true, "a@berca.co.id"],
+    [
+      "subdomain berca bukan berca.co.id",
+      "mail.berca.co.id",
+      true,
+      "a@berca.co.id",
+    ],
+    ["domain email mirip berca", "berca.co.id", true, "a@evilberca.co.id"],
     ["email belum terverifikasi", "berca.co.id", false, "a@berca.co.id"],
     [
       "email_verified bukan boolean true",
@@ -29,6 +38,12 @@ describe("checkLoginAllowed", () => {
   ])("menolak dengan domain_not_allowed: %s", (_name, hd, verified, email) => {
     const decision = checkLoginAllowed(email, hd, verified, active);
     expect(decision).toMatchObject({ ok: false, code: "domain_not_allowed" });
+  });
+
+  it("tidak peka huruf besar-kecil untuk hd dan email", () => {
+    expect(
+      checkLoginAllowed("A@Berca.Co.Id", "BERCA.CO.ID", true, active),
+    ).toEqual({ ok: true });
   });
 
   it("memeriksa domain sebelum status personnel", () => {

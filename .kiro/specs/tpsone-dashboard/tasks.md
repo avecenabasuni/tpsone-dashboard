@@ -99,7 +99,7 @@ Catatan eksekusi:
       2. Authorized redirect URIs di OAuth Client berisi `http://localhost:5173/api/auth/callback/google` (sesuaikan jika port Vite berbeda) dan `https://tpsone-dashboard.rroihans.id/api/auth/callback/google`.
     - Minta user mengisi `.dev.vars` lokal dan menjalankan `npx wrangler secret put` untuk `BETTER_AUTH_SECRET` (acak, minimal 32 karakter), `GOOGLE_CLIENT_ID`, dan `GOOGLE_CLIENT_SECRET`. Agent tidak boleh menerima atau menulis nilai secret ke file yang di-commit.
     - _Requirements: 14.2_
-  - [ ] 2.8 Tulis test autentikasi dan otorisasi dasar
+  - [x] 2.8 Tulis test autentikasi dan otorisasi dasar
     - Setup test: terapkan migrasi dengan `readD1Migrations` dan `applyD1Migrations`, lalu tetapkan pola isolasi data antar test **[VERIFY]**.
     - Helper `createTestActor()`: buat user, session, dan personnel di D1, lalu hasilkan cookie session yang sah.
     - Unit test `checkLoginAllowed`: domain gmail.com ditolak, `hd` kosong ditolak, email belum terverifikasi ditolak, berca tidak terdaftar ditolak, nonaktif ditolak, terdaftar lolos.
