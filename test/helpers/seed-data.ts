@@ -58,6 +58,11 @@ export async function personnelProductIds(
   return rows.map((row) => row.productId).sort();
 }
 
+/** Seluruh baris `personnel_products`. Dipakai untuk memeriksa atomisitas. */
+export async function allPersonnelProductRows() {
+  return getDb(env).select().from(schema.personnelProducts);
+}
+
 /** Seluruh baris `audit_log`. Dipakai untuk membandingkan jumlah dan isinya. */
 export async function allAuditRows() {
   return getDb(env).select().from(schema.auditLog);
