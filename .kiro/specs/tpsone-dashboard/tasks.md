@@ -275,7 +275,7 @@ Catatan eksekusi:
     - Migrasi baru lewat `npm run db:generate` untuk menghapus kolom `priority` dan `poc_decision` dari `projects`. Migrasi lama tidak diedit.
     - Test: unit `bantPriority`/`bantPocDecision` untuk total 0, 25, 50, 75, 100. API: create tanpa sales → 400, PATCH `sales_person_id: null` → 400, project dengan BANT total 50 → `medium` dan `review`.
     - _Requirements: 5.1, 5.16, 5.17_
-  - [ ] 6.7 Pilih stage lewat multi-select di form project
+  - [x] 6.7 Pilih stage lewat multi-select di form project
     - Masukan user dari demo Task 5 (2026-11-04). Lihat `design.md` bagian "Pemilihan stage di form project".
     - `stage_keys` di body create dan update project. Stage baru bertanggal hari ini, stage yang tidak dicentang dihapus, dan semuanya ditulis dalam satu `db.batch()` bersama project, cache, dan audit.
     - `StageMultiSelect` di `ProjectForm` tanpa input tanggal. Drawer menampilkan timeline stage tanpa tombol tambah, ubah tanggal, dan hapus.

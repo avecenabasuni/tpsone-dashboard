@@ -5,7 +5,12 @@ import {
   PROJECT_PRODUCT_MESSAGE,
   projectCreateSchema,
 } from "@shared/schemas/project";
-import type { MeResponse, PersonnelProduct, ProjectView } from "@shared/types";
+import type {
+  MeResponse,
+  PersonnelProduct,
+  ProjectDetailView,
+  ProjectView,
+} from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
@@ -31,13 +36,15 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
-import { unwrap } from "@/lib/api-error";
+import { ApiError, errorMessage, toastError, unwrap } from "@/lib/api-error";
 import {
   divisionsQueryOptions,
   personnelQueryOptions,
 } from "@/lib/master-data";
+import { projectDetailQueryOptions } from "@/lib/projects";
 import { queryKeys } from "@/lib/query-keys";
 import { BantToggleGroup } from "./bant-toggle-group";
 import type { EntityOption } from "./entity-combobox";
@@ -45,6 +52,7 @@ import { applyServerError, FormField } from "./form-field";
 import { CustomerCombobox, SalesCombobox } from "./master-comboboxes";
 import { MoneyInput } from "./money-input";
 import { ProductChecklist } from "./product-checklist";
+import { StageMultiSelect } from "./stage-multi-select";
 
 type FormInput = z.input<typeof projectCreateSchema>;
 type FormOutput = z.output<typeof projectCreateSchema>;
@@ -64,10 +72,14 @@ const FIELDS = [
   "bant_timeline",
   "poc_start",
   "poc_end",
+  "stage_keys",
   "notes",
 ] as const;
 
-function defaultsFor(project: ProjectView | null, ownerId: string): FormInput {
+function defaultsFor(
+  project: ProjectDetailView | null,
+  ownerId: string,
+): FormInput {
   return {
     customer_id: project?.customer.id ?? "",
     owner_id: project?.owner.id ?? ownerId,
@@ -82,6 +94,7 @@ function defaultsFor(project: ProjectView | null, ownerId: string): FormInput {
     bant_timeline: project?.bant_timeline === 25 ? 25 : 0,
     poc_start: project?.poc_start ?? null,
     poc_end: project?.poc_end ?? null,
+    stage_keys: project?.stages.map((stage) => stage.stage) ?? [],
     notes: project?.notes ?? "",
   };
 }
@@ -101,6 +114,52 @@ export function ProjectFormDialog({
   onOpenChange: (open: boolean) => void;
   /** `null` untuk project baru. */
   project: ProjectView | null;
+  me: MeResponse;
+}) {
+  // Edit membutuhkan daftar stage, yang hanya ada di detail project. Form
+  // dibuka setelah detail tersedia, supaya nilai awal checkbox stage benar.
+  const detail = useQuery({
+    ...projectDetailQueryOptions(project?.id ?? ""),
+    enabled: open && project !== null,
+  });
+
+  if (open && project !== null && !detail.data) {
+    return (
+      <Dialog open onOpenChange={onOpenChange}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Edit project</DialogTitle>
+            <DialogDescription>
+              {detail.isError
+                ? errorMessage(detail.error)
+                : "Memuat data project."}
+            </DialogDescription>
+          </DialogHeader>
+          {detail.isError ? null : <Skeleton className="h-40" />}
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
+  return (
+    <ProjectFormContent
+      open={open}
+      onOpenChange={onOpenChange}
+      project={detail.data ?? null}
+      me={me}
+    />
+  );
+}
+
+function ProjectFormContent({
+  open,
+  onOpenChange,
+  project,
+  me,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  project: ProjectDetailView | null;
   me: MeResponse;
 }) {
   const queryClient = useQueryClient();
@@ -188,7 +247,14 @@ export function ProjectFormDialog({
       await queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
       onOpenChange(false);
     },
-    onError: (error) => applyServerError(error, setError, FIELDS),
+    onError: (error) => {
+      // Konflik stage (409) menjelaskan alasannya di toast, bukan di field.
+      if (error instanceof ApiError && error.status === 409) {
+        toastError(error);
+        return;
+      }
+      applyServerError(error, setError, FIELDS);
+    },
   });
 
   const ownerHasNoProducts =
@@ -390,6 +456,27 @@ export function ProjectFormDialog({
             />
             <Separator className="my-1" />
           </div>
+
+          <FormField
+            id="pf-stages"
+            label="Stage"
+            error={errors.stage_keys?.message}
+            hint="Stage yang baru dicentang dicatat hari ini. Stage yang dilepas dihapus dari riwayat."
+            className="sm:col-span-2"
+          >
+            <Controller
+              control={control}
+              name="stage_keys"
+              render={({ field }) => (
+                <StageMultiSelect
+                  id="pf-stages"
+                  value={field.value ?? []}
+                  onChange={field.onChange}
+                  invalid={errors.stage_keys !== undefined}
+                />
+              )}
+            />
+          </FormField>
 
           <div className="grid grid-cols-2 gap-2">
             <FormField

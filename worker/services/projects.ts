@@ -56,6 +56,7 @@ import { canAssignOwner, canEditProject, canManageAllRecords } from "../policy";
 import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
 import { loadSettings } from "./settings";
+import { stageSyncStatements, toStageConflict } from "./stage-rules";
 
 const {
   customers,
@@ -510,9 +511,10 @@ export async function createProject(
     deletedAt: null,
   };
 
-  await ctx.db.batch([
+  const createStatements: Statements = [
     ctx.db.insert(projects).values(row),
     ...insertProductLinks(ctx.db, id, input.product_ids),
+    ...stageSyncStatements(ctx, id, [], input.stage_keys),
     auditStatement(ctx, "project", id, "create", {
       after: {
         customer_id: row.customerId,
@@ -530,7 +532,12 @@ export async function createProject(
         product_ids: input.product_ids,
       },
     }),
-  ]);
+  ];
+  try {
+    await ctx.db.batch(createStatements);
+  } catch (error) {
+    throw toStageConflict(error);
+  }
   return getProject(ctx, id);
 }
 
@@ -648,6 +655,18 @@ export async function updateProject(
     await assertProductsHeldByOwner(ctx.db, ownerId, added);
   }
 
+  // Stage: daftar `stage_keys` disamakan di batch yang sama dengan project.
+  let stageStatements: BatchItem<"sqlite">[] = [];
+  if (patch.stage_keys !== undefined) {
+    const existingStages = await loadProjectStages(ctx.db, id);
+    stageStatements = stageSyncStatements(
+      ctx,
+      id,
+      existingStages,
+      patch.stage_keys,
+    );
+  }
+
   const before: Record<string, unknown> = {};
   const after: Record<string, unknown> = {};
   for (const [field, column] of Object.entries(UPDATABLE)) {
@@ -660,21 +679,22 @@ export async function updateProject(
   if (added.length > 0 || removed.length > 0) {
     changes.product_ids = { added, removed };
   }
-  if (
-    Object.keys(next).length === 0 &&
-    added.length === 0 &&
-    removed.length === 0
-  ) {
+  const projectChanged =
+    Object.keys(next).length > 0 || added.length > 0 || removed.length > 0;
+  if (!projectChanged && stageStatements.length === 0) {
     return getProject(ctx, id);
   }
 
-  const statements: Statements = [
-    ctx.db
-      .update(projects)
-      .set({ ...next, updatedAt: ctx.now })
-      .where(eq(projects.id, id)),
-    auditStatement(ctx, "project", id, "update", changes),
-  ];
+  const statements: BatchItem<"sqlite">[] = [];
+  if (projectChanged) {
+    statements.push(
+      ctx.db
+        .update(projects)
+        .set({ ...next, updatedAt: ctx.now })
+        .where(eq(projects.id, id)),
+      auditStatement(ctx, "project", id, "update", changes),
+    );
+  }
   for (const chunk of chunkRows(removed, 2)) {
     statements.push(
       ctx.db
@@ -688,7 +708,12 @@ export async function updateProject(
     );
   }
   statements.push(...insertProductLinks(ctx.db, id, added));
-  await ctx.db.batch(statements);
+  statements.push(...stageStatements);
+  try {
+    await ctx.db.batch(statements as Statements);
+  } catch (error) {
+    throw toStageConflict(error);
+  }
   return getProject(ctx, id);
 }
 

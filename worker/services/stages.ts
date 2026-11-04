@@ -7,27 +7,18 @@
 //   Setelah project ditutup, stage non-final ditolak sampai event penutupnya dihapus.
 // - Tanggal stage penutup tidak boleh lebih awal dari stage lain (409).
 // - Cache `current_stage`, `is_closed`, dan `updated_at` di project ditulis di
-//   `db.batch()` yang sama dengan stage dan audit. Nilainya dihitung di SQL
-//   dari baris `project_stages` di dalam batch itu (lihat
-//   `projectCacheStatement`), bukan dari daftar yang dibaca sebelum batch.
-//   Dengan begitu dua request bersamaan tetap menghasilkan cache yang benar.
+//   `db.batch()` yang sama dengan stage dan audit (lihat `stage-rules.ts`).
 // - Cek aturan di service tetap berbasis query lalu tulis. Indeks unik
 //   (project_id, stage) dan indeks unik parsial stage penutup menjadi pengaman
 //   terakhir di database, dan pelanggarannya dipetakan ke 409.
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { todayJakarta } from "../../shared/dates";
 import type {
   StageCreateInput,
   StageDateUpdateInput,
 } from "../../shared/schemas/stage";
-import {
-  isCloseStage,
-  STAGE_KEYS,
-  STAGES,
-  type StageKey,
-  stageOf,
-} from "../../shared/stages";
+import { isCloseStage, stageOf } from "../../shared/stages";
 import type { ProjectDetailView, ProjectStageView } from "../../shared/types";
 import { schema } from "../db/client";
 import { isUniqueConstraintError } from "../db/errors";
@@ -36,8 +27,9 @@ import { canEditProject } from "../policy";
 import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
 import { getProject, loadActiveProject, loadProjectStages } from "./projects";
+import { assertCloseIsLast, projectCacheStatement } from "./stage-rules";
 
-const { projects, projectStages } = schema;
+const { projectStages } = schema;
 
 type Statements = [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]];
 
@@ -65,61 +57,12 @@ async function loadEditableProject(ctx: ServiceCtx, projectId: string) {
   return project;
 }
 
-/**
- * Stage penutup harus menjadi event terakhir: tanggalnya tidak boleh lebih
- * awal dari stage lain. `events` adalah daftar stage sesudah perubahan.
- * Tanggal yang sama boleh, karena stage penutup menang lewat `order`.
- */
-function assertCloseIsLast(events: { stage: StageKey; date: string }[]): void {
-  const closing = events.find((row) => isCloseStage(row.stage));
-  if (!closing) {
-    return;
-  }
-  const later = events.find(
-    (row) => !isCloseStage(row.stage) && row.date > closing.date,
-  );
-  if (later) {
-    throw new AppError(
-      "conflict",
-      `Tanggal ${stageOf(closing.stage).label} (${closing.date}) tidak boleh lebih awal dari ${stageOf(later.stage).label} (${later.date}). Ubah salah satu tanggalnya.`,
-    );
-  }
-}
-
 function findStage(stages: ProjectStageView[], stageId: string) {
   const target = stages.find((row) => row.id === stageId);
   if (!target) {
     throw new AppError("not_found", "Stage tidak ditemukan.");
   }
   return target;
-}
-
-/** `order` stage sebagai ekspresi SQL, untuk memilih stage pada tanggal yang sama. */
-const stageOrderSql = sql`CASE ps.stage ${sql.join(
-  STAGES.map((stage) => sql`WHEN ${stage.key} THEN ${stage.order}`),
-  sql` `,
-)} END`;
-
-const closeStageKeysSql = sql.join(
-  STAGE_KEYS.filter(isCloseStage).map((key) => sql`${key}`),
-  sql`, `,
-);
-
-/**
- * Cache project dihitung dari baris `project_stages` saat statement ini
- * dijalankan di dalam batch, dengan aturan yang sama seperti
- * `deriveStageState` (tanggal terbaru, lalu `order` tertinggi; closed jika ada
- * stage penutup). Test `expectCacheConsistent` memastikan keduanya sama.
- */
-function projectCacheStatement(ctx: ServiceCtx, projectId: string) {
-  return ctx.db
-    .update(projects)
-    .set({
-      currentStage: sql`(SELECT ps.stage FROM project_stages ps WHERE ps.project_id = ${projectId} ORDER BY ps.date DESC, ${stageOrderSql} DESC LIMIT 1)`,
-      isClosed: sql`EXISTS (SELECT 1 FROM project_stages ps WHERE ps.project_id = ${projectId} AND ps.stage IN (${closeStageKeysSql}))`,
-      updatedAt: ctx.now,
-    })
-    .where(eq(projects.id, projectId));
 }
 
 /** Menambah stage. Tanggal kosong berarti hari ini (Asia/Jakarta). */

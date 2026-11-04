@@ -35,6 +35,32 @@ export function isPocRangeValid(
 /** Pesan error POC dipasang di field `poc_end`. */
 const pocEndRule = { path: ["poc_end"], error: POC_END_MESSAGE };
 
+/** Jumlah stage maksimal yang bisa dicentang untuk satu project. */
+export const MAX_PROJECT_STAGES = 8;
+export const CLOSE_PAIR_MESSAGE =
+  "Pilih salah satu: Close Won atau Close Lost.";
+
+/** Pesan dan field untuk pasangan stage penutup yang saling eksklusif. */
+const closePairRule = { path: ["stage_keys"], error: CLOSE_PAIR_MESSAGE };
+
+/** Daftar stage yang dicentang di form project. Duplikat dibuang. */
+const stageKeysSchema = z
+  .array(z.enum(STAGE_KEYS, { error: "Stage tidak dikenal." }), {
+    error: "stage_keys harus berupa daftar stage.",
+  })
+  .max(MAX_PROJECT_STAGES, {
+    error: `Maksimal ${MAX_PROJECT_STAGES} stage per project.`,
+  })
+  .transform((keys) => [...new Set(keys)]);
+
+/** Close Won dan Close Lost tidak boleh dicentang bersamaan. */
+function hasBothCloseStages(value: {
+  stage_keys?: readonly string[] | undefined;
+}): boolean {
+  const keys = value.stage_keys ?? [];
+  return keys.includes("close_won") && keys.includes("close_lost");
+}
+
 export const PRIORITIES = ["high", "medium", "low"] as const;
 export type Priority = (typeof PRIORITIES)[number];
 export const PRIORITY_LABELS: Record<Priority, string> = {
@@ -122,11 +148,14 @@ export const projectCreateSchema = z
     poc_start: projectFields.poc_start.optional(),
     poc_end: projectFields.poc_end.optional(),
     notes: projectFields.notes.optional(),
+    /** Stage yang dicentang. Kosong jika tidak dikirim. */
+    stage_keys: stageKeysSchema.default([]),
   })
   .refine(
     (value) => isPocRangeValid(value.poc_start, value.poc_end),
     pocEndRule,
-  );
+  )
+  .refine((value) => !hasBothCloseStages(value), closePairRule);
 
 /** Body `PATCH /api/projects/:id`. Semua field opsional, minimal satu dikirim. */
 export const projectUpdateSchema = z
@@ -144,6 +173,8 @@ export const projectUpdateSchema = z
     poc_start: projectFields.poc_start.optional(),
     poc_end: projectFields.poc_end.optional(),
     notes: projectFields.notes.optional(),
+    /** Daftar stage pengganti. `[]` menghapus semua stage. */
+    stage_keys: stageKeysSchema.optional(),
   })
   .refine((value) => Object.values(value).some((v) => v !== undefined), {
     error: "Tidak ada perubahan yang dikirim.",
@@ -153,7 +184,8 @@ export const projectUpdateSchema = z
   .refine(
     (value) => isPocRangeValid(value.poc_start, value.poc_end),
     pocEndRule,
-  );
+  )
+  .refine((value) => !hasBothCloseStages(value), closePairRule);
 
 export const PROJECT_SORTS = [
   "updated_desc",
