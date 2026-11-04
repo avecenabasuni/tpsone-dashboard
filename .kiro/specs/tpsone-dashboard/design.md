@@ -27,11 +27,12 @@ Asumsi berikut dipakai sampai dikoreksi oleh user atau manager.
 
 | Topik                       | Asumsi                                                                                                                                                                     |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Priority                    | `high`, `medium`, `low`, diisi manual                                                                                                                                      |
-| POC Decision                | `pending`, `approved`, `rejected`, boleh kosong                                                                                                                            |
+| Priority                    | Dihitung dari Total Score BANT, sama dengan formula sheet: ≥ 75 `high`, ≥ 50 `medium`, selain itu `low`. Tidak diisi manual (keputusan user, 2026-11-04)                 |
+| POC Decision                | Dihitung dari Total Score BANT: ≥ 75 `approve`, ≥ 50 `review`, selain itu `reject`. Tidak diisi manual (keputusan user, 2026-11-04)                                      |
+| Sales                       | Wajib untuk project baru dan tidak bisa dikosongkan. Project lama tanpa sales wajib diisi saat diedit (keputusan user, 2026-11-04)                                        |
 | Ambang merah                | `stale_days` = 14 dan `poc_warn_days` = 30, bisa diubah admin di Settings                                                                                                  |
 | Pemilik project             | Personnel aktif ber-role `staff` (karena pilihan produk mengikuti produk pemilik)                                                                                          |
-| Stage                       | Maksimal satu event per stage per project. Tanggal tidak boleh di masa depan                                                                                               |
+| Stage                       | Maksimal satu event per stage per project. Tanggal tidak boleh di masa depan. Di UI, stage dipilih lewat multi-select di form project dan tanggalnya otomatis hari ini      |
 | Total Pipeline              | Di sheet nilainya sama dengan Projects Handled (170). MVP memakai definisi Pipeline = project open, ditampilkan sebagai jumlah dan total Rp. **Perlu konfirmasi manager.** |
 | Bahasa UI                   | Navigasi, form, dan pesan dalam Bahasa Indonesia. Label metrik mengikuti sheet (Projects Handled, Close Won, POC). AI menjawab dalam Bahasa Indonesia                      |
 | Kalender                    | Staff share kalender ke manager dengan izin "See all event details"                                                                                                        |
@@ -275,10 +276,10 @@ Semua route di bawah `/api`. Kolom akses merujuk ke Authorization Matrix.
 | POST                | `/customers/:id/merge`                                          | admin                   | Body `{ into_id }`                                      |
 | GET, POST, PATCH    | `/sales-people`, `/sales-people/:id`, `/sales-people/:id/merge` | sama seperti customers  | `POST` wajib `division_id`                              |
 | GET                 | `/projects`                                                     | login                   | Filter, sort, pagination, kolom turunan                 |
-| POST                | `/projects`                                                     | login + policy          |                                                         |
+| POST                | `/projects`                                                     | login + policy          | Body boleh berisi `stage_keys` (lihat Stage)            |
 | GET                 | `/projects/:id`                                                 | login                   | Detail + stages + activities + evidence                 |
-| PATCH, DELETE       | `/projects/:id`                                                 | pemilik, manager, admin | DELETE = soft delete                                    |
-| POST                | `/projects/:id/stages`                                          | pemilik, manager, admin |                                                         |
+| PATCH, DELETE       | `/projects/:id`                                                 | pemilik, manager, admin | DELETE = soft delete. PATCH boleh berisi `stage_keys`   |
+| POST                | `/projects/:id/stages`                                          | pemilik, manager, admin | Untuk tool AI (Task 12). UI memakai `stage_keys`        |
 | PATCH, DELETE       | `/projects/:id/stages/:stageId`                                 | pemilik, manager, admin | PATCH hanya tanggal                                     |
 | GET                 | `/activities`                                                   | login                   | Filter TPS, tipe, project, rentang tanggal              |
 | POST                | `/activities`                                                   | login + policy          |                                                         |
@@ -427,12 +428,10 @@ erDiagram
 | id                                                    | text PK           |                                     |
 | customer_id                                           | text FK           |                                     |
 | owner_id                                              | text FK personnel | TPS pemilik                         |
-| sales_person_id                                       | text FK null      |                                     |
+| sales_person_id                                       | text FK null      | wajib di API, null hanya data lama  |
 | sales_division_id                                     | text FK null      | snapshot, diisi otomatis dari sales |
 | deal_value_idr                                        | integer           | ≥ 0, default 0                      |
 | bant_budget, bant_authority, bant_need, bant_timeline | integer           | 0 atau 25                           |
-| priority                                              | text null         | `high`, `medium`, `low`             |
-| poc_decision                                          | text null         | `pending`, `approved`, `rejected`   |
 | poc_start, poc_end                                    | text null         | `YYYY-MM-DD`                        |
 | notes                                                 | text null         | maks 5.000 karakter                 |
 | current_stage                                         | text null         | cache                               |
@@ -441,7 +440,7 @@ erDiagram
 | created_at, updated_at                                | integer           |                                     |
 | deleted_at                                            | integer null      | soft delete                         |
 
-Total Score BANT tidak disimpan. Nilainya dihitung sebagai jumlah empat kolom BANT.
+Total Score BANT tidak disimpan. Nilainya dihitung sebagai jumlah empat kolom BANT. Priority dan POC Decision juga tidak disimpan, karena dihitung dari Total Score (lihat Metric Definitions). Kolom `priority` dan `poc_decision` dari migrasi 0005 dihapus lewat migrasi baru di Task 6.6.
 
 **`project_products`**: project_id FK, product_id FK. PK (project_id, product_id).
 
@@ -533,6 +532,16 @@ Aturan:
 - Setiap penulisan stage memperbarui cache `projects` dan `updated_at` di `db.batch()` yang sama. Cache dihitung di SQL dari baris `project_stages` di dalam statement UPDATE batch itu, bukan dari daftar yang dibaca sebelum batch, supaya request bersamaan tetap menghasilkan cache yang benar.
 - Indeks unik parsial `project_stages(project_id) WHERE stage IN ('close_won', 'close_lost')` menjamin paling banyak satu stage penutup per project. Pelanggarannya dibalas 409.
 
+Pemilihan stage di form project (keputusan user, 2026-11-04, supaya pengisian funnel tidak berat):
+
+- `POST /api/projects` dan `PATCH /api/projects/:id` menerima `stage_keys`: array `StageKey` tanpa duplikat, maksimal 8. POST tanpa `stage_keys` berarti tanpa stage. PATCH tanpa `stage_keys` berarti stage tidak berubah.
+- Service membandingkan `stage_keys` dengan baris `project_stages` yang tersimpan. Stage baru di-insert dengan tanggal `todayJakarta(ctx.now)`, stage yang tidak ada lagi di daftar dihapus (hard delete, snapshot di audit), dan stage yang tetap ada tidak diubah.
+- Validasi zod: `close_won` dan `close_lost` tidak boleh dikirim bersamaan (400, field `stage_keys`, pesan "Pilih salah satu: Close Won atau Close Lost.").
+- Validasi service, dengan aturan yang sama seperti `POST /stages`: jika stage penutup sudah tersimpan dan tetap dicentang, stage non-final yang baru dibalas 409. Setelah itu `assertCloseIsLast` dicek pada hasil akhir (409). Mencentang stage non-final dan stage penutup sekaligus diperbolehkan, karena tanggal keduanya sama dan stage penutup menang lewat `order`.
+- Project, produk, insert dan delete stage, `projectCacheStatement`, serta audit (`project` dan `project_stage`) ditulis dalam satu `db.batch()`. Pelanggaran indeks unik dari DB dibalas 409.
+- UI: `StageMultiSelect` di `ProjectForm` (Popover + Command, opsi diurutkan menurut `order`, ditampilkan sebagai `StageChip` dengan tanda centang). Tidak ada input tanggal. Nilai awal form edit diambil dari `projectDetailQueryOptions(id)`. Timeline stage di `ProjectDrawer` hanya untuk dibaca, tanpa tombol tambah, ubah tanggal, atau hapus.
+- Endpoint `/projects/:id/stages` tetap ada untuk tool AI di Task 12, tetapi tidak dipakai UI.
+
 ## Authorization Matrix
 
 | Resource / aksi                              | staff             | manager                              | admin             |
@@ -606,6 +615,8 @@ Definisi ini akan disalin ke `docs/metrics.md` di Task 8 dan dikunci dengan test
 | Aging POC         | (`poc_end` atau hari ini) − `poc_start`. Kosong jika `poc_start` kosong     |
 | Basi              | project open dan Days Since Update > `stale_days`                           |
 | POC terlalu lama  | POC aktif dan Aging POC > `poc_warn_days`                                   |
+| Priority          | Total Score BANT ≥ 75 → `high`, ≥ 50 → `medium`, selain itu `low`           |
+| POC Decision      | Total Score BANT ≥ 75 → `approve`, ≥ 50 → `review`, selain itu `reject`     |
 
 First Activity dan Last Update dihitung di SQL (subquery `MIN`/`MAX`) supaya daftar Funnel bisa di-sort dan di-filter server-side. Selisih hari dihitung dengan helper di `shared/dates.ts`.
 

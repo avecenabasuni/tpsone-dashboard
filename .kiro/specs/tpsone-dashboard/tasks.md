@@ -261,12 +261,29 @@ Catatan eksekusi:
     - Perluas subquery First Activity dan Last Update agar memperhitungkan aktivitas.
     - _Requirements: 7.6_
   - [ ] 6.4 Bangun UI aktivitas
-    - `ActivityQuickAdd` di drawer project dan di halaman Aktivitas. Timeline drawer menggabungkan stage dan aktivitas.
+    - `ActivityQuickAdd` di drawer project dan di halaman Aktivitas. Timeline drawer menggabungkan stage dan aktivitas. Stage di timeline hanya ditampilkan tanpa aksi, karena stage diubah lewat form project (6.7).
     - Halaman Aktivitas: tabel dengan filter TPS, tipe, project, dan rentang tanggal di URL.
     - _Requirements: 6.13, 7.7, 7.8_
   - [ ] 6.5 Tulis test
     - Agregasi Last Update dan First Activity dengan kombinasi stage dan aktivitas. Staff mencatat ke project orang lain → 403, manager → 200. Tanggal masa depan → 400. URL non-https → 400.
     - _Requirements: 7.2, 7.3, 7.4, 7.5, 7.6_
+  - [ ] 6.6 Wajibkan sales dan hitung Priority serta POC Decision dari BANT
+    - Masukan user dari demo Task 5 (2026-11-04). Lihat `design.md` bagian Asumsi dan Metric Definitions.
+    - `sales_person_id` wajib di create, dan tidak boleh `null` di update ("Sales wajib dipilih."). Form project mewajibkan sales.
+    - `shared/bant.ts`: `bantPriority(total)` dan `bantPocDecision(total)` dengan ambang 75 dan 50. `POC_DECISIONS` menjadi `approve`, `review`, `reject`. `ProjectView.priority` dan `poc_decision` dihitung di `toView` dan tidak pernah `null`.
+    - Hapus `priority` dan `poc_decision` dari schema input, service, audit diff, dan form. Form menampilkan Priority dan POC Decision hasil hitungan di samping Total Score BANT, hanya untuk dibaca.
+    - Migrasi baru lewat `npm run db:generate` untuk menghapus kolom `priority` dan `poc_decision` dari `projects`. Migrasi lama tidak diedit.
+    - Test: unit `bantPriority`/`bantPocDecision` untuk total 0, 25, 50, 75, 100. API: create tanpa sales → 400, PATCH `sales_person_id: null` → 400, project dengan BANT total 50 → `medium` dan `review`.
+    - _Requirements: 5.1, 5.16, 5.17_
+  - [ ] 6.7 Pilih stage lewat multi-select di form project
+    - Masukan user dari demo Task 5 (2026-11-04). Lihat `design.md` bagian "Pemilihan stage di form project".
+    - `stage_keys` di body create dan update project. Stage baru bertanggal hari ini, stage yang tidak dicentang dihapus, dan semuanya ditulis dalam satu `db.batch()` bersama project, cache, dan audit.
+    - `StageMultiSelect` di `ProjectForm` tanpa input tanggal. Drawer menampilkan timeline stage tanpa tombol tambah, ubah tanggal, dan hapus.
+    - Test: create dengan `stage_keys` menyimpan stage bertanggal hari ini, PATCH menambah dan menghapus stage, stage yang tetap dicentang tidak berubah tanggalnya, `close_won` dan `close_lost` sekaligus → 400, stage non-final baru di project yang sudah closed → 409, centang non-final dan penutup sekaligus → 200 dengan `current_stage` stage penutup, cache selalu konsisten.
+    - _Requirements: 6.2, 6.5, 6.7, 6.8, 6.14_
+  - [ ] 6.8 Tambahkan kolom First Activity di Funnel
+    - Kolom "First Activity" di `ProjectTable`, tepat sebelum "Last Update", berisi `first_activity` dengan format tanggal yang sama, atau "—" jika kosong.
+    - _Requirements: 5.18_
 
 - [ ] 7. Training dan sertifikasi
   - **Objective:** pengganti sheet Training & Certification.
