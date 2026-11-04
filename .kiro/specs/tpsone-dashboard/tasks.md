@@ -223,7 +223,7 @@ Catatan eksekusi:
   - [x] 5.1 Definisikan stage dan derivasinya
     - `shared/stages.ts`: konstanta `STAGES` (key, label, group, order, warna) dan fungsi `deriveStageState(events)` yang mengembalikan `current_stage` dan `is_closed`.
     - _Requirements: 6.1, 6.6_
-  - [ ] 5.2 Buat service dan route stage
+  - [x] 5.2 Buat service dan route stage
     - Tabel `project_stages` dengan unik (project_id, stage).
     - Tambah, ubah tanggal, dan hapus stage. Validasi: tanggal tidak di masa depan, stage duplikat → 409, Close Won/Close Lost saling eksklusif → 409, stage non-final setelah close → 409.
     - Perbarui cache `current_stage`, `is_closed`, dan `updated_at` di `db.batch()` yang sama, beserta audit.

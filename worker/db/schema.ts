@@ -17,6 +17,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+import { STAGE_KEYS } from "../../shared/stages";
 import { user } from "./auth-schema";
 
 /**
@@ -194,7 +195,7 @@ export const projects = sqliteTable(
     pocStart: text("poc_start"),
     pocEnd: text("poc_end"),
     notes: text("notes"),
-    currentStage: text("current_stage"),
+    currentStage: text("current_stage", { enum: STAGE_KEYS }),
     isClosed: integer("is_closed", { mode: "boolean" })
       .notNull()
       .default(false),
@@ -232,3 +233,34 @@ export const projectProducts = sqliteTable(
 
 export type Project = typeof projects.$inferSelect;
 export type NewProject = typeof projects.$inferInsert;
+
+/**
+ * Riwayat stage project. Satu event per stage per project (unik). Cache
+ * `current_stage` dan `is_closed` di `projects` diperbarui di batch yang sama.
+ */
+export const projectStages = sqliteTable(
+  "project_stages",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id),
+    stage: text("stage", { enum: STAGE_KEYS }).notNull(),
+    /** Tanggal bisnis `YYYY-MM-DD` (Asia/Jakarta), tidak boleh di masa depan. */
+    date: text("date").notNull(),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => personnel.id),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("project_stages_project_stage_uq").on(
+      table.projectId,
+      table.stage,
+    ),
+    index("project_stages_project_idx").on(table.projectId),
+    index("project_stages_stage_date_idx").on(table.stage, table.date),
+  ],
+);
+
+export type ProjectStage = typeof projectStages.$inferSelect;

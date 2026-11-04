@@ -1,5 +1,7 @@
 // Tipe bersama browser dan Worker. Agnostik runtime: hanya tipe.
 
+import type { StageKey } from "./stages";
+
 export type Role = "staff" | "manager";
 
 /**
@@ -104,12 +106,25 @@ export type ProjectView = {
   poc_start: string | null;
   poc_end: string | null;
   notes: string | null;
-  current_stage: string | null;
+  current_stage: StageKey | null;
   is_closed: boolean;
   /** Actor boleh mengubah dan menghapus project ini. */
   can_edit: boolean;
   created_at: number;
   updated_at: number;
+};
+
+/** Satu event stage project untuk timeline dan detail. */
+export type ProjectStageView = {
+  id: string;
+  stage: StageKey;
+  /** Tanggal bisnis `YYYY-MM-DD` (Asia/Jakarta). */
+  date: string;
+};
+
+/** Detail satu project: `ProjectView` plus riwayat stage terbaru di atas. */
+export type ProjectDetailView = ProjectView & {
+  stages: ProjectStageView[];
 };
 
 /** Respons `GET /api/projects`. */

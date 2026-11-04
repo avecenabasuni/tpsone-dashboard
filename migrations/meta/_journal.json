@@ -43,6 +43,13 @@
       "when": 1793786250427,
       "tag": "0005_projects",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1793791673011,
+      "tag": "0006_familiar_zeigeist",
+      "breakpoints": true
     }
   ]
 }

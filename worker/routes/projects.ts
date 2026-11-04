@@ -17,6 +17,7 @@ import {
   listProjects,
   updateProject,
 } from "../services/projects";
+import { stageRoutes } from "./stages";
 
 export const projectRoutes = new Hono<AppEnv>()
   .get("/", validate("query", projectListQuerySchema), async (c) => {
@@ -49,4 +50,6 @@ export const projectRoutes = new Hono<AppEnv>()
   .delete("/:id", validate("param", idParamSchema), async (c) => {
     const { id } = c.req.valid("param");
     return c.json(await deleteProject(createServiceCtx(c), id));
-  });
+  })
+  // Stage dimount berantai supaya tipenya ikut ke `AppType` (client RPC).
+  .route("/:id/stages", stageRoutes);

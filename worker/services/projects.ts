@@ -29,10 +29,13 @@ import {
   type ProjectListQuery,
   type ProjectUpdateInput,
 } from "../../shared/schemas/project";
+import { stageOf } from "../../shared/stages";
 import type {
   Actor,
   PersonnelProduct,
+  ProjectDetailView,
   ProjectListResponse,
+  ProjectStageView,
   ProjectView,
 } from "../../shared/types";
 import { chunkRows } from "../db/bulk";
@@ -51,6 +54,7 @@ const {
   products,
   projectProducts,
   projects,
+  projectStages,
   salesDivisions,
   salesPeople,
 } = schema;
@@ -168,7 +172,7 @@ function toView(
 }
 
 /** Project yang belum dihapus. Project terhapus dibalas 404. */
-async function loadActiveProject(db: Db, id: string): Promise<Project> {
+export async function loadActiveProject(db: Db, id: string): Promise<Project> {
   const row = await db.query.projects.findFirst({
     where: and(eq(projects.id, id), isNull(projects.deletedAt)),
   });
@@ -178,11 +182,34 @@ async function loadActiveProject(db: Db, id: string): Promise<Project> {
   return row;
 }
 
-/** Detail project (belum termasuk stage dan aktivitas, ditambah di Task 5-6). */
+/**
+ * Riwayat stage sebuah project, tanggal terbaru di atas. Untuk tanggal yang
+ * sama, `order` stage yang lebih tinggi di atas (sesuai derivasi stage).
+ */
+export async function loadProjectStages(
+  db: Db,
+  projectId: string,
+): Promise<ProjectStageView[]> {
+  const rows = await db
+    .select({
+      id: projectStages.id,
+      stage: projectStages.stage,
+      date: projectStages.date,
+    })
+    .from(projectStages)
+    .where(eq(projectStages.projectId, projectId));
+  return rows.sort(
+    (a, b) =>
+      b.date.localeCompare(a.date) ||
+      stageOf(b.stage).order - stageOf(a.stage).order,
+  );
+}
+
+/** Detail project: ringkasan, produk, dan riwayat stage. */
 export async function getProject(
   ctx: ServiceCtx,
   id: string,
-): Promise<ProjectView> {
+): Promise<ProjectDetailView> {
   const [row] = await selectProjects(ctx.db)
     .where(and(eq(projects.id, id), isNull(projects.deletedAt)))
     .limit(1);
@@ -190,7 +217,10 @@ export async function getProject(
     throw new AppError("not_found", "Project tidak ditemukan.");
   }
   const productMap = await selectProjectProducts(ctx.db, [id]);
-  return toView(row, productMap.get(id) ?? [], ctx.actor);
+  return {
+    ...toView(row, productMap.get(id) ?? [], ctx.actor),
+    stages: await loadProjectStages(ctx.db, id),
+  };
 }
 
 function orderFor(sort: ProjectListQuery["sort"]): SQL[] {
