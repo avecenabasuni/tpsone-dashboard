@@ -203,7 +203,7 @@ Catatan eksekusi:
     - react-hook-form + zod. Field pemilik hanya tampil untuk manager/admin, dan pilihan produk menyesuaikan pemilik.
     - `MoneyInput` (format Rp), `BantToggleGroup` (4 toggle 0/25 dengan tooltip Legend dan total score), priority, POC decision, dan notes.
     - _Requirements: 5.4, 5.9, 5.10, 5.11_
-  - [ ] 4.6 Buat halaman Funnel
+  - [x] 4.6 Buat halaman Funnel
     - `GET /api/projects` dengan filter TPS, produk, divisi, open/closed, dan pencarian customer, serta sort dan pagination server-side (default 50 per halaman).
     - TanStack Table dengan kolom mengikuti sheet, badge produk dan Bundle, serta filter yang tersimpan di search params URL.
     - Tombol edit dan hapus hanya tampil jika diizinkan.

@@ -1,0 +1,31 @@
+import type { ProjectSort, ProjectStatus } from "@shared/schemas/project";
+import { keepPreviousData, queryOptions } from "@tanstack/react-query";
+import { api } from "./api";
+import { unwrap } from "./api-error";
+import { queryKeys } from "./query-keys";
+
+/** Filter Funnel yang disimpan di search params URL. */
+export type FunnelFilters = {
+  tps?: string;
+  product?: string;
+  division?: string;
+  status?: ProjectStatus;
+  q?: string;
+  sort?: ProjectSort;
+  page?: number;
+};
+
+/** `GET /api/projects` dengan filter, sort, dan pagination server-side. */
+export function projectsQueryOptions(filters: FunnelFilters) {
+  const query: Record<string, string> = {};
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined && value !== "") {
+      query[key] = String(value);
+    }
+  }
+  return queryOptions({
+    queryKey: queryKeys.projects.list(query),
+    queryFn: () => unwrap(api.api.projects.$get({ query })),
+    placeholderData: keepPreviousData,
+  });
+}

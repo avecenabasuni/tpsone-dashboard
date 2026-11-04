@@ -1,11 +1,351 @@
+import {
+  PROJECT_SORTS,
+  PROJECT_STATUSES,
+  type ProjectSort,
+} from "@shared/schemas/project";
+import type { ProjectView } from "@shared/types";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { PagePlaceholder } from "@/components/page-header";
+import { ChevronLeft, ChevronRight, Filter, Plus, Search } from "lucide-react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { z } from "zod";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { PageHeader } from "@/components/page-header";
+import { ProjectFormDialog } from "@/components/project-form";
+import { ProjectTable } from "@/components/project-table";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { api } from "@/lib/api";
+import { toastError, unwrap } from "@/lib/api-error";
+import {
+  divisionsQueryOptions,
+  personnelQueryOptions,
+  productsQueryOptions,
+} from "@/lib/master-data";
+import { type FunnelFilters, projectsQueryOptions } from "@/lib/projects";
+import { queryKeys } from "@/lib/query-keys";
+
+// Filter stage dan sort aging ditambahkan di Task 5.
+const searchSchema = z.object({
+  tps: z.string().max(64).optional().catch(undefined),
+  product: z.string().max(64).optional().catch(undefined),
+  division: z.string().max(64).optional().catch(undefined),
+  status: z.enum(PROJECT_STATUSES).optional().catch(undefined),
+  q: z.string().max(200).optional().catch(undefined),
+  sort: z.enum(PROJECT_SORTS).optional().catch(undefined),
+  page: z.number().int().min(1).optional().catch(undefined),
+});
 
 export const Route = createFileRoute("/_authed/funnel")({
-  component: () => (
-    <PagePlaceholder
-      title="Funnel"
-      description="Daftar project dibangun di Task 4."
-    />
-  ),
+  validateSearch: searchSchema,
+  component: FunnelPage,
 });
+
+const ALL = "__all__";
+
+const SORT_LABELS: Record<ProjectSort, string> = {
+  updated_desc: "Terakhir diubah",
+  created_desc: "Terbaru dibuat",
+  customer_asc: "Customer A-Z",
+  deal_value_desc: "Deal value terbesar",
+};
+
+function FilterSelect({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: string | undefined;
+  onChange: (value: string | undefined) => void;
+  options: { value: string; label: string }[];
+}) {
+  return (
+    <Select
+      value={value ?? ALL}
+      onValueChange={(next) => onChange(next === ALL ? undefined : next)}
+    >
+      <SelectTrigger className="w-40" aria-label={label}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={ALL}>Semua {label}</SelectItem>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function FunnelPage() {
+  const { me } = Route.useRouteContext();
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const queryClient = useQueryClient();
+
+  const filters: FunnelFilters = search;
+  const projectsQuery = useQuery(projectsQueryOptions(filters));
+  const { data: personnel = [] } = useQuery(personnelQueryOptions(false));
+  const { data: products = [] } = useQuery(productsQueryOptions(false));
+  const { data: divisions = [] } = useQuery(divisionsQueryOptions);
+
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<ProjectView | null>(null);
+  const [deleting, setDeleting] = useState<ProjectView | null>(null);
+
+  // Pencarian customer di-debounce sebelum masuk ke URL.
+  const [qInput, setQInput] = useState(search.q ?? "");
+  const debouncedQ = useDebouncedValue(qInput.trim(), 300);
+  useEffect(() => {
+    if ((search.q ?? "") !== debouncedQ) {
+      void navigate({
+        search: (prev) => ({
+          ...prev,
+          q: debouncedQ || undefined,
+          page: undefined,
+        }),
+        replace: true,
+      });
+    }
+  }, [debouncedQ, search.q, navigate]);
+
+  function setFilter(patch: Partial<FunnelFilters>) {
+    void navigate({
+      search: (prev) => ({ ...prev, ...patch, page: undefined }),
+    });
+  }
+
+  const deleteMutation = useMutation({
+    mutationFn: (project: ProjectView) =>
+      unwrap(api.api.projects[":id"].$delete({ param: { id: project.id } })),
+    onSuccess: async () => {
+      toast.success("Project dihapus.");
+      await queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+      setDeleting(null);
+    },
+    onError: (error) => {
+      toastError(error);
+      setDeleting(null);
+    },
+  });
+
+  const data = projectsQuery.data;
+  const page = data?.page ?? 1;
+  const pageCount = data
+    ? Math.max(1, Math.ceil(data.total / data.page_size))
+    : 1;
+  const hasFilters =
+    search.tps ||
+    search.product ||
+    search.division ||
+    search.status ||
+    search.q;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Funnel"
+        description="Project yang ditangani tim TPS."
+        actions={
+          <Button
+            size="sm"
+            onClick={() => {
+              setEditing(null);
+              setFormOpen(true);
+            }}
+          >
+            <Plus />
+            Tambah project
+          </Button>
+        }
+      />
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full max-w-64">
+          <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
+          <Input
+            className="pl-8"
+            placeholder="Cari customer..."
+            value={qInput}
+            onChange={(event) => setQInput(event.target.value)}
+            aria-label="Cari customer"
+          />
+        </div>
+        <FilterSelect
+          label="TPS"
+          value={search.tps}
+          onChange={(tps) => setFilter({ tps })}
+          options={personnel
+            .filter((p) => p.role === "staff")
+            .map((p) => ({ value: p.id, label: p.short_name }))}
+        />
+        <FilterSelect
+          label="produk"
+          value={search.product}
+          onChange={(product) => setFilter({ product })}
+          options={products.map((p) => ({ value: p.id, label: p.name }))}
+        />
+        <FilterSelect
+          label="divisi"
+          value={search.division}
+          onChange={(division) => setFilter({ division })}
+          options={divisions.map((d) => ({ value: d.id, label: d.code }))}
+        />
+        <FilterSelect
+          label="status"
+          value={search.status}
+          onChange={(status) =>
+            setFilter({ status: status as FunnelFilters["status"] })
+          }
+          options={[
+            { value: "open", label: "Open" },
+            { value: "closed", label: "Closed" },
+          ]}
+        />
+        <Select
+          value={search.sort ?? "updated_desc"}
+          onValueChange={(sort) =>
+            setFilter({
+              sort: sort === "updated_desc" ? undefined : (sort as ProjectSort),
+            })
+          }
+        >
+          <SelectTrigger className="w-48" aria-label="Urutkan">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {PROJECT_SORTS.map((sort) => (
+              <SelectItem key={sort} value={sort}>
+                {SORT_LABELS[sort]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {hasFilters ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setQInput("");
+              void navigate({ search: { sort: search.sort } });
+            }}
+          >
+            Reset filter
+          </Button>
+        ) : null}
+      </div>
+
+      {projectsQuery.isPending ? (
+        <div className="flex flex-col gap-2">
+          <Skeleton className="h-10" />
+          <Skeleton className="h-10" />
+          <Skeleton className="h-10" />
+        </div>
+      ) : projectsQuery.isError ? (
+        <p className="text-destructive text-sm">
+          {projectsQuery.error.message}
+        </p>
+      ) : data && data.items.length === 0 ? (
+        <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed p-10 text-center">
+          <Filter className="size-8 text-muted-foreground" />
+          <div className="flex flex-col gap-1">
+            <p className="font-medium">
+              {hasFilters
+                ? "Tidak ada project yang cocok"
+                : "Belum ada project"}
+            </p>
+            <p className="text-muted-foreground text-sm">
+              {hasFilters
+                ? "Ubah atau reset filter untuk melihat project lain."
+                : "Tambahkan project pertama dengan tombol Tambah project."}
+            </p>
+          </div>
+        </div>
+      ) : data ? (
+        <>
+          <ProjectTable
+            data={data.items}
+            actions={{
+              onEdit: (project) => {
+                setEditing(project);
+                setFormOpen(true);
+              },
+              onDelete: setDeleting,
+            }}
+          />
+          <div className="flex items-center justify-between gap-4 text-sm">
+            <span className="text-muted-foreground">
+              {data.total} project · halaman {page} dari {pageCount}
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={page <= 1}
+                onClick={() =>
+                  void navigate({
+                    search: (prev) => ({
+                      ...prev,
+                      page: page - 1 > 1 ? page - 1 : undefined,
+                    }),
+                  })
+                }
+              >
+                <ChevronLeft />
+                Sebelumnya
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={page >= pageCount}
+                onClick={() =>
+                  void navigate({
+                    search: (prev) => ({ ...prev, page: page + 1 }),
+                  })
+                }
+              >
+                Berikutnya
+                <ChevronRight />
+              </Button>
+            </div>
+          </div>
+        </>
+      ) : null}
+
+      <ProjectFormDialog
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        project={editing}
+        me={me}
+      />
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null);
+        }}
+        title={`Hapus project ${deleting?.customer.name ?? ""}?`}
+        description="Project disembunyikan dari Funnel, laporan, dan AI. Jejaknya tetap tercatat di audit."
+        confirmLabel="Hapus"
+        destructive
+        pending={deleteMutation.isPending}
+        onConfirm={() => {
+          if (deleting) deleteMutation.mutate(deleting);
+        }}
+      />
+    </div>
+  );
+}

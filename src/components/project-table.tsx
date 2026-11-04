@@ -1,0 +1,233 @@
+import { BANT_LEGEND } from "@shared/bant";
+import { formatRupiah, formatTanggal } from "@shared/format";
+import { POC_DECISION_LABELS, PRIORITY_LABELS } from "@shared/schemas/project";
+import type { ProjectView } from "@shared/types";
+import {
+  createColumnHelper,
+  tableFeatures,
+  useTable,
+} from "@tanstack/react-table";
+import { MoreHorizontal } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+import { BundleBadge, ProductBadge } from "./product-badge";
+
+const features = tableFeatures({
+  columnMeta: {} as { className?: string },
+});
+const helper = createColumnHelper<typeof features, ProjectView>();
+
+function dateOrDash(value: string | null): string {
+  return value ? formatTanggal(value) : "—";
+}
+
+export type ProjectTableActions = {
+  onEdit: (project: ProjectView) => void;
+  onDelete: (project: ProjectView) => void;
+};
+
+function buildColumns(actions: ProjectTableActions) {
+  return helper.columns([
+    helper.accessor((row) => row.owner.short_name, {
+      id: "tps",
+      header: "TPS",
+      cell: (info) => (
+        <span title={info.row.original.owner.full_name}>{info.getValue()}</span>
+      ),
+      meta: { className: "sticky left-0 z-[1] bg-background" },
+    }),
+    helper.accessor((row) => row.customer.name, {
+      id: "customer",
+      header: "Customer",
+      cell: (info) => <span className="font-medium">{info.getValue()}</span>,
+      meta: { className: "min-w-44" },
+    }),
+    helper.display({
+      id: "products",
+      header: "Produk",
+      cell: ({ row }) => (
+        <div className="flex min-w-40 flex-wrap gap-1">
+          {row.original.products.map((product) => (
+            <ProductBadge
+              key={product.id}
+              name={product.name}
+              color={product.color}
+              active={product.active}
+            />
+          ))}
+          {row.original.is_bundle ? <BundleBadge /> : null}
+        </div>
+      ),
+    }),
+    helper.accessor((row) => row.sales_person?.name ?? "—", {
+      id: "sales",
+      header: "Sales",
+    }),
+    helper.accessor((row) => row.sales_division?.code ?? "—", {
+      id: "division",
+      header: "Divisi",
+    }),
+    helper.accessor("deal_value_idr", {
+      header: "Deal Value",
+      cell: (info) => formatRupiah(info.getValue()),
+      meta: { className: "text-right tabular-nums whitespace-nowrap" },
+    }),
+    helper.accessor("bant_total", {
+      header: "BANT",
+      cell: ({ row, getValue }) => (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="cursor-help tabular-nums">{getValue()}</span>
+          </TooltipTrigger>
+          <TooltipContent>
+            {BANT_LEGEND.bant_budget.label} {row.original.bant_budget} ·{" "}
+            {BANT_LEGEND.bant_authority.label} {row.original.bant_authority} ·{" "}
+            {BANT_LEGEND.bant_need.label} {row.original.bant_need} ·{" "}
+            {BANT_LEGEND.bant_timeline.label} {row.original.bant_timeline}
+          </TooltipContent>
+        </Tooltip>
+      ),
+      meta: { className: "text-right" },
+    }),
+    helper.accessor("priority", {
+      header: "Priority",
+      cell: (info) => {
+        const value = info.getValue();
+        return value ? PRIORITY_LABELS[value] : "—";
+      },
+    }),
+    helper.accessor("poc_decision", {
+      header: "POC Decision",
+      cell: (info) => {
+        const value = info.getValue();
+        return value ? POC_DECISION_LABELS[value] : "—";
+      },
+    }),
+    helper.accessor("poc_start", {
+      header: "POC Start",
+      cell: (info) => dateOrDash(info.getValue()),
+      meta: { className: "whitespace-nowrap" },
+    }),
+    helper.accessor("poc_end", {
+      header: "POC End",
+      cell: (info) => dateOrDash(info.getValue()),
+      meta: { className: "whitespace-nowrap" },
+    }),
+    helper.accessor("is_closed", {
+      header: "Status",
+      cell: (info) =>
+        info.getValue() ? (
+          <Badge variant="outline">Closed</Badge>
+        ) : (
+          <Badge variant="secondary">Open</Badge>
+        ),
+    }),
+    helper.display({
+      id: "actions",
+      header: () => <span className="sr-only">Aksi</span>,
+      cell: ({ row }) =>
+        // Tombol hanya untuk yang diizinkan; server tetap menegakkan aturan.
+        row.original.can_edit ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Aksi untuk ${row.original.customer.name}`}
+              >
+                <MoreHorizontal />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => actions.onEdit(row.original)}>
+                Edit
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={() => actions.onDelete(row.original)}
+              >
+                Hapus
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null,
+      meta: { className: "w-12" },
+    }),
+  ]);
+}
+
+/** Tabel Funnel (TanStack Table). Data sudah dipaginasi server. */
+export function ProjectTable({
+  data,
+  actions,
+}: {
+  data: ProjectView[];
+  actions: ProjectTableActions;
+}) {
+  const table = useTable({
+    features,
+    columns: buildColumns(actions),
+    data,
+    getRowId: (row) => row.id,
+  });
+
+  return (
+    <div className="overflow-x-auto rounded-md border">
+      <Table>
+        <TableHeader className="sticky top-0 bg-background">
+          {table.getHeaderGroups().map((group) => (
+            <TableRow key={group.id}>
+              {group.headers.map((header) => (
+                <TableHead
+                  key={header.id}
+                  className={cn(
+                    "whitespace-nowrap",
+                    header.column.columnDef.meta?.className,
+                  )}
+                >
+                  {header.isPlaceholder ? null : (
+                    <table.FlexRender header={header} />
+                  )}
+                </TableHead>
+              ))}
+            </TableRow>
+          ))}
+        </TableHeader>
+        <TableBody>
+          {table.getRowModel().rows.map((row) => (
+            <TableRow key={row.id}>
+              {row.getAllCells().map((cell) => (
+                <TableCell
+                  key={cell.id}
+                  className={cell.column.columnDef.meta?.className}
+                >
+                  <table.FlexRender cell={cell} />
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
