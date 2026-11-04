@@ -212,7 +212,7 @@ Catatan eksekusi:
     - Status: bagian API selesai, UI belum.
     - Endpoint admin: rename (tolak dengan 409 jika `normalized_name` bentrok dan sarankan merge) dan merge (pindahkan semua relasi, hapus sumber, audit, dalam satu `db.batch()`). UI di Settings > Master Data.
     - _Requirements: 4.9, 4.10_
-  - [ ] 4.8 Tulis test
+  - [x] 4.8 Tulis test
     - Unit: `normalizeName` (contoh "PT. Bukit Asam Tbk" dan "bukit asam"), total BANT.
     - API: find-or-create tidak membuat duplikat, staff mengedit project orang lain → 403, manager mengedit project siapa pun → 200, staff menambah produk yang tidak dipegang → 400, project dengan produk lama yang sudah dilepas tetap bisa diedit, create gagal di tengah tidak meninggalkan data parsial, merge memindahkan semua relasi.
     - _Requirements: 4.6, 4.7, 4.10, 5.5, 5.6, 5.12, 2.5, 2.6_
