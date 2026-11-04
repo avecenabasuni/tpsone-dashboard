@@ -247,7 +247,7 @@ Catatan eksekusi:
     - API: tanggal masa depan → 400, stage duplikat → 409, close eksklusif → 409, hapus close membuka project kembali, cache selalu konsisten.
     - _Requirements: 6.3, 6.4, 6.5, 6.6, 6.7, 6.8, 6.10_
 
-- [ ] 6. Aktivitas dan evidence manual
+- [x] 6. Aktivitas dan evidence manual
   - **Objective:** aktivitas harian tercatat dan memengaruhi Last Update.
   - **Demo:** staff mencatat "Demo Solution" ke sebuah project, lalu timeline dan kolom Last Update di Funnel ikut berubah.
   - [x] 6.1 Tambahkan schema aktivitas dan evidence
@@ -281,7 +281,7 @@ Catatan eksekusi:
     - `StageMultiSelect` di `ProjectForm` tanpa input tanggal. Drawer menampilkan timeline stage tanpa tombol tambah, ubah tanggal, dan hapus.
     - Test: create dengan `stage_keys` menyimpan stage bertanggal hari ini, PATCH menambah dan menghapus stage, stage yang tetap dicentang tidak berubah tanggalnya, `close_won` dan `close_lost` sekaligus → 400, stage non-final baru di project yang sudah closed → 409, centang non-final dan penutup sekaligus → 200 dengan `current_stage` stage penutup, cache selalu konsisten.
     - _Requirements: 6.2, 6.5, 6.7, 6.8, 6.14_
-  - [ ] 6.8 Tambahkan kolom First Activity di Funnel
+  - [x] 6.8 Tambahkan kolom First Activity di Funnel
     - Kolom "First Activity" di `ProjectTable`, tepat sebelum "Last Update", berisi `first_activity` dengan format tanggal yang sama, atau "—" jika kosong.
     - _Requirements: 5.18_
 

@@ -148,6 +148,11 @@ function buildColumns(actions: ProjectTableActions) {
       header: "Stage",
       cell: (info) => <StageChip stage={info.getValue()} />,
     }),
+    helper.accessor("first_activity", {
+      header: "First Activity",
+      cell: (info) => dateOrDash(info.getValue()),
+      meta: { className: "whitespace-nowrap" },
+    }),
     helper.accessor("last_update", {
       header: "Last Update",
       cell: (info) => formatTanggal(info.getValue()),
