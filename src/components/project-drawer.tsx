@@ -250,7 +250,7 @@ function StageTimeline({ project }: { project: ProjectDetailView }) {
     <section className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-medium">Timeline stage</h3>
-        {project.can_edit && !adding ? (
+        {project.can_edit && !project.is_closed && !adding ? (
           <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
             <Plus />
             Tambah stage
@@ -258,7 +258,14 @@ function StageTimeline({ project }: { project: ProjectDetailView }) {
         ) : null}
       </div>
 
-      {project.can_edit && adding ? (
+      {project.can_edit && project.is_closed ? (
+        <p className="text-muted-foreground text-xs">
+          Project sudah ditutup. Hapus stage Close Won atau Close Lost untuk
+          mencatat stage lain.
+        </p>
+      ) : null}
+
+      {project.can_edit && !project.is_closed && adding ? (
         <AddStageForm
           recorded={project.stages}
           pending={add.isPending}
