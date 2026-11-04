@@ -7,7 +7,8 @@ const IGNORED_WORDS = new Set(["pt", "tbk"]);
 /**
  * Bentuk pembanding sebuah nama:
  * 1. Unicode NFKC dan huruf kecil.
- * 2. Tanda baca dan simbol dihapus (contoh "PT." menjadi "pt").
+ * 2. Apostrof dihapus ("McDonald's" menjadi "mcdonalds"). Tanda baca dan simbol
+ *    lain menjadi spasi ("PT.Bukit-Asam" menjadi "pt bukit asam").
  * 3. Spasi berlebih dirapikan.
  * 4. Kata "pt" dan "tbk" diabaikan.
  *
@@ -17,7 +18,8 @@ export function normalizeName(name: string): string {
   return name
     .normalize("NFKC")
     .toLowerCase()
-    .replace(/[\p{P}\p{S}]/gu, "")
+    .replace(/['’`]/g, "")
+    .replace(/[\p{P}\p{S}]/gu, " ")
     .split(/\s+/)
     .filter((word) => word !== "" && !IGNORED_WORDS.has(word))
     .join(" ");

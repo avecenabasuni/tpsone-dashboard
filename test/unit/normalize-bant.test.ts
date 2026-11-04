@@ -16,7 +16,17 @@ describe("normalizeName", () => {
 
   it("merapikan spasi berlebih dan menghapus tanda baca", () => {
     expect(normalizeName("  Fastrata   Buana, ")).toBe("fastrata buana");
-    expect(normalizeName("PT Indo-Tech (Persero)")).toBe("indotech persero");
+    expect(normalizeName("PT Indo-Tech (Persero)")).toBe("indo tech persero");
+  });
+
+  it("tanda baca tanpa spasi tetap menjadi pemisah kata", () => {
+    expect(normalizeName("PT.Bukit Asam")).toBe("bukit asam");
+    expect(normalizeName("Bukit-Asam")).toBe("bukit asam");
+    expect(normalizeName("A&B")).toBe("a b");
+  });
+
+  it("apostrof dihapus tanpa menjadi spasi", () => {
+    expect(normalizeName("McDonald's")).toBe("mcdonalds");
   });
 
   it("hanya mengabaikan kata pt/tbk utuh, bukan potongan kata", () => {
