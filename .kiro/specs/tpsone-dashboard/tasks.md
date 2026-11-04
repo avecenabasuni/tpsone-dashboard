@@ -303,7 +303,7 @@ Catatan eksekusi:
     - Status tidak valid per tipe → 400, expiry ≤ tanggal → 400, `expiryStatus` di batas 90 hari dan hari ini, staff mengubah sertifikasi orang lain → 403.
     - _Requirements: 8.2, 8.3, 8.4, 8.5, 8.6, 8.8_
 
-- [ ] 8. Management View dan Dashboard Saya
+- [x] 8. Management View dan Dashboard Saya
   - **Objective:** dashboard yang menggantikan "TPS Monthly Management Report".
   - **Demo:** manager login, data fixture tampil setara laporan sheet, dan filter bulan berfungsi.
   - [x] 8.1 Tulis `docs/metrics.md`
@@ -317,7 +317,7 @@ Catatan eksekusi:
     - `MonthPicker` (ALL atau YYYY-MM di URL), `KpiCard` dengan selisih, `FunnelChart` (shadcn Chart), `TpsBreakdownTable` dengan grup kolom Above Funnel, In Funnel, Commit, dan Final seperti sheet plus baris TOTAL, `ActivityTrendChart`, `CertRecapTable`, dan `AttentionPanel`.
     - Layout responsif mulai 360 px dan empty state.
     - _Requirements: 9.1, 9.3, 9.4, 9.5, 9.6, 9.7, 9.8, 9.9, 9.12, 9.13_
-  - [ ] 8.4 Bangun Dashboard Saya dan landing per role
+  - [x] 8.4 Bangun Dashboard Saya dan landing per role
     - `/me` memakai endpoint yang sama dengan `tps = actor`. Redirect `/` berdasarkan role. Tambahkan pencarian project dan orang di command palette.
     - _Requirements: 9.1, 9.10_
   - [x] 8.5 Tulis test laporan

@@ -6,12 +6,14 @@ import {
   LayoutDashboard,
   type LucideIcon,
   Settings,
+  User,
   Users,
 } from "lucide-react";
 
 export type NavItem = {
   to:
     | "/dashboard"
+    | "/me"
     | "/funnel"
     | "/activities"
     | "/certifications"
@@ -25,7 +27,8 @@ export type NavItem = {
 
 /** Menu utama aplikasi. Dipakai sidebar dan command palette. */
 export const NAV_ITEMS: NavItem[] = [
-  { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/dashboard", label: "Management View", icon: LayoutDashboard },
+  { to: "/me", label: "Dashboard Saya", icon: User },
   { to: "/funnel", label: "Funnel", icon: Filter },
   { to: "/activities", label: "Aktivitas", icon: Activity },
   { to: "/certifications", label: "Sertifikasi", icon: Award },
