@@ -415,6 +415,64 @@ describe("PATCH /api/personnel/:id (Requirement 2.2, 3.2, 3.7, 3.10)", () => {
     });
   });
 
+  it("staff nonaktif tanpa produk aktif tidak bisa diaktifkan lagi", async () => {
+    const admin = await createTestActor({ role: "staff", isAdmin: true });
+    const manager = await createTestActor({ role: "manager" });
+    const productA = await insertProduct({ name: "Veeam" });
+
+    const created = await api("POST", "/personnel", {
+      cookie: admin.cookie,
+      body: {
+        full_name: "Sandika Virgo",
+        short_name: "Virgo",
+        email: "virgo@berca.co.id",
+        role: "staff",
+        title: "TPS",
+        product_ids: [productA],
+      },
+    });
+    expect(created.status).toBe(201);
+    const virgoId = (await readJson<PersonnelView>(created)).id;
+
+    const deactivated = await api("PATCH", `/personnel/${virgoId}`, {
+      cookie: admin.cookie,
+      body: { active: false },
+    });
+    expect(deactivated.status).toBe(200);
+
+    const productOff = await api("PATCH", `/products/${productA}`, {
+      cookie: manager.cookie,
+      body: { active: false },
+    });
+    expect(productOff.status).toBe(200);
+
+    const rejected = await api("PATCH", `/personnel/${virgoId}`, {
+      cookie: admin.cookie,
+      body: { active: true },
+    });
+    expect(rejected.status).toBe(400);
+    expect((await readJson<ErrorBody>(rejected)).error.fields?.active).toBe(
+      STAFF_MESSAGE,
+    );
+    const stillInactive = (await listTeam(admin.cookie, true)).find(
+      (person) => person.id === virgoId,
+    );
+    expect(stillInactive?.active).toBe(false);
+
+    const productB = await insertProduct({ name: "Trellix" });
+    const assigned = await api("PUT", `/personnel/${virgoId}/products`, {
+      cookie: manager.cookie,
+      body: { product_ids: [productB] },
+    });
+    expect(assigned.status).toBe(200);
+
+    const reactivated = await api("PATCH", `/personnel/${virgoId}`, {
+      cookie: admin.cookie,
+      body: { active: true },
+    });
+    expect(reactivated.status).toBe(200);
+  });
+
   it("personnel tidak ditemukan dibalas 404", async () => {
     const admin = await createTestActor({ role: "staff", isAdmin: true });
     const response = await api("PATCH", "/personnel/psn_tidak_ada", {

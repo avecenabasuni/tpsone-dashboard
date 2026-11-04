@@ -298,13 +298,16 @@ export async function updatePersonnel(
     }
   }
 
+  const nextRole = patch.role ?? current.role;
+  const becomesStaff = patch.role === "staff" && current.role !== "staff";
+  const reactivated = patch.active === true && !current.active;
   if (
-    patch.role === "staff" &&
-    current.role !== "staff" &&
+    nextRole === "staff" &&
+    (becomesStaff || reactivated) &&
     (await countActiveProducts(ctx.db, id)) === 0
   ) {
     throw new AppError("validation", "Input tidak valid", {
-      role: "Staff wajib memegang minimal 1 produk.",
+      [becomesStaff ? "role" : "active"]: STAFF_PRODUCT_MESSAGE,
     });
   }
 
