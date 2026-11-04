@@ -18,6 +18,10 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import { ACTIVITY_TYPES } from "../../shared/schemas/activity";
+import {
+  CERTIFICATION_KINDS,
+  CERTIFICATION_STATUSES,
+} from "../../shared/schemas/certification";
 import { STAGE_KEYS } from "../../shared/stages";
 import { user } from "./auth-schema";
 
@@ -335,3 +339,35 @@ export const evidence = sqliteTable(
 );
 
 export type Evidence = typeof evidence.$inferSelect;
+
+/**
+ * Training atau sertifikasi milik personnel. `expiry` kosong berarti tidak ada
+ * masa berlaku. Status yang diizinkan bergantung pada `kind` (lihat zod di
+ * `shared/schemas/certification.ts`).
+ */
+export const certifications = sqliteTable(
+  "certifications",
+  {
+    id: text("id").primaryKey(),
+    personnelId: text("personnel_id")
+      .notNull()
+      .references(() => personnel.id),
+    issuer: text("issuer").notNull(),
+    productId: text("product_id").references(() => products.id),
+    name: text("name").notNull(),
+    kind: text("kind", { enum: CERTIFICATION_KINDS }).notNull(),
+    status: text("status", { enum: CERTIFICATION_STATUSES }).notNull(),
+    /** Tanggal bisnis `YYYY-MM-DD` (Asia/Jakarta). */
+    date: text("date").notNull(),
+    /** Tanggal bisnis `YYYY-MM-DD`, lebih besar dari `date` jika diisi. */
+    expiry: text("expiry"),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("certifications_personnel_idx").on(table.personnelId),
+    index("certifications_expiry_idx").on(table.expiry),
+  ],
+);
+
+export type Certification = typeof certifications.$inferSelect;

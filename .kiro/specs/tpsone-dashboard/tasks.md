@@ -288,7 +288,7 @@ Catatan eksekusi:
 - [ ] 7. Training dan sertifikasi
   - **Objective:** pengganti sheet Training & Certification.
   - **Demo:** staff menambah "Veeam Technical Sales Professional" dan badge expiry tampil.
-  - [ ] 7.1 Tambahkan schema dan validasi
+  - [x] 7.1 Tambahkan schema dan validasi
     - Tabel `certifications`. Zod discriminated union berdasarkan `kind` untuk status yang valid, refine expiry > tanggal, dan tanggal tidak di masa depan untuk status `done`, `pass`, dan `failed`.
     - `shared/expiry.ts` berisi `expiryStatus(expiry, today)`.
     - Perluas pengecekan produk terpakai di `DELETE /api/products/:id` agar mencakup `certifications`.

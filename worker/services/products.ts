@@ -19,7 +19,13 @@ import { canManageProducts } from "../policy";
 import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
 
-const { personnel, personnelProducts, products, projectProducts } = schema;
+const {
+  certifications,
+  personnel,
+  personnelProducts,
+  products,
+  projectProducts,
+} = schema;
 
 const NAME_TAKEN = "Nama produk sudah dipakai.";
 const IN_USE =
@@ -60,16 +66,15 @@ async function loadRow(db: Db, id: string): Promise<Product> {
 }
 
 /**
- * Apakah produk masih dipakai di penugasan personnel atau project (termasuk
- * project yang sudah di-soft-delete, karena barisnya masih merujuk produk).
- * Task 7.1 (sertifikasi) menambah pengecekan di sini, supaya aturan hapus
- * tetap di satu tempat.
+ * Apakah produk masih dipakai di penugasan personnel, project (termasuk project
+ * yang sudah di-soft-delete, karena barisnya masih merujuk produk), atau
+ * sertifikasi.
  */
 export async function isProductInUse(
   db: Db,
   productId: string,
 ): Promise<boolean> {
-  const [assigned, inProject] = await db.batch([
+  const [assigned, inProject, inCertification] = await db.batch([
     db
       .select({ value: count() })
       .from(personnelProducts)
@@ -78,8 +83,16 @@ export async function isProductInUse(
       .select({ value: count() })
       .from(projectProducts)
       .where(eq(projectProducts.productId, productId)),
+    db
+      .select({ value: count() })
+      .from(certifications)
+      .where(eq(certifications.productId, productId)),
   ]);
-  return (assigned[0]?.value ?? 0) > 0 || (inProject[0]?.value ?? 0) > 0;
+  return (
+    (assigned[0]?.value ?? 0) > 0 ||
+    (inProject[0]?.value ?? 0) > 0 ||
+    (inCertification[0]?.value ?? 0) > 0
+  );
 }
 
 /**
