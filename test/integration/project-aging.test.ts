@@ -1,0 +1,187 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import type { ProjectListResponse, ProjectView } from "../../shared/types";
+import { api, readJson } from "../helpers/api";
+import { createTestActor } from "../helpers/create-test-actor";
+import {
+  addStage,
+  createOwnedProject,
+  jakartaOffset,
+  jakartaToday,
+  readDetail,
+} from "../helpers/project-fixtures";
+import { AUTH_WARMUP_TIMEOUT_MS, warmUpAuth } from "../helpers/warm-up-auth";
+
+beforeAll(warmUpAuth, AUTH_WARMUP_TIMEOUT_MS);
+
+async function listProjects(
+  cookie: string,
+  query = "",
+): Promise<ProjectListResponse> {
+  const response = await api("GET", `/projects${query}`, { cookie });
+  expect(response.status).toBe(200);
+  return readJson<ProjectListResponse>(response);
+}
+
+describe("nilai turunan project di detail", () => {
+  it("project tanpa stage: last update dari tanggal dibuat, tanpa first activity, dan tidak basi", async () => {
+    const { staff, project } = await createOwnedProject();
+
+    const detail = await readDetail(staff, project.id);
+
+    expect(detail.first_activity).toBeNull();
+    expect(detail.last_update).toBe(jakartaToday());
+    expect(detail.days_since_update).toBe(0);
+    expect(detail.aging_card).toBe(0);
+    expect(detail.aging_poc).toBeNull();
+    expect(detail.is_stale).toBe(false);
+  });
+
+  it("stage 20 hari lalu membuat project basi dengan ambang default 14", async () => {
+    const { staff, project } = await createOwnedProject();
+    await addStage(staff, project.id, {
+      stage: "presentation",
+      date: jakartaOffset(-20),
+    });
+
+    const detail = await readDetail(staff, project.id);
+
+    expect(detail.first_activity).toBe(jakartaOffset(-20));
+    expect(detail.last_update).toBe(jakartaOffset(-20));
+    expect(detail.days_since_update).toBe(20);
+    expect(detail.aging_card).toBe(20);
+    expect(detail.is_stale).toBe(true);
+  });
+
+  it("project closed tidak pernah ditandai basi", async () => {
+    const { staff, project } = await createOwnedProject();
+    await addStage(staff, project.id, {
+      stage: "presentation",
+      date: jakartaOffset(-40),
+    });
+    await addStage(staff, project.id, {
+      stage: "close_won",
+      date: jakartaOffset(-30),
+    });
+
+    const detail = await readDetail(staff, project.id);
+
+    expect(detail.days_since_update).toBe(30);
+    expect(detail.is_closed).toBe(true);
+    expect(detail.is_stale).toBe(false);
+  });
+
+  it("POC aktif yang berjalan lebih dari poc_warn_days ditandai, dihitung sampai hari ini", async () => {
+    const { staff, project } = await createOwnedProject({
+      body: { poc_start: jakartaOffset(-40) },
+    });
+    await addStage(staff, project.id, {
+      stage: "poc",
+      date: jakartaOffset(-2),
+    });
+
+    const detail = await readDetail(staff, project.id);
+
+    expect(detail.aging_poc).toBe(40);
+    expect(detail.is_poc_too_long).toBe(true);
+  });
+
+  it("aging POC dihitung sampai poc_end jika sudah diisi", async () => {
+    const { staff, project } = await createOwnedProject({
+      body: { poc_start: jakartaOffset(-40), poc_end: jakartaOffset(-35) },
+    });
+    await addStage(staff, project.id, {
+      stage: "poc",
+      date: jakartaOffset(-2),
+    });
+
+    const detail = await readDetail(staff, project.id);
+
+    expect(detail.aging_poc).toBe(5);
+    expect(detail.is_poc_too_long).toBe(false);
+  });
+
+  it("aging POC hanya berlaku saat stage poc aktif", async () => {
+    const { staff, project } = await createOwnedProject({
+      body: { poc_start: jakartaOffset(-60) },
+    });
+    await addStage(staff, project.id, {
+      stage: "sizing",
+      date: jakartaOffset(-1),
+    });
+
+    const detail = await readDetail(staff, project.id);
+
+    expect(detail.aging_poc).toBe(60);
+    expect(detail.is_poc_too_long).toBe(false);
+  });
+
+  it("ambang yang diubah admin langsung dipakai tanpa deploy ulang", async () => {
+    const { staff, project } = await createOwnedProject();
+    await addStage(staff, project.id, {
+      stage: "presentation",
+      date: jakartaOffset(-20),
+    });
+    expect((await readDetail(staff, project.id)).is_stale).toBe(true);
+
+    const admin = await createTestActor({ role: "manager", isAdmin: true });
+    const patched = await api("PATCH", "/settings", {
+      cookie: admin.cookie,
+      body: { stale_days: 30 },
+    });
+    expect(patched.status).toBe(200);
+
+    expect((await readDetail(staff, project.id)).is_stale).toBe(false);
+  });
+});
+
+describe("GET /api/projects: filter stage dan sort stale_desc", () => {
+  it("filter stage hanya mengembalikan project pada stage itu", async () => {
+    const first = await createOwnedProject();
+    await addStage(first.staff, first.project.id, { stage: "poc" });
+    const second = await createOwnedProject({ actor: first.staff });
+    await addStage(first.staff, second.project.id, { stage: "sizing" });
+    await createOwnedProject({ actor: first.staff });
+
+    const list = await listProjects(first.staff.cookie, "?stage=poc");
+
+    expect(list.items.map((item) => item.id)).toEqual([first.project.id]);
+    expect(list.total).toBe(1);
+  });
+
+  it("stage yang tidak dikenal dibalas 400", async () => {
+    const { staff } = await createOwnedProject();
+
+    const response = await api("GET", "/projects?stage=foo", {
+      cookie: staff.cookie,
+    });
+
+    expect(response.status).toBe(400);
+  });
+
+  it("sort stale_desc menaruh Last Update paling lama di atas", async () => {
+    const { staff, project: recent } = await createOwnedProject();
+    await addStage(staff, recent.id, {
+      stage: "presentation",
+      date: jakartaOffset(-5),
+    });
+    const oldest = await createOwnedProject({ actor: staff });
+    await addStage(staff, oldest.project.id, {
+      stage: "presentation",
+      date: jakartaOffset(-30),
+    });
+    const middle = await createOwnedProject({ actor: staff });
+    await addStage(staff, middle.project.id, {
+      stage: "presentation",
+      date: jakartaOffset(-10),
+    });
+
+    const list = await listProjects(staff.cookie, "?sort=stale_desc");
+
+    expect(list.items.map((item: ProjectView) => item.id)).toEqual([
+      oldest.project.id,
+      middle.project.id,
+      recent.id,
+    ]);
+    expect(list.items[0]?.days_since_update).toBe(30);
+  });
+});

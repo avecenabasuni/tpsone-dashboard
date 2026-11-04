@@ -217,7 +217,7 @@ Catatan eksekusi:
     - API: find-or-create tidak membuat duplikat, staff mengedit project orang lain → 403, manager mengedit project siapa pun → 200, staff menambah produk yang tidak dipegang → 400, project dengan produk lama yang sudah dilepas tetap bisa diedit, create gagal di tengah tidak meninggalkan data parsial, merge memindahkan semua relasi.
     - _Requirements: 4.6, 4.7, 4.10, 5.5, 5.6, 5.12, 2.5, 2.6_
 
-- [ ] 5. Stage, POC, dan aging
+- [x] 5. Stage, POC, dan aging
   - **Objective:** progres funnel tercatat sebagai riwayat dengan indikator aging otomatis.
   - **Demo:** project dipindah ke POC lalu Close Lost. Chip stage, timeline, dan aging berubah, dan sel merah muncul saat melewati ambang.
   - [x] 5.1 Definisikan stage dan derivasinya
@@ -242,7 +242,7 @@ Catatan eksekusi:
     - `StageChip` berwarna di tabel, `AgingCell` merah jika melewati ambang, dan filter stage.
     - `ProjectDrawer` (shadcn Sheet, dibuka lewat `?project=<id>`) dengan timeline stage dan aksi tambah, ubah tanggal, dan hapus stage.
     - _Requirements: 6.11, 6.13_
-  - [ ] 5.7 Tulis test
+  - [x] 5.7 Tulis test
     - Unit: `deriveStageState` termasuk tanggal sama dan event close. Aging dengan `now` tetap di sekitar tengah malam Asia/Jakarta.
     - API: tanggal masa depan → 400, stage duplikat → 409, close eksklusif → 409, hapus close membuka project kembali, cache selalu konsisten.
     - _Requirements: 6.3, 6.4, 6.5, 6.6, 6.7, 6.8, 6.10_

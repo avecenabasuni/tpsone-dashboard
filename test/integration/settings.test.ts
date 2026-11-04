@@ -1,0 +1,120 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import type { SettingsView } from "../../shared/types";
+import { api, type ErrorBody, readJson } from "../helpers/api";
+import { createTestActor } from "../helpers/create-test-actor";
+import { auditRowsFor } from "../helpers/seed-data";
+import { AUTH_WARMUP_TIMEOUT_MS, warmUpAuth } from "../helpers/warm-up-auth";
+
+beforeAll(warmUpAuth, AUTH_WARMUP_TIMEOUT_MS);
+
+describe("GET /api/settings", () => {
+  it("login boleh membaca ambang sebagai angka (nilai seed)", async () => {
+    const staff = await createTestActor({ role: "staff" });
+
+    const response = await api("GET", "/settings", { cookie: staff.cookie });
+
+    expect(response.status).toBe(200);
+    expect(await readJson<SettingsView>(response)).toEqual({
+      stale_days: 14,
+      poc_warn_days: 30,
+    });
+  });
+
+  it("tanpa login dibalas 401", async () => {
+    const response = await api("GET", "/settings");
+    expect(response.status).toBe(401);
+  });
+});
+
+describe("PATCH /api/settings", () => {
+  it("staff dibalas 403 dan nilai tidak berubah", async () => {
+    const staff = await createTestActor({ role: "staff" });
+
+    const response = await api("PATCH", "/settings", {
+      cookie: staff.cookie,
+      body: { stale_days: 60 },
+    });
+
+    expect(response.status).toBe(403);
+    const current = await api("GET", "/settings", { cookie: staff.cookie });
+    expect((await readJson<SettingsView>(current)).stale_days).toBe(14);
+  });
+
+  it("manager non-admin dibalas 403", async () => {
+    const manager = await createTestActor({ role: "manager" });
+
+    const response = await api("PATCH", "/settings", {
+      cookie: manager.cookie,
+      body: { poc_warn_days: 10 },
+    });
+
+    expect(response.status).toBe(403);
+  });
+
+  it("admin dibalas 200 dan nilai baru terbaca", async () => {
+    const admin = await createTestActor({ role: "manager", isAdmin: true });
+
+    const response = await api("PATCH", "/settings", {
+      cookie: admin.cookie,
+      body: { stale_days: 21, poc_warn_days: 45 },
+    });
+
+    expect(response.status).toBe(200);
+    expect(await readJson<SettingsView>(response)).toEqual({
+      stale_days: 21,
+      poc_warn_days: 45,
+    });
+    const reread = await api("GET", "/settings", { cookie: admin.cookie });
+    expect(await readJson<SettingsView>(reread)).toEqual({
+      stale_days: 21,
+      poc_warn_days: 45,
+    });
+  });
+
+  it("admin yang ber-role staff juga diizinkan", async () => {
+    const admin = await createTestActor({ role: "staff", isAdmin: true });
+
+    const response = await api("PATCH", "/settings", {
+      cookie: admin.cookie,
+      body: { stale_days: 7 },
+    });
+
+    expect(response.status).toBe(200);
+  });
+
+  it("nilai di luar 1 sampai 365 dibalas 400", async () => {
+    const admin = await createTestActor({ role: "manager", isAdmin: true });
+
+    const zero = await api("PATCH", "/settings", {
+      cookie: admin.cookie,
+      body: { stale_days: 0 },
+    });
+    const tooLarge = await api("PATCH", "/settings", {
+      cookie: admin.cookie,
+      body: { poc_warn_days: 366 },
+    });
+
+    expect(zero.status).toBe(400);
+    expect((await readJson<ErrorBody>(zero)).error.fields).toHaveProperty(
+      "stale_days",
+    );
+    expect(tooLarge.status).toBe(400);
+    expect((await readJson<ErrorBody>(tooLarge)).error.fields).toHaveProperty(
+      "poc_warn_days",
+    );
+  });
+
+  it("perubahan tercatat di audit_log dengan entity app_settings", async () => {
+    const admin = await createTestActor({ role: "manager", isAdmin: true });
+
+    await api("PATCH", "/settings", {
+      cookie: admin.cookie,
+      body: { stale_days: 30 },
+    });
+
+    const rows = await auditRowsFor("app_settings", "stale_days");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ action: "update", source: "manual" });
+    expect(rows[0]?.changesJson).toContain('"value":30');
+  });
+});
