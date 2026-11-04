@@ -95,9 +95,9 @@ describe("PATCH /api/settings", () => {
     });
 
     expect(zero.status).toBe(400);
-    expect((await readJson<ErrorBody>(zero)).error.fields).toHaveProperty(
-      "stale_days",
-    );
+    const zeroBody = await readJson<ErrorBody>(zero);
+    expect(zeroBody.error.fields).toHaveProperty("stale_days");
+    expect(zeroBody.error.fields?.stale_days).toContain("perlu diupdate");
     expect(tooLarge.status).toBe(400);
     expect((await readJson<ErrorBody>(tooLarge)).error.fields).toHaveProperty(
       "poc_warn_days",

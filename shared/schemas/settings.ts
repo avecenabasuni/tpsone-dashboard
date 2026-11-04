@@ -19,7 +19,7 @@ const thresholdDays = (label: string) =>
 /** Body `PATCH /api/settings`. Minimal satu field dikirim. */
 export const settingsUpdateSchema = z
   .object({
-    stale_days: thresholdDays("Ambang project basi").optional(),
+    stale_days: thresholdDays("Ambang project perlu diupdate").optional(),
     poc_warn_days: thresholdDays("Ambang POC").optional(),
   })
   .refine(

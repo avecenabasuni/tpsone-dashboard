@@ -73,7 +73,7 @@ export function ThresholdSettings() {
       </p>
       <div className="flex flex-col gap-1">
         <label className="font-medium text-sm" htmlFor="stale-days">
-          Ambang project basi (hari)
+          Ambang project perlu diupdate (hari)
         </label>
         <Input
           id="stale-days"
