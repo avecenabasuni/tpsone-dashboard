@@ -114,7 +114,7 @@ Catatan eksekusi:
   - **Objective:** navigasi lengkap, profil staff dengan produk yang dipegang, dan master data.
   - **Demo:** manager menambahkan produk Veeam dan Trellix, admin menambahkan "Sandika Virgo" dengan produk awal Veeam, manager mengubah produknya menjadi Veeam + Trellix, lalu Virgo login dan melihat profilnya.
   - **Urutan eksekusi:** kelompok API dulu (3.2, 3.3, 3.4, 3.5, bagian API 3.6, 3.9, 3.8), lalu berhenti untuk review. Lanjut kelompok UI (3.1, bagian UI 3.6, 3.7). Terakhir 3.10.
-  - [ ] 3.1 Bangun layout aplikasi
+  - [x] 3.1 Bangun layout aplikasi
     - Pasang komponen shadcn yang dibutuhkan dengan `npx --yes shadcn@latest add`. Saat ini baru ada alert, button, card, dan sonner, jadi `sidebar`, `command`, `dialog`, dan komponen lain belum terpasang.
     - shadcn Sidebar dengan menu Dashboard, Funnel, Aktivitas, Sertifikasi, Tim, dan Settings. Menu Settings tampil jika flag `manageProducts` atau `manageSettings` dari `/api/me` aktif.
     - Topbar dengan user menu, toggle dark/light memakai `next-themes` yang sudah terpasang di `src/main.tsx`, dan tombol pembuka panel AI (placeholder). Pindahkan tombol Logout dari `src/routes/_authed/index.tsx` ke user menu.

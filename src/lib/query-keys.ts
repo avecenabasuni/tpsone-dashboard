@@ -4,4 +4,31 @@
 export const queryKeys = {
   health: ["health"] as const,
   me: ["me"] as const,
+  personnel: {
+    all: ["personnel"] as const,
+    list: (includeInactive: boolean) =>
+      ["personnel", "list", { includeInactive }] as const,
+  },
+  products: {
+    all: ["products"] as const,
+    list: (activeOnly: boolean) =>
+      ["products", "list", { activeOnly }] as const,
+  },
+  divisions: {
+    all: ["divisions"] as const,
+  },
+  customers: {
+    all: ["customers"] as const,
+    search: (q: string) => ["customers", "search", q] as const,
+  },
+  salesPeople: {
+    all: ["sales-people"] as const,
+    search: (q: string) => ["sales-people", "search", q] as const,
+  },
+  projects: {
+    all: ["projects"] as const,
+    list: (filters: Record<string, unknown>) =>
+      ["projects", "list", filters] as const,
+    detail: (id: string) => ["projects", "detail", id] as const,
+  },
 };

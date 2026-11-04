@@ -1,4 +1,10 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import { useState } from "react";
+import { AppSidebar } from "@/components/app-sidebar";
+import { CommandPalette } from "@/components/command-palette";
+import { Topbar } from "@/components/topbar";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { meQueryOptions, UnauthorizedError } from "@/lib/me";
 
 // Layout tanpa path untuk semua halaman yang wajib login. Guard memanggil
@@ -20,21 +26,25 @@ export const Route = createFileRoute("/_authed")({
 });
 
 function AuthedLayout() {
+  const { me } = Route.useRouteContext();
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
   return (
-    <>
-      <header className="border-b">
-        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
-          <span className="font-semibold tracking-tight">
-            TPS One Dashboard
-          </span>
-          <span className="text-muted-foreground text-xs">
-            Technical Product Specialist · Berca
-          </span>
-        </div>
-      </header>
-      <main className="mx-auto max-w-5xl px-4 py-8">
-        <Outlet />
-      </main>
-    </>
+    <TooltipProvider delayDuration={300}>
+      <SidebarProvider>
+        <AppSidebar permissions={me.permissions} />
+        <SidebarInset>
+          <Topbar me={me} onOpenPalette={() => setPaletteOpen(true)} />
+          <main className="flex-1 px-4 py-6 md:px-6">
+            <Outlet />
+          </main>
+        </SidebarInset>
+        <CommandPalette
+          permissions={me.permissions}
+          open={paletteOpen}
+          onOpenChange={setPaletteOpen}
+        />
+      </SidebarProvider>
+    </TooltipProvider>
   );
 }
