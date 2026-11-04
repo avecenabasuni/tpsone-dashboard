@@ -28,6 +28,12 @@ export const queryKeys = {
   settings: {
     all: ["settings"] as const,
   },
+  certifications: {
+    all: ["certifications"] as const,
+    list: (filters: Record<string, unknown>) =>
+      ["certifications", "list", filters] as const,
+    issuers: ["certifications", "issuers"] as const,
+  },
   activities: {
     all: ["activities"] as const,
     list: (filters: Record<string, unknown>) =>

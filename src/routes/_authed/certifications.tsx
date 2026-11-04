@@ -1,11 +1,303 @@
+import { EXPIRY_LABELS, EXPIRY_STATUSES } from "@shared/expiry";
+import { formatTanggal } from "@shared/format";
+import {
+  CERTIFICATION_KINDS,
+  CERTIFICATION_STATUSES,
+  KIND_LABELS,
+  STATUS_LABELS,
+} from "@shared/schemas/certification";
+import type { CertificationView } from "@shared/types";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { PagePlaceholder } from "@/components/page-header";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { z } from "zod";
+import { CertFormDialog } from "@/components/cert-form";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ExpiryBadge } from "@/components/expiry-badge";
+import { PageHeader } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { api } from "@/lib/api";
+import { errorMessage, toastError, unwrap } from "@/lib/api-error";
+import {
+  certificationIssuersQueryOptions,
+  certificationsQueryOptions,
+} from "@/lib/certifications";
+import { personnelQueryOptions } from "@/lib/master-data";
+import { queryKeys } from "@/lib/query-keys";
+
+/** Filter di URL. Nilai kosong atau `all` berarti tanpa filter. */
+const searchSchema = z.object({
+  tps: z.string().optional(),
+  issuer: z.string().optional(),
+  kind: z.enum(CERTIFICATION_KINDS).optional(),
+  status: z.enum(CERTIFICATION_STATUSES).optional(),
+  expiry: z.enum(EXPIRY_STATUSES).optional(),
+});
+
+const ALL = "all";
 
 export const Route = createFileRoute("/_authed/certifications")({
-  component: () => (
-    <PagePlaceholder
-      title="Training & Sertifikasi"
-      description="Pencatatan training dan sertifikasi dibangun di Task 7."
-    />
-  ),
+  validateSearch: searchSchema,
+  component: CertificationsPage,
 });
+
+function CertificationsPage() {
+  const { me } = Route.useRouteContext();
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const queryClient = useQueryClient();
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<CertificationView | null>(null);
+  const [deleting, setDeleting] = useState<CertificationView | null>(null);
+
+  const list = useQuery(certificationsQueryOptions(search));
+  const personnel = useQuery(personnelQueryOptions(false));
+  const issuers = useQuery(certificationIssuersQueryOptions);
+
+  const remove = useMutation({
+    mutationFn: (id: string) =>
+      unwrap(api.api.certifications[":id"].$delete({ param: { id } })),
+    onSuccess: async () => {
+      toast.success("Data dihapus.");
+      setDeleting(null);
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.certifications.all,
+      });
+    },
+    onError: toastError,
+  });
+
+  const setFilter = (key: keyof typeof search, value: string) => {
+    navigate({
+      search: (prev) => ({
+        ...prev,
+        [key]: value === ALL || value === "" ? undefined : value,
+      }),
+    });
+  };
+
+  const openCreate = () => {
+    setEditing(null);
+    setFormOpen(true);
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Training dan sertifikasi"
+        description="Training dan sertifikasi TPS beserta masa berlakunya."
+        actions={
+          <Button size="sm" onClick={openCreate}>
+            <Plus />
+            Tambah
+          </Button>
+        }
+      />
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <FilterSelect
+          label="TPS"
+          value={search.tps}
+          onChange={(value) => setFilter("tps", value)}
+          allLabel="Semua TPS"
+          options={(personnel.data ?? []).map((person) => ({
+            value: person.id,
+            label: person.short_name,
+          }))}
+        />
+        <FilterSelect
+          label="Penerbit"
+          value={search.issuer}
+          onChange={(value) => setFilter("issuer", value)}
+          allLabel="Semua penerbit"
+          options={(issuers.data ?? []).map((issuer) => ({
+            value: issuer,
+            label: issuer,
+          }))}
+        />
+        <FilterSelect
+          label="Tipe"
+          value={search.kind}
+          onChange={(value) => setFilter("kind", value)}
+          allLabel="Semua tipe"
+          options={CERTIFICATION_KINDS.map((kind) => ({
+            value: kind,
+            label: KIND_LABELS[kind],
+          }))}
+        />
+        <FilterSelect
+          label="Status"
+          value={search.status}
+          onChange={(value) => setFilter("status", value)}
+          allLabel="Semua status"
+          options={CERTIFICATION_STATUSES.map((status) => ({
+            value: status,
+            label: STATUS_LABELS[status],
+          }))}
+        />
+        <FilterSelect
+          label="Status expiry"
+          value={search.expiry}
+          onChange={(value) => setFilter("expiry", value)}
+          allLabel="Semua expiry"
+          options={EXPIRY_STATUSES.map((status) => ({
+            value: status,
+            label: EXPIRY_LABELS[status],
+          }))}
+        />
+      </div>
+
+      {list.isError ? (
+        <p className="text-destructive text-sm">{errorMessage(list.error)}</p>
+      ) : null}
+
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>TPS</TableHead>
+            <TableHead>Penerbit</TableHead>
+            <TableHead>Nama</TableHead>
+            <TableHead>Tipe</TableHead>
+            <TableHead>Produk</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead>Tanggal</TableHead>
+            <TableHead>Expiry</TableHead>
+            <TableHead className="w-24" />
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {(list.data?.items ?? []).map((cert) => (
+            <TableRow key={cert.id}>
+              <TableCell>{cert.personnel.short_name}</TableCell>
+              <TableCell>{cert.issuer}</TableCell>
+              <TableCell className="max-w-xs whitespace-normal">
+                {cert.name}
+              </TableCell>
+              <TableCell>{KIND_LABELS[cert.kind]}</TableCell>
+              <TableCell>{cert.product?.name ?? "—"}</TableCell>
+              <TableCell>{STATUS_LABELS[cert.status]}</TableCell>
+              <TableCell className="tabular-nums">
+                {formatTanggal(cert.date)}
+              </TableCell>
+              <TableCell>
+                <div className="flex items-center gap-2">
+                  {cert.expiry ? (
+                    <span className="tabular-nums">
+                      {formatTanggal(cert.expiry)}
+                    </span>
+                  ) : null}
+                  <ExpiryBadge status={cert.expiry_status} />
+                </div>
+              </TableCell>
+              <TableCell>
+                {cert.can_edit ? (
+                  <div className="flex justify-end gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Ubah ${cert.name}`}
+                      onClick={() => {
+                        setEditing(cert);
+                        setFormOpen(true);
+                      }}
+                    >
+                      <Pencil />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Hapus ${cert.name}`}
+                      onClick={() => setDeleting(cert)}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </div>
+                ) : null}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+
+      {list.isSuccess && list.data.items.length === 0 ? (
+        <p className="text-muted-foreground text-sm">
+          Belum ada training atau sertifikasi dengan filter ini.
+        </p>
+      ) : null}
+
+      {formOpen ? (
+        <CertFormDialog
+          open={formOpen}
+          onOpenChange={setFormOpen}
+          certification={editing}
+          me={me}
+        />
+      ) : null}
+
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null);
+        }}
+        title={`Hapus ${deleting?.name ?? "data"}?`}
+        description="Data training atau sertifikasi ini dihapus permanen."
+        confirmLabel="Hapus"
+        destructive
+        pending={remove.isPending}
+        onConfirm={() => {
+          if (deleting) remove.mutate(deleting.id);
+        }}
+      />
+    </div>
+  );
+}
+
+function FilterSelect({
+  label,
+  value,
+  onChange,
+  allLabel,
+  options,
+}: {
+  label: string;
+  value: string | undefined;
+  onChange: (value: string) => void;
+  allLabel: string;
+  options: { value: string; label: string }[];
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-muted-foreground text-xs">{label}</span>
+      <Select value={value ?? ALL} onValueChange={onChange}>
+        <SelectTrigger aria-label={`Filter ${label}`} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ALL}>{allLabel}</SelectItem>
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
