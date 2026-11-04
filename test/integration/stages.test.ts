@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ProjectDetailView } from "../../shared/types";
-import { type ErrorBody, readJson } from "../helpers/api";
+import { api, type ErrorBody, readJson } from "../helpers/api";
 import { createTestActor } from "../helpers/create-test-actor";
 import {
   addStage,
@@ -141,6 +141,31 @@ describe("POST /api/projects/:id/stages", () => {
 
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ action: "create", source: "manual" });
+  });
+});
+
+describe("POST /api/projects/:id/stages: izin dan project terhapus", () => {
+  it("tanpa session dibalas 401", async () => {
+    const { staff, project } = await createOwnedProject();
+
+    const response = await api("POST", `/projects/${project.id}/stages`, {
+      body: { stage: "poc" },
+    });
+
+    expect(response.status).toBe(401);
+    expect((await readDetail(staff, project.id)).stages).toHaveLength(0);
+  });
+
+  it("project yang sudah dihapus dibalas 404", async () => {
+    const { staff, project } = await createOwnedProject();
+    const deleted = await api("DELETE", `/projects/${project.id}`, {
+      cookie: staff.cookie,
+    });
+    expect(deleted.status).toBe(200);
+
+    const response = await addStage(staff, project.id, { stage: "poc" });
+
+    expect(response.status).toBe(404);
   });
 });
 
