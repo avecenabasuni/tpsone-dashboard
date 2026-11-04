@@ -135,14 +135,14 @@ Catatan eksekusi:
     - `worker/services/audit.ts` berisi `auditStatement(ctx, entity, entityId, action, changes)` yang mengembalikan statement untuk dimasukkan ke `db.batch()` yang sama dengan penulisan data.
     - _Requirements: 14.1, 14.3_
   - [ ] 3.4 Kelola personnel
-    - Schema zod di `shared/schemas/personnel.ts`: `full_name`, `short_name`, `title` opsional, email huruf kecil berakhiran `@berca.co.id`, role, `is_admin`, dan `product_ids` saat create.
+    - Schema zod di `shared/schemas/personnel.ts`: `full_name`, `short_name`, `title` opsional, email berakhiran `@berca.co.id`, role, `is_admin`, dan `product_ids` saat create. Email di-trim dan diubah ke huruf kecil otomatis (bukan ditolak), lalu dicek akhirannya.
     - Service dan route: list (semua login, `?include_inactive=1` oleh non-admin dibalas 403), create, dan update (admin).
     - Create staff wajib minimal 1 produk aktif. Personnel, `personnel_products`, dan audit ditulis dalam satu `db.batch()`.
-    - Perubahan role menjadi `staff` ditolak 400 jika personnel belum memegang produk aktif. Perubahan profil lain pada staff tanpa produk tetap diizinkan, karena seed akun awal belum memegang produk.
+    - Perubahan role menjadi `staff` ditolak 400 jika personnel belum memegang produk aktif. Perubahan profil lain pada staff tanpa produk tetap diizinkan, karena seed akun awal belum memegang produk. `PATCH` tidak menerima `product_ids`. Untuk mengubah manager menjadi staff, produk diisi dulu lewat `PUT /api/personnel/:id/products` (3.5), lalu role diubah.
     - Perubahan email ditolak 409 jika `user_id` sudah terisi. Perubahan yang membuat tidak ada admin aktif ditolak 409.
     - _Requirements: 2.7, 2.10, 3.1, 3.2, 3.6, 3.7, 3.10_
   - [ ] 3.5 Kelola penugasan produk
-    - `PUT /api/personnel/:id/products` untuk manager dan admin, termasuk staff dengan `is_admin`. Target ber-role staff wajib minimal 1 produk aktif, dengan pesan "Staff wajib memegang minimal 1 produk." Produk yang baru ditambahkan wajib aktif. Diff penugasan dicatat di audit.
+    - `PUT /api/personnel/:id/products` untuk manager dan admin, termasuk staff dengan `is_admin`. Target ber-role staff wajib minimal 1 produk aktif, dengan pesan "Staff wajib memegang minimal 1 produk." Target ber-role manager boleh memegang 0 produk, supaya produk bisa disiapkan sebelum role diubah menjadi staff. Produk yang baru ditambahkan wajib aktif. Diff penugasan dicatat di audit.
     - _Requirements: 2.8, 3.2, 3.3, 3.4, 3.5_
   - [ ] 3.6 Kelola produk dan divisi
     - API: tambah `canManageProducts` dan `canManageDivisions` di `worker/policy.ts`, lalu flag `manageProducts` dan `manageDivisions` di `Permissions` dan `buildMe`. Perbarui ekspektasi `toEqual` di `test/unit/me.test.ts` dan `test/integration/auth.test.ts`.
@@ -161,8 +161,8 @@ Catatan eksekusi:
     - Seed migrasi berlaku di setiap test, jadi `psn_rizki_soeharto` selalu ada sebagai admin aktif. Test admin terakhir harus menonaktifkan akun ini lebih dulu.
     - Jangan mengubah ekspektasi test agar lolos. Jika test bertentangan dengan kode, laporkan ke orchestrator.
     - Seed: 5 divisi dan 0 produk.
-    - Zod: staff tanpa produk ditolak, email non-berca ditolak. Body tidak valid dibalas format standar dengan `error.code = "validation"` dan `fields`.
-    - Policy dan API: staff non-admin mengubah produk → 403, manager → 200, staff dengan `is_admin` mengubah produknya sendiri → 200, non-admin mengelola user → 403, menonaktifkan admin terakhir → 409, mengubah email personnel tertaut → 409, mengubah nama staff tanpa produk → 200.
+    - Zod: staff tanpa produk ditolak, email non-berca ditolak, email ` Foo@Berca.co.id ` tersimpan sebagai `foo@berca.co.id`. Body tidak valid dibalas format standar dengan `error.code = "validation"` dan `fields`.
+    - Policy dan API: staff non-admin mengubah produk → 403, manager → 200, staff dengan `is_admin` mengubah produknya sendiri → 200, non-admin mengelola user → 403, menonaktifkan admin terakhir → 409, mengubah email personnel tertaut → 409, mengubah nama staff tanpa produk → 200, manager tanpa produk diubah menjadi staff → 400, lalu setelah `PUT` produk ke manager tersebut → 200.
     - Produk: hapus produk tak terpakai → 200 dengan snapshot audit, hapus produk yang masih ditugaskan → 409, menonaktifkan satu-satunya produk aktif staff → 409.
     - Audit tercatat pada setiap penulisan.
     - _Requirements: 3.2, 3.5, 3.6, 3.7, 3.10, 4.1, 4.2, 4.11, 4.12, 14.1, 14.3_

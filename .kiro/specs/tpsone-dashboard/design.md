@@ -264,7 +264,7 @@ Semua route di bawah `/api`. Kolom akses merujuk ke Authorization Matrix.
 | GET                 | `/personnel`                                                    | login                   | Daftar tim + produk. `?include_inactive=1` hanya admin  |
 | POST                | `/personnel`                                                    | admin                   | Tambah personnel. Staff wajib `product_ids`             |
 | PATCH               | `/personnel/:id`                                                | admin                   | Ubah profil, role, `is_admin`, `active`, email sebelum tertaut |
-| PUT                 | `/personnel/:id/products`                                       | manager, admin          | Set penugasan produk (array product id)                 |
+| PUT                 | `/personnel/:id/products`                                       | manager, admin          | Set penugasan produk (array product id). Target staff minimal 1 produk aktif, target manager boleh kosong |
 | GET                 | `/products`                                                     | login                   | `?active=1` untuk pilihan form                          |
 | POST, PATCH, DELETE | `/products`, `/products/:id`                                    | manager, admin          | DELETE hanya untuk produk yang tidak dipakai            |
 | GET                 | `/divisions`                                                    | login                   |                                                         |
