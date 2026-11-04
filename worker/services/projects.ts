@@ -84,15 +84,14 @@ function invalid(field: string, message: string): AppError {
  */
 const createdDateExpr = sql<string>`date(${projects.createdAt} / 1000, 'unixepoch', '+7 hours')`;
 
-/** Tanggal stage paling awal. Task 6: tambahkan tanggal aktivitas ke subquery ini. */
+// Task 6: tambahkan activities
+/** First Activity: tanggal stage paling awal, kosong jika belum ada. */
 const firstActivityExpr = sql<
   string | null
 >`(SELECT MIN(ps.date) FROM project_stages ps WHERE ps.project_id = ${projects.id})`;
 
-/**
- * Tanggal stage paling baru, fallback tanggal `created_at`. Task 6: tambahkan
- * tanggal aktivitas ke subquery ini.
- */
+// Task 6: tambahkan activities
+/** Last Update: tanggal stage paling baru, fallback tanggal `created_at`. */
 const lastUpdateExpr = sql<string>`COALESCE((SELECT MAX(ps.date) FROM project_stages ps WHERE ps.project_id = ${projects.id}), ${createdDateExpr})`;
 
 /** Project beserta nama customer, pemilik, sales, divisi, dan tanggal turunan. */
