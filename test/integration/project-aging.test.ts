@@ -184,4 +184,34 @@ describe("GET /api/projects: filter stage dan sort stale_desc", () => {
     ]);
     expect(list.items[0]?.days_since_update).toBe(30);
   });
+
+  it("sort stale_desc menaruh project open sebelum project closed", async () => {
+    const { staff, project: openA } = await createOwnedProject();
+    await addStage(staff, openA.id, {
+      stage: "presentation",
+      date: jakartaOffset(-10),
+    });
+    const openB = await createOwnedProject({ actor: staff });
+    await addStage(staff, openB.project.id, {
+      stage: "presentation",
+      date: jakartaOffset(-30),
+    });
+    const closedC = await createOwnedProject({ actor: staff });
+    await addStage(staff, closedC.project.id, {
+      stage: "presentation",
+      date: jakartaOffset(-70),
+    });
+    await addStage(staff, closedC.project.id, {
+      stage: "close_lost",
+      date: jakartaOffset(-60),
+    });
+
+    const list = await listProjects(staff.cookie, "?sort=stale_desc");
+
+    expect(list.items.map((item: ProjectView) => item.id)).toEqual([
+      openB.project.id,
+      openA.id,
+      closedC.project.id,
+    ]);
+  });
 });

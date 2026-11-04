@@ -286,8 +286,8 @@ export async function getProject(
 function orderFor(sort: ProjectListQuery["sort"]): SQL[] {
   switch (sort) {
     case "stale_desc":
-      // Days Since Update terbesar = Last Update paling lama.
-      return [asc(lastUpdateExpr), desc(projects.id)];
+      // Project open dulu, lalu Last Update paling lama.
+      return [asc(projects.isClosed), asc(lastUpdateExpr), desc(projects.id)];
     case "created_desc":
       return [desc(projects.createdAt), desc(projects.id)];
     case "customer_asc":
