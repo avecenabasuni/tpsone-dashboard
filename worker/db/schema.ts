@@ -9,7 +9,13 @@
 //
 // Tabel Better Auth (user, session, account, verification) ada di auth-schema.ts.
 import { sql } from "drizzle-orm";
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import {
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+} from "drizzle-orm/sqlite-core";
 import { user } from "./auth-schema";
 
 /**
@@ -36,3 +42,78 @@ export const personnel = sqliteTable("personnel", {
 
 export type Personnel = typeof personnel.$inferSelect;
 export type NewPersonnel = typeof personnel.$inferInsert;
+
+/** Divisi penjualan (ERI, CI, FSI, ISD, CME). `name` sama dengan `code` di seed. */
+export const salesDivisions = sqliteTable("sales_divisions", {
+  id: text("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+});
+
+/** Produk yang dipegang TPS. Daftarnya dikelola lewat dashboard, tanpa seed. */
+export const products = sqliteTable("products", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  color: text("color").notNull().default("#64748b"),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  createdAt: integer("created_at")
+    .notNull()
+    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
+  updatedAt: integer("updated_at")
+    .notNull()
+    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
+});
+
+/** Penugasan produk ke personnel. Relasi many-to-many. */
+export const personnelProducts = sqliteTable(
+  "personnel_products",
+  {
+    personnelId: text("personnel_id")
+      .notNull()
+      .references(() => personnel.id),
+    productId: text("product_id")
+      .notNull()
+      .references(() => products.id),
+    assignedAt: integer("assigned_at")
+      .notNull()
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
+  },
+  (table) => [primaryKey({ columns: [table.personnelId, table.productId] })],
+);
+
+/**
+ * Jejak perubahan data. Setiap create, update, delete, dan merge menulis baris
+ * di batch yang sama dengan penulisan datanya (lihat `worker/services/audit.ts`).
+ */
+export const auditLog = sqliteTable(
+  "audit_log",
+  {
+    id: text("id").primaryKey(),
+    actorPersonnelId: text("actor_personnel_id")
+      .notNull()
+      .references(() => personnel.id),
+    source: text("source", { enum: ["manual", "ai"] }).notNull(),
+    entity: text("entity").notNull(),
+    entityId: text("entity_id").notNull(),
+    action: text("action", {
+      enum: ["create", "update", "delete", "merge"],
+    }).notNull(),
+    changesJson: text("changes_json").notNull(),
+    at: integer("at").notNull(),
+  },
+  (table) => [index("audit_log_entity_idx").on(table.entity, table.entityId)],
+);
+
+/**
+ * Pengaturan aplikasi dan AI. `value_json` berisi JSON (angka, boolean, atau
+ * string) dan nilai defaultnya di-seed di migrasi.
+ */
+export const appSettings = sqliteTable("app_settings", {
+  key: text("key").primaryKey(),
+  valueJson: text("value_json").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+  updatedBy: text("updated_by").references(() => personnel.id),
+});
+
+export type Product = typeof products.$inferSelect;

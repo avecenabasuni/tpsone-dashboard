@@ -15,6 +15,20 @@
       "when": 1793705060968,
       "tag": "0001_seed_initial_personnel",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1793779060582,
+      "tag": "0002_master_data_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1793779072516,
+      "tag": "0003_seed_master_data",
+      "breakpoints": true
     }
   ]
 }
