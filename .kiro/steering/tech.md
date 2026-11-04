@@ -96,5 +96,6 @@ Script dibuat di Task 1 dan Task 2. Nama berikut adalah target.
 ## Lingkungan
 
 - Laptop developer memakai Windows dengan PowerShell (pwsh). Gunakan sintaks perintah yang kompatibel dan pisahkan perintah dengan `;` jika perlu.
-- Jangan menjalankan dev server, watcher, atau perintah interaktif dari agent. Minta user menjalankannya di terminal.
+- Jangan menjalankan dev server, watcher, atau perintah interaktif dari agent. Minta user menjalankan perintah interaktif di terminal.
+- Jangan meminta user mencoba fitur lewat `npm run dev`, karena login Google tidak dikonfigurasi di lokal. Demo dilakukan di produksi setelah deploy.
 - Vitest selalu dijalankan sekali jalan (`vitest run`), bukan mode watch.

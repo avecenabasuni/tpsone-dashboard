@@ -6,7 +6,7 @@ Catatan eksekusi:
 - Ikuti `.kiro/steering/product.md`, `tech.md`, dan `structure.md`. Desain lengkap ada di `design.md`.
 - Langkah bertanda **[USER]** membutuhkan aksi user (login CLI, konsol web, atau memasukkan secret). Berhenti di langkah itu dan berikan instruksi langkah per langkah.
 - Langkah bertanda **[VERIFY]** wajib dicek di dokumentasi terbaru sebelum kodenya ditulis, karena API library tersebut berubah cepat.
-- Jangan menjalankan dev server atau watcher dari agent. Minta user menjalankan `npm run dev` di terminal sendiri.
+- Jangan menjalankan dev server atau watcher dari agent. Jangan meminta user mencoba demo di lokal (`npm run dev`), karena login Google tidak dikonfigurasi di lokal. Demo dicoba user di produksi setelah deploy.
 - Setiap task selesai dengan: test hijau, typecheck dan lint bersih, dan commit dengan pesan yang jelas. `git push`, perintah `--remote`, dan deploy hanya dijalankan jika user memintanya (lihat `.kiro/steering/non-interactive.md`).
 
 - [x] 1. Scaffold, repo, CI, dan deploy pertama
