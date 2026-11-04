@@ -2,7 +2,7 @@
 
 ## Introduction
 
-TPS One Dashboard adalah aplikasi web internal untuk tim TPS (Technical Pre-Sales) Berca. Aplikasi ini menggantikan Google Sheets "TPS - Pipeline & Activity Tracking" (tab Executive Dashboard, Legend, Training & Certification, dan Funnel) yang saat ini diisi manual.
+TPS One Dashboard adalah aplikasi web internal untuk tim TPS (Technical Product Specialist) Berca. Aplikasi ini menggantikan Google Sheets "TPS - Pipeline & Activity Tracking" (tab Executive Dashboard, Legend, Training & Certification, dan Funnel) yang saat ini diisi manual.
 
 Aplikasi menyediakan:
 

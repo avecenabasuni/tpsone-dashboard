@@ -6,7 +6,7 @@ inclusion: always
 
 ## Tujuan
 
-Dashboard internal untuk tim TPS (Technical Pre-Sales) Berca. Dashboard ini menggantikan Google Sheets "TPS - Pipeline & Activity Tracking" untuk tracking funnel, aktivitas, dan training/sertifikasi. AI chat di dalamnya menjawab pertanyaan dengan bukti dari database, Gmail, dan Google Calendar.
+Dashboard internal untuk tim TPS (Technical Product Specialist) Berca. Dashboard ini menggantikan Google Sheets "TPS - Pipeline & Activity Tracking" untuk tracking funnel, aktivitas, dan training/sertifikasi. AI chat di dalamnya menjawab pertanyaan dengan bukti dari database, Gmail, dan Google Calendar.
 
 Spec lengkap: `.kiro/specs/tpsone-dashboard/` (requirements.md, design.md, tasks.md).
 
@@ -22,7 +22,7 @@ Role (`staff`/`manager`) dan `is_admin` adalah atribut terpisah. Admin bisa ber-
 
 ## Istilah domain
 
-- **TPS:** Technical Pre-Sales. Juga dipakai untuk menyebut satu orang anggota tim.
+- **TPS:** Technical Product Specialist. Juga dipakai untuk menyebut satu orang anggota tim.
 - **Funnel / pipeline:** kumpulan project (peluang penjualan) yang ditangani TPS.
 - **Project:** satu peluang di satu customer, dengan satu TPS pemilik dan satu atau lebih produk.
 - **Stage:** tahap project, disimpan sebagai riwayat bertanggal:

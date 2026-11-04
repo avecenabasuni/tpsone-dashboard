@@ -58,7 +58,9 @@ function LoginPage() {
       <Card className="w-full max-w-sm">
         <CardHeader className="text-center">
           <CardTitle className="text-xl">TPS One Dashboard</CardTitle>
-          <CardDescription>Technical Pre-Sales · Berca</CardDescription>
+          <CardDescription>
+            Technical Product Specialist · Berca
+          </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           {error ? (

@@ -53,7 +53,7 @@ Catatan eksekusi:
     - Laporkan URL, hasil CI, dan cara menjalankan lokal (`npm run dev`) ke user.
     - _Requirements: 15.1, 15.2_
 
-- [ ] 2. D1, Drizzle, dan login Google @berca.co.id
+- [x] 2. D1, Drizzle, dan login Google @berca.co.id
   - **Objective:** hanya personnel aktif ber-email @berca.co.id yang bisa masuk.
   - **Demo:** login dengan akun berca menampilkan nama dan role. Akun pribadi atau akun berca yang tidak terdaftar ditolak dengan pesan yang jelas.
   - [x] 2.1 Buat D1 dan siapkan alur migrasi
@@ -105,7 +105,7 @@ Catatan eksekusi:
     - Unit test `checkLoginAllowed`: domain gmail.com ditolak, `hd` kosong ditolak, email belum terverifikasi ditolak, berca tidak terdaftar ditolak, nonaktif ditolak, terdaftar lolos.
     - Integration: tanpa cookie → 401, personnel dinonaktifkan dengan session lama → 401, `/api/me` → 200, aksi admin oleh non-admin → 403.
     - _Requirements: 1.3, 1.4, 1.5, 1.6, 1.7, 2.2, 2.3, 15.4_
-  - [ ] 2.9 Terapkan migrasi dan deploy
+  - [x] 2.9 Terapkan migrasi dan deploy
     - `npm run db:migrate:local` dan `npm run db:migrate:remote`, lalu `npm run deploy`.
     - Minta user mencoba login di lokal dan produksi dengan akun berca dan akun pribadi.
     - _Requirements: 15.1, 15.4_
@@ -145,6 +145,10 @@ Catatan eksekusi:
     - Policy dan API: staff mengubah produk → 403, manager → 200, non-admin mengelola user → 403, menonaktifkan admin terakhir → 409.
     - Audit tercatat pada setiap penulisan.
     - _Requirements: 3.2, 3.5, 3.6, 3.7, 14.1_
+  - [ ] 3.9 Rapikan scope login Google
+    - Temuan Task 2.9: URL login Google mengirim scope ganda (`email profile openid openid email profile`) karena Better Auth menambahkan scope default di depan scope dari konfigurasi. Google tetap menerimanya.
+    - Tambahkan `disableDefaultScope: true` di `socialProviders.google` pada `worker/auth.ts`, lalu pastikan `POST /api/auth/sign-in/social` menghasilkan `scope=openid email profile` tanpa duplikasi. **[VERIFY]** nama opsi di dokumentasi Better Auth versi terpasang.
+    - _Requirements: 1.2_
 
 - [ ] 4. Customer, sales, dan project
   - **Objective:** project bisa dibuat dan dikelola dengan multi-produk, sesuai aturan produk pemilik.

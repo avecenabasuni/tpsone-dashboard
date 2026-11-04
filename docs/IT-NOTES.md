@@ -4,7 +4,7 @@ Dokumen ini menjelaskan bagaimana TPS One Dashboard mengakses Google Workspace b
 
 ## Ringkasan aplikasi
 
-- **Apa:** dashboard internal tim TPS (Technical Pre-Sales) untuk tracking funnel, aktivitas, dan training/sertifikasi. Dashboard ini dilengkapi asisten AI yang mencari bukti aktivitas di Gmail dan Google Calendar.
+- **Apa:** dashboard internal tim TPS (Technical Product Specialist) untuk tracking funnel, aktivitas, dan training/sertifikasi. Dashboard ini dilengkapi asisten AI yang mencari bukti aktivitas di Gmail dan Google Calendar.
 - **Alamat:** `https://tpsone-dashboard.rroihans.id` (Cloudflare Workers + D1).
 - **Login:** hanya Google Sign-In dengan akun `@berca.co.id` yang terdaftar di aplikasi. Klaim `hd` (hosted domain) dicek di server.
 - **Status:** prototipe. Pengelola: Rizki Roihan Soeharto (rizki.soeharto@berca.co.id).

@@ -1,6 +1,6 @@
 # TPS One Dashboard
 
-Dashboard internal tim TPS (Technical Pre-Sales) Berca. React SPA + Hono API di
+Dashboard internal tim TPS (Technical Product Specialist) Berca. React SPA + Hono API di
 atas Cloudflare Workers dengan static assets.
 
 Spec lengkap ada di `.kiro/specs/tpsone-dashboard/` dan panduan di

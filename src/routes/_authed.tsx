@@ -28,7 +28,7 @@ function AuthedLayout() {
             TPS One Dashboard
           </span>
           <span className="text-muted-foreground text-xs">
-            Technical Pre-Sales · Berca
+            Technical Product Specialist · Berca
           </span>
         </div>
       </header>
