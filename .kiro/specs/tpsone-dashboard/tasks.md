@@ -235,7 +235,7 @@ Catatan eksekusi:
     - Subquery SQL `MIN`/`MAX` untuk First Activity dan Last Update (stage dulu, aktivitas ditambahkan di Task 6). Fungsi `shared/aging.ts` untuk Days Since Update, Aging Card, Aging POC, dan flag basi/POC terlalu lama, dengan ambang dari `app_settings`.
     - Sort dan filter Funnel berdasarkan Days Since Update.
     - _Requirements: 6.10, 6.11_
-  - [ ] 5.5 Buat pengaturan ambang
+  - [x] 5.5 Buat pengaturan ambang
     - Tab Settings > Ambang (admin) untuk `stale_days` dan `poc_warn_days`, dengan `PATCH /api/settings`.
     - _Requirements: 6.12_
   - [ ] 5.6 Perbarui UI Funnel dan detail project

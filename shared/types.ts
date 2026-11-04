@@ -135,6 +135,14 @@ export type ProjectListResponse = {
   page_size: number;
 };
 
+/** Settings non-rahasia yang bisa dibaca semua pengguna login. */
+export type SettingsView = {
+  /** Project open dengan Days Since Update di atas nilai ini ditandai basi. */
+  stale_days: number;
+  /** POC aktif dengan Aging POC di atas nilai ini ditandai terlalu lama. */
+  poc_warn_days: number;
+};
+
 /** Hasil find-or-create: `created = false` jika entri lama dipakai. */
 export type FindOrCreateResult<T> = { item: T; created: boolean };
 
