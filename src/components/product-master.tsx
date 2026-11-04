@@ -1,0 +1,389 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  DEFAULT_PRODUCT_COLOR,
+  productCreateSchema,
+} from "@shared/schemas/product";
+import type { ProductView } from "@shared/types";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { MoreHorizontal, Package, Plus } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { api } from "@/lib/api";
+import { toastError, unwrap } from "@/lib/api-error";
+import { productsQueryOptions } from "@/lib/master-data";
+import { queryKeys } from "@/lib/query-keys";
+import { ConfirmDialog } from "./confirm-dialog";
+import { applyServerError, FormField } from "./form-field";
+import { ProductBadge } from "./product-badge";
+
+type ProductFormValues = { name: string; color: string };
+
+function ProductDialog({
+  open,
+  onOpenChange,
+  product,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** `null` untuk produk baru. */
+  product: ProductView | null;
+}) {
+  const queryClient = useQueryClient();
+  const form = useForm({
+    resolver: zodResolver(productCreateSchema),
+    defaultValues: { name: "", color: DEFAULT_PRODUCT_COLOR },
+  });
+  const { register, handleSubmit, reset, setError, watch, setValue } = form;
+  const errors = form.formState.errors;
+
+  useEffect(() => {
+    if (open) {
+      reset({
+        name: product?.name ?? "",
+        color: product?.color ?? DEFAULT_PRODUCT_COLOR,
+      });
+    }
+  }, [open, product, reset]);
+
+  const mutation = useMutation({
+    mutationFn: (values: ProductFormValues) =>
+      product
+        ? unwrap(
+            api.api.products[":id"].$patch({
+              param: { id: product.id },
+              json: values,
+            }),
+          )
+        : unwrap(api.api.products.$post({ json: values })),
+    onSuccess: async () => {
+      toast.success(product ? "Produk diperbarui." : "Produk ditambahkan.");
+      await queryClient.invalidateQueries({ queryKey: queryKeys.products.all });
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.personnel.all,
+      });
+      onOpenChange(false);
+    },
+    onError: (error) =>
+      applyServerError(error, setError, ["name", "color"] as const),
+  });
+
+  const color = watch("color") ?? DEFAULT_PRODUCT_COLOR;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{product ? "Edit produk" : "Tambah produk"}</DialogTitle>
+          <DialogDescription>
+            Produk dipakai untuk penugasan staff dan pilihan project.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          id="product-form"
+          className="flex flex-col gap-4"
+          onSubmit={handleSubmit((values) => mutation.mutate(values))}
+        >
+          <FormField
+            id="product-name"
+            label="Nama"
+            error={errors.name?.message}
+          >
+            <Input
+              id="product-name"
+              placeholder="Contoh: Veeam"
+              autoFocus
+              {...register("name")}
+            />
+          </FormField>
+          <FormField
+            id="product-color"
+            label="Warna"
+            error={errors.color?.message}
+          >
+            <div className="flex items-center gap-2">
+              <input
+                type="color"
+                aria-label="Pilih warna"
+                className="h-9 w-12 cursor-pointer rounded-md border bg-transparent p-1"
+                value={
+                  /^#[0-9a-fA-F]{6}$/.test(color)
+                    ? color
+                    : DEFAULT_PRODUCT_COLOR
+                }
+                onChange={(event) =>
+                  setValue("color", event.target.value, {
+                    shouldValidate: true,
+                  })
+                }
+              />
+              <Input id="product-color" {...register("color")} />
+            </div>
+          </FormField>
+        </form>
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+          >
+            Batal
+          </Button>
+          <Button
+            type="submit"
+            form="product-form"
+            disabled={mutation.isPending}
+          >
+            {mutation.isPending ? "Menyimpan..." : "Simpan"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+type PendingAction =
+  | { kind: "toggle"; product: ProductView }
+  | { kind: "delete"; product: ProductView };
+
+/** Settings > Master Data > Produk. Untuk manager dan admin. */
+export function ProductMaster() {
+  const queryClient = useQueryClient();
+  const { data, isPending, isError, error } = useQuery(
+    productsQueryOptions(false),
+  );
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editing, setEditing] = useState<ProductView | null>(null);
+  const [action, setAction] = useState<PendingAction | null>(null);
+
+  const invalidate = async () => {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.products.all });
+    await queryClient.invalidateQueries({ queryKey: queryKeys.personnel.all });
+  };
+
+  const toggleMutation = useMutation({
+    mutationFn: (product: ProductView) =>
+      unwrap(
+        api.api.products[":id"].$patch({
+          param: { id: product.id },
+          json: { active: !product.active },
+        }),
+      ),
+    onSuccess: async (updated) => {
+      toast.success(
+        updated.active ? "Produk diaktifkan." : "Produk dinonaktifkan.",
+      );
+      await invalidate();
+      setAction(null);
+    },
+    onError: (err) => {
+      toastError(err);
+      setAction(null);
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (product: ProductView) =>
+      unwrap(api.api.products[":id"].$delete({ param: { id: product.id } })),
+    onSuccess: async () => {
+      toast.success("Produk dihapus.");
+      await invalidate();
+      setAction(null);
+    },
+    onError: (err) => {
+      toastError(err);
+      setAction(null);
+    },
+  });
+
+  function openCreate() {
+    setEditing(null);
+    setDialogOpen(true);
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-4">
+        <p className="text-muted-foreground text-sm">
+          Produk nonaktif tidak muncul sebagai pilihan baru, tetapi tetap tampil
+          di data lama.
+        </p>
+        <Button size="sm" onClick={openCreate}>
+          <Plus />
+          Tambah produk
+        </Button>
+      </div>
+
+      {isPending ? (
+        <div className="flex flex-col gap-2">
+          <Skeleton className="h-10" />
+          <Skeleton className="h-10" />
+          <Skeleton className="h-10" />
+        </div>
+      ) : isError ? (
+        <p className="text-destructive text-sm">{error.message}</p>
+      ) : data.length === 0 ? (
+        <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed p-10 text-center">
+          <Package className="size-8 text-muted-foreground" />
+          <div className="flex flex-col gap-1">
+            <p className="font-medium">Belum ada produk</p>
+            <p className="text-muted-foreground text-sm">
+              Tambahkan produk (contoh Veeam, Trellix) supaya staff bisa
+              ditugaskan dan project bisa dibuat.
+            </p>
+          </div>
+          <Button size="sm" onClick={openCreate}>
+            <Plus />
+            Tambah produk pertama
+          </Button>
+        </div>
+      ) : (
+        <div className="rounded-md border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Produk</TableHead>
+                <TableHead>Warna</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="w-12" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.map((product) => (
+                <TableRow key={product.id}>
+                  <TableCell>
+                    <ProductBadge
+                      name={product.name}
+                      color={product.color}
+                      active={product.active}
+                    />
+                  </TableCell>
+                  <TableCell className="font-mono text-muted-foreground text-xs">
+                    {product.color}
+                  </TableCell>
+                  <TableCell>
+                    {product.active ? (
+                      <Badge variant="secondary">Aktif</Badge>
+                    ) : (
+                      <Badge variant="outline">Nonaktif</Badge>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Aksi untuk ${product.name}`}
+                        >
+                          <MoreHorizontal />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem
+                          onSelect={() => {
+                            setEditing(product);
+                            setDialogOpen(true);
+                          }}
+                        >
+                          Edit
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onSelect={() =>
+                            setAction({ kind: "toggle", product })
+                          }
+                        >
+                          {product.active ? "Nonaktifkan" : "Aktifkan"}
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onSelect={() =>
+                            setAction({ kind: "delete", product })
+                          }
+                        >
+                          Hapus
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      <ProductDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        product={editing}
+      />
+
+      <ConfirmDialog
+        open={action !== null}
+        onOpenChange={(open) => {
+          if (!open) setAction(null);
+        }}
+        title={
+          action?.kind === "delete"
+            ? `Hapus ${action.product.name}?`
+            : action?.product.active
+              ? `Nonaktifkan ${action.product.name}?`
+              : `Aktifkan ${action?.product.name ?? ""}?`
+        }
+        description={
+          action?.kind === "delete"
+            ? "Produk dihapus permanen. Produk yang masih dipakai tidak dapat dihapus; nonaktifkan saja."
+            : action?.product.active
+              ? "Produk tidak lagi muncul sebagai pilihan baru, tetapi tetap tampil di data lama."
+              : "Produk kembali muncul sebagai pilihan."
+        }
+        confirmLabel={
+          action?.kind === "delete"
+            ? "Hapus"
+            : action?.product.active
+              ? "Nonaktifkan"
+              : "Aktifkan"
+        }
+        destructive={action?.kind === "delete"}
+        pending={toggleMutation.isPending || deleteMutation.isPending}
+        onConfirm={() => {
+          if (!action) return;
+          if (action.kind === "delete") {
+            deleteMutation.mutate(action.product);
+          } else {
+            toggleMutation.mutate(action.product);
+          }
+        }}
+      />
+    </div>
+  );
+}
