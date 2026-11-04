@@ -246,6 +246,12 @@ function StageTimeline({ project }: { project: ProjectDetailView }) {
   const [adding, setAdding] = useState(false);
   const { add, updateDate, remove } = useStageMutations(project.id);
 
+  // Form tambah stage ditutup begitu project closed, supaya tidak muncul
+  // lagi dalam keadaan terbuka setelah stage penutup dihapus.
+  if (project.is_closed && adding) {
+    setAdding(false);
+  }
+
   return (
     <section className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
