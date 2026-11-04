@@ -285,7 +285,7 @@ Catatan eksekusi:
     - Kolom "First Activity" di `ProjectTable`, tepat sebelum "Last Update", berisi `first_activity` dengan format tanggal yang sama, atau "—" jika kosong.
     - _Requirements: 5.18_
 
-- [ ] 7. Training dan sertifikasi
+- [x] 7. Training dan sertifikasi
   - **Objective:** pengganti sheet Training & Certification.
   - **Demo:** staff menambah "Veeam Technical Sales Professional" dan badge expiry tampil.
   - [x] 7.1 Tambahkan schema dan validasi
@@ -296,10 +296,10 @@ Catatan eksekusi:
   - [x] 7.2 Buat service dan route sertifikasi
     - CRUD dengan policy milik sendiri untuk staff dan semua untuk manager/admin, ditambah `GET /api/certifications/issuers` untuk saran penerbit.
     - _Requirements: 2.5, 2.6, 8.7, 8.8_
-  - [ ] 7.3 Bangun UI sertifikasi
+  - [x] 7.3 Bangun UI sertifikasi
     - Halaman Sertifikasi: tabel dengan `ExpiryBadge`, filter TPS, penerbit, tipe, status, dan status expiry. `CertForm` dengan combobox penerbit dan produk opsional.
     - _Requirements: 8.6, 8.7, 8.9_
-  - [ ] 7.4 Tulis test
+  - [x] 7.4 Tulis test
     - Status tidak valid per tipe → 400, expiry ≤ tanggal → 400, `expiryStatus` di batas 90 hari dan hari ini, staff mengubah sertifikasi orang lain → 403.
     - _Requirements: 8.2, 8.3, 8.4, 8.5, 8.6, 8.8_
 
