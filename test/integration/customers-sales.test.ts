@@ -282,6 +282,9 @@ describe("rename dan merge (admin)", () => {
       await readJson<SalesResult>(await postSales(staff, "Tiffany", "div_eri"))
     ).item;
     const project = await newProject(staff, product, customer.id, source.id);
+    // Satu project terhapus tetap ikut dipindahkan dan dihitung.
+    const deleted = await newProject(staff, product, customer.id, source.id);
+    await api("DELETE", `/projects/${deleted.id}`, { cookie: staff.cookie });
 
     const cross = await api("POST", `/sales-people/${source.id}/merge`, {
       cookie: admin.cookie,
@@ -300,9 +303,13 @@ describe("rename dan merge (admin)", () => {
     );
     expect(detail.sales_person).toEqual({ id: target.id, name: "Tiffany" });
     expect(detail.sales_division?.code).toBe("CI");
-    expect(
-      (await auditRowsFor("sales_person", source.id)).map((r) => r.action),
-    ).toContain("merge");
+    const audit = await auditRowsFor("sales_person", source.id);
+    expect(audit.map((r) => r.action)).toContain("merge");
+    const merge = audit.find((row) => row.action === "merge");
+    expect(JSON.parse(merge?.changesJson ?? "{}")).toMatchObject({
+      into_id: target.id,
+      moved_projects: 2,
+    });
   });
 
   it("rename sales bentrok di divisi yang sama dibalas 409", async () => {

@@ -1,6 +1,6 @@
 // Service customer: pencarian dan find-or-create berdasarkan
 // `normalized_name` (semua role), serta rename dan merge (admin).
-import { asc, count, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { normalizeName } from "../../shared/normalize";
 import {
   type CustomerNameInput,
@@ -185,12 +185,24 @@ export async function mergeCustomer(
   }
   const source = await loadCustomer(ctx.db, id);
   const target = await loadCustomer(ctx.db, input.into_id);
-  const [moved] = await ctx.db
-    .select({ value: count() })
-    .from(projects)
-    .where(eq(projects.customerId, id));
 
+  // Audit ditaruh pertama supaya `moved_projects` dihitung sebelum project
+  // dipindahkan, di dalam batch yang sama.
   await ctx.db.batch([
+    auditStatement(
+      ctx,
+      "customer",
+      id,
+      "merge",
+      {
+        source: toCustomerView(source),
+        into_id: target.id,
+        into_name: target.name,
+      },
+      {
+        moved_projects: sql`(select count(*) from ${projects} where ${projects.customerId} = ${id})`,
+      },
+    ),
     ctx.db
       .update(projects)
       // `updated_at` project sengaja tidak diubah: merge adalah koreksi
@@ -202,12 +214,6 @@ export async function mergeCustomer(
       .update(customers)
       .set({ updatedAt: ctx.now })
       .where(eq(customers.id, target.id)),
-    auditStatement(ctx, "customer", id, "merge", {
-      source: toCustomerView(source),
-      into_id: target.id,
-      into_name: target.name,
-      moved_projects: moved?.value ?? 0,
-    }),
   ]);
   return toCustomerView(await loadCustomer(ctx.db, target.id));
 }

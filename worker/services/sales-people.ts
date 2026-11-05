@@ -1,7 +1,7 @@
 // Service sales (account manager): pencarian dan find-or-create berdasarkan
 // `normalized_name` per divisi (semua role, divisi wajib), serta rename dan
 // merge (admin).
-import { and, asc, count, eq, ne, type SQL } from "drizzle-orm";
+import { and, asc, eq, ne, type SQL, sql } from "drizzle-orm";
 import { normalizeName } from "../../shared/normalize";
 import { type MergeInput, SEARCH_LIMIT } from "../../shared/schemas/customer";
 import type {
@@ -254,12 +254,23 @@ export async function mergeSalesPerson(
       into_id: `Merge hanya untuk sales di divisi yang sama (${source.division.code} vs ${target.division.code}).`,
     });
   }
-  const [moved] = await ctx.db
-    .select({ value: count() })
-    .from(projects)
-    .where(eq(projects.salesPersonId, id));
-
+  // Audit ditaruh pertama supaya `moved_projects` dihitung sebelum project
+  // dipindahkan, di dalam batch yang sama.
   await ctx.db.batch([
+    auditStatement(
+      ctx,
+      "sales_person",
+      id,
+      "merge",
+      {
+        source,
+        into_id: target.id,
+        into_name: target.name,
+      },
+      {
+        moved_projects: sql`(select count(*) from ${projects} where ${projects.salesPersonId} = ${id})`,
+      },
+    ),
     ctx.db
       .update(projects)
       // `updated_at` project sengaja tidak diubah: merge adalah koreksi
@@ -271,12 +282,6 @@ export async function mergeSalesPerson(
       .update(salesPeople)
       .set({ updatedAt: ctx.now })
       .where(eq(salesPeople.id, target.id)),
-    auditStatement(ctx, "sales_person", id, "merge", {
-      source,
-      into_id: target.id,
-      into_name: target.name,
-      moved_projects: moved?.value ?? 0,
-    }),
   ]);
   return loadSalesPerson(ctx.db, target.id);
 }
