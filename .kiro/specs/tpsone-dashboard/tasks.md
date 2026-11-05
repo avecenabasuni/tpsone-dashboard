@@ -430,17 +430,18 @@ Catatan eksekusi:
 - [ ] 13. Rapikan dan rilis MVP
   - **Objective:** siap dipakai manager dan tim.
   - **Demo:** manager dan 1 sampai 2 staff memakai dashboard dan AI di `tpsone-dashboard.rroihans.id`.
-  - [ ] 13.1 Lengkapi state UI
+  - [x] 13.1 Lengkapi state UI
     - Empty state, skeleton, error boundary per route, toast Sonner, dan banner reconnect di semua halaman.
     - _Requirements: 9.13, 10.6_
-  - [ ] 13.2 Cek tampilan mobile
+  - [x] 13.2 Cek tampilan mobile
     - Uji Management View, Funnel, dan panel chat di lebar 360 px dan 768 px. Perbaiki overflow.
     - _Requirements: 9.12_
   - [ ] 13.3 Cek batas platform
+    - Status: query laporan, docs/OPERATIONS.md, dan merge moved_projects selesai. Cek admin terakhir (c) dan indeks unik products (e) belum selesai.
     - Tinjau observability untuk CPU time dan error 1102. Pastikan jumlah query per request laporan dan chat sesuai target. Catat rekomendasi Workers Paid jika diperlukan.
     - Temuan tertunda yang diangkat (keputusan user 2026-11-05): cek admin terakhir di `updatePersonnel` tanpa race, angka `moved_projects` di audit merge dihitung di dalam batch, dan indeks unik `lower(products.name)`.
     - _Requirements: 15.5_
-  - [ ] 13.4 Tulis README
+  - [x] 13.4 Tulis README
     - Setup lokal, daftar secret dan vars, langkah Google Cloud, perintah migrasi dan deploy, tautan ke `docs/IT-NOTES.md` dan `docs/metrics.md`, serta roadmap dari `design.md`.
     - _Requirements: 15.6_
   - [ ] 13.5 Rilis dan smoke test
