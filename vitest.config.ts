@@ -33,6 +33,19 @@ export default defineConfig({
     }),
   ],
   test: {
+    // Better Auth melaporkan satu unhandled rejection di runtime Workers saat
+    // `auth.api.getAccessToken` gagal me-refresh token (APIError
+    // FAILED_TO_GET_ACCESS_TOKEN), padahal error itu sudah ditangkap pemanggil
+    // (`worker/google/token.ts`). Hanya error persis itu yang diabaikan.
+    onUnhandledError(error) {
+      const body = (error as { body?: { code?: string } }).body;
+      if (
+        error.name === "APIError" &&
+        body?.code === "FAILED_TO_GET_ACCESS_TOKEN"
+      ) {
+        return false;
+      }
+    },
     setupFiles: ["./test/setup/apply-migrations.ts"],
     // File dijalankan satu per satu. Setiap file memuat Better Auth dan
     // Miniflare sendiri. Saat paralel, memori mesin developer (16 GB) habis dan
