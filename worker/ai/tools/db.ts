@@ -77,13 +77,15 @@ export function createDbTools(
   return {
     search_projects: tool({
       description:
-        "Cari project di funnel. Filter opsional: kata kunci customer, email TPS, nama produk, stage saat ini, dan status (open, closed, all).",
+        "Cari project di funnel. Filter opsional: kata kunci customer, email TPS, nama produk, stage saat ini, dan status (open, closed, all, atau needs_update = 'Perlu diupdate': project open yang Days Since Update-nya melewati ambang settings, sama dengan filter di halaman Funnel).",
       inputSchema: z.object({
         q: z.string().max(200).optional(),
         tps_email: z.string().max(200).optional(),
         product: z.string().max(100).optional(),
         stage: z.enum(STAGE_KEYS).optional(),
-        status: z.enum(["open", "closed", "all"]).default("open"),
+        status: z
+          .enum(["open", "closed", "all", "needs_update"])
+          .default("open"),
         limit: z.number().int().min(1).max(SEARCH_LIMIT_MAX).default(10),
       }),
       execute: (input) =>
@@ -119,7 +121,10 @@ export function createDbTools(
             product: productId,
             stage: input.stage,
             status: input.status === "all" ? undefined : input.status,
-            sort: "updated_desc",
+            // "Perlu diupdate": yang paling lama tidak diupdate lebih dulu,
+            // seperti sort Funnel untuk filter yang sama.
+            sort:
+              input.status === "needs_update" ? "stale_desc" : "updated_desc",
             page: 1,
             page_size: input.limit,
           });
@@ -134,6 +139,7 @@ export function createDbTools(
               deal_value_idr: p.deal_value_idr,
               last_update: p.last_update,
               days_since_update: p.days_since_update,
+              is_stale: p.is_stale,
               poc_start: p.poc_start,
               poc_end: p.poc_end,
             })),

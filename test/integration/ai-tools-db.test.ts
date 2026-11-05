@@ -4,6 +4,7 @@ import type { z } from "zod";
 import { createDbTools } from "../../worker/ai/tools/db";
 import { getDb } from "../../worker/db/client";
 import type { ServiceCtx } from "../../worker/services/context";
+import { listProjects } from "../../worker/services/projects";
 import { reportSummary } from "../../worker/services/reports";
 import { loadTeam } from "../../worker/services/team";
 import { buildFixture } from "../helpers/report-fixture";
@@ -106,6 +107,32 @@ describe("tool search_projects", () => {
     expect(schema.safeParse({ limit: 21 }).success).toBe(false);
     expect(schema.safeParse({ limit: 20 }).success).toBe(true);
     expect(schema.safeParse({}).success).toBe(true);
+  });
+
+  it("status needs_update sama dengan filter Funnel 'Perlu diupdate' dan membawa is_stale", async () => {
+    const { ctx, tools, call } = await setup();
+    const schema = tools.search_projects.inputSchema as unknown as z.ZodType;
+    expect(schema.safeParse({ status: "needs_update" }).success).toBe(true);
+
+    const expected = await listProjects(ctx, {
+      status: "needs_update",
+      sort: "stale_desc",
+      page: 1,
+      page_size: 20,
+    });
+    expect(expected.total).toBeGreaterThan(0);
+    const result = await call("search_projects", {
+      status: "needs_update",
+      limit: 20,
+    });
+    expect(result.ok).toBe(true);
+    expect(result.total).toBe(expected.total);
+    expect(result.projects.map((p: { id: string }) => p.id)).toEqual(
+      expected.items.map((p) => p.id),
+    );
+    for (const project of result.projects) {
+      expect(project.is_stale).toBe(true);
+    }
   });
 
   it("produk yang tidak dikenal → not_found", async () => {
