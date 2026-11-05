@@ -41,6 +41,7 @@ import { certificationIssuersQueryOptions } from "@/lib/certifications";
 import { personnelQueryOptions, productsQueryOptions } from "@/lib/master-data";
 import { queryKeys } from "@/lib/query-keys";
 import { applyServerError, FormField } from "./form-field";
+import { IssuerCombobox } from "./issuer-combobox";
 
 /** Nilai pilihan kosong. Radix Select tidak menerima string kosong sebagai nilai. */
 const NONE = "none";
@@ -334,17 +335,19 @@ export function CertFormDialog({
             label="Penerbit"
             error={errors.issuer?.message}
           >
-            <Input
-              id="cf-issuer"
-              list="cf-issuer-options"
-              autoComplete="off"
-              {...register("issuer")}
+            <Controller
+              control={control}
+              name="issuer"
+              render={({ field }) => (
+                <IssuerCombobox
+                  id="cf-issuer"
+                  value={field.value}
+                  onChange={field.onChange}
+                  options={issuers.data ?? []}
+                  invalid={errors.issuer !== undefined}
+                />
+              )}
             />
-            <datalist id="cf-issuer-options">
-              {(issuers.data ?? []).map((issuer) => (
-                <option key={issuer} value={issuer} />
-              ))}
-            </datalist>
           </FormField>
 
           <FormField
