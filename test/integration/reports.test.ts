@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { addDays } from "../../shared/dates";
 import type { ReportSummary } from "../../shared/types";
 import { api, type ErrorBody, readJson } from "../helpers/api";
 import { createTestActor, type TestActor } from "../helpers/create-test-actor";
@@ -318,25 +319,46 @@ describe("GET /api/reports/summary untuk satu TPS", () => {
     expect(report.breakdown.total.stages).toEqual(counts);
   });
 
-  it("produktivitas per minggu: minggu yang beririsan dengan Mei, Senin sebagai awal minggu", async () => {
+  it("produktivitas per minggu: minggu yang beririsan dengan Mei, dipotong ke bulan Mei", async () => {
     const { staff } = await buildFixture();
     const report = await summary(
       staff,
       `month=2026-05&tps=${staff.actor.personnelId}`,
     );
 
-    // 1 Mei 2026 hari Jumat, minggu mulai Senin 27 April. Minggu terakhir memuat 31 Mei.
-    // Aktivitas: 29 Apr (minggu 27 Apr) = 1. 4 dan 6 Mei (minggu 4 Mei) = 2.
-    // 15 Mei (minggu 11 Mei) = 1. 2 Juni tidak masuk.
+    // Minggu mulai Senin 27 April dipotong ke 1–3 Mei. Aktivitas 29 April tidak masuk Mei.
+    // 4 dan 6 Mei (minggu 4 Mei) = 2. 15 Mei (minggu 11 Mei) = 1. 2 Juni tidak masuk.
     expect(report.productivity.weeks).toEqual([
-      "2026-04-27",
-      "2026-05-04",
-      "2026-05-11",
-      "2026-05-18",
-      "2026-05-25",
+      { start: "2026-05-01", end: "2026-05-03" },
+      { start: "2026-05-04", end: "2026-05-10" },
+      { start: "2026-05-11", end: "2026-05-17" },
+      { start: "2026-05-18", end: "2026-05-24" },
+      { start: "2026-05-25", end: "2026-05-31" },
     ]);
     expect(report.productivity.series).toHaveLength(1);
-    expect(report.productivity.series[0]?.counts).toEqual([1, 2, 1, 0, 0]);
+    expect(report.productivity.series[0]?.counts).toEqual([0, 2, 1, 0, 0]);
+  });
+
+  it("produktivitas April memotong minggu pertama dan terakhir ke bulan April, ALL tetap minggu penuh", async () => {
+    const { staff } = await buildFixture();
+    const tps = staff.actor.personnelId;
+
+    const april = await summary(staff, `month=2026-04&tps=${tps}`);
+    expect(april.productivity.weeks).toEqual([
+      { start: "2026-04-01", end: "2026-04-05" },
+      { start: "2026-04-06", end: "2026-04-12" },
+      { start: "2026-04-13", end: "2026-04-19" },
+      { start: "2026-04-20", end: "2026-04-26" },
+      { start: "2026-04-27", end: "2026-04-30" },
+    ]);
+    // Aktivitas 29 April ada di minggu terakhir April.
+    expect(april.productivity.series[0]?.counts).toEqual([0, 0, 0, 0, 1]);
+
+    const all = await summary(staff, `month=ALL&tps=${tps}`);
+    expect(all.productivity.weeks).toHaveLength(12);
+    for (const week of all.productivity.weeks) {
+      expect(addDays(week.start, 6)).toBe(week.end);
+    }
   });
 
   it("rekap training dan sertifikasi bulan 2026-05 dan batas tanggal bulan", async () => {

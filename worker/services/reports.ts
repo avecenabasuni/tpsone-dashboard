@@ -387,11 +387,20 @@ export async function reportSummary(
 
   // Produktivitas: jumlah aktivitas per personnel per minggu.
   const weeks = weeksFor(period, today);
+  const weekRanges = weeks.map((monday) => {
+    const sunday = addDays(monday, 6);
+    return {
+      start:
+        period.start !== null && monday < period.start ? period.start : monday,
+      end: period.end !== null && sunday > period.end ? period.end : sunday,
+    };
+  });
   const weekIndex = new Map(weeks.map((week, index) => [week, index]));
   const counts = new Map<string, number[]>(
     tablePeople.map((row) => [row.id, weeks.map(() => 0)]),
   );
   for (const act of activityRows as ActivityRow[]) {
+    if (!inPeriod(act.date, period)) continue;
     const bucket = counts.get(act.personnelId);
     const index = weekIndex.get(weekStartOf(act.date));
     if (bucket && index !== undefined) {
@@ -497,7 +506,7 @@ export async function reportSummary(
     })),
     breakdown: { rows: breakdownRows, total: breakdownTotal },
     productivity: {
-      weeks,
+      weeks: weekRanges,
       series: tablePeople.map((row) => ({
         personnel_id: row.id,
         short_name: row.shortName,

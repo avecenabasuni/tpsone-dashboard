@@ -313,8 +313,8 @@ export type ReportSummary = {
   funnel: { stage: StageKey; label: string; count: number }[];
   breakdown: { rows: ReportBreakdownRow[]; total: ReportBreakdownRow };
   productivity: {
-    /** Tanggal Senin setiap minggu, urut naik. */
-    weeks: string[];
+    /** Rentang tiap minggu (Senin–Minggu), dipotong ke batas bulan jika `month` bukan ALL. Urut naik. */
+    weeks: { start: string; end: string }[];
     series: { personnel_id: string; short_name: string; counts: number[] }[];
   };
   cert_recap: { rows: ReportCertRow[]; total: ReportCertRow };

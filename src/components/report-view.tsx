@@ -30,6 +30,7 @@ import {
 import { errorMessage } from "@/lib/api-error";
 import { reportQueryOptions } from "@/lib/reports";
 import { cn } from "@/lib/utils";
+import { weekLabel } from "@/lib/week-label";
 
 const ALL = "ALL";
 const MONTH_OPTIONS_COUNT = 24;
@@ -288,8 +289,11 @@ function ProductivityBars({
           <TableRow>
             <TableHead>TPS</TableHead>
             {productivity.weeks.map((week) => (
-              <TableHead key={week} className="text-right whitespace-nowrap">
-                {formatTanggal(week)}
+              <TableHead
+                key={week.start}
+                className="text-right whitespace-nowrap"
+              >
+                {weekLabel(week)}
               </TableHead>
             ))}
           </TableRow>
@@ -300,7 +304,7 @@ function ProductivityBars({
               <TableCell>{series.short_name}</TableCell>
               {series.counts.map((count, index) => (
                 <TableCell
-                  key={productivity.weeks[index] ?? index}
+                  key={productivity.weeks[index]?.start ?? index}
                   className="text-right"
                 >
                   <div className="ml-auto flex w-20 items-center gap-1">

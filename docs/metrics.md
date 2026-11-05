@@ -52,9 +52,12 @@ menampilkan project open dengan Days Since Update > `stale_days`.
 
 ## Produktivitas
 
-Jumlah aktivitas per TPS per minggu. Minggu dimulai Senin (Asia/Jakarta). Untuk bulan
-tertentu, yang dihitung adalah semua minggu yang beririsan dengan bulan itu, termasuk hari
-di luar bulan. Untuk ALL, dihitung 12 minggu terakhir.
+Jumlah aktivitas per TPS per minggu (minggu Senin sampai Minggu, Asia/Jakarta). Sabtu dan
+Minggu ikut dihitung. Untuk bulan tertentu, minggu yang ditampilkan adalah minggu-minggu
+yang beririsan dengan bulan itu, tetapi hanya aktivitas bertanggal di dalam bulan itu yang
+dihitung. Minggu pertama dan terakhir bisa parsial, dan labelnya memakai rentang tanggal di
+dalam bulan (misalnya "1–3 Mei"). Dengan begitu tidak ada aktivitas yang terhitung di dua
+bulan (keputusan user, 2026-11-05). Untuk ALL, 12 minggu terakhir (minggu penuh).
 
 ## Rekap training dan sertifikasi
 
@@ -105,7 +108,9 @@ Untuk bulan Mei 2026:
 - POC = 1 (P1). Bundle = 1 (P1).
 - Pipeline = 1 project, Rp100.000.000 (P1 masih open).
 - Win Rate = 1 / (1 + 0) = 100%.
+- Produktivitas per minggu (1–3, 4–10, 11–17, 18–24, 25–31 Mei) = 0, 2, 1, 0, 0. Aktivitas
+  29 April dan 2 Juni tidak dihitung, karena tanggalnya di luar Mei.
 
 Untuk bulan April 2026, Projects Handled = 2 (P2 dan P4), POC = 1, Pipeline = 1 project
 Rp20.000.000, dan Win Rate kosong. Selisih Mei terhadap April untuk Projects Handled adalah
-3 − 2 = 1.
+3 − 2 = 1. Produktivitas April per minggu (1–5, 6–12, 13–19, 20–26, 27–30 Apr) = 0, 0, 0, 0, 1.
