@@ -63,7 +63,7 @@ describe("buildSystemPrompt", () => {
     expect(section).toContain("get_project");
   });
 
-  it("tidak memuat aturan approval (Task 12)", () => {
+  it("tidak memuat frasa lama 'get_project dan periksa'", () => {
     expect(prompt).not.toContain("get_project dan periksa");
   });
 });
