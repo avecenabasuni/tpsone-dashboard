@@ -253,6 +253,8 @@ Konvensi dokumen ini:
 
 #### Acceptance Criteria
 
+> Keputusan user 2026-11-05 (K12-1 di `design.md`): MVP hanya menyediakan tool tulis `add_stage`, tanpa penyimpanan evidence. `log_activity` dan evidence dari AI masuk Future Roadmap. Kriteria di bawah berlaku untuk `add_stage`. Kata "aktivitas" dan "evidence" di kriteria 6 dan 8 berlaku saat `log_activity` dibuat nanti.
+
 1. The system SHALL menyediakan tools tulis `log_activity` dan `add_stage` yang membutuhkan persetujuan pengguna (`toolApproval: 'user-approval'`).
 2. WHILE persetujuan belum diberikan, the system SHALL tidak mengubah data apa pun di database.
 3. WHEN AI mengusulkan perubahan THEN the system SHALL menampilkan kartu usulan berisi project, tipe atau stage, tanggal, ringkasan, dan bukti terkait, dengan tombol Setujui dan Tolak.

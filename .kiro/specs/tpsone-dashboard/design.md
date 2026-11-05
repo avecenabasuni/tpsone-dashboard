@@ -655,11 +655,20 @@ Di tampilan, project basi disebut **Perlu diupdate**. Kata "basi" tidak dipakai 
 5. Susun system prompt dan tools sesuai actor, lalu jalankan `streamText`:
    - `model: openrouter(settings.ai_model)`
    - `stopWhen: stepCountIs(8)`
-   - `toolApproval: { log_activity: "user-approval", add_stage: "user-approval" }`
+   - `toolApproval: { add_stage: "user-approval" }` (MVP hanya punya satu tool tulis, lihat Keputusan Task 12)
    - provider options OpenRouter: `provider: { data_collection: "deny" }`, ditambah ZDR jika `ai_zdr_only` aktif, dan usage accounting supaya biaya tercatat. Nama parameter persisnya diverifikasi di dokumentasi OpenRouter saat Task 10.
 6. Kembalikan UI message stream. Saat selesai (`onFinish`), simpan pesan assistant ke `chat_messages` dan biaya ke `ai_usage` dalam satu `db.batch()` yang dibungkus `executionCtx.waitUntil`. Stream dikonsumsi sampai habis di server supaya `onFinish` tetap jalan walaupun client putus.
 
-Respons approval dari client (Setujui atau Tolak) dikirim lewat API `useChat` untuk tool approval (di AI SDK v6 bernama `addToolApprovalResponse`, nama di v7 diverifikasi saat Task 12). Server melanjutkan percakapan dari riwayat yang tersimpan.
+Respons approval dari client (Setujui atau Tolak) dikirim lewat `addToolApprovalResponse` dari `useChat` (AI SDK 7, sudah diverifikasi di `node_modules/ai/docs/03-agents/06-tool-approvals.mdx`). Server melanjutkan percakapan dari riwayat yang tersimpan.
+
+### Keputusan Task 12 (disetujui user, 2026-11-05)
+
+- **K12-1 Satu tool tulis.** MVP hanya punya `add_stage`. Tool `log_activity` dan penyimpanan bukti Google dari AI dipindah ke roadmap, karena tim tidak memakai fitur aktivitas lewat AI. `add_stage` tidak menyimpan evidence. Link bukti yang ditemukan AI tetap tampil lewat kartu bukti di jawaban (Task 11.4).
+- **K12-2 Tanpa `experimental_toolApprovalSecret`.** Riwayat dan input tool selalu dimuat dari D1, bukan dari client. Client hanya mengirim keputusan (id approval dan setuju/tolak), sehingga input tool tidak bisa dipalsukan.
+- **K12-3 Body approval.** `POST /api/chat` menerima salah satu dari dua bentuk: `{ thread_id, message }` untuk giliran user, atau `{ thread_id, approvals: [{ approval_id, approved, reason? }] }` (1 sampai 4 item, `reason` maks 200 karakter) untuk keputusan approval. Client memakai `sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses`. `prepareSendMessagesRequest` mengirim `approvals` dari part `approval-responded` di pesan terakhir jika pesan itu milik assistant.
+- **K12-4 Keputusan disimpan sebelum streaming.** Request approval tidak dihitung dan tidak dicek terhadap batas harian, karena bukan pesan user. Server memuat riwayat dari D1. Pesan terakhir harus milik assistant, dan setiap `approval_id` harus cocok dengan tool part berstatus `approval-requested` di pesan itu. Jika tidak cocok, server membalas 409 "Usulan ini sudah tidak berlaku." Semua approval yang masih menunggu di pesan itu wajib dijawab (400 jika tidak). Keputusan ditulis ke pesan tersimpan (status `approval-responded`) **sebelum** `streamText`, sehingga keputusan yang sama yang dikirim dua kali mendapat 409 dan stage tidak tertulis dua kali.
+- **K12-5 Id pesan konsisten.** `toUIMessageStreamResponse` memakai `generateMessageId: () => crypto.randomUUID()`, dan baris `chat_messages` assistant memakai `responseMessage.id`. Di `onEnd`, jika `isContinuation`, baris yang ada diperbarui (bukan disisipkan), termasuk saat `outcome` gagal selama part-nya tidak kosong, supaya hasil tool yang sudah jalan tetap tersimpan.
+- **K12-6 Kartu approval membaca DB.** `ApprovalCard` menampilkan project dari `GET /api/projects/:id` (customer, TPS, produk, current stage, daftar stage), bukan dari teks AI. Peringatan duplikasi dihitung di client dari data itu: stage yang sama sudah tercatat, project sudah ditutup, atau staff bukan pemilik project. Field `reason` dari AI ditampilkan sebagai teks biasa berlabel "Alasan dari AI" dan tidak disimpan.
 
 ### System prompt
 
@@ -690,14 +699,15 @@ Disusun di `worker/ai/prompt.ts` dari bagian berikut:
 | `search_email`    | `query` ≤ 200 karakter, `person_email?`, `newer_than_days` (default 90, maks 365), `max` ≤ 8                                  | Metadata: gmail_id, thread_id, Message-ID, from, to, cc, subject, date, snippet, link                         | 8 email            |
 | `read_email`      | `gmail_id`                                                                                                                    | from, to, cc, subject, date, body ≤ 3.000 karakter, link                                                      | maks 3 per giliran |
 | `list_events`     | `person_email?`, `from`, `to` (rentang ≤ 62 hari), `query?`                                                                   | summary, start, end, location, organizer, attendees (email saja), htmlLink                                    | 20 event           |
-| `log_activity`    | `project_id?`, `personnel_email?`, `type`, `date`, `summary`, `evidence?` (daftar `gmail_id` atau `event_id` + `calendar_id`) | Aktivitas yang dibuat                                                                                         | approval           |
-| `add_stage`       | `project_id`, `stage`, `date`, `evidence?`                                                                                    | Project setelah update                                                                                        | approval           |
+| `add_stage`       | `project_id`, `stage`, `date`, `reason?` (≤ 300 karakter, hanya tampil di kartu approval)                                     | Ringkasan project setelah update: id, customer, current_stage, daftar stage                                   | approval           |
+
+`log_activity` (tool tulis aktivitas dengan evidence Google) tidak ada di MVP (K12-1, lihat Future Roadmap).
 
 Aturan eksekusi tool:
 
 - Semua tool membuat `ServiceCtx` dari actor session dengan `source = "ai"`. Input AI tidak pernah menentukan identitas actor.
 - Tool read memakai service yang sama dengan dashboard (`reports.summary` dan sejenisnya), sehingga angka AI identik dengan dashboard.
-- Untuk evidence di tool tulis, server mengambil ulang metadata dari Google berdasarkan `gmail_id` atau `event_id` dari mailbox/kalender actor. Teks subjek atau snippet dari AI tidak dipakai.
+- Tool tulis di MVP tidak menyimpan evidence (K12-1). Saat `log_activity` dibuat nanti, server wajib mengambil ulang metadata dari Google berdasarkan `gmail_id` atau `event_id` dari mailbox/kalender actor. Teks subjek atau snippet dari AI tidak dipakai.
 - Output yang berisi konten email/event dibungkus dalam field `untrusted_content` beserta catatan bahwa isinya data, bukan instruksi.
 - Error tool dikembalikan sebagai hasil terstruktur `{ ok: false, code, message }` supaya AI bisa menjelaskannya ke pengguna. Error tidak dilempar sebagai exception.
 
@@ -866,6 +876,7 @@ Prinsip:
 - **KV atau Cache API** untuk cache laporan.
 - **Environment staging** dan **Workers Builds** (auto deploy dari GitHub).
 - **Halaman audit log** untuk admin.
+- **Tool AI `log_activity`** dengan evidence Gmail/Calendar yang diambil ulang dari Google, dan evidence untuk stage (tabel `evidence` belum punya `stage_id`). Ditunda dari Task 12 (K12-1, 2026-11-05).
 - **Mapping vendor → customer** dari sheet Legend.
 - **Export laporan** (CSV/Excel/PDF).
 - **E2E test** dengan Playwright.

@@ -409,21 +409,22 @@ Catatan eksekusi:
 
 - [ ] 12. Update data lewat AI dengan konfirmasi
   - **Objective:** pengguna bisa update data lewat chat tanpa risiko penulisan otomatis.
-  - **Demo:** staff menulis "update Indexim, kemarin sudah presentasi". AI menemukan email terkait dan mengusulkan aktivitas. Setelah disetujui, aktivitas muncul di timeline dan dashboard.
+  - **Demo:** staff menulis "update Indexim, kemarin sudah presentasi". AI memanggil `get_project` lalu mengusulkan stage Presentation dengan tanggal kemarin. Setelah disetujui, stage muncul di drawer project dan dashboard.
+  - **Keputusan K12-1 sampai K12-6** (user, 2026-11-05) ada di `design.md`, bagian AI Design → Keputusan Task 12. MVP hanya punya `add_stage`. `log_activity` dan evidence dari AI masuk roadmap.
   - [ ] 12.1 Buat tools tulis dengan approval
-    - `worker/ai/tools/write.ts`: `log_activity` dan `add_stage`, didaftarkan dengan `toolApproval: { log_activity: "user-approval", add_stage: "user-approval" }` **[VERIFY]**.
+    - `worker/ai/tools/write.ts`: `add_stage`, didaftarkan dengan `toolApproval: { add_stage: "user-approval" }` di `streamText` (AI SDK 7, sudah diverifikasi).
     - _Requirements: 13.1, 13.2_
   - [ ] 12.2 Implementasikan eksekusi yang aman
-    - `execute` membuat `ServiceCtx` dari actor session dengan `source = "ai"`, mengecek ulang policy, memanggil service Task 5/6, mengambil ulang metadata evidence dari Google berdasarkan ID, dan menyimpan evidence serta audit. Error dikembalikan sebagai hasil terstruktur.
+    - `execute` memakai `ServiceCtx` actor session dengan `source = "ai"` dan memanggil `addStage` dari Task 5 (policy, validasi, dan audit ada di service itu). Alur approval di server mengikuti K12-3 sampai K12-5. Error dikembalikan sebagai hasil terstruktur.
     - _Requirements: 13.4, 13.5, 13.6_
   - [ ] 12.3 Bangun kartu approval
-    - `ApprovalCard` menampilkan project, tipe atau stage, tanggal, ringkasan, bukti, dan peringatan kemungkinan duplikasi, dengan tombol Setujui dan Tolak (API approval `useChat` **[VERIFY]**).
+    - `ApprovalCard` (K12-6) menampilkan project dari DB, stage, tanggal, alasan dari AI, dan peringatan kemungkinan duplikasi, dengan tombol Setujui dan Tolak lewat `addToolApprovalResponse`.
     - _Requirements: 13.3_
   - [ ] 12.4 Tambahkan aturan prompt
     - Wajib memanggil `get_project` sebelum mengusulkan, sebut kemungkinan duplikasi, dan jangan ulangi usulan yang ditolak.
     - _Requirements: 13.7, 13.8_
   - [ ] 12.5 Tulis test
-    - Tanpa approval → DB tidak berubah. Approve → aktivitas (`source = ai`), evidence, dan audit tertulis. Staff menyetujui usulan untuk project orang lain → ditolak. Usulan manager untuk project siapa pun → berhasil. Penolakan → tidak ada penulisan.
+    - Tanpa approval → DB tidak berubah. Approve → stage dan audit (`source = ai`) tertulis. Approval yang sama dikirim dua kali → 409 dan stage hanya satu. Staff menyetujui usulan untuk project orang lain → ditolak. Usulan manager untuk project siapa pun → berhasil. Penolakan → tidak ada penulisan.
     - _Requirements: 13.2, 13.4, 13.5, 13.6_
 
 - [ ] 13. Rapikan dan rilis MVP
@@ -437,11 +438,12 @@ Catatan eksekusi:
     - _Requirements: 9.12_
   - [ ] 13.3 Cek batas platform
     - Tinjau observability untuk CPU time dan error 1102. Pastikan jumlah query per request laporan dan chat sesuai target. Catat rekomendasi Workers Paid jika diperlukan.
+    - Temuan tertunda yang diangkat (keputusan user 2026-11-05): cek admin terakhir di `updatePersonnel` tanpa race, angka `moved_projects` di audit merge dihitung di dalam batch, dan indeks unik `lower(products.name)`.
     - _Requirements: 15.5_
   - [ ] 13.4 Tulis README
     - Setup lokal, daftar secret dan vars, langkah Google Cloud, perintah migrasi dan deploy, tautan ke `docs/IT-NOTES.md` dan `docs/metrics.md`, serta roadmap dari `design.md`.
     - _Requirements: 15.6_
   - [ ] 13.5 Rilis dan smoke test
-    - Terapkan migrasi remote, deploy, dan pastikan CI hijau.
-    - Jalankan checklist smoke test per role (staff, manager, admin): login, input project/stage/aktivitas/sertifikasi, dashboard, connect Google, tanya AI, dan approve usulan.
+    - Terapkan migrasi remote, deploy, dan pastikan CI hijau. Langkah ini dikerjakan setelah review, bukan oleh agent implementasi (keputusan user 2026-11-05).
+    - Jalankan checklist smoke test per role (staff, manager, admin): login, input project/stage/aktivitas/sertifikasi, dashboard, connect Google, tanya AI, dan approve usulan stage.
     - _Requirements: 15.1, 15.3, 15.4_
