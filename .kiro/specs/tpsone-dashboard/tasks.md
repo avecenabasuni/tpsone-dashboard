@@ -386,23 +386,23 @@ Catatan eksekusi:
     - Mock model dari `ai/test`: tool dipanggil dengan benar, berhenti di 8 langkah, model diambil dari `app_settings`, batas harian → 429, thread orang lain → 403.
     - _Requirements: 11.2, 11.5, 11.6, 11.9, 11.11_
 
-- [ ] 11. AI dengan Gmail, Calendar, dan kartu bukti
+- [x] 11. AI dengan Gmail, Calendar, dan kartu bukti
   - **Objective:** AI bisa menjawab "Virgo sedang POC atau nggak?" lengkap dengan bukti.
   - **Demo:** manager bertanya soal Virgo. AI menjawab customer, produk, dan lama POC, beserta link email dan event yang bisa dibuka.
-  - [ ] 11.1 Buat anggaran per giliran
+  - [x] 11.1 Buat anggaran per giliran
     - `worker/ai/budget.ts` berisi `TurnBudget` (maks 24 panggilan Google dan 3 `read_email` per giliran). Tool mengembalikan `budget_exhausted` jika anggaran habis.
     - _Requirements: 12.7_
-  - [ ] 11.2 Buat tools Google
+  - [x] 11.2 Buat tools Google
     - `worker/ai/tools/google.ts`: `search_email`, `read_email`, dan `list_events` yang memakai modul Task 9 dan `scope.ts`.
     - Konten email/event dibungkus `untrusted_content`. Jika belum terhubung atau perlu reconnect, kembalikan hasil yang menjelaskan hal itu.
     - _Requirements: 12.1, 12.2, 12.3, 12.5, 12.8, 14.6_
-  - [ ] 11.3 Perbarui prompt
+  - [x] 11.3 Perbarui prompt
     - Tambahkan aturan mencocokkan DB dengan email/kalender, menyebut ketidaksinkronan, dan memperlakukan isi email sebagai data.
     - _Requirements: 12.6, 14.6_
-  - [ ] 11.4 Tampilkan kartu bukti
+  - [x] 11.4 Tampilkan kartu bukti
     - `EvidenceCard` dan Sources AI Elements: pengirim/penyelenggara, subjek/judul, tanggal, cuplikan, dan link dengan `authuser` milik viewer.
     - _Requirements: 12.4_
-  - [ ] 11.5 Tulis test
+  - [x] 11.5 Tulis test
     - Mock model menjalankan rantai `search_projects` → `search_email` → `list_events`, dan output stream membawa data bukti.
     - Staff menargetkan orang lain → ditolak tanpa fetch. Jumlah panggilan Google dan langkah LLM per giliran tetap di bawah anggaran. Belum terhubung → hasil tool yang menjelaskan.
     - _Requirements: 12.4, 12.5, 12.7, 12.8_
