@@ -407,23 +407,23 @@ Catatan eksekusi:
     - Staff menargetkan orang lain → ditolak tanpa fetch. Jumlah panggilan Google dan langkah LLM per giliran tetap di bawah anggaran. Belum terhubung → hasil tool yang menjelaskan.
     - _Requirements: 12.4, 12.5, 12.7, 12.8_
 
-- [ ] 12. Update data lewat AI dengan konfirmasi
+- [x] 12. Update data lewat AI dengan konfirmasi
   - **Objective:** pengguna bisa update data lewat chat tanpa risiko penulisan otomatis.
   - **Demo:** staff menulis "update Indexim, kemarin sudah presentasi". AI memanggil `get_project` lalu mengusulkan stage Presentation dengan tanggal kemarin. Setelah disetujui, stage muncul di drawer project dan dashboard.
   - **Keputusan K12-1 sampai K12-6** (user, 2026-11-05) ada di `design.md`, bagian AI Design → Keputusan Task 12. MVP hanya punya `add_stage`. `log_activity` dan evidence dari AI masuk roadmap.
-  - [ ] 12.1 Buat tools tulis dengan approval
+  - [x] 12.1 Buat tools tulis dengan approval
     - `worker/ai/tools/write.ts`: `add_stage`, didaftarkan dengan `toolApproval: { add_stage: "user-approval" }` di `streamText` (AI SDK 7, sudah diverifikasi).
     - _Requirements: 13.1, 13.2_
-  - [ ] 12.2 Implementasikan eksekusi yang aman
+  - [x] 12.2 Implementasikan eksekusi yang aman
     - `execute` memakai `ServiceCtx` actor session dengan `source = "ai"` dan memanggil `addStage` dari Task 5 (policy, validasi, dan audit ada di service itu). Alur approval di server mengikuti K12-3 sampai K12-5. Error dikembalikan sebagai hasil terstruktur.
     - _Requirements: 13.4, 13.5, 13.6_
-  - [ ] 12.3 Bangun kartu approval
+  - [x] 12.3 Bangun kartu approval
     - `ApprovalCard` (K12-6) menampilkan project dari DB, stage, tanggal, alasan dari AI, dan peringatan kemungkinan duplikasi, dengan tombol Setujui dan Tolak lewat `addToolApprovalResponse`.
     - _Requirements: 13.3_
-  - [ ] 12.4 Tambahkan aturan prompt
+  - [x] 12.4 Tambahkan aturan prompt
     - Wajib memanggil `get_project` sebelum mengusulkan, sebut kemungkinan duplikasi, dan jangan ulangi usulan yang ditolak.
     - _Requirements: 13.7, 13.8_
-  - [ ] 12.5 Tulis test
+  - [x] 12.5 Tulis test
     - Tanpa approval → DB tidak berubah. Approve → stage dan audit (`source = ai`) tertulis. Approval yang sama dikirim dua kali → 409 dan stage hanya satu. Staff menyetujui usulan untuk project orang lain → ditolak. Usulan manager untuk project siapa pun → berhasil. Penolakan → tidak ada penulisan.
     - _Requirements: 13.2, 13.4, 13.5, 13.6_
 
