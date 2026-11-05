@@ -1,10 +1,15 @@
 import { formatTanggal } from "@shared/format";
 import { ACTIVITY_TYPE_LABELS, ACTIVITY_TYPES } from "@shared/schemas/activity";
+import type { ActivityView } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { z } from "zod";
+import {
+  ActivityDeleteDialog,
+  ActivityEditDialog,
+} from "@/components/activity-edit-dialog";
 import { ActivityQuickAdd } from "@/components/activity-quick-add";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
@@ -56,6 +61,8 @@ function ActivitiesPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [editing, setEditing] = useState<ActivityView | null>(null);
+  const [deleting, setDeleting] = useState<ActivityView | null>(null);
 
   const activities = useQuery(activitiesQueryOptions(search));
   const personnel = useQuery(personnelQueryOptions(false));
@@ -177,6 +184,7 @@ function ActivitiesPage() {
             <TableHead>Project</TableHead>
             <TableHead>Ringkasan</TableHead>
             <TableHead>Bukti</TableHead>
+            <TableHead className="w-24" />
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -211,6 +219,28 @@ function ActivitiesPage() {
                   ) : null,
                 )}
               </TableCell>
+              <TableCell>
+                {activity.can_edit ? (
+                  <div className="flex justify-end gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Ubah aktivitas"
+                      onClick={() => setEditing(activity)}
+                    >
+                      <Pencil />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Hapus aktivitas"
+                      onClick={() => setDeleting(activity)}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </div>
+                ) : null}
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -233,6 +263,23 @@ function ActivitiesPage() {
           <ActivityQuickAdd onDone={() => setQuickAddOpen(false)} />
         </DialogContent>
       </Dialog>
+
+      {editing ? (
+        <ActivityEditDialog
+          activity={editing}
+          open
+          onOpenChange={(open) => {
+            if (!open) setEditing(null);
+          }}
+        />
+      ) : null}
+
+      {deleting ? (
+        <ActivityDeleteDialog
+          activity={deleting}
+          onClose={() => setDeleting(null)}
+        />
+      ) : null}
     </div>
   );
 }

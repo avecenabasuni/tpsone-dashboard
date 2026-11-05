@@ -6,8 +6,12 @@ import type {
   ProjectStageView,
 } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import {
+  ActivityDeleteDialog,
+  ActivityEditDialog,
+} from "@/components/activity-edit-dialog";
 import { ActivityQuickAdd } from "@/components/activity-quick-add";
 import { AgingCell } from "@/components/aging-cell";
 import { BundleBadge, ProductBadge } from "@/components/product-badge";
@@ -248,6 +252,9 @@ function StageEntry({ stage }: { stage: ProjectStageView }) {
 }
 
 function ActivityEntry({ activity }: { activity: ActivityView }) {
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
   return (
     <div className="flex flex-col gap-1 rounded-md border p-3">
       <div className="flex items-center justify-between gap-2 text-xs">
@@ -256,10 +263,47 @@ function ActivityEntry({ activity }: { activity: ActivityView }) {
           {activity.personnel.short_name}
           {activity.source === "ai" ? " · AI" : ""}
         </span>
-        <span className="text-muted-foreground tabular-nums">
-          {formatTanggal(activity.date)}
-        </span>
+        <div className="flex items-center gap-1">
+          <span className="text-muted-foreground tabular-nums">
+            {formatTanggal(activity.date)}
+          </span>
+          {activity.can_edit ? (
+            <>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Ubah aktivitas"
+                onClick={() => setEditing(true)}
+              >
+                <Pencil />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Hapus aktivitas"
+                onClick={() => setDeleting(true)}
+              >
+                <Trash2 />
+              </Button>
+            </>
+          ) : null}
+        </div>
       </div>
+      {editing ? (
+        <ActivityEditDialog
+          activity={activity}
+          open
+          onOpenChange={(open) => {
+            if (!open) setEditing(false);
+          }}
+        />
+      ) : null}
+      {deleting ? (
+        <ActivityDeleteDialog
+          activity={activity}
+          onClose={() => setDeleting(false)}
+        />
+      ) : null}
       <p className="whitespace-pre-wrap text-sm">{activity.summary}</p>
       {activity.evidence.length > 0 ? (
         <ul className="flex flex-col gap-0.5 text-xs">
