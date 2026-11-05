@@ -324,35 +324,35 @@ Catatan eksekusi:
     - Fixture dataset dengan angka yang diketahui. Cocokkan setiap KPI, breakdown, rekap sertifikasi, selisih bulan, dan data di batas bulan Asia/Jakarta (contoh event tanggal `2026-05-31` dan `2026-06-01`).
     - _Requirements: 9.2, 9.4, 9.6, 9.8, 9.11_
 
-- [ ] 9. Connect Google Workspace
+- [x] 9. Connect Google Workspace
   - **Objective:** pengguna bisa menghubungkan Gmail dan Calendar miliknya, dan server bisa membacanya dengan aman.
   - **Demo:** manager menekan Connect, lalu "Tes koneksi" menampilkan email CC dari staff dan event kalender staff.
-  - [ ] 9.1 Buat alur connect
+  - [x] 9.1 Buat alur connect
     - Tombol "Hubungkan Google Workspace" memanggil `authClient.linkSocial` dengan scope `gmail.readonly` dan `calendar.readonly`, `accessType: "offline"`, dan `prompt: "consent"` **[VERIFY]**. Pastikan `allowDifferentEmails` tetap `false`.
     - **[USER]** Minta user menambahkan scope `gmail.readonly` dan `calendar.readonly` di Google Auth Platform → Data Access jika belum ada.
     - _Requirements: 10.1, 10.2, 10.3_
-  - [ ] 9.2 Kelola token
+  - [x] 9.2 Kelola token
     - `worker/google/token.ts`: ambil access token lewat `auth.api.getAccessToken` (auto-refresh). Petakan `invalid_grant` atau 401 ke `google_reconnect_required`.
     - _Requirements: 10.4, 10.6_
-  - [ ] 9.3 Buat client Gmail
+  - [x] 9.3 Buat client Gmail
     - `worker/google/gmail.ts`: `searchMessages`, `getMessageMetadata` (paralel, maks 8), dan `readMessage` (text/plain atau HTML yang dibersihkan dengan `HTMLRewriter`, decode base64url, potong 3.000 karakter). Respons divalidasi dengan zod.
     - _Requirements: 10.7, 12.2, 12.3_
-  - [ ] 9.4 Buat client Calendar
+  - [x] 9.4 Buat client Calendar
     - `worker/google/calendar.ts` berisi `listEvents`. Petakan 403/404 pada kalender orang lain ke pesan "belum di-share".
     - _Requirements: 10.7, 10.11_
-  - [ ] 9.5 Tegakkan aturan scope
+  - [x] 9.5 Tegakkan aturan scope
     - `worker/google/scope.ts` memakai `canReadCalendarOf` dan `canFilterMailboxBy` dari `policy.ts`. Staff: hanya diri sendiri. Manager: diri sendiri dan personnel aktif. Target tidak valid ditolak sebelum memanggil Google.
     - _Requirements: 10.8, 10.9, 10.10_
-  - [ ] 9.6 Buat pembuat link bukti
+  - [x] 9.6 Buat pembuat link bukti
     - `worker/google/links.ts`: link Gmail `rfc822msgid` dengan `authuser` viewer (Message-ID tanpa `<>`, di-encode) dan link event dengan `authuser`.
     - _Requirements: 12.4_
-  - [ ] 9.7 Tampilkan status koneksi
+  - [x] 9.7 Tampilkan status koneksi
     - `GET /api/google/status`. `GoogleConnectionCard` di Profil Saya dan Settings, ditambah `ReconnectBanner` global jika status `reconnect_required`.
     - _Requirements: 10.5, 10.6_
-  - [ ] 9.8 Buat fitur tes koneksi
+  - [x] 9.8 Buat fitur tes koneksi
     - `POST /api/google/test` mengembalikan 5 email terbaru dan 5 event terdekat. UI menampilkan hasilnya dalam daftar ringkas.
     - _Requirements: 10.12_
-  - [ ] 9.9 Tulis test
+  - [x] 9.9 Tulis test
     - Fetch di-mock dengan fixture JSON: parsing metadata, pemilihan bagian MIME, pembersihan HTML, pemotongan body, pembuatan link, pemetaan error `invalid_grant`/401/403/404.
     - Scope: staff menargetkan kalender orang lain → ditolak tanpa fetch, manager menargetkan personnel aktif → diizinkan, email asing → ditolak.
     - _Requirements: 10.6, 10.8, 10.9, 10.10, 10.11, 12.3, 12.4_
