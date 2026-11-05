@@ -292,6 +292,7 @@ Semua route di bawah `/api`. Kolom akses merujuk ke Authorization Matrix.
 | GET                 | `/settings`                                                     | login                   | Settings non-rahasia (ambang, model aktif)              |
 | PATCH               | `/settings`                                                     | admin                   |                                                         |
 | GET                 | `/settings/ai-models`                                           | admin                   | Proxy ke daftar model OpenRouter yang mendukung tools   |
+| GET                 | `/settings/ai-usage?month=`                                     | admin                   | Biaya AI per orang (default bulan berjalan Jakarta)     |
 | GET                 | `/google/status`                                                | login                   | `not_connected`, `connected`, atau `reconnect_required` |
 | POST                | `/google/test`                                                  | login                   | 5 email + 5 event                                       |
 | POST                | `/chat`                                                         | login                   | UI message stream                                       |
@@ -476,7 +477,7 @@ Total Score BANT tidak disimpan. Nilainya dihitung sebagai jumlah empat kolom BA
 
 | Key              | Default                  | Keterangan                         |
 | ---------------- | ------------------------ | ---------------------------------- |
-| `ai_model`       | diisi admin saat Task 10 | ID model OpenRouter                |
+| `ai_model`       | null (dipilih admin)     | ID model OpenRouter                |
 | `ai_daily_limit` | 50                       | pesan user per orang per hari      |
 | `ai_zdr_only`    | false                    | hanya endpoint zero data retention |
 | `stale_days`     | 14                       | ambang project basi                |
@@ -486,7 +487,9 @@ Total Score BANT tidak disimpan. Nilainya dihitung sebagai jumlah empat kolom BA
 
 **`chat_messages`**: id, thread_id FK, role, parts_json (format `UIMessage` AI SDK), created_at.
 
-**`ai_usage`**: id, personnel_id, thread_id, model, input_tokens, output_tokens, cost_usd (real), at.
+**`ai_usage`**: id, personnel_id, thread_id, model, input_tokens, output_tokens, cost_usd (real), at. `thread_id` tanpa FK, supaya riwayat biaya tetap ada setelah thread dihapus.
+
+Chat bukan data bisnis, jadi `chat_threads` dan `chat_messages` tidak dicatat di `audit_log`. Hapus thread berarti hard delete thread dan pesannya.
 
 ### Index
 
@@ -644,14 +647,17 @@ Di tampilan, project basi disebut **Perlu diupdate**. Kata "basi" tidak dipakai 
 ### Endpoint `/api/chat`
 
 1. `withSession` memastikan actor valid.
-2. Hitung pesan user milik actor hari ini (Asia/Jakarta). Jika ≥ `ai_daily_limit`, balas 429.
-3. Client hanya mengirim `thread_id` dan pesan terakhir (`prepareSendMessagesRequest` di `useChat`). Server memuat riwayat dari D1 (maks 20 pesan terakhir), sehingga client tidak bisa memalsukan riwayat atau hasil tool.
-4. Susun system prompt dan tools sesuai actor, lalu jalankan `streamText`:
+2. Jika `ai_model` belum dipilih admin (null), balas 409 `conflict` "Model AI belum dipilih. Admin perlu memilihnya di Settings > AI." Tidak ada model default.
+3. Hitung pesan user di thread milik actor dengan `created_at` di [awal hari Jakarta, awal hari berikutnya) dari `ctx.now`. Jika ≥ `ai_daily_limit`, balas 429.
+4. Client hanya mengirim `thread_id` dan pesan terakhir (`prepareSendMessagesRequest` di `useChat`). Server memuat riwayat dari D1 (maks 20 pesan terakhir), sehingga client tidak bisa memalsukan riwayat atau hasil tool.
+   - `thread_id` adalah UUID yang dibuat client (`id` dari `useChat`). Jika thread belum ada, server membuatnya dengan pemilik actor dan judul 60 karakter pertama pesan. Jika thread milik orang lain, server membalas 403 (`canAccessThread` di `policy.ts`, hanya pemilik, termasuk untuk admin dan manager).
+   - Pesan user disimpan sebelum streaming, supaya ikut dihitung di batas harian dan tetap ada jika OpenRouter gagal.
+5. Susun system prompt dan tools sesuai actor, lalu jalankan `streamText`:
    - `model: openrouter(settings.ai_model)`
    - `stopWhen: stepCountIs(8)`
    - `toolApproval: { log_activity: "user-approval", add_stage: "user-approval" }`
    - provider options OpenRouter: `provider: { data_collection: "deny" }`, ditambah ZDR jika `ai_zdr_only` aktif, dan usage accounting supaya biaya tercatat. Nama parameter persisnya diverifikasi di dokumentasi OpenRouter saat Task 10.
-5. Kembalikan UI message stream. Saat selesai (`onFinish`), simpan pesan ke `chat_messages` dan biaya ke `ai_usage`.
+6. Kembalikan UI message stream. Saat selesai (`onFinish`), simpan pesan assistant ke `chat_messages` dan biaya ke `ai_usage` dalam satu `db.batch()` yang dibungkus `executionCtx.waitUntil`. Stream dikonsumsi sampai habis di server supaya `onFinish` tetap jalan walaupun client putus.
 
 Respons approval dari client (Setujui atau Tolak) dikirim lewat API `useChat` untuk tool approval (di AI SDK v6 bernama `addToolApprovalResponse`, nama di v7 diverifikasi saat Task 12). Server melanjutkan percakapan dari riwayat yang tersimpan.
 
@@ -711,7 +717,7 @@ Total subrequest terburuk sekitar 8 + 24 = 32, di bawah batas 50 pada Workers Fr
 ### Pemilih model dan biaya
 
 - `GET /api/settings/ai-models` meneruskan request ke `GET https://openrouter.ai/api/v1/models?supported_parameters=tools`, lalu mengembalikan id, nama, context length, dan harga prompt/completion. Hasilnya di-cache dengan Cache API selama 1 jam.
-- Biaya per giliran diambil dari usage OpenRouter dan disimpan di `ai_usage`. Admin bisa melihat total per orang di Settings > AI.
+- Biaya per giliran diambil dari usage OpenRouter dan disimpan di `ai_usage`. Admin bisa melihat total per orang di Settings > AI lewat `GET /api/settings/ai-usage`.
 - README menyarankan memasang credit limit pada API key di dashboard OpenRouter sebagai pengaman kedua.
 
 ## Google Integration
@@ -719,10 +725,20 @@ Total subrequest terburuk sekitar 8 + 24 = 32, di bawah batas 50 pada Workers Fr
 ### OAuth
 
 - **Login:** Better Auth Google provider dengan `hd: "berca.co.id"` (ditegakkan dari klaim ID token di server), `prompt: "select_account"`, dan scope `openid email profile`.
-- **Connect:** `authClient.linkSocial({ provider: "google", scopes: [".../gmail.readonly", ".../calendar.readonly"] })` dengan `accessType: "offline"` dan `prompt: "consent"` supaya Google selalu memberi refresh token. Better Auth secara default mengirim `include_granted_scopes=true`.
+- **Connect:** `authClient.linkSocial({ provider: "google", scopes: [".../gmail.readonly", ".../calendar.readonly"], additionalParams: { access_type: "offline", prompt: "consent" }, callbackURL: "/profile", errorCallbackURL: "/profile" })` supaya Google selalu memberi refresh token. Better Auth secara default mengirim `include_granted_scopes=true`. `access_type` dan `prompt` dikirim lewat `additionalParams` (Better Auth menulisnya sesudah `prompt` provider, sehingga `select_account` tertimpa), bukan di konfigurasi provider, supaya login tetap `select_account` tanpa layar consent (keputusan user, 2026-11-05).
+- **Scope tersimpan:** callback link menggabungkan scope ke baris `account` Google yang sama (dipisah koma). Login biasa tidak mengubah `scope` dan tidak menghapus refresh token.
 - **Akun berbeda:** `accountLinking.allowDifferentEmails` tetap `false`, sehingga akun Google dengan email lain ditolak.
 - **Token:** `account.encryptOAuthTokens: true`. Enkripsi memakai `BETTER_AUTH_SECRET`, jadi mengganti secret tersebut membuat semua user harus reconnect.
-- **Akses token:** `auth.api.getAccessToken({ providerId: "google", userId })` me-refresh otomatis. Error `invalid_grant` atau 401 dipetakan ke `google_reconnect_required`.
+- **Akses token:** `auth.api.getAccessToken({ providerId: "google", userId })` me-refresh otomatis. Saat refresh gagal (termasuk `invalid_grant`), Better Auth 1.7 melempar `APIError` ber-code `FAILED_TO_GET_ACCESS_TOKEN`. Code itu dan balasan 401 dari Google API dipetakan ke `google_reconnect_required`. `ACCOUNT_NOT_FOUND` berarti belum terhubung.
+- **Status koneksi** (keputusan user, 2026-11-05) diturunkan dari baris `account` Google milik user, tanpa kolom atau tabel baru:
+
+  | Kondisi                                                                       | Status               |
+  | ----------------------------------------------------------------------------- | -------------------- |
+  | Tidak ada baris, atau `scope` tidak memuat `gmail.readonly` dan `calendar.readonly` | `not_connected`      |
+  | Scope lengkap, `refresh_token` null                                           | `reconnect_required` |
+  | Selain itu                                                                    | `connected`          |
+
+  Saat token dinyatakan mati, `worker/google/token.ts` mengosongkan `access_token`, `refresh_token`, dan `access_token_expires_at` di baris itu. Status tetap `reconnect_required` sampai user connect ulang, karena connect memakai `prompt=consent` sehingga refresh token baru tersimpan. Konsekuensinya, gangguan jaringan saat refresh juga membuat user perlu reconnect. Ini diterima untuk MVP.
 - **User type Internal:** project Google Cloud `tpsone-dashboard` (ID `tpsone-dashboard-513610`) berada di bawah organisasi berca.co.id dengan user type Internal. Google hanya mengizinkan akun di organisasi, refresh token tidak hangus mingguan, dan scope Gmail tidak butuh verifikasi Google. Cek `hd` dan allowlist `personnel` tetap dipertahankan karena Internal mencakup semua karyawan dan semua domain di organisasi, serta sebagai pengaman jika user type diubah. Reconnect tetap dibutuhkan jika token dicabut oleh user atau admin. Lihat `docs/IT-NOTES.md`.
 
 ### Allowlist di hooks Better Auth
@@ -775,7 +791,10 @@ Batas keamanan sebenarnya adalah mailbox yang diakses (token milik actor), bukan
 | Data tidak ditemukan atau sudah dihapus                   | 404 `not_found`                                                         | Empty state atau toast                          |
 | Konflik (stage duplikat, close eksklusif, rename bentrok) | 409 `conflict`                                                          | Pesan spesifik + saran tindakan                 |
 | Batas AI harian                                           | 429 `rate_limited`                                                      | Pesan di panel chat                             |
+| Google belum terhubung                                    | 409 `conflict` di `/google/test`, hasil tool `google_not_connected` di chat | Card koneksi + saran menghubungkan akun     |
 | Google perlu reconnect                                    | `google_reconnect_required` (409 di `/google/test`, hasil tool di chat) | Banner global + tombol Reconnect                |
+| Google atau OpenRouter membalas error lain (route)        | 502 `upstream_error`                                                    | Toast umum                                      |
+| Model AI belum dipilih admin                              | 409 `conflict` di `/chat`                                               | Pesan di panel chat yang mengarah ke Settings > AI |
 | OpenRouter gagal atau timeout                             | error part di stream, `upstream_error`                                  | Pesan error di chat, riwayat tetap ada          |
 | Error tak terduga                                         | 500 + `requestId`                                                       | Toast umum. Detail hanya di log server          |
 | Worker melewati batas CPU (Error 1102)                    | platform                                                                | Dicatat di observability. Lihat Platform Limits |
