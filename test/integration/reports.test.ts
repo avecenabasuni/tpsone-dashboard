@@ -1,8 +1,15 @@
+import { env } from "cloudflare:workers";
+import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { addDays } from "../../shared/dates";
 import type { ReportSummary } from "../../shared/types";
+import { getDb, schema } from "../../worker/db/client";
 import { api, type ErrorBody, readJson } from "../helpers/api";
-import { createTestActor, type TestActor } from "../helpers/create-test-actor";
+import {
+  createTestActor,
+  setPersonnelActive,
+  type TestActor,
+} from "../helpers/create-test-actor";
 import {
   addStage,
   createCustomerFor,
@@ -436,5 +443,61 @@ describe("GET /api/reports/summary untuk satu TPS", () => {
     expect(response.status).toBe(400);
     const body = await readJson<ErrorBody>(response);
     expect(body.error.fields).toHaveProperty("month");
+  });
+});
+
+describe("GET /api/reports/summary: batas created_at dan Management View", () => {
+  it("Projects Handled memakai batas created_at Asia/Jakarta", async () => {
+    const staff = await createTestActor({ role: "staff" });
+    const productId = await insertProduct();
+    await assignProducts(staff.actor.personnelId, [productId]);
+    const lastMinuteMay = await createProjectFor(staff, [productId]);
+    const firstMinuteJune = await createProjectFor(staff, [productId]);
+    const db = getDb(env);
+    // 2026-05-31 23:59:59 WIB
+    await db
+      .update(schema.projects)
+      .set({ createdAt: Date.parse("2026-05-31T16:59:59.000Z") })
+      .where(eq(schema.projects.id, lastMinuteMay));
+    // 2026-06-01 00:00:00 WIB
+    await db
+      .update(schema.projects)
+      .set({ createdAt: Date.parse("2026-05-31T17:00:00.000Z") })
+      .where(eq(schema.projects.id, firstMinuteJune));
+
+    const tps = staff.actor.personnelId;
+    const may = await summary(staff, `month=2026-05&tps=${tps}`);
+    const june = await summary(staff, `month=2026-06&tps=${tps}`);
+    expect(may.kpi.projects_handled).toBe(1);
+    expect(june.kpi.projects_handled).toBe(1);
+  });
+
+  it("Management View memuat personnel nonaktif hanya jika punya data di periode", async () => {
+    const viewer = await createTestActor({ role: "manager" });
+    const staff = await createTestActor({ role: "staff" });
+    const productId = await insertProduct();
+    await assignProducts(staff.actor.personnelId, [productId]);
+    const projectId = await createProjectFor(staff, [productId]);
+    const stage = await addStage(staff, projectId, {
+      stage: "presentation",
+      date: "2026-03-10",
+    });
+    expect(stage.ok).toBe(true);
+    await setPersonnelActive(staff, false);
+
+    const march = await summary(viewer, "month=2026-03");
+    const row = march.breakdown.rows.find(
+      (item) => item.personnel.id === staff.actor.personnelId,
+    );
+    expect(row?.personnel.active).toBe(false);
+    expect(row?.projects_handled).toBe(1);
+    expect(row?.stages.presentation).toBe(1);
+
+    const february = await summary(viewer, "month=2026-02");
+    expect(
+      february.breakdown.rows.some(
+        (item) => item.personnel.id === staff.actor.personnelId,
+      ),
+    ).toBe(false);
   });
 });
