@@ -138,6 +138,9 @@ export default function ChatPanel({ open, onOpenChange }: ChatPanelProps) {
       queryClient.invalidateQueries({
         queryKey: queryKeys.chat.thread(threadId),
       }),
+      // Tool Google bisa mendapati token mati (401) dan mengosongkannya di
+      // server. Status dibaca ulang supaya banner reconnect langsung muncul.
+      queryClient.invalidateQueries({ queryKey: queryKeys.google.status }),
     ]);
   }
 
