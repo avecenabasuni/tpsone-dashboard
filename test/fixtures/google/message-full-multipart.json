@@ -1,0 +1,69 @@
+{
+  "id": "m2",
+  "threadId": "t2",
+  "internalDate": "1780279200000",
+  "payload": {
+    "mimeType": "multipart/mixed",
+    "headers": [
+      {
+        "name": "from",
+        "value": "Virgo <virgo@berca.co.id>"
+      },
+      {
+        "name": "To",
+        "value": "customer@indexim.co.id"
+      },
+      {
+        "name": "CC",
+        "value": "rizki.ardiansyah@berca.co.id"
+      },
+      {
+        "name": "Subject",
+        "value": "Jadwal POC Veeam"
+      },
+      {
+        "name": "Date",
+        "value": "Mon, 1 Jun 2026 09:00:00 +0700"
+      },
+      {
+        "name": "message-id",
+        "value": "<CAF=abc+1@mail.gmail.com>"
+      }
+    ],
+    "body": {
+      "size": 0
+    },
+    "parts": [
+      {
+        "mimeType": "multipart/alternative",
+        "filename": "",
+        "body": {
+          "size": 0
+        },
+        "parts": [
+          {
+            "mimeType": "text/plain",
+            "filename": "",
+            "body": {
+              "data": "SmFkd2FsIFBPQyBWZWVhbSDigJQgU2VuaW4KVGVyaW1hIGthc2loLg"
+            }
+          },
+          {
+            "mimeType": "text/html",
+            "filename": "",
+            "body": {
+              "data": "PHA-SFRNTCA8Yj50aWRhayBkaXBha2FpPC9iPjwvcD4"
+            }
+          }
+        ]
+      },
+      {
+        "mimeType": "text/plain",
+        "filename": "lampiran.txt",
+        "body": {
+          "data": "bGFtcGlyYW4"
+        }
+      }
+    ]
+  }
+}

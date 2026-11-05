@@ -1,0 +1,34 @@
+{
+  "id": "m1",
+  "threadId": "t1",
+  "internalDate": "1780279200000",
+  "snippet": "Halo, jadwal POC Veeam hari Senin",
+  "payload": {
+    "headers": [
+      {
+        "name": "from",
+        "value": "Virgo <virgo@berca.co.id>"
+      },
+      {
+        "name": "To",
+        "value": "customer@indexim.co.id"
+      },
+      {
+        "name": "CC",
+        "value": "rizki.ardiansyah@berca.co.id"
+      },
+      {
+        "name": "Subject",
+        "value": "Jadwal POC Veeam"
+      },
+      {
+        "name": "Date",
+        "value": "Mon, 1 Jun 2026 09:00:00 +0700"
+      },
+      {
+        "name": "message-id",
+        "value": "<CAF=abc+1@mail.gmail.com>"
+      }
+    ]
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "items": [
+    {
+      "id": "e1",
+      "summary": "POC Veeam Indexim",
+      "start": {
+        "dateTime": "2026-06-02T09:00:00+07:00"
+      },
+      "end": {
+        "dateTime": "2026-06-02T11:00:00+07:00"
+      },
+      "location": "Kantor Indexim",
+      "organizer": {
+        "email": "virgo@berca.co.id"
+      },
+      "attendees": [
+        {
+          "email": "rizki.ardiansyah@berca.co.id",
+          "responseStatus": "accepted"
+        },
+        {
+          "displayName": "Tanpa email"
+        }
+      ],
+      "htmlLink": "https://www.google.com/calendar/event?eid=YWJjMTIz"
+    },
+    {
+      "id": "e2",
+      "start": {
+        "date": "2026-06-03"
+      },
+      "end": {
+        "date": "2026-06-04"
+      },
+      "htmlLink": "https://www.google.com/calendar/event?eid=ZGVm"
+    }
+  ]
+}

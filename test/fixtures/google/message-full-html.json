@@ -1,0 +1,37 @@
+{
+  "id": "m3",
+  "threadId": "t3",
+  "internalDate": "1780279200000",
+  "payload": {
+    "mimeType": "text/html",
+    "headers": [
+      {
+        "name": "from",
+        "value": "Virgo <virgo@berca.co.id>"
+      },
+      {
+        "name": "To",
+        "value": "customer@indexim.co.id"
+      },
+      {
+        "name": "CC",
+        "value": "rizki.ardiansyah@berca.co.id"
+      },
+      {
+        "name": "Subject",
+        "value": "Jadwal POC Veeam"
+      },
+      {
+        "name": "Date",
+        "value": "Mon, 1 Jun 2026 09:00:00 +0700"
+      },
+      {
+        "name": "message-id",
+        "value": "<CAF=abc+1@mail.gmail.com>"
+      }
+    ],
+    "body": {
+      "data": "PGh0bWw-PGhlYWQ-PHRpdGxlPkp1ZHVsPC90aXRsZT48L2hlYWQ-PGJvZHk-PHN0eWxlPnB7Y29sb3I6cmVkfTwvc3R5bGU-PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0PjxkaXY-SGFsbyAmYW1wOyBzZWxhbWF0PC9kaXY-PHA-QmFyaXMgICBkdWE8YnI-YmFyaXMgdGlnYTwvcD48L2JvZHk-PC9odG1sPg"
+    }
+  }
+}
