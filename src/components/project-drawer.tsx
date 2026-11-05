@@ -200,7 +200,7 @@ function ProjectTimeline({ project }: { project: ProjectDetailView }) {
     <section className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-medium">Timeline</h3>
-        {adding ? null : (
+        {adding || !project.can_edit ? null : (
           <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
             <Plus />
             Catat aktivitas
