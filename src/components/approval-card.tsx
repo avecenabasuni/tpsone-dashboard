@@ -87,6 +87,7 @@ function ApprovalDetail({
           project={project.data}
           stageKey={input.stage}
           stageLabel={stageLabel}
+          showWarnings={part.state === "approval-requested"}
         />
       )}
 
@@ -130,12 +131,15 @@ type ProjectSummaryProps = {
   };
   stageKey: StageKey;
   stageLabel: string;
+  /** Peringatan hanya relevan saat usulan masih menunggu keputusan. */
+  showWarnings: boolean;
 };
 
 function ProjectSummary({
   project,
   stageKey,
   stageLabel,
+  showWarnings,
 }: ProjectSummaryProps) {
   const duplicate = project.stages.find((s) => s.stage === stageKey);
   const warnings: string[] = [];
@@ -178,11 +182,13 @@ function ProjectSummary({
           ))}
         </ul>
       ) : null}
-      {warnings.map((warning) => (
-        <Alert key={warning} variant="destructive">
-          <AlertDescription>{warning}</AlertDescription>
-        </Alert>
-      ))}
+      {showWarnings
+        ? warnings.map((warning) => (
+            <Alert key={warning} variant="destructive">
+              <AlertDescription>{warning}</AlertDescription>
+            </Alert>
+          ))
+        : null}
     </div>
   );
 }
