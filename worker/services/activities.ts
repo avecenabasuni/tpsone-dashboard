@@ -13,10 +13,11 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { todayJakarta } from "../../shared/dates";
-import type {
-  ActivityCreateInput,
-  ActivityListQuery,
-  ActivityUpdateInput,
+import {
+  ACTIVITY_LIST_LIMIT,
+  type ActivityCreateInput,
+  type ActivityListQuery,
+  type ActivityUpdateInput,
 } from "../../shared/schemas/activity";
 import type { ActivityView, EvidenceView } from "../../shared/types";
 import { chunkRows } from "../db/bulk";
@@ -33,9 +34,6 @@ import type { ServiceCtx } from "./context";
 const { activities, customers, evidence, personnel, projects } = schema;
 
 type Statements = [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]];
-
-/** Batas baris daftar aktivitas dalam satu respons. */
-export const ACTIVITY_LIST_LIMIT = 200;
 
 const AUDIT_ENTITY = "activity";
 

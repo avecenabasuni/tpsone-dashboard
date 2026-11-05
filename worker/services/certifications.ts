@@ -14,6 +14,7 @@ import type { ZodError } from "zod";
 import { addDays, todayJakarta } from "../../shared/dates";
 import { EXPIRY_WARN_DAYS, expiryStatus } from "../../shared/expiry";
 import {
+  CERTIFICATION_LIST_LIMIT,
   type CertificationCreateInput,
   type CertificationListQuery,
   type CertificationUpdateInput,
@@ -32,9 +33,6 @@ const { certifications, personnel, products } = schema;
 type Statements = [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]];
 
 const AUDIT_ENTITY = "certification";
-
-/** Batas baris daftar dalam satu respons. */
-export const CERTIFICATION_LIST_LIMIT = 200;
 
 /** Batas penerbit yang disarankan. */
 export const ISSUER_SUGGESTION_LIMIT = 100;

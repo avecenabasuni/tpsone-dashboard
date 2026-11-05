@@ -2,6 +2,7 @@ import { EXPIRY_LABELS, EXPIRY_STATUSES } from "@shared/expiry";
 import { formatTanggal } from "@shared/format";
 import {
   CERTIFICATION_KINDS,
+  CERTIFICATION_LIST_LIMIT,
   CERTIFICATION_STATUSES,
   KIND_LABELS,
   STATUS_LABELS,
@@ -235,6 +236,13 @@ function CertificationsPage() {
           ))}
         </TableBody>
       </Table>
+
+      {list.isSuccess && list.data.items.length >= CERTIFICATION_LIST_LIMIT ? (
+        <p className="text-muted-foreground text-sm">
+          Menampilkan {CERTIFICATION_LIST_LIMIT} data terbaru. Persempit filter
+          untuk melihat data yang lebih lama.
+        </p>
+      ) : null}
 
       {list.isSuccess && list.data.items.length === 0 ? (
         <p className="text-muted-foreground text-sm">

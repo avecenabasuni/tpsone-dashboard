@@ -26,6 +26,9 @@ export const ACTIVITY_TYPE_LABELS: Record<ActivityType, string> = {
   other: "Lainnya",
 };
 
+/** Batas baris daftar aktivitas dalam satu respons (tanpa pagination). */
+export const ACTIVITY_LIST_LIMIT = 200;
+
 /** Batas jumlah link bukti manual per aktivitas. */
 export const MAX_EVIDENCE_LINKS = 5;
 

@@ -48,6 +48,9 @@ export const FINISHED_STATUSES: readonly CertificationStatus[] = [
   "failed",
 ];
 
+/** Batas baris daftar training/sertifikasi dalam satu respons (tanpa pagination). */
+export const CERTIFICATION_LIST_LIMIT = 200;
+
 export const ISSUER_MAX = 100;
 export const NAME_MAX = 200;
 

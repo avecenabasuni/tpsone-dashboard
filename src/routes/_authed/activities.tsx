@@ -1,5 +1,9 @@
 import { formatTanggal } from "@shared/format";
-import { ACTIVITY_TYPE_LABELS, ACTIVITY_TYPES } from "@shared/schemas/activity";
+import {
+  ACTIVITY_LIST_LIMIT,
+  ACTIVITY_TYPE_LABELS,
+  ACTIVITY_TYPES,
+} from "@shared/schemas/activity";
 import type { ActivityView } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
@@ -245,6 +249,14 @@ function ActivitiesPage() {
           ))}
         </TableBody>
       </Table>
+
+      {activities.isSuccess &&
+      activities.data.items.length >= ACTIVITY_LIST_LIMIT ? (
+        <p className="text-muted-foreground text-sm">
+          Menampilkan {ACTIVITY_LIST_LIMIT} aktivitas terbaru. Persempit filter
+          tanggal untuk melihat data yang lebih lama.
+        </p>
+      ) : null}
 
       {activities.isSuccess && activities.data.items.length === 0 ? (
         <p className="text-muted-foreground text-sm">
