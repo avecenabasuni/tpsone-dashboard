@@ -60,15 +60,17 @@ describe("PATCH /api/settings", () => {
     });
 
     expect(response.status).toBe(200);
-    expect(await readJson<SettingsView>(response)).toEqual({
+    // Admin menerima bagian AI juga (default selama belum diubah).
+    const expected = {
       stale_days: 21,
       poc_warn_days: 45,
-    });
+      ai_model: null,
+      ai_daily_limit: 50,
+      ai_zdr_only: false,
+    };
+    expect(await readJson<SettingsView>(response)).toEqual(expected);
     const reread = await api("GET", "/settings", { cookie: admin.cookie });
-    expect(await readJson<SettingsView>(reread)).toEqual({
-      stale_days: 21,
-      poc_warn_days: 45,
-    });
+    expect(await readJson<SettingsView>(reread)).toEqual(expected);
   });
 
   it("admin yang ber-role staff juga diizinkan", async () => {
