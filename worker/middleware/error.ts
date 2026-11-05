@@ -1,3 +1,4 @@
+import { DrizzleQueryError } from "drizzle-orm/errors";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { ZodError } from "zod";
@@ -32,6 +33,19 @@ const HTTP_ERROR_BY_STATUS: Record<number, [AppErrorCode, string]> = {
   409: ["conflict", "Terjadi konflik data"],
   429: ["rate_limited", "Terlalu banyak permintaan"],
 };
+
+/**
+ * Pesan error untuk log. `DrizzleQueryError` menaruh SQL dan parameter query
+ * (bisa berisi teks chat atau data pengguna) di `message`, jadi yang dicatat
+ * hanya pesan penyebabnya dari D1.
+ */
+function logMessage(err: Error): string {
+  if (err instanceof DrizzleQueryError) {
+    const cause = err.cause instanceof Error ? err.cause.message : "unknown";
+    return `${err.name}: ${cause}`;
+  }
+  return err.message;
+}
 
 /**
  * Memetakan error ke format standar. `AppError` dan `ZodError` menjadi respons
@@ -80,7 +94,7 @@ export function onError(err: Error, c: Context): Response {
       requestId,
       path: c.req.path,
       method: c.req.method,
-      message: err.message,
+      message: logMessage(err),
     }),
   );
 
