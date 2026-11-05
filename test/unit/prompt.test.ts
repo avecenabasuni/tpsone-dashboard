@@ -53,6 +53,16 @@ describe("buildSystemPrompt", () => {
     expect(prompt).toContain("google_not_connected");
   });
 
+  it("memuat aturan usulan stage di bagian Mengubah data (Task 12.4)", () => {
+    const start = prompt.indexOf("## Mengubah data");
+    const end = prompt.indexOf("## Email dan kalender");
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    const section = prompt.slice(start, end);
+    expect(section).toContain("add_stage");
+    expect(section).toContain("get_project");
+  });
+
   it("tidak memuat aturan approval (Task 12)", () => {
     expect(prompt).not.toContain("get_project dan periksa");
   });
