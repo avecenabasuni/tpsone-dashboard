@@ -509,7 +509,7 @@ export function ReportView({
               </CardHeader>
               <CardContent className="flex flex-col gap-4">
                 <AttentionList
-                  title="Project basi"
+                  title="Perlu diupdate"
                   items={report.attention.stale}
                   unit="hari"
                 />
