@@ -6,7 +6,12 @@
 // sesi `useChat` sendiri yang di-mount ulang lewat `key`.
 import { useChat } from "@ai-sdk/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { DefaultChatTransport, type ToolUIPart, type UIMessage } from "ai";
+import {
+  DefaultChatTransport,
+  lastAssistantMessageIsCompleteWithApprovalResponses,
+  type ToolUIPart,
+  type UIMessage,
+} from "ai";
 import {
   History,
   Loader2,
@@ -38,6 +43,7 @@ import {
   ToolInput,
   ToolOutput,
 } from "@/components/ai-elements/tool";
+import { ApprovalCard } from "@/components/approval-card";
 import { EvidenceSources } from "@/components/evidence-card";
 import { Button } from "@/components/ui/button";
 import {
@@ -82,6 +88,7 @@ const TOOL_LABELS: Record<string, string> = {
   search_email: "Cari email",
   read_email: "Baca email",
   list_events: "Lihat kalender",
+  add_stage: "Usulan stage",
 };
 
 const threadDateFormat = new Intl.DateTimeFormat("id-ID", {
@@ -260,24 +267,70 @@ function ChatSession({
   onTurnEnd: () => void;
 }) {
   const [input, setInput] = useState("");
+  const queryClient = useQueryClient();
   const transport = useMemo(
     () =>
       new DefaultChatTransport({
         api: "/api/chat",
-        // Hanya pesan terakhir + id thread. Server memuat riwayat sendiri.
-        prepareSendMessagesRequest: ({ id, messages }) => ({
-          body: { thread_id: id, message: messages[messages.length - 1] },
-        }),
+        // Giliran user: hanya pesan terakhir + id thread. Giliran approval
+        // (pesan terakhir assistant): hanya keputusan approval. Server memuat
+        // riwayat dan input tool sendiri (K12-2, K12-3).
+        prepareSendMessagesRequest: ({ id, messages }) => {
+          const last = messages[messages.length - 1];
+          if (last?.role === "assistant") {
+            const approvals = last.parts.flatMap((part) =>
+              isToolPart(part) &&
+              part.state === "approval-responded" &&
+              !part.approval.isAutomatic
+                ? [
+                    {
+                      approval_id: part.approval.id,
+                      approved: part.approval.approved,
+                      reason: part.approval.reason,
+                    },
+                  ]
+                : [],
+            );
+            return { body: { thread_id: id, approvals } };
+          }
+          return { body: { thread_id: id, message: last } };
+        },
       }),
     [],
   );
-  const { messages, sendMessage, status, error, regenerate, stop } = useChat({
+  const {
+    messages,
+    sendMessage,
+    status,
+    error,
+    regenerate,
+    stop,
+    addToolApprovalResponse,
+  } = useChat({
     id: threadId,
     messages: initialMessages,
     transport,
-    onFinish: () => onTurnEnd(),
+    // Setelah user menjawab semua usulan, lanjutkan giliran otomatis (K12-3).
+    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+    onFinish: ({ messages: all }) => {
+      // Stage yang tersimpan mengubah funnel dan laporan, jadi keduanya dibaca ulang.
+      const last = all[all.length - 1];
+      const saved = last?.parts.some(
+        (part) =>
+          isToolPart(part) &&
+          part.type === "tool-add_stage" &&
+          part.state === "output-available" &&
+          isOkOutput(part.output),
+      );
+      if (saved) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.projects.all,
+        });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.reports.all });
+      }
+      onTurnEnd();
+    },
   });
-
   const busy = status === "submitted" || status === "streaming";
 
   function submit(text: string) {
@@ -328,8 +381,16 @@ function ChatSession({
               </div>
             </ConversationEmptyState>
           ) : (
-            messages.map((message) => (
-              <ChatMessage key={message.id} message={message} />
+            messages.map((message, index) => (
+              <ChatMessage
+                key={message.id}
+                message={message}
+                isLastMessage={index === messages.length - 1}
+                busy={busy}
+                onRespond={(approvalId, approved) =>
+                  void addToolApprovalResponse({ id: approvalId, approved })
+                }
+              />
             ))
           )}
           {status === "submitted" ? (
@@ -403,7 +464,28 @@ function isToolPart(part: UIMessage["parts"][number]): part is ToolUIPart {
   return part.type.startsWith("tool-");
 }
 
-function ChatMessage({ message }: { message: UIMessage }) {
+/** Output `add_stage` yang berhasil menyimpan (`ok: true`). */
+function isOkOutput(output: unknown): boolean {
+  return (
+    typeof output === "object" &&
+    output !== null &&
+    (output as { ok?: unknown }).ok === true
+  );
+}
+
+type ChatMessageProps = {
+  message: UIMessage;
+  isLastMessage: boolean;
+  busy: boolean;
+  onRespond: (approvalId: string, approved: boolean) => void;
+};
+
+function ChatMessage({
+  message,
+  isLastMessage,
+  busy,
+  onRespond,
+}: ChatMessageProps) {
   return (
     <Message from={message.role}>
       <MessageContent>
@@ -416,6 +498,19 @@ function ChatMessage({ message }: { message: UIMessage }) {
               <p key={key} className="whitespace-pre-wrap">
                 {part.text}
               </p>
+            );
+          }
+          if (isToolPart(part) && part.type === "tool-add_stage") {
+            return (
+              <ApprovalCard
+                key={key}
+                part={part}
+                isLastMessage={isLastMessage}
+                busy={busy}
+                onRespond={(approved) =>
+                  part.approval && onRespond(part.approval.id, approved)
+                }
+              />
             );
           }
           if (isToolPart(part)) {

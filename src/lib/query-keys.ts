@@ -40,6 +40,7 @@ export const queryKeys = {
     usage: (month: string) => ["ai", "usage", month] as const,
   },
   reports: {
+    all: ["reports"] as const,
     summary: (month: string, tps: string | null) =>
       ["reports", "summary", { month, tps }] as const,
   },
