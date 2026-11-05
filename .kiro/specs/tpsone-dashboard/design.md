@@ -622,7 +622,7 @@ First Activity dan Last Update dihitung di SQL (subquery `MIN`/`MAX`) supaya daf
 
 Di tampilan, project basi disebut **Perlu diupdate**. Kata "basi" tidak dipakai di UI. Filter Status di Funnel punya nilai `needs_update` (label "Perlu diupdate") yang menampilkan project open dengan Days Since Update > `stale_days`. Sort `stale_desc` menaruh project open di atas project closed, lalu Last Update paling lama.
 
-**Produktivitas:** jumlah aktivitas per TPS per minggu (minggu dimulai Senin, Asia/Jakarta). Untuk bulan tertentu, yang dihitung adalah minggu-minggu yang beririsan dengan bulan itu. Untuk ALL, 12 minggu terakhir.
+**Produktivitas:** jumlah aktivitas per TPS per minggu (minggu Senin sampai Minggu, Asia/Jakarta). Sabtu dan Minggu ikut dihitung. Untuk bulan tertentu, minggu yang ditampilkan adalah minggu-minggu yang beririsan dengan bulan itu, tetapi hanya aktivitas bertanggal di dalam bulan itu yang dihitung. Minggu pertama dan terakhir bisa parsial, dan labelnya memakai rentang tanggal di dalam bulan (misalnya "1–3 Mei"). Dengan begitu tidak ada aktivitas yang terhitung di dua bulan (keputusan user, 2026-11-05). Untuk ALL, 12 minggu terakhir (minggu penuh).
 
 **Rekap training dan sertifikasi** (per TPS, difilter berdasarkan `date` di periode):
 
