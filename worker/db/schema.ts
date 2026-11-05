@@ -444,3 +444,33 @@ export const aiUsage = sqliteTable(
 );
 
 export type AiUsage = typeof aiUsage.$inferSelect;
+
+/**
+ * Saran dari pengguna (Task 13.6). Semua login boleh mengirim. Hanya admin
+ * yang melihat daftar dan mengubah status. Tidak ada hapus.
+ */
+export const suggestions = sqliteTable(
+  "suggestions",
+  {
+    id: text("id").primaryKey(),
+    personnelId: text("personnel_id")
+      .notNull()
+      .references(() => personnel.id),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    status: text("status", {
+      enum: ["new", "in_review", "implemented", "rejected"],
+    })
+      .notNull()
+      .default("new"),
+    /** Admin terakhir yang mengubah status. Kosong selama status masih `new`. */
+    statusUpdatedBy: text("status_updated_by").references(() => personnel.id),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("suggestions_status_created_idx").on(table.status, table.createdAt),
+  ],
+);
+
+export type Suggestion = typeof suggestions.$inferSelect;

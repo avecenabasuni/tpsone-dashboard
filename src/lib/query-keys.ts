@@ -17,6 +17,11 @@ export const queryKeys = {
   divisions: {
     all: ["divisions"] as const,
   },
+  suggestions: {
+    all: ["suggestions"] as const,
+    list: (status: string | undefined) =>
+      ["suggestions", "list", { status }] as const,
+  },
   customers: {
     all: ["customers"] as const,
     search: (q: string) => ["customers", "search", q] as const,

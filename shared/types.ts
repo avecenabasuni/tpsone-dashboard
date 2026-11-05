@@ -7,6 +7,7 @@ import type {
   CertificationStatus,
 } from "./schemas/certification";
 import type { PocDecision, Priority } from "./schemas/project";
+import type { SuggestionStatus } from "./schemas/suggestion";
 import type { StageKey } from "./stages";
 
 export type Role = "staff" | "manager";
@@ -36,6 +37,8 @@ export type Permissions = {
   manageAllRecords: boolean;
   /** Rename dan merge customer/sales. */
   mergeMasterData: boolean;
+  /** Lihat daftar saran dan ubah statusnya. */
+  manageSuggestions: boolean;
 };
 
 /** Respons `GET /api/me`. */
@@ -332,4 +335,15 @@ export type ReportSummary = {
     poc_too_long: ReportAttentionProject[];
     expiring_certs: ReportAttentionCert[];
   };
+};
+
+/** Satu saran di halaman Saran (admin). */
+export type SuggestionView = {
+  id: string;
+  title: string;
+  body: string;
+  status: SuggestionStatus;
+  author: { id: string; full_name: string; short_name: string };
+  created_at: number;
+  updated_at: number;
 };

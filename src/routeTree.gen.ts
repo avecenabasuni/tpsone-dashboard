@@ -19,6 +19,7 @@ import { Route as AuthedFunnelRouteImport } from './routes/_authed/funnel'
 import { Route as AuthedMeRouteImport } from './routes/_authed/me'
 import { Route as AuthedProfileRouteImport } from './routes/_authed/profile'
 import { Route as AuthedSettingsRouteImport } from './routes/_authed/settings'
+import { Route as AuthedSuggestionsRouteImport } from './routes/_authed/suggestions'
 import { Route as AuthedTeamRouteImport } from './routes/_authed/team'
 
 const AuthedRoute = AuthedRouteImport.update({
@@ -70,6 +71,11 @@ const AuthedSettingsRoute = AuthedSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedSuggestionsRoute = AuthedSuggestionsRouteImport.update({
+  id: '/suggestions',
+  path: '/suggestions',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedTeamRoute = AuthedTeamRouteImport.update({
   id: '/team',
   path: '/team',
@@ -86,6 +92,7 @@ export interface FileRoutesByFullPath {
   '/me': typeof AuthedMeRoute
   '/profile': typeof AuthedProfileRoute
   '/settings': typeof AuthedSettingsRoute
+  '/suggestions': typeof AuthedSuggestionsRoute
   '/team': typeof AuthedTeamRoute
 }
 export interface FileRoutesByTo {
@@ -97,6 +104,7 @@ export interface FileRoutesByTo {
   '/me': typeof AuthedMeRoute
   '/profile': typeof AuthedProfileRoute
   '/settings': typeof AuthedSettingsRoute
+  '/suggestions': typeof AuthedSuggestionsRoute
   '/team': typeof AuthedTeamRoute
   '/': typeof AuthedIndexRoute
 }
@@ -111,6 +119,7 @@ export interface FileRoutesById {
   '/_authed/me': typeof AuthedMeRoute
   '/_authed/profile': typeof AuthedProfileRoute
   '/_authed/settings': typeof AuthedSettingsRoute
+  '/_authed/suggestions': typeof AuthedSuggestionsRoute
   '/_authed/team': typeof AuthedTeamRoute
   '/_authed/': typeof AuthedIndexRoute
 }
@@ -126,6 +135,7 @@ export interface FileRouteTypes {
     | '/me'
     | '/profile'
     | '/settings'
+    | '/suggestions'
     | '/team'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -137,6 +147,7 @@ export interface FileRouteTypes {
     | '/me'
     | '/profile'
     | '/settings'
+    | '/suggestions'
     | '/team'
     | '/'
   id:
@@ -150,6 +161,7 @@ export interface FileRouteTypes {
     | '/_authed/me'
     | '/_authed/profile'
     | '/_authed/settings'
+    | '/_authed/suggestions'
     | '/_authed/team'
     | '/_authed/'
   fileRoutesById: FileRoutesById
@@ -231,6 +243,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedSettingsRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/suggestions': {
+      id: '/_authed/suggestions'
+      path: '/suggestions'
+      fullPath: '/suggestions'
+      preLoaderRoute: typeof AuthedSuggestionsRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/team': {
       id: '/_authed/team'
       path: '/team'
@@ -249,6 +268,7 @@ interface AuthedRouteChildren {
   AuthedMeRoute: typeof AuthedMeRoute
   AuthedProfileRoute: typeof AuthedProfileRoute
   AuthedSettingsRoute: typeof AuthedSettingsRoute
+  AuthedSuggestionsRoute: typeof AuthedSuggestionsRoute
   AuthedTeamRoute: typeof AuthedTeamRoute
   AuthedIndexRoute: typeof AuthedIndexRoute
 }
@@ -261,6 +281,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedMeRoute: AuthedMeRoute,
   AuthedProfileRoute: AuthedProfileRoute,
   AuthedSettingsRoute: AuthedSettingsRoute,
+  AuthedSuggestionsRoute: AuthedSuggestionsRoute,
   AuthedTeamRoute: AuthedTeamRoute,
   AuthedIndexRoute: AuthedIndexRoute,
 }

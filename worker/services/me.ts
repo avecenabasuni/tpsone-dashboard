@@ -9,6 +9,7 @@ import {
   canManageDivisions,
   canManageProducts,
   canManageSettings,
+  canManageSuggestions,
   canManageUsers,
   canRenameOrMergeMaster,
 } from "../policy";
@@ -30,6 +31,7 @@ export function buildMe(actor: Actor): MeResponse {
       manageDivisions: canManageDivisions(actor),
       manageAllRecords: canManageAllRecords(actor),
       mergeMasterData: canRenameOrMergeMaster(actor),
+      manageSuggestions: canManageSuggestions(actor),
     },
   };
 }

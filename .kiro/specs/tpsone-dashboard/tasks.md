@@ -448,3 +448,6 @@ Catatan eksekusi:
     - Terapkan migrasi remote, deploy, dan pastikan CI hijau. Langkah ini dikerjakan setelah review, bukan oleh agent implementasi (keputusan user 2026-11-05).
     - Jalankan checklist smoke test per role (staff, manager, admin): login, input project/stage/aktivitas/sertifikasi, dashboard, connect Google, tanya AI, dan approve usulan stage.
     - _Requirements: 15.1, 15.3, 15.4_
+  - [x] 13.6 Tambah kotak saran
+    - Ditambahkan atas permintaan user 2026-11-05 dan dikerjakan Claude Code. Desain ada di `design.md` bagian "Kotak saran": tabel `suggestions`, `POST/GET/PATCH /api/suggestions`, tombol "Kirim saran" di sidebar untuk semua, dan halaman Saran khusus admin.
+    - _Requirements: 16.1, 16.2, 16.3, 16.4, 16.5, 16.6_

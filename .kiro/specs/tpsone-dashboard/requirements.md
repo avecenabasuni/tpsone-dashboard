@@ -292,3 +292,18 @@ Konvensi dokumen ini:
 5. The system SHALL beroperasi normal di dalam batas Workers Free dan D1 Free yang dijelaskan di `design.md` (Platform Limits).
 6. The repository SHALL memiliki README berisi setup lokal, daftar secret, langkah setup Google Cloud, tautan ke `docs/IT-NOTES.md`, dan roadmap.
 7. The system SHALL mengaktifkan Workers observability dan mencatat error dengan request id tanpa data sensitif.
+
+### Requirement 16: Kotak saran
+
+**User Story:** Sebagai pengguna dashboard, saya ingin mengirim saran tentang aplikasi atau cara kerja tim, sehingga admin bisa menampung dan menindaklanjutinya.
+
+> Ditambahkan atas permintaan user 2026-11-05 (Task 13.6).
+
+#### Acceptance Criteria
+
+1. The system SHALL menyediakan tombol "Kirim saran" yang bisa dibuka semua pengguna login dari sidebar, berisi form Judul dan Isi.
+2. IF judul kosong atau lebih dari 120 karakter, atau isi kosong atau lebih dari 2.000 karakter THEN the system SHALL menolak penyimpanan.
+3. WHEN saran dikirim THEN the system SHALL menyimpannya dengan pengirim = personnel dari session dan status `new`, serta mencatat audit.
+4. The system SHALL hanya mengizinkan admin melihat daftar saran (judul, isi, pengirim, tanggal, status) dengan filter status.
+5. WHEN admin mengubah status saran (`new` Baru, `in_review` Ditinjau, `implemented` Diterapkan, `rejected` Ditolak) THEN the system SHALL menyimpannya dan mencatat audit berisi status sebelum dan sesudah.
+6. IF pengguna bukan admin membuka daftar atau mengubah status saran THEN the system SHALL membalas 403.

@@ -1,0 +1,183 @@
+// Halaman Saran (Task 13.6). Hanya admin: daftar saran dari semua pengguna,
+// filter status, dan perubahan status per saran. API tetap menegakkan izin.
+import {
+  SUGGESTION_STATUS_LABELS,
+  SUGGESTION_STATUSES,
+  type SuggestionStatus,
+} from "@shared/schemas/suggestion";
+import type { SuggestionView } from "@shared/types";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { z } from "zod";
+import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
+import { QueryError } from "@/components/query-error";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { api } from "@/lib/api";
+import { toastApiError, unwrap } from "@/lib/api-error";
+import { queryKeys } from "@/lib/query-keys";
+import { suggestionsQueryOptions } from "@/lib/suggestions";
+
+const ALL = "all";
+
+const searchSchema = z.object({
+  status: z.enum(SUGGESTION_STATUSES).optional().catch(undefined),
+});
+
+export const Route = createFileRoute("/_authed/suggestions")({
+  validateSearch: searchSchema,
+  beforeLoad: ({ context }) => {
+    if (!context.me.permissions.manageSuggestions) {
+      throw redirect({ to: "/", replace: true });
+    }
+  },
+  component: SuggestionsPage,
+});
+
+const dateTimeFormat = new Intl.DateTimeFormat("id-ID", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Asia/Jakarta",
+});
+
+function SuggestionsPage() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const list = useQuery(suggestionsQueryOptions(search.status));
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Saran"
+        description="Saran dari pengguna dashboard. Ubah status setelah saran ditinjau atau diterapkan."
+      />
+
+      <div className="flex max-w-xs flex-col gap-1">
+        <span className="text-muted-foreground text-xs">Status</span>
+        <Select
+          value={search.status ?? ALL}
+          onValueChange={(value) =>
+            navigate({
+              search: {
+                status: value === ALL ? undefined : (value as SuggestionStatus),
+              },
+            })
+          }
+        >
+          <SelectTrigger aria-label="Filter status" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>Semua status</SelectItem>
+            {SUGGESTION_STATUSES.map((status) => (
+              <SelectItem key={status} value={status}>
+                {SUGGESTION_STATUS_LABELS[status]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {list.isPending ? (
+        <div className="flex flex-col gap-3">
+          <Skeleton className="h-32" />
+          <Skeleton className="h-32" />
+        </div>
+      ) : list.isError && !list.data ? (
+        <QueryError error={list.error} onRetry={() => void list.refetch()} />
+      ) : list.data.length === 0 ? (
+        <EmptyState
+          title={
+            search.status
+              ? "Tidak ada saran dengan status ini."
+              : "Belum ada saran."
+          }
+          description="Saran yang dikirim lewat tombol Kirim saran di sidebar akan muncul di sini."
+        />
+      ) : (
+        <div className="flex flex-col gap-3">
+          {list.data.map((suggestion) => (
+            <SuggestionCard key={suggestion.id} suggestion={suggestion} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SuggestionCard({ suggestion }: { suggestion: SuggestionView }) {
+  const queryClient = useQueryClient();
+  const update = useMutation({
+    mutationFn: (status: SuggestionStatus) =>
+      unwrap(
+        api.api.suggestions[":id"].$patch({
+          param: { id: suggestion.id },
+          json: { status },
+        }),
+      ),
+    onSuccess: async (updated) => {
+      toast.success(
+        `Status diubah menjadi ${SUGGESTION_STATUS_LABELS[updated.status]}.`,
+      );
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.suggestions.all,
+      });
+    },
+    onError: toastApiError,
+  });
+
+  return (
+    <Card className="min-w-0">
+      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-1">
+          <CardTitle className="break-words text-base">
+            {suggestion.title}
+          </CardTitle>
+          <p className="text-muted-foreground text-xs">
+            {suggestion.author.full_name} ·{" "}
+            {dateTimeFormat.format(new Date(suggestion.created_at))}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Select
+            value={suggestion.status}
+            disabled={update.isPending}
+            onValueChange={(value) => update.mutate(value as SuggestionStatus)}
+          >
+            <SelectTrigger
+              aria-label={`Ubah status saran ${suggestion.title}`}
+              className="w-36"
+              size="sm"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {SUGGESTION_STATUSES.map((status) => (
+                <SelectItem key={status} value={status}>
+                  {SUGGESTION_STATUS_LABELS[status]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <p className="whitespace-pre-wrap break-words text-sm">
+          {suggestion.body}
+        </p>
+      </CardContent>
+    </Card>
+  );
+}

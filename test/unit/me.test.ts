@@ -21,6 +21,7 @@ describe("buildMe", () => {
       manageDivisions: false,
       manageAllRecords: false,
       mergeMasterData: false,
+      manageSuggestions: false,
     });
   });
 
@@ -32,6 +33,7 @@ describe("buildMe", () => {
       manageDivisions: false,
       manageAllRecords: true,
       mergeMasterData: false,
+      manageSuggestions: false,
     });
   });
 
@@ -45,6 +47,7 @@ describe("buildMe", () => {
       manageDivisions: true,
       manageAllRecords: true,
       mergeMasterData: true,
+      manageSuggestions: true,
     });
   });
 

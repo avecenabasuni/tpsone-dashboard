@@ -23,6 +23,11 @@ export function canManageSettings(actor: Actor): boolean {
   return actor.isAdmin;
 }
 
+/** Lihat daftar saran dan ubah statusnya: hanya admin. Kirim saran: semua login. */
+export function canManageSuggestions(actor: Actor): boolean {
+  return actor.isAdmin;
+}
+
 /**
  * Kelola data bisnis milik siapa pun (project, stage, aktivitas, sertifikasi):
  * manager atau admin.

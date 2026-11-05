@@ -4,6 +4,7 @@ import {
   Award,
   Filter,
   LayoutDashboard,
+  Lightbulb,
   type LucideIcon,
   Settings,
   User,
@@ -18,6 +19,7 @@ export type NavItem = {
     | "/activities"
     | "/certifications"
     | "/team"
+    | "/suggestions"
     | "/settings";
   label: string;
   icon: LucideIcon;
@@ -33,6 +35,12 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/activities", label: "Aktivitas", icon: Activity },
   { to: "/certifications", label: "Sertifikasi", icon: Award },
   { to: "/team", label: "Tim", icon: Users },
+  {
+    to: "/suggestions",
+    label: "Saran",
+    icon: Lightbulb,
+    visible: (p) => p.manageSuggestions,
+  },
   {
     to: "/settings",
     label: "Settings",

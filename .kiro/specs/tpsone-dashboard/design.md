@@ -566,6 +566,8 @@ Pemilihan stage di form project (keputusan user, 2026-11-04, supaya pengisian fu
 | AI: mailbox                                  | milik sendiri     | milik sendiri (berisi CC dari staff) | milik sendiri     |
 | AI: kalender                                 | `primary` sendiri | sendiri + personnel aktif terdaftar  | `primary` sendiri |
 | Chat thread                                  | milik sendiri     | milik sendiri                        | milik sendiri     |
+| Saran: kirim                                 | ✓                 | ✓                                    | ✓                 |
+| Saran: lihat daftar, ubah status             | –                 | –                                    | ✓                 |
 
 Catatan:
 
@@ -584,9 +586,17 @@ canManageUsers(actor); // admin
 canManageDivisions(actor); // admin
 canRenameOrMergeMaster(actor); // admin
 canManageSettings(actor); // admin
+canManageSuggestions(actor); // admin
 canReadCalendarOf(actor, target); // diri sendiri, atau manager dan target personnel aktif
 canFilterMailboxBy(actor, target); // diri sendiri, atau manager dan target personnel aktif
 ```
+
+## Kotak saran (Task 13.6, permintaan user 2026-11-05)
+
+- Tabel `suggestions`: `id`, `personnel_id` (pengirim, dari session), `title` (≤ 120), `body` (≤ 2.000), `status` (`new`, `in_review`, `implemented`, `rejected`), `created_at`, `updated_at`, `status_updated_by` (personnel admin terakhir yang mengubah status, nullable). Index `(status, created_at)`.
+- API: `POST /api/suggestions` (semua login, 201), `GET /api/suggestions?status=` (admin, terbaru dulu, maks 200), `PATCH /api/suggestions/:id` dengan body `{ status }` (admin). Semua penulisan memakai `auditStatement` entity `suggestion` dalam satu `db.batch()`.
+- UI: tombol "Kirim saran" di footer sidebar membuka dialog Judul + Isi. Halaman `/suggestions` ("Saran") hanya tampil di menu untuk admin (`permissions.manageSuggestions`), berisi filter status dan pemilih status per saran. Pengirim tidak melihat daftar saran.
+- Tidak ada hapus dan tidak ada edit isi saran.
 
 ## Metric Definitions
 
