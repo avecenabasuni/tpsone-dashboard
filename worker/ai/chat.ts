@@ -25,9 +25,11 @@ import {
 import type { ServiceCtx } from "../services/context";
 import { loadSettings } from "../services/settings";
 import { loadTeam } from "../services/team";
+import { TurnBudget } from "./budget";
 import { createChatModel } from "./openrouter";
 import { buildSystemPrompt } from "./prompt";
 import { createDbTools } from "./tools/db";
+import { createGoogleTools } from "./tools/google";
 
 /** Batas langkah LLM per giliran (design.md, Anggaran per giliran). */
 export const MAX_STEPS = 8;
@@ -98,7 +100,18 @@ export async function handleChat(input: ChatInput): Promise<Response> {
 
   // Tool membaca lewat service yang sama dengan dashboard, ditandai "ai".
   const toolCtx: ServiceCtx = { ...ctx, source: "ai" };
-  const tools = createDbTools(toolCtx, team, { requestId: input.requestId });
+  // Anggaran Google per giliran (design.md, Anggaran per giliran).
+  const budget = new TurnBudget();
+  const tools = {
+    ...createDbTools(toolCtx, team, { requestId: input.requestId }),
+    ...createGoogleTools({
+      ctx: toolCtx,
+      env,
+      team,
+      budget,
+      requestId: input.requestId,
+    }),
+  };
 
   const result = streamText({
     model: deps.createModel(env, modelId, settings),

@@ -1,0 +1,378 @@
+// Tools Google untuk AI dan rantai chat dengan bukti (Task 11.2, 11.5).
+import { env } from "cloudflare:workers";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { TurnBudget } from "../../worker/ai/budget";
+import { handleChat } from "../../worker/ai/chat";
+import {
+  createGoogleTools,
+  UNTRUSTED_NOTE,
+} from "../../worker/ai/tools/google";
+import { getDb, schema } from "../../worker/db/client";
+import type { ServiceCtx } from "../../worker/services/context";
+import { loadTeam } from "../../worker/services/team";
+import events from "../fixtures/google/events.json";
+import full from "../fixtures/google/message-full-multipart.json";
+import metadata from "../fixtures/google/message-metadata.json";
+import list from "../fixtures/google/messages-list.json";
+import { createTestActor, type TestActor } from "../helpers/create-test-actor";
+import { readRefreshToken, seedGoogleAccount } from "../helpers/google-account";
+import { scriptedModel, textStep, toolCallStep } from "../helpers/mock-model";
+import { AUTH_WARMUP_TIMEOUT_MS, warmUpAuth } from "../helpers/warm-up-auth";
+
+beforeAll(warmUpAuth, AUTH_WARMUP_TIMEOUT_MS);
+afterEach(() => vi.restoreAllMocks());
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function urlOf(input: RequestInfo | URL): URL {
+  return new URL(input instanceof Request ? input.url : String(input));
+}
+
+type MockOptions = { gmailStatus?: number; calendarStatus?: number };
+
+/** Mock fetch Gmail (list, metadata, full) dan Calendar. */
+function mockGoogle(options: MockOptions = {}) {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = urlOf(input);
+    if (url.host === "gmail.googleapis.com") {
+      if (options.gmailStatus) return json({}, options.gmailStatus);
+      if (url.pathname.endsWith("/messages")) return json(list);
+      const id = url.pathname.split("/").pop();
+      if (url.searchParams.get("format") === "full") {
+        return json({ ...full, id, threadId: `t-${id}` });
+      }
+      return json({ ...metadata, id, threadId: `t-${id}` });
+    }
+    if (url.host === "www.googleapis.com") {
+      if (options.calendarStatus) return json({}, options.calendarStatus);
+      return json(events);
+    }
+    throw new Error(`fetch tak terduga: ${url.host}`);
+  });
+}
+
+function makeCtx(t: TestActor): ServiceCtx {
+  return { db: getDb(env), actor: t.actor, source: "ai", now: Date.now() };
+}
+
+const execOptions = { toolCallId: "test", messages: [] } as never;
+
+async function setup(role: "staff" | "manager" = "manager") {
+  const actor = await createTestActor({ role });
+  const virgo = await createTestActor({
+    role: "staff",
+    fullName: "Sandika Virgo",
+    shortName: "Virgo",
+  });
+  const ctx = makeCtx(actor);
+  const team = await loadTeam(ctx);
+  const budget = new TurnBudget();
+  const tools = createGoogleTools({ ctx, env, team, budget });
+  return { actor, virgo, ctx, team, budget, tools };
+}
+
+type Failure = { ok: false; code: string; message: string };
+type EmailsOk = {
+  ok: true;
+  untrusted_content: {
+    note: string;
+    emails: { gmail_id: string; link: string | null; from: string }[];
+  };
+};
+
+describe("search_email", () => {
+  it("manager memfilter mailbox dengan email Virgo: query from/to/cc, metadata, link authuser", async () => {
+    const { actor, virgo, tools, budget } = await setup("manager");
+    await seedGoogleAccount(actor.actor.userId);
+    const spy = mockGoogle();
+
+    const result = (await tools.search_email.execute?.(
+      {
+        query: "POC",
+        person_email: virgo.actor.email,
+        newer_than_days: 90,
+        max: 8,
+      },
+      execOptions,
+    )) as EmailsOk;
+
+    expect(result.ok).toBe(true);
+    expect(result.untrusted_content.note).toBe(UNTRUSTED_NOTE);
+    expect(result.untrusted_content.emails).toHaveLength(5);
+    expect(result.untrusted_content.emails[0]?.link).toBe(
+      `https://mail.google.com/mail/?authuser=${encodeURIComponent(actor.actor.email)}#search/rfc822msgid%3ACAF%3Dabc%2B1%40mail.gmail.com`,
+    );
+    const listCall = spy.mock.calls
+      .map(([input]) => urlOf(input))
+      .find((url) => url.pathname.endsWith("/messages"));
+    expect(listCall?.searchParams.get("q")).toBe(
+      `(from:${virgo.actor.email} OR to:${virgo.actor.email} OR cc:${virgo.actor.email}) POC newer_than:90d`,
+    );
+    // 1 token + 1 list + 8 metadata dipesan, fetch nyata 1 list + 5 metadata.
+    expect(spy).toHaveBeenCalledTimes(6);
+    expect(budget.googleUsed).toBe(10);
+  });
+
+  it("staff menargetkan email personnel lain → forbidden tanpa fetch dan tanpa anggaran", async () => {
+    const { actor, virgo, tools, budget } = await setup("staff");
+    await seedGoogleAccount(actor.actor.userId);
+    const spy = mockGoogle();
+
+    const result = (await tools.search_email.execute?.(
+      {
+        query: "POC",
+        person_email: virgo.actor.email,
+        newer_than_days: 90,
+        max: 8,
+      },
+      execOptions,
+    )) as Failure;
+
+    expect(result).toMatchObject({ ok: false, code: "forbidden" });
+    expect(spy).not.toHaveBeenCalled();
+    expect(budget.googleUsed).toBe(0);
+  });
+
+  it("manager dengan email asing → ditolak tanpa fetch", async () => {
+    const { actor, tools } = await setup("manager");
+    await seedGoogleAccount(actor.actor.userId);
+    const spy = mockGoogle();
+
+    const result = (await tools.search_email.execute?.(
+      {
+        query: "POC",
+        person_email: "orang@luar.com",
+        newer_than_days: 90,
+        max: 8,
+      },
+      execOptions,
+    )) as Failure;
+
+    expect(result.ok).toBe(false);
+    expect(result.message).toContain("bukan personnel aktif");
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("belum terhubung → google_not_connected tanpa fetch", async () => {
+    const { tools } = await setup("manager");
+    const spy = mockGoogle();
+
+    const result = (await tools.search_email.execute?.(
+      { query: "POC", newer_than_days: 90, max: 8 },
+      execOptions,
+    )) as Failure;
+
+    expect(result).toMatchObject({ ok: false, code: "google_not_connected" });
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("Gmail 401 → google_reconnect_required, refresh token di DB dihapus, panggilan berikutnya tanpa fetch", async () => {
+    const { actor, tools } = await setup("manager");
+    await seedGoogleAccount(actor.actor.userId);
+    const spy = mockGoogle({ gmailStatus: 401 });
+
+    const first = (await tools.search_email.execute?.(
+      { query: "POC", newer_than_days: 90, max: 8 },
+      execOptions,
+    )) as Failure;
+    expect(first).toMatchObject({
+      ok: false,
+      code: "google_reconnect_required",
+    });
+    expect(await readRefreshToken(actor.actor.userId)).toBeNull();
+
+    const callsAfterFirst = spy.mock.calls.length;
+    const second = (await tools.list_events.execute?.(
+      { from: "2026-06-01", to: "2026-06-30" },
+      execOptions,
+    )) as Failure;
+    expect(second.code).toBe("google_reconnect_required");
+    expect(spy.mock.calls.length).toBe(callsAfterFirst);
+  });
+});
+
+describe("read_email dan anggaran", () => {
+  it("read_email keempat dalam satu giliran → budget_exhausted", async () => {
+    const { actor, tools } = await setup("manager");
+    await seedGoogleAccount(actor.actor.userId);
+    mockGoogle();
+
+    for (let i = 0; i < 3; i += 1) {
+      const ok = (await tools.read_email.execute?.(
+        { gmail_id: `m${i}` },
+        execOptions,
+      )) as {
+        ok: true;
+        untrusted_content: { note: string; email: { body: string } };
+      };
+      expect(ok.ok).toBe(true);
+      expect(ok.untrusted_content.note).toBe(UNTRUSTED_NOTE);
+      expect(ok.untrusted_content.email.body.length).toBeGreaterThan(0);
+    }
+    const fourth = (await tools.read_email.execute?.(
+      { gmail_id: "m4" },
+      execOptions,
+    )) as Failure;
+    expect(fourth.code).toBe("budget_exhausted");
+  });
+
+  it("search_email ditolak jika sisa anggaran kurang dari 2 panggilan data", async () => {
+    const actor = await createTestActor({ role: "manager" });
+    await seedGoogleAccount(actor.actor.userId);
+    const spy = mockGoogle();
+    const ctx = makeCtx(actor);
+    const budget = new TurnBudget({ googleCalls: 2, readEmail: 3 });
+    const tools = createGoogleTools({
+      ctx,
+      env,
+      team: await loadTeam(ctx),
+      budget,
+    });
+
+    // 2 panggilan: 1 token + 1 list, tidak cukup untuk metadata.
+    const result = (await tools.search_email.execute?.(
+      { query: "POC", newer_than_days: 90, max: 8 },
+      execOptions,
+    )) as Failure;
+    expect(result.code).toBe("budget_exhausted");
+    expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe("list_events", () => {
+  it("kalender staff yang belum di-share (403) → pesan dengan nama", async () => {
+    const { actor, virgo, tools } = await setup("manager");
+    await seedGoogleAccount(actor.actor.userId);
+    mockGoogle({ calendarStatus: 403 });
+
+    const result = (await tools.list_events.execute?.(
+      { person_email: virgo.actor.email, from: "2026-06-01", to: "2026-06-30" },
+      execOptions,
+    )) as Failure;
+
+    expect(result).toEqual({
+      ok: false,
+      code: "calendar_not_shared",
+      message: "Kalender Sandika Virgo belum di-share ke Anda.",
+    });
+  });
+
+  it("rentang lebih dari 62 hari → validation tanpa fetch", async () => {
+    const { actor, tools } = await setup("manager");
+    await seedGoogleAccount(actor.actor.userId);
+    const spy = mockGoogle();
+
+    const result = (await tools.list_events.execute?.(
+      { from: "2026-01-01", to: "2026-06-30" },
+      execOptions,
+    )) as Failure;
+    expect(result.code).toBe("validation");
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("staff membaca kalender sendiri: primary, rentang Jakarta, link authuser", async () => {
+    const { actor, tools } = await setup("staff");
+    await seedGoogleAccount(actor.actor.userId);
+    const spy = mockGoogle();
+
+    const result = (await tools.list_events.execute?.(
+      { from: "2026-06-01", to: "2026-06-30" },
+      execOptions,
+    )) as {
+      ok: true;
+      untrusted_content: { events: { link: string; attendees: string[] }[] };
+    };
+
+    expect(result.ok).toBe(true);
+    const url = urlOf(spy.mock.calls[0]?.[0] as RequestInfo);
+    expect(url.pathname).toBe("/calendar/v3/calendars/primary/events");
+    expect(url.searchParams.get("timeMin")).toBe("2026-06-01T00:00:00+07:00");
+    expect(url.searchParams.get("timeMax")).toBe("2026-07-01T00:00:00+07:00");
+    expect(result.untrusted_content.events[0]?.link).toBe(
+      `https://www.google.com/calendar/event?eid=YWJjMTIz&authuser=${encodeURIComponent(actor.actor.email)}`,
+    );
+    expect(result.untrusted_content.events[0]?.attendees).toEqual([
+      "rizki.ardiansyah@berca.co.id",
+    ]);
+  });
+});
+
+describe("rantai chat dengan bukti (Task 11.5)", () => {
+  it("search_projects → search_email → list_events → jawaban, stream membawa link bukti", async () => {
+    const manager = await createTestActor({ role: "manager" });
+    const virgo = await createTestActor({
+      role: "staff",
+      fullName: "Sandika Virgo",
+      shortName: "Virgo",
+    });
+    await seedGoogleAccount(manager.actor.userId);
+    await getDb(env)
+      .insert(schema.appSettings)
+      .values({
+        key: "ai_model",
+        valueJson: JSON.stringify("test/model"),
+        updatedAt: Date.now(),
+        updatedBy: manager.actor.personnelId,
+      })
+      .onConflictDoUpdate({
+        target: schema.appSettings.key,
+        set: { valueJson: JSON.stringify("test/model") },
+      });
+    const spy = mockGoogle();
+
+    const { model, callCount } = scriptedModel([
+      toolCallStep("search_projects", {
+        tps_email: virgo.actor.email,
+        status: "open",
+        limit: 10,
+      }),
+      toolCallStep("search_email", {
+        query: "POC",
+        person_email: virgo.actor.email,
+        newer_than_days: 90,
+        max: 8,
+      }),
+      toolCallStep("list_events", {
+        person_email: virgo.actor.email,
+        from: "2026-06-01",
+        to: "2026-06-30",
+      }),
+      textStep("Virgo sedang POC Veeam di Indexim."),
+    ]);
+
+    const pending: Promise<unknown>[] = [];
+    const response = await handleChat({
+      ctx: { ...makeCtx(manager), source: "manual" },
+      env,
+      body: {
+        thread_id: crypto.randomUUID(),
+        message: {
+          id: crypto.randomUUID(),
+          role: "user",
+          parts: [{ type: "text", text: "Virgo sedang POC atau nggak?" }],
+        },
+      },
+      waitUntil: (p) => {
+        pending.push(p);
+      },
+      deps: { createModel: () => model },
+    });
+    const text = await response.text();
+    await Promise.all(pending);
+
+    expect(callCount()).toBe(4);
+    expect(text).toContain("untrusted_content");
+    expect(text).toContain("https://mail.google.com/mail/?authuser=");
+    expect(text).toContain("rfc822msgid%3ACAF%3Dabc%2B1%40mail.gmail.com");
+    expect(text).toContain("eid=YWJjMTIz&authuser=");
+    expect(text).toContain("Virgo sedang POC Veeam di Indexim.");
+    // Gmail: 1 list + 5 metadata. Calendar: 1. Total di bawah anggaran 24.
+    expect(spy).toHaveBeenCalledTimes(7);
+    expect(spy.mock.calls.length).toBeLessThanOrEqual(24);
+  });
+});
