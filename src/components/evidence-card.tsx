@@ -98,7 +98,7 @@ export function collectEvidence(message: UIMessage): Evidence[] {
           };
         }
       | undefined;
-    if (!output || output.ok !== true || !output.untrusted_content) continue;
+    if (output?.ok !== true || !output.untrusted_content) continue;
     const content = output.untrusted_content;
     const items: (Evidence | null)[] = [];
     if (Array.isArray(content.emails)) {
