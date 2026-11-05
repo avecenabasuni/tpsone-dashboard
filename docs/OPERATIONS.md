@@ -6,12 +6,12 @@ Ringkasan batas Workers Free dan Paid ada di `.kiro/specs/tpsone-dashboard/desig
 
 ## Query D1 per request
 
-| Jalur | Query D1 | Status | Sumber |
-| --- | --- | --- | --- |
-| Session middleware (setiap request yang butuh login) | 1 (`personnel`), ditambah 0–1 dari Better Auth jika cookie cache 5 menit tidak ada | perkiraan | `worker/middleware/session.ts` |
-| Laporan `GET /api/reports/summary` (Management View, bulan `ALL` dan satu bulan) | 2: `loadSettings` (1) dan satu `db.batch()` (1) | **terukur** | `test/integration/reports.test.ts`, test "jumlah query D1 reportSummary" |
-| Giliran chat terburuk (8 langkah, 5 tool database paralel per langkah) | ≤ 40 | batas uji | `test/integration/ai-chat.test.ts` test (j) |
-| Approval `add_stage` (satu eksekusi tool) | `ADD_STAGE_DB_QUERIES` = 7, ditambah overhead giliran dan session | batas atas | `worker/ai/tools/write.ts` |
+| Jalur                                                                            | Query D1                                                                           | Status      | Sumber                                                                   |
+| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------ |
+| Session middleware (setiap request yang butuh login)                             | 1 (`personnel`), ditambah 0–1 dari Better Auth jika cookie cache 5 menit tidak ada | perkiraan   | `worker/middleware/session.ts`                                           |
+| Laporan `GET /api/reports/summary` (Management View, bulan `ALL` dan satu bulan) | 2: `loadSettings` (1) dan satu `db.batch()` (1)                                    | **terukur** | `test/integration/reports.test.ts`, test "jumlah query D1 reportSummary" |
+| Giliran chat terburuk (8 langkah, 5 tool database paralel per langkah)           | ≤ 40                                                                               | batas uji   | `test/integration/ai-chat.test.ts` test (j)                              |
+| Approval `add_stage` (satu eksekusi tool)                                        | `ADD_STAGE_DB_QUERIES` = 7, ditambah overhead giliran dan session                  | batas atas  | `worker/ai/tools/write.ts`                                               |
 
 Cara mengulang pengukuran laporan:
 

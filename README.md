@@ -38,12 +38,12 @@ Catatan: login lokal membutuhkan `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` d
 
 Secret (nilainya tidak pernah ditulis di kode atau di chat):
 
-| Nama                   | Dipakai untuk                                 |
-| ---------------------- | --------------------------------------------- |
-| `BETTER_AUTH_SECRET`   | Penandatanganan session Better Auth           |
-| `GOOGLE_CLIENT_ID`     | OAuth client Google                           |
-| `GOOGLE_CLIENT_SECRET` | OAuth client Google                           |
-| `OPENROUTER_API_KEY`   | Akses model AI lewat OpenRouter               |
+| Nama                   | Dipakai untuk                       |
+| ---------------------- | ----------------------------------- |
+| `BETTER_AUTH_SECRET`   | Penandatanganan session Better Auth |
+| `GOOGLE_CLIENT_ID`     | OAuth client Google                 |
+| `GOOGLE_CLIENT_SECRET` | OAuth client Google                 |
+| `OPENROUTER_API_KEY`   | Akses model AI lewat OpenRouter     |
 
 Produksi: `npx wrangler secret put <NAMA>` untuk setiap secret di atas. Lokal: isi di `.dev.vars`.
 
@@ -75,19 +75,19 @@ Aplikasi tidak meminta scope tulis ke Gmail atau Calendar. Jika admin Workspace 
 
 ## Perintah
 
-| Tujuan                                   | Perintah                         |
-| ---------------------------------------- | -------------------------------- |
-| Dev server (lokal)                       | `npm run dev`                    |
-| Typecheck                                | `npm run typecheck`              |
-| Lint dan format                          | `npm run lint`                   |
-| Test sekali jalan                        | `npm test`                       |
-| Build                                    | `npm run build`                  |
-| Generate migrasi dari schema             | `npm run db:generate`            |
-| Terapkan migrasi lokal                   | `npm run db:migrate:local`       |
-| Terapkan migrasi remote (saat rilis)     | `npm run db:migrate:remote`      |
-| Build dan deploy (saat rilis)            | `npm run deploy`                 |
-| Generate tipe Env                        | `npx wrangler types`             |
-| Set secret produksi                      | `npx wrangler secret put <NAMA>` |
+| Tujuan                               | Perintah                         |
+| ------------------------------------ | -------------------------------- |
+| Dev server (lokal)                   | `npm run dev`                    |
+| Typecheck                            | `npm run typecheck`              |
+| Lint dan format                      | `npm run lint`                   |
+| Test sekali jalan                    | `npm test`                       |
+| Build                                | `npm run build`                  |
+| Generate migrasi dari schema         | `npm run db:generate`            |
+| Terapkan migrasi lokal               | `npm run db:migrate:local`       |
+| Terapkan migrasi remote (saat rilis) | `npm run db:migrate:remote`      |
+| Build dan deploy (saat rilis)        | `npm run deploy`                 |
+| Generate tipe Env                    | `npx wrangler types`             |
+| Set secret produksi                  | `npx wrangler secret put <NAMA>` |
 
 ## Migrasi database
 
