@@ -103,7 +103,8 @@ sequenceDiagram
 - Worker `tpsone-dashboard` dengan custom domain `tpsone-dashboard.rroihans.id`.
 - D1 `tpsone-db` dengan binding `DB`.
 - Secrets: `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OPENROUTER_API_KEY`.
-- Vars: `BETTER_AUTH_URL`, `ALLOWED_DOMAIN` (`berca.co.id`), `APP_VERSION`.
+- Vars: `BETTER_AUTH_URL`, `ALLOWED_DOMAIN` (`berca.co.id`).
+- Versi aplikasi diambil dari `version` di `package.json` lewat `shared/version.ts` (bukan var Worker), tampil di footer sidebar dan `GET /api/health`. Aturan bump ada di `tech.md`, "Versi aplikasi" (keputusan user, 2026-11-05).
 - MVP tidak memakai KV, Durable Objects, Queues, atau Cron.
 
 Sketsa `wrangler.jsonc` (nilai final ditentukan di Task 1 dan 2):

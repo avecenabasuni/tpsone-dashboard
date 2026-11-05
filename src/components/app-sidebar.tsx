@@ -1,8 +1,10 @@
 import type { Permissions } from "@shared/types";
+import { APP_VERSION } from "@shared/version";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarHeader,
@@ -59,6 +61,12 @@ export function AppSidebar({ permissions }: { permissions: Permissions }) {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
+      <SidebarFooter>
+        {/* Versi aplikasi: kecil dan pudar, disembunyikan saat sidebar diciutkan. */}
+        <span className="px-2 text-muted-foreground/70 text-xs tabular-nums group-data-[collapsible=icon]:hidden">
+          v{APP_VERSION}
+        </span>
+      </SidebarFooter>
       <SidebarRail />
     </Sidebar>
   );

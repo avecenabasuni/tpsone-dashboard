@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { csrf } from "hono/csrf";
+import { APP_VERSION } from "../shared/version";
 import type { AppEnv } from "./app-env";
 import { onError, onNotFound } from "./middleware/error";
 import { requestId } from "./middleware/request-id";
@@ -49,7 +50,7 @@ const routes = app
   .get("/health", (c) => {
     return c.json({
       status: "ok" as const,
-      version: c.env.APP_VERSION ?? "dev",
+      version: APP_VERSION,
     });
   })
   .use("*", withSession)

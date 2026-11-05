@@ -57,6 +57,13 @@ inclusion: always
 - **Nilai turunan:** dihitung saat query, bukan disimpan (kecuali cache `current_stage` dan `is_closed` yang diperbarui di batch yang sama).
 - **Format kode:** ikuti Biome. Jalankan `npm run lint` sebelum commit.
 
+## Versi aplikasi
+
+- Sumber tunggal versi adalah field `version` di `package.json`, dengan format `0.<nomor task utama terakhir yang selesai>.<patch>`. Contoh: Task 8 selesai menjadi `0.8.0`, perbaikan sesudahnya `0.8.1`, Task 9 selesai `0.9.0`. Versi `1.0.0` dipakai saat Task 13 (rilis MVP) selesai.
+- **Wajib bump** setiap task utama (task bernomor bulat di `tasks.md`) selesai. Jalankan `npm version 0.<N>.0 --no-git-tag-version` di commit terakhir task itu, sebelum task utama dicentang. Perbaikan yang di-deploy di antara task utama menaikkan patch dengan `npm version patch --no-git-tag-version`.
+- Versi dibaca lewat `APP_VERSION` di `shared/version.ts`, yang tampil kecil di footer sidebar dan di `GET /api/health`. Jangan menulis angka versi di tempat lain, termasuk `vars` di `wrangler.jsonc`.
+- Tag git `v<versi>` dibuat saat deploy, bukan saat task dikerjakan.
+
 ## Keamanan
 
 - Secret hanya di `wrangler secret put` (produksi) dan `.dev.vars` (lokal, di-gitignore). Jangan pernah meng-commit, mencetak, atau menulis secret ke file lain. Agent tidak meminta user menempelkan nilai secret di chat.
