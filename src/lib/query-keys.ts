@@ -28,6 +28,9 @@ export const queryKeys = {
   settings: {
     all: ["settings"] as const,
   },
+  google: {
+    status: ["google", "status"] as const,
+  },
   reports: {
     summary: (month: string, tps: string | null) =>
       ["reports", "summary", { month, tps }] as const,

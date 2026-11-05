@@ -8,6 +8,8 @@ export type AppErrorCode =
   | "not_found"
   | "conflict"
   | "rate_limited"
+  | "google_reconnect_required"
+  | "upstream_error"
   | "internal";
 
 const STATUS_BY_CODE: Record<AppErrorCode, ContentfulStatusCode> = {
@@ -17,6 +19,8 @@ const STATUS_BY_CODE: Record<AppErrorCode, ContentfulStatusCode> = {
   not_found: 404,
   conflict: 409,
   rate_limited: 429,
+  google_reconnect_required: 409,
+  upstream_error: 502,
   internal: 500,
 };
 
