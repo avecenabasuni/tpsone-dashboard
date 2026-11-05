@@ -16,6 +16,7 @@ import type { ChatRequest } from "../../shared/schemas/chat";
 import type { SettingsView } from "../../shared/types";
 import { AppError } from "../errors";
 import {
+  applyApprovalDecisions,
   countUserMessagesToday,
   ensureThread,
   loadRecentMessages,
@@ -83,16 +84,23 @@ export async function handleChat(input: ChatInput): Promise<Response> {
   }
   const modelId = settings.ai_model;
 
-  const used = await countUserMessagesToday(ctx);
-  if (used >= settings.ai_daily_limit) {
-    throw new AppError(
-      "rate_limited",
-      `Batas harian AI (${settings.ai_daily_limit} pesan) sudah tercapai. Coba lagi besok.`,
-    );
-  }
+  // Keputusan approval bukan pesan user: tidak dihitung ke batas harian dan
+  // tidak membuat pesan baru. Keputusan disimpan dulu (K12-4).
+  const approvalTurn = "approvals" in body;
+  if ("approvals" in body) {
+    await applyApprovalDecisions(ctx, body.thread_id, body.approvals);
+  } else {
+    const used = await countUserMessagesToday(ctx);
+    if (used >= settings.ai_daily_limit) {
+      throw new AppError(
+        "rate_limited",
+        `Batas harian AI (${settings.ai_daily_limit} pesan) sudah tercapai. Coba lagi besok.`,
+      );
+    }
 
-  await ensureThread(ctx, body.thread_id, body.message);
-  await saveUserMessage(ctx, body.thread_id, body.message);
+    await ensureThread(ctx, body.thread_id, body.message);
+    await saveUserMessage(ctx, body.thread_id, body.message);
+  }
 
   const [history, team] = await Promise.all([
     loadRecentMessages(ctx, body.thread_id),
@@ -139,6 +147,9 @@ export async function handleChat(input: ChatInput): Promise<Response> {
 
   return result.toUIMessageStreamResponse({
     originalMessages: history,
+    // Id pesan baru dibuat server. Baris `chat_messages` memakai id yang sama
+    // dengan yang dikirim ke client (K12-5).
+    generateMessageId: () => crypto.randomUUID(),
     onError: () => UPSTREAM_ERROR_TEXT,
     onEnd: async ({ responseMessage, outcome }) => {
       const [usage, steps] = await Promise.allSettled([
@@ -153,16 +164,19 @@ export async function handleChat(input: ChatInput): Promise<Response> {
               0,
             )
           : 0;
+      // Giliran approval melanjutkan pesan assistant yang sudah tersimpan, jadi
+      // hasil tool tetap disimpan walaupun outcome gagal (selama part tidak kosong).
       const saving = saveAssistantAndUsage(
         ctx,
         body.thread_id,
-        outcome.status === "failed" ? null : responseMessage,
+        approvalTurn || outcome.status !== "failed" ? responseMessage : null,
         {
           model: modelId,
           inputTokens: totals?.inputTokens ?? 0,
           outputTokens: totals?.outputTokens ?? 0,
           costUsd: cost,
         },
+        { isContinuation: approvalTurn },
       ).catch(() => {
         console.log(
           JSON.stringify({
