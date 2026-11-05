@@ -52,7 +52,8 @@ export function createWriteTools(ctx: ServiceCtx, options: WriteToolOptions) {
                 DB_BUDGET_EXHAUSTED_MESSAGE,
               );
             }
-            // `reason` hanya ditampilkan di kartu approval, tidak disimpan.
+            // `reason` tidak diteruskan ke service, jadi tidak masuk ke data
+            // project. Nilainya tetap ada di riwayat chat.
             const project = await addStage(ctx, input.project_id, {
               stage: input.stage,
               date: input.date,

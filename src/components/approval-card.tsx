@@ -1,6 +1,7 @@
 // Kartu usulan `add_stage` di panel chat (K12-6). Data project dibaca dari
 // server, bukan dari teks AI. Teks dari AI (alasan) hanya ditampilkan sebagai
-// teks biasa dan tidak disimpan.
+// teks biasa. Alasan tidak masuk ke data project, tapi tetap tersimpan di
+// riwayat chat.
 
 import { formatTanggal } from "@shared/format";
 import { STAGE_KEYS, type StageKey, stageOf } from "@shared/stages";
@@ -101,7 +102,7 @@ function ApprovalDetail({
       {input.reason ? (
         <div className="min-w-0 space-y-1">
           <p className="text-muted-foreground text-xs">
-            Alasan dari AI (tidak disimpan)
+            Alasan dari AI (tidak masuk ke data project)
           </p>
           <p className="min-w-0 whitespace-pre-wrap break-words">
             {input.reason}
