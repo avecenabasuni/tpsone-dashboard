@@ -30,6 +30,7 @@ import { createChatModel } from "./openrouter";
 import { buildSystemPrompt } from "./prompt";
 import { createDbTools } from "./tools/db";
 import { createGoogleTools } from "./tools/google";
+import { createWriteTools } from "./tools/write";
 
 /** Batas langkah LLM per giliran (design.md, Anggaran per giliran). */
 export const MAX_STEPS = 8;
@@ -111,6 +112,7 @@ export async function handleChat(input: ChatInput): Promise<Response> {
       budget,
       requestId: input.requestId,
     }),
+    ...createWriteTools(toolCtx, { requestId: input.requestId, budget }),
   };
 
   const result = streamText({
@@ -126,6 +128,7 @@ export async function handleChat(input: ChatInput): Promise<Response> {
     }),
     tools,
     stopWhen: stepCountIs(MAX_STEPS),
+    toolApproval: { add_stage: "user-approval" },
   });
 
   // Pastikan stream dibaca sampai habis walaupun client putus, supaya onEnd
