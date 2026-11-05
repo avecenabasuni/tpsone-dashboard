@@ -83,20 +83,22 @@ export function errorMessage(error: unknown): string {
 }
 
 /**
- * Pesan toast seragam per status HTTP. 400 tidak lewat sini, karena pesan
- * validasinya ditampilkan per field di form.
+ * Pesan toast untuk error mutation. 403, 502, dan 5xx memakai teks tetap.
+ * Status lain (termasuk 4xx dan error non-ApiError seperti jaringan) memakai
+ * pesan dari server lewat `errorMessage`. 400 tetap ditampilkan per field di
+ * form, jadi di toast hanya dipakai sebagai cadangan.
  */
 export function apiErrorToastMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 403) return "Anda tidak punya akses untuk aksi ini";
-    if (error.status === 409 || error.status === 429) return error.message;
     if (error.status === 502) {
       return "Layanan luar sedang bermasalah. Coba lagi sebentar lagi.";
     }
-    if (error.status === 400) return errorMessage(error);
-    return `Terjadi kesalahan. Kode: ${error.requestId ?? "tidak tersedia"}`;
+    if (error.status >= 500) {
+      return `Terjadi kesalahan. Kode: ${error.requestId ?? "tidak tersedia"}`;
+    }
   }
-  return `Terjadi kesalahan. Kode: tidak tersedia`;
+  return errorMessage(error);
 }
 
 /** Toast Sonner seragam untuk error mutation (lihat `apiErrorToastMessage`). */
