@@ -38,6 +38,7 @@ import {
   ToolInput,
   ToolOutput,
 } from "@/components/ai-elements/tool";
+import { EvidenceSources } from "@/components/evidence-card";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -432,6 +433,9 @@ function ChatMessage({ message }: { message: UIMessage }) {
           }
           return null;
         })}
+        {message.role === "assistant" ? (
+          <EvidenceSources message={message} />
+        ) : null}
       </MessageContent>
     </Message>
   );
