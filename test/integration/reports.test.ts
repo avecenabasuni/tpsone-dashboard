@@ -4,7 +4,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { addDays } from "../../shared/dates";
 import type { ReportSummary } from "../../shared/types";
 import { getDb, schema } from "../../worker/db/client";
+import { reportSummary } from "../../worker/services/reports";
 import { api, type ErrorBody, readJson } from "../helpers/api";
+import { countingDb } from "../helpers/counting-db";
 import {
   createTestActor,
   setPersonnelActive,
@@ -318,4 +320,31 @@ describe("GET /api/reports/summary: batas created_at dan Management View", () =>
       ),
     ).toBe(false);
   });
+});
+
+/**
+ * Batas query D1 per laporan (Task 13.3). `reportSummary` membaca settings
+ * (satu query) lalu satu `db.batch()` (dihitung satu). Dihitung dengan
+ * `countingDb`, untuk tampilan Management View (tanpa filter TPS).
+ */
+const REPORT_QUERIES_MAX = 2;
+
+describe("jumlah query D1 reportSummary (Task 13.3)", () => {
+  it.each(["ALL", "2026-05"])(
+    "Management View bulan %s memakai ≤ REPORT_QUERIES_MAX query",
+    async (month) => {
+      const { staff } = await buildFixture();
+      const counter = countingDb();
+      await reportSummary(
+        {
+          db: counter.db,
+          actor: staff.actor,
+          source: "manual",
+          now: Date.parse("2026-05-31T17:30:00Z"),
+        },
+        { month },
+      );
+      expect(counter.count()).toBeLessThanOrEqual(REPORT_QUERIES_MAX);
+    },
+  );
 });
