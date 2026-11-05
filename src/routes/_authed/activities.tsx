@@ -59,7 +59,9 @@ function ActivitiesPage() {
 
   const activities = useQuery(activitiesQueryOptions(search));
   const personnel = useQuery(personnelQueryOptions(false));
-  const projects = useQuery(projectsQueryOptions({}));
+  const projects = useQuery(
+    projectsQueryOptions({ sort: "customer_asc", page_size: 100 }),
+  );
 
   const setFilter = (key: keyof typeof search, value: string) => {
     navigate({

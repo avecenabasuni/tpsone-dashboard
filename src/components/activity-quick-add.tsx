@@ -20,11 +20,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useActivityProjectOptions } from "@/hooks/use-activity-project-options";
 import { api } from "@/lib/api";
 import { toastError, unwrap } from "@/lib/api-error";
 import { personnelQueryOptions } from "@/lib/master-data";
 import { meQueryOptions } from "@/lib/me";
-import { projectsQueryOptions } from "@/lib/projects";
 import { queryKeys } from "@/lib/query-keys";
 
 /** Nilai pilihan kosong. Radix Select tidak menerima string kosong sebagai nilai. */
@@ -68,10 +68,7 @@ export function ActivityQuickAdd({
     ...personnelQueryOptions(false),
     enabled: canPickPersonnel,
   });
-  const openProjects = useQuery({
-    ...projectsQueryOptions({ status: "open" }),
-    enabled: projectId === undefined,
-  });
+  const openProjects = useActivityProjectOptions(projectId === undefined);
 
   const today = todayJakarta();
   const form = useForm<FormValues>({

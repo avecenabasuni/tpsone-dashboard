@@ -15,6 +15,7 @@ export type FunnelFilters = {
   q?: string;
   sort?: ProjectSort;
   page?: number;
+  page_size?: number;
 };
 
 /** `GET /api/projects` dengan filter, sort, dan pagination server-side. */
