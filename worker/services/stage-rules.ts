@@ -171,14 +171,14 @@ export function stageSyncStatements(
 }
 
 /**
- * Pelanggaran indeks unik saat menulis project dan stage (dua permintaan
- * bersamaan) dipetakan ke 409. Error lain dikembalikan apa adanya.
+ * Pelanggaran indeks unik saat menulis batch project (stage atau produk dari
+ * dua permintaan bersamaan) dipetakan ke 409. Error lain dikembalikan apa adanya.
  */
 export function toStageConflict(error: unknown): unknown {
   if (isUniqueConstraintError(error)) {
     return new AppError(
       "conflict",
-      "Stage project baru saja berubah. Muat ulang project lalu coba lagi.",
+      "Project baru saja diubah di tempat lain. Muat ulang lalu coba lagi.",
     );
   }
   return error;
