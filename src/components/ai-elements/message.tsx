@@ -1,7 +1,8 @@
 // AI Elements (elements.ai-sdk.dev/api/registry/message.json), disesuaikan untuk project ini.
 // Hanya Message, MessageContent, dan MessageResponse yang dipakai. Branch dan
 // action dibuang, dan Streamdown dipakai tanpa plugin (cjk, code/shiki, math,
-// mermaid) supaya chunk chat tetap kecil. Streamdown tetap menyaring HTML.
+// mermaid) supaya chunk chat tetap kecil. Streamdown tetap menyaring HTML, dan
+// gambar dibuang (lihat DISALLOWED_ELEMENTS).
 import type { UIMessage } from "ai";
 import type { ComponentProps, HTMLAttributes } from "react";
 import { memo } from "react";
@@ -45,6 +46,13 @@ export const MessageContent = ({
 
 export type MessageResponseProps = ComponentProps<typeof Streamdown>;
 
+/**
+ * Gambar di jawaban AI tidak dirender. Jawaban bisa terpengaruh isi email
+ * (prompt injection), dan `<img>` ke domain luar dimuat browser tanpa diklik,
+ * sehingga data bisa bocor lewat URL gambar.
+ */
+const DISALLOWED_ELEMENTS = ["img"];
+
 export const MessageResponse = memo(
   ({ className, ...props }: MessageResponseProps) => (
     <Streamdown
@@ -52,6 +60,7 @@ export const MessageResponse = memo(
         "size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
         className,
       )}
+      disallowedElements={DISALLOWED_ELEMENTS}
       {...props}
     />
   ),
