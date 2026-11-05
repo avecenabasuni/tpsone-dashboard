@@ -1,0 +1,438 @@
+// Panel chat AI (Sheet kanan). Dimuat lazy dari layout supaya Streamdown dan
+// AI SDK tidak masuk bundle utama.
+//
+// Client hanya mengirim `thread_id` dan pesan terakhir. Riwayat disimpan dan
+// dimuat server (design.md, Endpoint `/api/chat`), jadi setiap thread punya
+// sesi `useChat` sendiri yang di-mount ulang lewat `key`.
+import { useChat } from "@ai-sdk/react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { DefaultChatTransport, type ToolUIPart, type UIMessage } from "ai";
+import {
+  History,
+  Loader2,
+  MessageSquarePlus,
+  RotateCcw,
+  SendHorizontal,
+  Sparkles,
+  Square,
+  Trash2,
+} from "lucide-react";
+import { type KeyboardEvent, useMemo, useState } from "react";
+import { toast } from "sonner";
+import {
+  Conversation,
+  ConversationContent,
+  ConversationEmptyState,
+  ConversationScrollButton,
+} from "@/components/ai-elements/conversation";
+import {
+  Message,
+  MessageContent,
+  MessageResponse,
+} from "@/components/ai-elements/message";
+import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion";
+import {
+  Tool,
+  ToolContent,
+  ToolHeader,
+  ToolInput,
+  ToolOutput,
+} from "@/components/ai-elements/tool";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { errorMessage, toastError } from "@/lib/api-error";
+import {
+  chatErrorMessage,
+  chatThreadQueryOptions,
+  chatThreadsQueryOptions,
+  deleteChatThread,
+} from "@/lib/chat";
+import { queryKeys } from "@/lib/query-keys";
+
+const MAX_INPUT_CHARS = 4000;
+
+const SUGGESTIONS = [
+  "Berapa close won bulan ini dan siapa paling banyak?",
+  "Project mana yang perlu diupdate?",
+  "Sertifikasi apa yang segera expired?",
+];
+
+const TOOL_LABELS: Record<string, string> = {
+  search_projects: "Cari project",
+  get_project: "Detail project",
+  funnel_summary: "Ringkasan funnel",
+  cert_summary: "Ringkasan sertifikasi",
+  search_email: "Cari email",
+  read_email: "Baca email",
+  list_events: "Lihat kalender",
+};
+
+const threadDateFormat = new Intl.DateTimeFormat("id-ID", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Asia/Jakarta",
+});
+
+type ChatPanelProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+};
+
+export default function ChatPanel({ open, onOpenChange }: ChatPanelProps) {
+  const queryClient = useQueryClient();
+  // Thread baru memakai UUID dari client (design.md, keputusan 2026-11-05).
+  const [threadId, setThreadId] = useState<string>(() => crypto.randomUUID());
+  const [isNew, setIsNew] = useState(true);
+
+  const threads = useQuery({ ...chatThreadsQueryOptions, enabled: open });
+  const detail = useQuery({
+    ...chatThreadQueryOptions(threadId),
+    enabled: open && !isNew,
+  });
+
+  function startNewThread() {
+    setThreadId(crypto.randomUUID());
+    setIsNew(true);
+  }
+
+  function openThread(id: string) {
+    setThreadId(id);
+    setIsNew(false);
+  }
+
+  const removeThread = useMutation({
+    mutationFn: (id: string) => deleteChatThread(id),
+    onSuccess: async (_data, id) => {
+      queryClient.removeQueries({ queryKey: queryKeys.chat.thread(id) });
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.chat.threads,
+      });
+      toast.success("Chat dihapus.");
+      startNewThread();
+    },
+    onError: toastError,
+  });
+
+  async function handleTurnEnd() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.chat.threads }),
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.chat.thread(threadId),
+      }),
+    ]);
+  }
+
+  const savedThread = threads.data?.some((t) => t.id === threadId) ?? false;
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="right"
+        className="flex w-full flex-col gap-0 p-0 sm:max-w-lg"
+      >
+        <SheetHeader className="border-b px-4 py-3">
+          <div className="flex items-center gap-2 pr-8">
+            <Sparkles className="size-4 text-muted-foreground" />
+            <SheetTitle className="text-base">Asisten AI</SheetTitle>
+            <div className="ml-auto flex items-center gap-1">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" aria-label="Riwayat chat">
+                    <History />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="end"
+                  className="max-h-80 w-72 overflow-y-auto"
+                >
+                  <DropdownMenuLabel>Riwayat chat</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {threads.isPending ? (
+                    <DropdownMenuItem disabled>Memuat...</DropdownMenuItem>
+                  ) : threads.isError ? (
+                    <DropdownMenuItem disabled>
+                      {errorMessage(threads.error)}
+                    </DropdownMenuItem>
+                  ) : threads.data.length === 0 ? (
+                    <DropdownMenuItem disabled>
+                      Belum ada chat.
+                    </DropdownMenuItem>
+                  ) : (
+                    threads.data.map((thread) => (
+                      <DropdownMenuItem
+                        key={thread.id}
+                        onSelect={() => openThread(thread.id)}
+                        className="flex flex-col items-start gap-0"
+                      >
+                        <span className="w-full truncate">{thread.title}</span>
+                        <span className="text-muted-foreground text-xs">
+                          {threadDateFormat.format(thread.updated_at)}
+                        </span>
+                      </DropdownMenuItem>
+                    ))
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Chat baru"
+                onClick={startNewThread}
+              >
+                <MessageSquarePlus />
+              </Button>
+              {savedThread ? (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Hapus chat ini"
+                  disabled={removeThread.isPending}
+                  onClick={() => removeThread.mutate(threadId)}
+                >
+                  <Trash2 />
+                </Button>
+              ) : null}
+            </div>
+          </div>
+          <SheetDescription className="sr-only">
+            Tanya data funnel, aktivitas, sertifikasi, email, dan kalender.
+          </SheetDescription>
+        </SheetHeader>
+
+        {isNew ? (
+          <ChatSession
+            key={threadId}
+            threadId={threadId}
+            initialMessages={[]}
+            onTurnEnd={handleTurnEnd}
+          />
+        ) : detail.isPending ? (
+          <div className="flex flex-1 flex-col gap-3 p-4">
+            <Skeleton className="h-12 w-3/4 self-end" />
+            <Skeleton className="h-24 w-full" />
+          </div>
+        ) : detail.isError ? (
+          <p className="p-4 text-destructive text-sm">
+            {errorMessage(detail.error)}
+          </p>
+        ) : (
+          <ChatSession
+            key={threadId}
+            threadId={threadId}
+            initialMessages={detail.data.messages}
+            onTurnEnd={handleTurnEnd}
+          />
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function ChatSession({
+  threadId,
+  initialMessages,
+  onTurnEnd,
+}: {
+  threadId: string;
+  initialMessages: UIMessage[];
+  onTurnEnd: () => void;
+}) {
+  const [input, setInput] = useState("");
+  const transport = useMemo(
+    () =>
+      new DefaultChatTransport({
+        api: "/api/chat",
+        // Hanya pesan terakhir + id thread. Server memuat riwayat sendiri.
+        prepareSendMessagesRequest: ({ id, messages }) => ({
+          body: { thread_id: id, message: messages[messages.length - 1] },
+        }),
+      }),
+    [],
+  );
+  const { messages, sendMessage, status, error, regenerate, stop } = useChat({
+    id: threadId,
+    messages: initialMessages,
+    transport,
+    onFinish: () => onTurnEnd(),
+  });
+
+  const busy = status === "submitted" || status === "streaming";
+
+  function submit(text: string) {
+    const trimmed = text.trim();
+    if (!trimmed || busy) return;
+    void sendMessage({ text: trimmed });
+    setInput("");
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing
+    ) {
+      event.preventDefault();
+      submit(input);
+    }
+  }
+
+  return (
+    <>
+      <Conversation className="min-h-0">
+        <ConversationContent className="gap-6">
+          {messages.length === 0 ? (
+            <ConversationEmptyState>
+              <div className="flex flex-col items-center gap-4">
+                <Sparkles className="size-6 text-muted-foreground" />
+                <div className="space-y-1">
+                  <h3 className="font-medium text-sm">
+                    Tanya apa saja soal tim
+                  </h3>
+                  <p className="text-muted-foreground text-sm">
+                    AI membaca data dashboard, dan email serta kalender Anda
+                    jika Google Workspace sudah terhubung.
+                  </p>
+                </div>
+                <Suggestions className="justify-center">
+                  {SUGGESTIONS.map((suggestion) => (
+                    <Suggestion
+                      key={suggestion}
+                      suggestion={suggestion}
+                      onClick={submit}
+                      className="h-auto whitespace-normal py-1.5 text-left"
+                    />
+                  ))}
+                </Suggestions>
+              </div>
+            </ConversationEmptyState>
+          ) : (
+            messages.map((message) => (
+              <ChatMessage key={message.id} message={message} />
+            ))
+          )}
+          {status === "submitted" ? (
+            <div className="flex items-center gap-2 text-muted-foreground text-sm">
+              <Loader2 className="size-4 animate-spin" />
+              Sedang berpikir...
+            </div>
+          ) : null}
+          {error ? (
+            <div className="flex flex-col gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
+              <p className="text-destructive">{chatErrorMessage(error)}</p>
+              <div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void regenerate()}
+                >
+                  <RotateCcw />
+                  Coba lagi
+                </Button>
+              </div>
+            </div>
+          ) : null}
+        </ConversationContent>
+        <ConversationScrollButton />
+      </Conversation>
+
+      <form
+        className="flex items-end gap-2 border-t p-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit(input);
+        }}
+      >
+        <Textarea
+          value={input}
+          onChange={(event) => setInput(event.target.value)}
+          onKeyDown={handleKeyDown}
+          placeholder="Tanya soal funnel, aktivitas, atau sertifikasi..."
+          maxLength={MAX_INPUT_CHARS}
+          rows={2}
+          className="max-h-40 min-h-10 resize-none"
+          aria-label="Pesan untuk AI"
+        />
+        {busy ? (
+          <Button
+            type="button"
+            size="icon"
+            variant="outline"
+            aria-label="Hentikan"
+            onClick={() => void stop()}
+          >
+            <Square />
+          </Button>
+        ) : (
+          <Button
+            type="submit"
+            size="icon"
+            aria-label="Kirim"
+            disabled={!input.trim()}
+          >
+            <SendHorizontal />
+          </Button>
+        )}
+      </form>
+    </>
+  );
+}
+
+function isToolPart(part: UIMessage["parts"][number]): part is ToolUIPart {
+  return part.type.startsWith("tool-");
+}
+
+function ChatMessage({ message }: { message: UIMessage }) {
+  return (
+    <Message from={message.role}>
+      <MessageContent>
+        {message.parts.map((part, index) => {
+          const key = `${message.id}-${index}`;
+          if (part.type === "text") {
+            return message.role === "assistant" ? (
+              <MessageResponse key={key}>{part.text}</MessageResponse>
+            ) : (
+              <p key={key} className="whitespace-pre-wrap">
+                {part.text}
+              </p>
+            );
+          }
+          if (isToolPart(part)) {
+            const name = part.type.slice("tool-".length);
+            return (
+              <Tool key={key} className="mb-0">
+                <ToolHeader
+                  type={part.type}
+                  state={part.state}
+                  title={TOOL_LABELS[name] ?? name}
+                />
+                <ToolContent>
+                  <ToolInput input={part.input} />
+                  <ToolOutput output={part.output} errorText={part.errorText} />
+                </ToolContent>
+              </Tool>
+            );
+          }
+          return null;
+        })}
+      </MessageContent>
+    </Message>
+  );
+}

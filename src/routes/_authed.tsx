@@ -1,5 +1,5 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { CommandPalette } from "@/components/command-palette";
 import { ReconnectBanner } from "@/components/reconnect-banner";
@@ -7,6 +7,10 @@ import { Topbar } from "@/components/topbar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { meQueryOptions, UnauthorizedError } from "@/lib/me";
+
+// Panel AI dimuat saat pertama kali dibuka, supaya AI SDK dan Streamdown tidak
+// masuk bundle utama.
+const ChatPanel = lazy(() => import("@/components/chat-panel"));
 
 // Layout tanpa path untuk semua halaman yang wajib login. Guard memanggil
 // `/api/me` (bukan hanya membaca cookie) supaya akun yang dinonaktifkan juga
@@ -29,18 +33,34 @@ export const Route = createFileRoute("/_authed")({
 function AuthedLayout() {
   const { me } = Route.useRouteContext();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  // Tetap ter-mount setelah dibuka sekali, supaya percakapan tidak hilang saat
+  // panel ditutup.
+  const [chatMounted, setChatMounted] = useState(false);
 
   return (
     <TooltipProvider delayDuration={300}>
       <SidebarProvider>
         <AppSidebar permissions={me.permissions} />
         <SidebarInset>
-          <Topbar me={me} onOpenPalette={() => setPaletteOpen(true)} />
+          <Topbar
+            me={me}
+            onOpenPalette={() => setPaletteOpen(true)}
+            onOpenChat={() => {
+              setChatMounted(true);
+              setChatOpen(true);
+            }}
+          />
           <main className="flex-1 px-4 py-6 md:px-6">
             <ReconnectBanner />
             <Outlet />
           </main>
         </SidebarInset>
+        {chatMounted ? (
+          <Suspense fallback={null}>
+            <ChatPanel open={chatOpen} onOpenChange={setChatOpen} />
+          </Suspense>
+        ) : null}
         <CommandPalette
           permissions={me.permissions}
           open={paletteOpen}

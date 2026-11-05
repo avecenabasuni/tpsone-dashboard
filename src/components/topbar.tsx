@@ -44,9 +44,11 @@ function initials(name: string): string {
 export function Topbar({
   me,
   onOpenPalette,
+  onOpenChat,
 }: {
   me: MeResponse;
   onOpenPalette: () => void;
+  onOpenChat: () => void;
 }) {
   const { resolvedTheme, setTheme } = useTheme();
   const queryClient = useQueryClient();
@@ -104,12 +106,12 @@ export function Topbar({
               variant="ghost"
               size="icon"
               aria-label="Asisten AI"
-              onClick={() => toast.info("Asisten AI belum tersedia.")}
+              onClick={onOpenChat}
             >
               <Sparkles />
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Asisten AI (segera hadir)</TooltipContent>
+          <TooltipContent>Asisten AI</TooltipContent>
         </Tooltip>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

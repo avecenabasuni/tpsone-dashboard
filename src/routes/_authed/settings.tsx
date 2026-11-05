@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
+import { AiSettings } from "@/components/ai-settings";
 import { CustomerSalesMaster } from "@/components/customer-sales-master";
 import { DivisionMaster } from "@/components/division-master";
 import { GoogleConnectionCard } from "@/components/google-connection-card";
@@ -14,6 +15,7 @@ const TABS = [
   "customers",
   "sales",
   "thresholds",
+  "ai",
   "google",
 ] as const;
 type SettingsTab = (typeof TABS)[number];
@@ -24,6 +26,7 @@ const TAB_LABELS: Record<SettingsTab, string> = {
   customers: "Customer",
   sales: "Sales",
   thresholds: "Ambang",
+  ai: "AI",
   google: "Google Workspace",
 };
 
@@ -61,6 +64,7 @@ function SettingsPage() {
       case "divisions":
         return permissions.manageDivisions;
       case "thresholds":
+      case "ai":
         return permissions.manageSettings;
       case "google":
         return true;
@@ -86,7 +90,7 @@ function SettingsPage() {
             })
           }
         >
-          <TabsList>
+          <TabsList className="h-auto max-w-full flex-wrap justify-start">
             {available.map((key) => (
               <TabsTrigger key={key} value={key}>
                 {TAB_LABELS[key]}
@@ -116,6 +120,11 @@ function SettingsPage() {
           {available.includes("thresholds") ? (
             <TabsContent value="thresholds" className="pt-2">
               <ThresholdSettings />
+            </TabsContent>
+          ) : null}
+          {available.includes("ai") ? (
+            <TabsContent value="ai" className="pt-2">
+              <AiSettings />
             </TabsContent>
           ) : null}
           <TabsContent value="google" className="pt-2">

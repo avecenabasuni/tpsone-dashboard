@@ -31,6 +31,14 @@ export const queryKeys = {
   google: {
     status: ["google", "status"] as const,
   },
+  chat: {
+    threads: ["chat", "threads"] as const,
+    thread: (id: string) => ["chat", "thread", id] as const,
+  },
+  ai: {
+    models: ["ai", "models"] as const,
+    usage: (month: string) => ["ai", "usage", month] as const,
+  },
   reports: {
     summary: (month: string, tps: string | null) =>
       ["reports", "summary", { month, tps }] as const,
