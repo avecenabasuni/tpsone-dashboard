@@ -102,6 +102,12 @@ export function stageSyncStatements(
   const toAdd = stageKeys.filter((key) => !stored.has(key));
   const toDelete = existing.filter((row) => !wanted.has(row.stage));
 
+  // Tanpa perubahan stage, tidak ada yang dicek. Data stage lama tidak boleh
+  // membuat simpan form (yang selalu mengirim `stage_keys`) dibalas 409.
+  if (toAdd.length === 0 && toDelete.length === 0) {
+    return [];
+  }
+
   const closing = existing.find((row) => isCloseStage(row.stage));
   const blocked = toAdd.find((key) => !isCloseStage(key));
   if (closing && wanted.has(closing.stage) && blocked) {
@@ -116,10 +122,6 @@ export function stageSyncStatements(
     ...existing.filter((row) => wanted.has(row.stage)),
     ...toAdd.map((stage) => ({ stage, date: today })),
   ]);
-
-  if (toAdd.length === 0 && toDelete.length === 0) {
-    return [];
-  }
 
   const added = toAdd.map((stage) => ({ id: crypto.randomUUID(), stage }));
   const statements: BatchItem<"sqlite">[] = [];

@@ -1,4 +1,6 @@
+import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
+import { getDb, schema } from "../../worker/db/client";
 import { api, type ErrorBody, readJson } from "../helpers/api";
 import { createTestActor, type TestActor } from "../helpers/create-test-actor";
 import {
@@ -164,5 +166,32 @@ describe("PATCH /api/projects/:id dengan stage_keys", () => {
 
     const deleted = await auditRowsFor("project_stage", stageId);
     expect(deleted.map((row) => row.action)).toEqual(["create", "delete"]);
+  });
+
+  it("stage_keys tanpa perubahan tidak dicek ulang walaupun data lama melanggar aturan tanggal penutup", async () => {
+    const { staff, project } = await createOwnedProject({
+      body: { stage_keys: ["presentation"] },
+    });
+    // Data lama: close_won lebih awal dari presentation, ditulis langsung ke DB.
+    await getDb(env)
+      .insert(schema.projectStages)
+      .values({
+        id: crypto.randomUUID(),
+        projectId: project.id,
+        stage: "close_won",
+        date: jakartaOffset(-10),
+        createdBy: staff.actor.personnelId,
+        createdAt: Date.now(),
+      });
+
+    const response = await patchProject(staff, project.id, {
+      notes: "Catatan baru",
+      stage_keys: ["presentation", "close_won"],
+    });
+
+    expect(response.status).toBe(200);
+    const detail = await readDetail(staff, project.id);
+    expect(detail.notes).toBe("Catatan baru");
+    expect(detail.stages).toHaveLength(2);
   });
 });
