@@ -6,6 +6,7 @@ import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { QueryError } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -139,7 +140,9 @@ function DivisionDialog({
 /** Settings > Master Data > Divisi. Hanya admin. */
 export function DivisionMaster() {
   const queryClient = useQueryClient();
-  const { data, isPending, isError, error } = useQuery(divisionsQueryOptions);
+  const { data, isPending, isError, error, refetch } = useQuery(
+    divisionsQueryOptions,
+  );
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<DivisionView | null>(null);
 
@@ -179,7 +182,7 @@ export function DivisionMaster() {
       {isPending ? (
         <Skeleton className="h-40" />
       ) : isError ? (
-        <p className="text-destructive text-sm">{error.message}</p>
+        <QueryError error={error} onRetry={() => void refetch()} />
       ) : (
         <div className="rounded-md border">
           <Table>

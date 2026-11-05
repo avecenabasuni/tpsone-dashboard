@@ -6,6 +6,7 @@ import { z } from "zod";
 import { GoogleConnectionCard } from "@/components/google-connection-card";
 import { PageHeader } from "@/components/page-header";
 import { ProductBadge } from "@/components/product-badge";
+import { QueryError } from "@/components/query-error";
 import { roleLabel } from "@/components/topbar";
 import {
   Card,
@@ -33,7 +34,7 @@ function ProfilePage() {
   const { me } = Route.useRouteContext();
   const { error: connectError } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const { data, isPending, isError, error } = useQuery(
+  const { data, isPending, isError, error, refetch } = useQuery(
     personnelQueryOptions(false),
   );
   const profile = data?.find((p) => p.id === me.actor.personnelId);
@@ -54,7 +55,7 @@ function ProfilePage() {
       {isPending ? (
         <Skeleton className="h-56 max-w-xl" />
       ) : isError ? (
-        <p className="text-destructive text-sm">{error.message}</p>
+        <QueryError error={error} onRetry={() => void refetch()} />
       ) : !profile ? (
         <p className="text-muted-foreground text-sm">Profil tidak ditemukan.</p>
       ) : (

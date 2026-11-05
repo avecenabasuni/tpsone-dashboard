@@ -6,6 +6,7 @@ import { Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { QueryError } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -265,7 +266,7 @@ export function CustomerSalesMaster({ kind }: { kind: Kind }) {
   const [renaming, setRenaming] = useState<MasterRow | null>(null);
   const [merging, setMerging] = useState<MasterRow | null>(null);
 
-  const { data, isPending, isError, error } = useQuery({
+  const { data, isPending, isError, error, refetch } = useQuery({
     queryKey:
       kind === "customer"
         ? queryKeys.customers.search(q)
@@ -298,7 +299,7 @@ export function CustomerSalesMaster({ kind }: { kind: Kind }) {
       {isPending ? (
         <Skeleton className="h-40" />
       ) : isError ? (
-        <p className="text-destructive text-sm">{error.message}</p>
+        <QueryError error={error} onRetry={() => void refetch()} />
       ) : data.length === 0 ? (
         <p className="rounded-lg border border-dashed p-8 text-center text-muted-foreground text-sm">
           {q

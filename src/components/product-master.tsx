@@ -9,6 +9,7 @@ import { MoreHorizontal, Package, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { QueryError } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -176,7 +177,7 @@ type PendingAction =
 /** Settings > Master Data > Produk. Untuk manager dan admin. */
 export function ProductMaster() {
   const queryClient = useQueryClient();
-  const { data, isPending, isError, error } = useQuery(
+  const { data, isPending, isError, error, refetch } = useQuery(
     productsQueryOptions(false),
   );
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -248,7 +249,7 @@ export function ProductMaster() {
           <Skeleton className="h-10" />
         </div>
       ) : isError ? (
-        <p className="text-destructive text-sm">{error.message}</p>
+        <QueryError error={error} onRetry={() => void refetch()} />
       ) : data.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed p-10 text-center">
           <Package className="size-8 text-muted-foreground" />

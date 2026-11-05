@@ -8,11 +8,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
-import { errorMessage, toastApiError, unwrap } from "@/lib/api-error";
+import { toastApiError, unwrap } from "@/lib/api-error";
 import { queryKeys } from "@/lib/query-keys";
 import { settingsQueryOptions } from "@/lib/settings";
 
@@ -58,7 +59,7 @@ export function ThresholdSettings() {
   }
   if (query.isError) {
     return (
-      <p className="text-destructive text-sm">{errorMessage(query.error)}</p>
+      <QueryError error={query.error} onRetry={() => void query.refetch()} />
     );
   }
 

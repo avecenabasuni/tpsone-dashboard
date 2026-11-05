@@ -15,6 +15,7 @@ import {
 import { ActivityQuickAdd } from "@/components/activity-quick-add";
 import { AgingCell } from "@/components/aging-cell";
 import { BundleBadge, ProductBadge } from "@/components/product-badge";
+import { QueryError } from "@/components/query-error";
 import { StageChip } from "@/components/stage-chip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,7 +28,6 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { activitiesQueryOptions } from "@/lib/activities";
-import { errorMessage } from "@/lib/api-error";
 import { projectDetailQueryOptions } from "@/lib/projects";
 
 /**
@@ -89,9 +89,12 @@ function ProjectDrawerBody({ projectId }: { projectId: string }) {
           <SheetTitle>Detail project</SheetTitle>
           <SheetDescription>Data tidak dapat dimuat.</SheetDescription>
         </SheetHeader>
-        <p className="px-4 text-destructive text-sm">
-          {errorMessage(query.error)}
-        </p>
+        <div className="px-4">
+          <QueryError
+            error={query.error}
+            onRetry={() => void query.refetch()}
+          />
+        </div>
       </>
     );
   }
@@ -219,10 +222,12 @@ function ProjectTimeline({ project }: { project: ProjectDetailView }) {
         />
       ) : null}
 
+      {activities.isPending ? <Skeleton className="h-20" /> : null}
       {activities.isError ? (
-        <p className="text-destructive text-sm">
-          {errorMessage(activities.error)}
-        </p>
+        <QueryError
+          error={activities.error}
+          onRetry={() => void activities.refetch()}
+        />
       ) : null}
 
       {entries.length === 0 && activities.isSuccess ? (

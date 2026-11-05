@@ -4,6 +4,7 @@ import type { GoogleStatus } from "@shared/google";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Calendar, Mail } from "lucide-react";
 import { useState } from "react";
+import { QueryError } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,7 +16,7 @@ import {
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
-import { errorMessage, toastApiError, unwrap } from "@/lib/api-error";
+import { toastApiError, unwrap } from "@/lib/api-error";
 import { connectGoogleWorkspace, googleStatusQueryOptions } from "@/lib/google";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -80,9 +81,10 @@ export function GoogleConnectionCard() {
         {query.isPending ? (
           <Skeleton className="h-9 w-56" />
         ) : query.isError ? (
-          <p className="text-destructive text-sm">
-            {errorMessage(query.error)}
-          </p>
+          <QueryError
+            error={query.error}
+            onRetry={() => void query.refetch()}
+          />
         ) : (
           <div className="flex flex-wrap gap-2">
             <Button onClick={handleConnect} disabled={connecting}>

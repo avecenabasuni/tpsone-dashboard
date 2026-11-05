@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -102,7 +103,10 @@ export function AiSettings() {
   }
   if (settings.isError) {
     return (
-      <p className="text-destructive text-sm">{errorMessage(settings.error)}</p>
+      <QueryError
+        error={settings.error}
+        onRetry={() => void settings.refetch()}
+      />
     );
   }
   if (!current) {
@@ -276,7 +280,7 @@ function AiUsageTable() {
       {usage.isPending ? (
         <Skeleton className="h-24" />
       ) : usage.isError ? (
-        <p className="text-destructive text-sm">{errorMessage(usage.error)}</p>
+        <QueryError error={usage.error} onRetry={() => void usage.refetch()} />
       ) : usage.data.rows.length === 0 ? (
         <p className="text-muted-foreground text-sm">
           Belum ada pemakaian AI bulan ini.

@@ -17,6 +17,7 @@ import {
 import { ActivityQuickAdd } from "@/components/activity-quick-add";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
+import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -33,6 +34,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -42,7 +44,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { activitiesQueryOptions } from "@/lib/activities";
-import { errorMessage } from "@/lib/api-error";
 import { personnelQueryOptions } from "@/lib/master-data";
 import { projectsQueryOptions } from "@/lib/projects";
 
@@ -174,82 +175,88 @@ function ActivitiesPage() {
         </FilterField>
       </div>
 
+      {activities.isPending ? <Skeleton className="h-64" /> : null}
       {activities.isError ? (
-        <p className="text-destructive text-sm">
-          {errorMessage(activities.error)}
-        </p>
+        <QueryError
+          error={activities.error}
+          onRetry={() => void activities.refetch()}
+        />
       ) : null}
 
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Tanggal</TableHead>
-            <TableHead>TPS</TableHead>
-            <TableHead>Tipe</TableHead>
-            <TableHead>Project</TableHead>
-            <TableHead>Ringkasan</TableHead>
-            <TableHead>Bukti</TableHead>
-            <TableHead className="w-24" />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {(activities.data?.items ?? []).map((activity) => (
-            <TableRow key={activity.id}>
-              <TableCell className="tabular-nums">
-                {formatTanggal(activity.date)}
-              </TableCell>
-              <TableCell>
-                {activity.personnel.short_name}
-                {activity.source === "ai" ? (
-                  <span className="ml-1 text-muted-foreground text-xs">AI</span>
-                ) : null}
-              </TableCell>
-              <TableCell>{ACTIVITY_TYPE_LABELS[activity.type]}</TableCell>
-              <TableCell>{activity.project?.customer_name ?? "—"}</TableCell>
-              <TableCell className="max-w-md whitespace-pre-wrap">
-                {activity.summary}
-              </TableCell>
-              <TableCell>
-                {activity.evidence.map((item) =>
-                  item.url ? (
-                    <a
-                      key={item.id}
-                      href={item.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mr-2 text-primary underline underline-offset-2"
-                    >
-                      Buka
-                    </a>
-                  ) : null,
-                )}
-              </TableCell>
-              <TableCell>
-                {activity.can_edit ? (
-                  <div className="flex justify-end gap-1">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Ubah aktivitas"
-                      onClick={() => setEditing(activity)}
-                    >
-                      <Pencil />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Hapus aktivitas"
-                      onClick={() => setDeleting(activity)}
-                    >
-                      <Trash2 />
-                    </Button>
-                  </div>
-                ) : null}
-              </TableCell>
+      {activities.isSuccess ? (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Tanggal</TableHead>
+              <TableHead>TPS</TableHead>
+              <TableHead>Tipe</TableHead>
+              <TableHead>Project</TableHead>
+              <TableHead>Ringkasan</TableHead>
+              <TableHead>Bukti</TableHead>
+              <TableHead className="w-24" />
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {(activities.data?.items ?? []).map((activity) => (
+              <TableRow key={activity.id}>
+                <TableCell className="tabular-nums">
+                  {formatTanggal(activity.date)}
+                </TableCell>
+                <TableCell>
+                  {activity.personnel.short_name}
+                  {activity.source === "ai" ? (
+                    <span className="ml-1 text-muted-foreground text-xs">
+                      AI
+                    </span>
+                  ) : null}
+                </TableCell>
+                <TableCell>{ACTIVITY_TYPE_LABELS[activity.type]}</TableCell>
+                <TableCell>{activity.project?.customer_name ?? "—"}</TableCell>
+                <TableCell className="max-w-md whitespace-pre-wrap">
+                  {activity.summary}
+                </TableCell>
+                <TableCell>
+                  {activity.evidence.map((item) =>
+                    item.url ? (
+                      <a
+                        key={item.id}
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mr-2 text-primary underline underline-offset-2"
+                      >
+                        Buka
+                      </a>
+                    ) : null,
+                  )}
+                </TableCell>
+                <TableCell>
+                  {activity.can_edit ? (
+                    <div className="flex justify-end gap-1">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Ubah aktivitas"
+                        onClick={() => setEditing(activity)}
+                      >
+                        <Pencil />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Hapus aktivitas"
+                        onClick={() => setDeleting(activity)}
+                      >
+                        <Trash2 />
+                      </Button>
+                    </div>
+                  ) : null}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      ) : null}
 
       {activities.isSuccess &&
       activities.data.items.length >= ACTIVITY_LIST_LIMIT ? (

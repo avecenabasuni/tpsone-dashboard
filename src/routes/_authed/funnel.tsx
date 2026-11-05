@@ -18,6 +18,7 @@ import { PageHeader } from "@/components/page-header";
 import { ProjectDrawer } from "@/components/project-drawer";
 import { ProjectFormDialog } from "@/components/project-form";
 import { ProjectTable } from "@/components/project-table";
+import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -283,9 +284,10 @@ function FunnelPage() {
           <Skeleton className="h-10" />
         </div>
       ) : projectsQuery.isError ? (
-        <p className="text-destructive text-sm">
-          {projectsQuery.error.message}
-        </p>
+        <QueryError
+          error={projectsQuery.error}
+          onRetry={() => void projectsQuery.refetch()}
+        />
       ) : data && data.items.length === 0 ? (
         <EmptyState
           title={

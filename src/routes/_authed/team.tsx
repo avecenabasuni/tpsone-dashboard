@@ -14,6 +14,7 @@ import {
   PersonnelProductsDialog,
 } from "@/components/personnel-dialogs";
 import { ProductBadge } from "@/components/product-badge";
+import { QueryError } from "@/components/query-error";
 import { roleLabel } from "@/components/topbar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -138,9 +139,10 @@ function TeamPage() {
           <Skeleton className="h-36" />
         </div>
       ) : personnelQuery.isError ? (
-        <p className="text-destructive text-sm">
-          {personnelQuery.error.message}
-        </p>
+        <QueryError
+          error={personnelQuery.error}
+          onRetry={() => void personnelQuery.refetch()}
+        />
       ) : personnelQuery.data.length === 0 ? (
         <EmptyState
           title="Belum ada personnel."

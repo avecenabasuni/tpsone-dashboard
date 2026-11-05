@@ -13,6 +13,7 @@ import { ActivityTrendChart } from "@/components/activity-trend-chart";
 import { EmptyState } from "@/components/empty-state";
 import { FunnelChart } from "@/components/funnel-chart";
 import { PageHeader } from "@/components/page-header";
+import { QueryError } from "@/components/query-error";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Select,
@@ -21,6 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -30,7 +32,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { errorMessage } from "@/lib/api-error";
 import { reportQueryOptions } from "@/lib/reports";
 import { cn } from "@/lib/utils";
 import { weekLabel } from "@/lib/week-label";
@@ -447,10 +448,19 @@ export function ReportView({
       />
 
       {query.isError ? (
-        <p className="text-destructive text-sm">{errorMessage(query.error)}</p>
+        <QueryError error={query.error} onRetry={() => void query.refetch()} />
       ) : null}
       {query.isPending ? (
-        <p className="text-muted-foreground text-sm">Memuat laporan.</p>
+        <div className="flex flex-col gap-6">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <Skeleton className="h-24" />
+            <Skeleton className="h-24" />
+            <Skeleton className="h-24" />
+            <Skeleton className="h-24" />
+          </div>
+          <Skeleton className="h-80" />
+          <Skeleton className="h-64" />
+        </div>
       ) : null}
 
       {report ? (
