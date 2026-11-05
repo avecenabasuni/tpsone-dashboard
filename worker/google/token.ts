@@ -114,7 +114,9 @@ export async function getGoogleAccessToken(
   const { createAuth } = await import("../auth");
   const auth = createAuth(env);
   // `asResponse: true` mengembalikan Response (400 + body `{ code }` saat gagal)
-  // tanpa melempar APIError, jadi tidak ada rejection yang lolos tak tertangani.
+  // alih-alih melempar APIError ke pemanggil. Di runtime Workers, Better Auth
+  // tetap melaporkan satu unhandled rejection internal saat refresh gagal,
+  // karena itu `vitest.config.ts` mengabaikan error persis itu.
   const response = await auth.api.getAccessToken({
     body: { accountId: row.id, userId },
     asResponse: true,
