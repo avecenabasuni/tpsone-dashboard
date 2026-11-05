@@ -9,6 +9,8 @@ import type {
 } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { ActivityTrendChart } from "@/components/activity-trend-chart";
+import { FunnelChart } from "@/components/funnel-chart";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -157,29 +159,6 @@ function KpiGrid({ kpi, delta }: { kpi: ReportKpi; delta: ReportKpi | null }) {
   );
 }
 
-function FunnelBars({ funnel }: { funnel: ReportSummary["funnel"] }) {
-  const max = Math.max(1, ...funnel.map((item) => item.count));
-  return (
-    <ul className="flex flex-col gap-2">
-      {funnel.map((item) => (
-        <li
-          key={item.stage}
-          className="grid grid-cols-[8rem_1fr_3rem] items-center gap-2 text-sm"
-        >
-          <span className="truncate">{item.label}</span>
-          <div className="h-3 rounded bg-muted">
-            <div
-              className="h-3 rounded bg-primary"
-              style={{ width: `${(item.count / max) * 100}%` }}
-            />
-          </div>
-          <span className="text-right tabular-nums">{item.count}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 const BREAKDOWN_GROUPS = [
   { label: "Above Funnel", keys: ["presentation", "demo_solution"] },
   { label: "In Funnel", keys: ["sizing", "assessment", "poc"] },
@@ -273,15 +252,12 @@ function BreakdownTable({
   );
 }
 
-function ProductivityBars({
+/** Angka aktivitas per TPS per minggu, pelengkap grafik produktivitas. */
+function ProductivityTable({
   productivity,
 }: {
   productivity: ReportSummary["productivity"];
 }) {
-  const max = Math.max(
-    1,
-    ...productivity.series.flatMap((series) => series.counts),
-  );
   return (
     <div className="overflow-x-auto">
       <Table>
@@ -305,17 +281,9 @@ function ProductivityBars({
               {series.counts.map((count, index) => (
                 <TableCell
                   key={productivity.weeks[index]?.start ?? index}
-                  className="text-right"
+                  className="text-right tabular-nums"
                 >
-                  <div className="ml-auto flex w-20 items-center gap-1">
-                    <div className="h-2 flex-1 rounded bg-muted">
-                      <div
-                        className="h-2 rounded bg-primary"
-                        style={{ width: `${(count / max) * 100}%` }}
-                      />
-                    </div>
-                    <span className="tabular-nums">{count}</span>
-                  </div>
+                  {count}
                 </TableCell>
               ))}
             </TableRow>
@@ -504,7 +472,7 @@ export function ReportView({
                 <CardTitle className="text-base">Funnel</CardTitle>
               </CardHeader>
               <CardContent>
-                <FunnelBars funnel={report.funnel} />
+                <FunnelChart funnel={report.funnel} />
               </CardContent>
             </Card>
             <Card>
@@ -569,8 +537,9 @@ export function ReportView({
                 Produktivitas (aktivitas per minggu)
               </CardTitle>
             </CardHeader>
-            <CardContent>
-              <ProductivityBars productivity={report.productivity} />
+            <CardContent className="flex flex-col gap-4">
+              <ActivityTrendChart productivity={report.productivity} />
+              <ProductivityTable productivity={report.productivity} />
             </CardContent>
           </Card>
 
