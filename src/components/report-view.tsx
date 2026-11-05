@@ -104,8 +104,8 @@ function KpiCard({
   extra?: ReactNode;
 }) {
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-1 p-4">
+    <Card className="min-w-0">
+      <CardContent className="flex min-w-0 flex-col gap-1 p-4">
         <span className="text-muted-foreground text-xs">{label}</span>
         <span className="font-semibold text-2xl tabular-nums">{value}</span>
         {extra}

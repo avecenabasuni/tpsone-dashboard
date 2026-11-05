@@ -315,7 +315,7 @@ function FunnelPage() {
               onDelete: setDeleting,
             }}
           />
-          <div className="flex items-center justify-between gap-4 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
             <span className="text-muted-foreground">
               {data.total} project · halaman {page} dari {pageCount}
             </span>

@@ -165,14 +165,14 @@ export function EvidenceCard({ evidence }: { evidence: Evidence }) {
         ) : null}
       </div>
       {evidence.snippet ? (
-        <p className="line-clamp-2 text-muted-foreground text-xs">
+        <p className="line-clamp-2 break-words text-muted-foreground text-xs">
           {truncate(evidence.snippet, SNIPPET_MAX)}
         </p>
       ) : null}
     </>
   );
   const className =
-    "flex w-full flex-col gap-1 rounded-md border bg-background p-2.5 text-left";
+    "flex w-full min-w-0 flex-col gap-1 rounded-md border bg-background p-2.5 text-left";
   return evidence.link ? (
     <a
       href={evidence.link}

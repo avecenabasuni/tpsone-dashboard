@@ -92,7 +92,7 @@ function ApprovalDetail({
         />
       )}
 
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
         <dt className="text-muted-foreground">Stage</dt>
         <dd className="min-w-0 break-words">{stageLabel}</dd>
         <dt className="text-muted-foreground">Tanggal</dt>
@@ -158,7 +158,7 @@ function ProjectSummary({
 
   return (
     <div className="min-w-0 space-y-2">
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
         <dt className="text-muted-foreground">Customer</dt>
         <dd className="min-w-0 break-words">{project.customer.name}</dd>
         <dt className="text-muted-foreground">TPS</dt>

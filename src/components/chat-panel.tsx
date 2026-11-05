@@ -436,7 +436,7 @@ function ChatSession({
           placeholder="Tanya soal funnel, aktivitas, atau sertifikasi..."
           maxLength={MAX_INPUT_CHARS}
           rows={2}
-          className="max-h-40 min-h-10 resize-none"
+          className="max-h-40 min-h-10 min-w-0 flex-1 resize-none"
           aria-label="Pesan untuk AI"
         />
         {busy ? (
@@ -492,7 +492,7 @@ function ChatMessage({
 }: ChatMessageProps) {
   return (
     <Message from={message.role}>
-      <MessageContent>
+      <MessageContent className="[overflow-wrap:anywhere]">
         {message.parts.map((part, index) => {
           const key = `${message.id}-${index}`;
           if (part.type === "text") {
