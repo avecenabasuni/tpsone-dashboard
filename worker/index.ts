@@ -9,6 +9,7 @@ import { activityRoutes } from "./routes/activities";
 import { certificationRoutes } from "./routes/certifications";
 import { customerRoutes } from "./routes/customers";
 import { divisionRoutes } from "./routes/divisions";
+import { googleRoutes } from "./routes/google";
 import { meRoutes } from "./routes/me";
 import { personnelRoutes } from "./routes/personnel";
 import { productRoutes } from "./routes/products";
@@ -64,7 +65,8 @@ const routes = app
   .route("/activities", activityRoutes)
   .route("/certifications", certificationRoutes)
   .route("/reports", reportRoutes)
-  .route("/settings", settingsRoutes);
+  .route("/settings", settingsRoutes)
+  .route("/google", googleRoutes);
 
 export type AppType = typeof routes;
 

@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { CustomerSalesMaster } from "@/components/customer-sales-master";
 import { DivisionMaster } from "@/components/division-master";
+import { GoogleConnectionCard } from "@/components/google-connection-card";
 import { PageHeader } from "@/components/page-header";
 import { ProductMaster } from "@/components/product-master";
 import { ThresholdSettings } from "@/components/threshold-settings";
@@ -13,6 +14,7 @@ const TABS = [
   "customers",
   "sales",
   "thresholds",
+  "google",
 ] as const;
 type SettingsTab = (typeof TABS)[number];
 
@@ -22,6 +24,7 @@ const TAB_LABELS: Record<SettingsTab, string> = {
   customers: "Customer",
   sales: "Sales",
   thresholds: "Ambang",
+  google: "Google Workspace",
 };
 
 const searchSchema = z.object({
@@ -59,6 +62,8 @@ function SettingsPage() {
         return permissions.manageDivisions;
       case "thresholds":
         return permissions.manageSettings;
+      case "google":
+        return true;
       default:
         return permissions.mergeMasterData;
     }
@@ -113,6 +118,9 @@ function SettingsPage() {
               <ThresholdSettings />
             </TabsContent>
           ) : null}
+          <TabsContent value="google" className="pt-2">
+            <GoogleConnectionCard />
+          </TabsContent>
         </Tabs>
       ) : (
         <p className="text-muted-foreground text-sm">

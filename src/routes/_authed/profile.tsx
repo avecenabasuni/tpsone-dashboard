@@ -1,5 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { toast } from "sonner";
+import { z } from "zod";
+import { GoogleConnectionCard } from "@/components/google-connection-card";
 import { PageHeader } from "@/components/page-header";
 import { ProductBadge } from "@/components/product-badge";
 import { roleLabel } from "@/components/topbar";
@@ -11,19 +15,35 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { googleConnectErrorMessage } from "@/lib/google";
 import { personnelQueryOptions } from "@/lib/master-data";
 
+const searchSchema = z.object({
+  // Kode error dari redirect Better Auth setelah connect Google (`?error=<code>`).
+  error: z.string().optional().catch(undefined),
+});
+
 export const Route = createFileRoute("/_authed/profile")({
+  validateSearch: searchSchema,
   component: ProfilePage,
 });
 
 /** Profil Saya: read-only. Perubahan profil dan produk dilakukan admin/manager. */
 function ProfilePage() {
   const { me } = Route.useRouteContext();
+  const { error: connectError } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const { data, isPending, isError, error } = useQuery(
     personnelQueryOptions(false),
   );
   const profile = data?.find((p) => p.id === me.actor.personnelId);
+
+  // Tampilkan hasil connect Google sekali, lalu bersihkan `?error=` dari URL.
+  useEffect(() => {
+    if (!connectError) return;
+    toast.error(googleConnectErrorMessage(connectError));
+    void navigate({ search: {}, replace: true });
+  }, [connectError, navigate]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -72,6 +92,7 @@ function ProfilePage() {
           </CardContent>
         </Card>
       )}
+      <GoogleConnectionCard />
     </div>
   );
 }
