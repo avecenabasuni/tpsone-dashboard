@@ -37,7 +37,11 @@ export default defineConfig({
     // `auth.api.getAccessToken` gagal me-refresh token (APIError
     // FAILED_TO_GET_ACCESS_TOKEN), padahal error itu sudah ditangkap pemanggil
     // (`worker/google/token.ts`). Hanya error persis itu yang diabaikan.
+    // Hal yang sama untuk model tiruan yang sengaja gagal di test chat
+    // (`failingModel`, pesan "OpenRouter down"): runtime Workers melaporkan
+    // penolakan promise internal AI SDK padahal error sudah dikirim ke stream.
     onUnhandledError(error) {
+      if (error.message === "OpenRouter down") return false;
       const body = (error as { body?: { code?: string } }).body;
       if (
         error.name === "APIError" &&

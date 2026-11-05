@@ -1,0 +1,163 @@
+// Handler `POST /api/chat`.
+//
+// Urutan: cek model → cek batas harian → thread dan pesan user → muat
+// riwayat dan tim → streamText → simpan hasil di onEnd. Pesan user disimpan
+// SEBELUM streaming, supaya ikut dihitung di batas harian dan tetap ada jika
+// OpenRouter gagal.
+import {
+  convertToModelMessages,
+  type LanguageModel,
+  stepCountIs,
+  streamText,
+  type UIMessage,
+} from "ai";
+import { todayJakarta } from "../../shared/dates";
+import type { ChatRequest } from "../../shared/schemas/chat";
+import type { SettingsView } from "../../shared/types";
+import { AppError } from "../errors";
+import {
+  countUserMessagesToday,
+  ensureThread,
+  loadRecentMessages,
+  saveAssistantAndUsage,
+  saveUserMessage,
+} from "../services/chat-store";
+import type { ServiceCtx } from "../services/context";
+import { loadSettings } from "../services/settings";
+import { loadTeam } from "../services/team";
+import { createChatModel } from "./openrouter";
+import { buildSystemPrompt } from "./prompt";
+import { createDbTools } from "./tools/db";
+
+/** Batas langkah LLM per giliran (design.md, Anggaran per giliran). */
+export const MAX_STEPS = 8;
+
+export const UPSTREAM_ERROR_TEXT =
+  "AI sedang tidak bisa dihubungi. Coba lagi sebentar lagi.";
+
+/** Dependensi yang bisa diganti test (model tiruan). */
+export type ChatDeps = {
+  createModel: (
+    env: Env,
+    modelId: string,
+    settings: Pick<SettingsView, "ai_zdr_only">,
+  ) => LanguageModel;
+};
+
+const defaultDeps: ChatDeps = { createModel: createChatModel };
+
+export type ChatInput = {
+  /** Konteks service milik actor. `source` akan diubah menjadi "ai" untuk tool. */
+  ctx: ServiceCtx;
+  env: Env;
+  requestId?: string;
+  body: ChatRequest;
+  /** `c.executionCtx.waitUntil`. */
+  waitUntil: (promise: Promise<unknown>) => void;
+  deps?: ChatDeps;
+};
+
+type OpenRouterStepMetadata = {
+  openrouter?: { usage?: { cost?: unknown } };
+};
+
+function costOf(metadata: unknown): number {
+  const cost = (metadata as OpenRouterStepMetadata | undefined)?.openrouter
+    ?.usage?.cost;
+  return typeof cost === "number" && Number.isFinite(cost) ? cost : 0;
+}
+
+export async function handleChat(input: ChatInput): Promise<Response> {
+  const { ctx, env, body } = input;
+  const deps = input.deps ?? defaultDeps;
+
+  const settings = await loadSettings(ctx.db);
+  if (!settings.ai_model) {
+    throw new AppError(
+      "conflict",
+      "Model AI belum dipilih. Admin perlu memilihnya di Settings > AI.",
+    );
+  }
+  const modelId = settings.ai_model;
+
+  const used = await countUserMessagesToday(ctx);
+  if (used >= settings.ai_daily_limit) {
+    throw new AppError(
+      "rate_limited",
+      `Batas harian AI (${settings.ai_daily_limit} pesan) sudah tercapai. Coba lagi besok.`,
+    );
+  }
+
+  await ensureThread(ctx, body.thread_id, body.message);
+  await saveUserMessage(ctx, body.thread_id, body.message);
+
+  const [history, team] = await Promise.all([
+    loadRecentMessages(ctx, body.thread_id),
+    loadTeam(ctx),
+  ]);
+
+  // Tool membaca lewat service yang sama dengan dashboard, ditandai "ai".
+  const toolCtx: ServiceCtx = { ...ctx, source: "ai" };
+  const tools = createDbTools(toolCtx, team, { requestId: input.requestId });
+
+  const result = streamText({
+    model: deps.createModel(env, modelId, settings),
+    system: buildSystemPrompt({
+      actor: ctx.actor,
+      today: todayJakarta(ctx.now),
+      team,
+    }),
+    messages: await convertToModelMessages(history as UIMessage[], {
+      tools,
+      ignoreIncompleteToolCalls: true,
+    }),
+    tools,
+    stopWhen: stepCountIs(MAX_STEPS),
+  });
+
+  // Pastikan stream dibaca sampai habis walaupun client putus, supaya onEnd
+  // tetap jalan dan hasil tersimpan.
+  input.waitUntil(
+    Promise.resolve(result.consumeStream()).catch(() => undefined),
+  );
+
+  return result.toUIMessageStreamResponse({
+    originalMessages: history,
+    onError: () => UPSTREAM_ERROR_TEXT,
+    onEnd: async ({ responseMessage, outcome }) => {
+      const [usage, steps] = await Promise.allSettled([
+        result.totalUsage,
+        result.steps,
+      ]);
+      const totals = usage.status === "fulfilled" ? usage.value : null;
+      const cost =
+        steps.status === "fulfilled"
+          ? steps.value.reduce(
+              (sum, step) => sum + costOf(step.providerMetadata),
+              0,
+            )
+          : 0;
+      const saving = saveAssistantAndUsage(
+        ctx,
+        body.thread_id,
+        outcome.status === "failed" ? null : responseMessage,
+        {
+          model: modelId,
+          inputTokens: totals?.inputTokens ?? 0,
+          outputTokens: totals?.outputTokens ?? 0,
+          costUsd: cost,
+        },
+      ).catch(() => {
+        console.log(
+          JSON.stringify({
+            level: "error",
+            event: "chat_save_failed",
+            requestId: input.requestId ?? "unknown",
+          }),
+        );
+      });
+      input.waitUntil(saving);
+      await saving;
+    },
+  });
+}

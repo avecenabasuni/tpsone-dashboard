@@ -35,6 +35,14 @@ export function todayJakarta(nowMs: number = Date.now()): IsoDate {
   return toJakartaDate(nowMs);
 }
 
+/**
+ * Epoch ms awal hari (00:00 Asia/Jakarta) untuk sebuah tanggal bisnis.
+ * Asia/Jakarta selalu UTC+7 tanpa DST.
+ */
+export function jakartaDayStartMs(date: IsoDate): number {
+  return Date.parse(`${date}T00:00:00+07:00`);
+}
+
 /** Awal bulan (`YYYY-MM-01`) dari sebuah tanggal bisnis. */
 export function startOfMonth(date: IsoDate): IsoDate {
   return `${date.slice(0, 7)}-01`;

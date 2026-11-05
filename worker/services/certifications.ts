@@ -196,6 +196,31 @@ export async function listCertifications(
   return rows.map((row) => toView(ctx, row));
 }
 
+/**
+ * Sertifikasi yang expiry-nya jatuh di [hari ini, hari ini + withinDays],
+ * urut expiry terdekat. Dipakai tool AI `cert_summary`.
+ */
+export async function listExpiringCertifications(
+  ctx: ServiceCtx,
+  options: { tpsId?: string; withinDays: number; limit: number },
+): Promise<CertificationView[]> {
+  const today = todayJakarta(ctx.now);
+  const until = addDays(today, options.withinDays);
+  const rows = await selectCertifications(ctx.db)
+    .where(
+      and(
+        options.tpsId
+          ? eq(certifications.personnelId, options.tpsId)
+          : undefined,
+        gte(certifications.expiry, today),
+        lte(certifications.expiry, until),
+      ),
+    )
+    .orderBy(asc(certifications.expiry), asc(certifications.name))
+    .limit(options.limit);
+  return rows.map((row) => toView(ctx, row));
+}
+
 /** Penerbit yang sudah pernah dipakai, untuk saran di form. */
 export async function listIssuers(ctx: ServiceCtx): Promise<string[]> {
   const rows = await ctx.db

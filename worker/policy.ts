@@ -97,3 +97,11 @@ export function canFilterMailboxBy(
 ): boolean {
   return canReadCalendarOf(actor, target);
 }
+
+/** Akses thread chat AI: hanya pemilik, termasuk untuk manager dan admin. */
+export function canAccessThread(
+  actor: Actor,
+  thread: { personnelId: string },
+): boolean {
+  return thread.personnelId === actor.personnelId;
+}

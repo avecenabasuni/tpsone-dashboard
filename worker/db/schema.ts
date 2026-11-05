@@ -13,6 +13,7 @@ import {
   index,
   integer,
   primaryKey,
+  real,
   sqliteTable,
   text,
   uniqueIndex,
@@ -371,3 +372,75 @@ export const certifications = sqliteTable(
 );
 
 export type Certification = typeof certifications.$inferSelect;
+
+/**
+ * Thread chat AI. Hanya pemilik (`personnelId`) yang boleh mengakses.
+ * ID dibuat client (UUID) saat pesan pertama dikirim.
+ */
+export const chatThreads = sqliteTable(
+  "chat_threads",
+  {
+    id: text("id").primaryKey(),
+    personnelId: text("personnel_id")
+      .notNull()
+      .references(() => personnel.id),
+    title: text("title").notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("chat_threads_personnel_updated_idx").on(
+      table.personnelId,
+      table.updatedAt,
+    ),
+  ],
+);
+
+export type ChatThread = typeof chatThreads.$inferSelect;
+
+/** Satu pesan chat. `partsJson` berisi `parts` dari `UIMessage` AI SDK. */
+export const chatMessages = sqliteTable(
+  "chat_messages",
+  {
+    id: text("id").primaryKey(),
+    threadId: text("thread_id")
+      .notNull()
+      .references(() => chatThreads.id),
+    role: text("role", { enum: ["user", "assistant"] }).notNull(),
+    partsJson: text("parts_json").notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    index("chat_messages_thread_created_idx").on(
+      table.threadId,
+      table.createdAt,
+    ),
+  ],
+);
+
+export type ChatMessage = typeof chatMessages.$inferSelect;
+
+/**
+ * Pemakaian AI per giliran. `threadId` sengaja tanpa FK supaya riwayat biaya
+ * tetap ada setelah thread dihapus.
+ */
+export const aiUsage = sqliteTable(
+  "ai_usage",
+  {
+    id: text("id").primaryKey(),
+    personnelId: text("personnel_id")
+      .notNull()
+      .references(() => personnel.id),
+    threadId: text("thread_id").notNull(),
+    model: text("model").notNull(),
+    inputTokens: integer("input_tokens").notNull(),
+    outputTokens: integer("output_tokens").notNull(),
+    costUsd: real("cost_usd").notNull(),
+    at: integer("at").notNull(),
+  },
+  (table) => [
+    index("ai_usage_personnel_at_idx").on(table.personnelId, table.at),
+  ],
+);
+
+export type AiUsage = typeof aiUsage.$inferSelect;

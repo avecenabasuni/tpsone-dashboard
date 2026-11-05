@@ -7,6 +7,7 @@ import { requestId } from "./middleware/request-id";
 import { withSession } from "./middleware/session";
 import { activityRoutes } from "./routes/activities";
 import { certificationRoutes } from "./routes/certifications";
+import { chatRoutes } from "./routes/chat";
 import { customerRoutes } from "./routes/customers";
 import { divisionRoutes } from "./routes/divisions";
 import { googleRoutes } from "./routes/google";
@@ -66,7 +67,8 @@ const routes = app
   .route("/certifications", certificationRoutes)
   .route("/reports", reportRoutes)
   .route("/settings", settingsRoutes)
-  .route("/google", googleRoutes);
+  .route("/google", googleRoutes)
+  .route("/chat", chatRoutes);
 
 export type AppType = typeof routes;
 
