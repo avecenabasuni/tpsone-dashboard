@@ -1,6 +1,7 @@
 // Tools Google untuk AI dan rantai chat dengan bukti (Task 11.2, 11.5).
 import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { z } from "zod";
 import { TurnBudget } from "../../worker/ai/budget";
 import { handleChat } from "../../worker/ai/chat";
 import {
@@ -260,6 +261,20 @@ describe("list_events", () => {
       code: "calendar_not_shared",
       message: "Kalender Sandika Virgo belum di-share ke Anda.",
     });
+  });
+
+  it("tanggal kalender yang tidak ada ditolak schema input", async () => {
+    const { tools } = await setup("manager");
+    const schema = tools.list_events.inputSchema as unknown as z.ZodType;
+    expect(
+      schema.safeParse({ from: "2026-02-30", to: "2026-03-05" }).success,
+    ).toBe(false);
+    expect(
+      schema.safeParse({ from: "2026-06-01", to: "2026-13-01" }).success,
+    ).toBe(false);
+    expect(
+      schema.safeParse({ from: "2028-02-29", to: "2028-03-05" }).success,
+    ).toBe(true);
   });
 
   it("rentang lebih dari 62 hari → validation tanpa fetch", async () => {

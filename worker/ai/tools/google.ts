@@ -54,9 +54,8 @@ const UPSTREAM = toolFailure(
   "Google tidak bisa dihubungi. Coba lagi sebentar lagi.",
 );
 
-const isoDate = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, { error: "Tanggal harus YYYY-MM-DD." });
+// `z.iso.date()` juga menolak tanggal yang tidak ada (2026-02-30, 2026-13-01).
+const isoDate = z.iso.date({ error: "Tanggal harus YYYY-MM-DD yang valid." });
 
 export type GoogleToolOptions = {
   ctx: ServiceCtx;
