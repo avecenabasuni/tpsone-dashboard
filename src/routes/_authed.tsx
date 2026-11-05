@@ -42,7 +42,9 @@ function AuthedLayout() {
     <TooltipProvider delayDuration={300}>
       <SidebarProvider>
         <AppSidebar permissions={me.permissions} />
-        <SidebarInset>
+        {/* min-w-0: tanpa ini flex item ikut melebar selebar tabel lebar (Funnel),
+            sehingga seluruh halaman ter-scroll, bukan hanya tabelnya. */}
+        <SidebarInset className="min-w-0">
           <Topbar
             me={me}
             onOpenPalette={() => setPaletteOpen(true)}
