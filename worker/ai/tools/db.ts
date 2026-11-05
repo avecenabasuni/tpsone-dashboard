@@ -11,13 +11,32 @@ import { listProducts } from "../../services/products";
 import { getProject, listProjects } from "../../services/projects";
 import { reportSummary } from "../../services/reports";
 import type { TeamPerson } from "../../services/team";
+import { DB_BUDGET_EXHAUSTED_MESSAGE, TurnBudget } from "../budget";
 import { runTool, toolFailure } from "./result";
 
 const SEARCH_LIMIT_MAX = 20;
 const ACTIVITY_LIMIT = 10;
 const CERT_LIMIT = 20;
 
-export type DbToolOptions = { requestId?: string };
+/**
+ * Query D1 terburuk per panggilan tool (satu `batch()` = 1), dipesan dari
+ * `TurnBudget` sebelum tool berjalan.
+ * - search_projects: produk, settings, count, daftar, produk project.
+ * - get_project: project, produk, settings, stage, aktivitas (maks 200),
+ *   evidence (2 potongan @100 id).
+ * - funnel_summary: settings + satu batch laporan.
+ * - cert_summary: funnel_summary + sertifikasi segera expired.
+ */
+const DB_QUERY_COST = {
+  search_projects: 5,
+  get_project: 7,
+  funnel_summary: 2,
+  cert_summary: 3,
+} as const;
+
+type DbToolName = keyof typeof DB_QUERY_COST;
+
+export type DbToolOptions = { requestId?: string; budget?: TurnBudget };
 
 function findByEmail(
   team: TeamPerson[],
@@ -43,10 +62,17 @@ export function createDbTools(
   team: TeamPerson[],
   options: DbToolOptions = {},
 ) {
+  const budget = options.budget ?? new TurnBudget();
   const run = <T extends object>(
-    name: string,
+    name: DbToolName,
     fn: () => Promise<T | ReturnType<typeof toolFailure>>,
-  ) => runTool(name, options.requestId, fn);
+  ) =>
+    runTool(name, options.requestId, async () => {
+      if (!budget.tryDb(DB_QUERY_COST[name])) {
+        return toolFailure("budget_exhausted", DB_BUDGET_EXHAUSTED_MESSAGE);
+      }
+      return fn();
+    });
 
   return {
     search_projects: tool({

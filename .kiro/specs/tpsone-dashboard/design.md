@@ -711,8 +711,11 @@ Aturan eksekusi tool:
 | Panggilan Google (refresh token + list + get + events) | 24                   | Satu `search_email` maksimal 9 panggilan (list + 8 metadata)  |
 | `read_email`                                           | 3                    | Membatasi token dan CPU                                       |
 | Query D1                                               | target ≤ 40          | Batas Free 50 per invocation. Read tools memakai `db.batch()` |
+| Query D1 tool database                                 | 20                   | Overhead tetap giliran sekitar 19 query, jadi total ≤ 40      |
 
 Total subrequest terburuk sekitar 8 + 24 = 32, di bawah batas 50 pada Workers Free. Jika anggaran habis, tool mengembalikan `{ ok: false, code: "budget_exhausted" }` dan AI diminta menyimpulkan dari data yang sudah ada.
+
+Setiap tool database memesan jumlah query terburuknya sebelum berjalan (`search_projects` 5, `get_project` 7, `funnel_summary` 2, `cert_summary` 3; satu `batch()` dihitung satu query). Tanpa anggaran ini, model yang memanggil banyak tool paralel bisa melewati 50 query dan penyimpanan hasil giliran ikut gagal (temuan review Task 9–11).
 
 ### Pemilih model dan biaya
 

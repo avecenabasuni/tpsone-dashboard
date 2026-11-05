@@ -65,6 +65,28 @@ export function scriptedModel(steps: Chunk[][], fallback?: () => Chunk[]) {
   return { model, callCount: () => calls };
 }
 
+/** Satu langkah dengan beberapa panggilan tool paralel. */
+export function toolCallsStep(
+  calls: [toolName: string, input: unknown][],
+  cost = 0.0003,
+): Chunk[] {
+  return [
+    { type: "stream-start", warnings: [] },
+    ...calls.map(([toolName, input]) => ({
+      type: "tool-call",
+      toolCallId: crypto.randomUUID(),
+      toolName,
+      input: JSON.stringify(input),
+    })),
+    {
+      type: "finish",
+      finishReason: { unified: "tool-calls", raw: "tool_calls" },
+      usage: USAGE,
+      providerMetadata: { openrouter: { usage: { cost } } },
+    },
+  ];
+}
+
 /** Model yang selalu gagal saat dipanggil. */
 export function failingModel() {
   return new MockLanguageModelV4({

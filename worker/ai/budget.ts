@@ -3,17 +3,31 @@
 // Satu `TurnBudget` dibuat per request `/api/chat`. Panggilan Google dihitung
 // sebelum fetch, supaya total subrequest tetap di bawah batas Workers Free
 // (8 langkah LLM + 24 panggilan Google ≤ 50).
-export const TURN_LIMITS = { googleCalls: 24, readEmail: 3 } as const;
+//
+// Query D1 dihitung dengan cara yang sama untuk tool database. Overhead tetap
+// satu giliran sekitar 19 query (session, settings, batas harian, thread,
+// pesan, riwayat, tim, simpan hasil, dan token Google), jadi tool database
+// mendapat 20 query supaya total ≤ 40 (batas Free 50, satu `batch()` = 1).
+export const TURN_LIMITS = {
+  googleCalls: 24,
+  readEmail: 3,
+  dbQueries: 20,
+} as const;
 
-export type TurnLimits = { googleCalls: number; readEmail: number };
+export type TurnLimits = {
+  googleCalls: number;
+  readEmail: number;
+  dbQueries: number;
+};
 
 export class TurnBudget {
   private readonly limits: TurnLimits;
   private google = 0;
   private reads = 0;
+  private db = 0;
 
-  constructor(limits: TurnLimits = TURN_LIMITS) {
-    this.limits = limits;
+  constructor(limits: Partial<TurnLimits> = {}) {
+    this.limits = { ...TURN_LIMITS, ...limits };
   }
 
   /** Memesan `n` panggilan Google. False (tanpa memesan) jika sisanya kurang. */
@@ -34,6 +48,13 @@ export class TurnBudget {
     return true;
   }
 
+  /** Memesan `n` query D1 untuk tool database. False (tanpa memesan) jika sisanya kurang. */
+  tryDb(n: number): boolean {
+    if (n < 0 || this.db + n > this.limits.dbQueries) return false;
+    this.db += n;
+    return true;
+  }
+
   get googleUsed(): number {
     return this.google;
   }
@@ -41,7 +62,14 @@ export class TurnBudget {
   get readEmailUsed(): number {
     return this.reads;
   }
+
+  get dbUsed(): number {
+    return this.db;
+  }
 }
 
 export const BUDGET_EXHAUSTED_MESSAGE =
   "Anggaran panggilan Google untuk giliran ini habis. Simpulkan dari data yang sudah ada.";
+
+export const DB_BUDGET_EXHAUSTED_MESSAGE =
+  "Anggaran baca database untuk giliran ini habis. Simpulkan dari data yang sudah ada.";

@@ -100,10 +100,10 @@ export async function handleChat(input: ChatInput): Promise<Response> {
 
   // Tool membaca lewat service yang sama dengan dashboard, ditandai "ai".
   const toolCtx: ServiceCtx = { ...ctx, source: "ai" };
-  // Anggaran Google per giliran (design.md, Anggaran per giliran).
+  // Anggaran Google dan query D1 per giliran (design.md, Anggaran per giliran).
   const budget = new TurnBudget();
   const tools = {
-    ...createDbTools(toolCtx, team, { requestId: input.requestId }),
+    ...createDbTools(toolCtx, team, { requestId: input.requestId, budget }),
     ...createGoogleTools({
       ctx: toolCtx,
       env,

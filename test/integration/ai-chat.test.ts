@@ -5,12 +5,14 @@ import { handleChat, MAX_STEPS } from "../../worker/ai/chat";
 import { getDb, schema } from "../../worker/db/client";
 import { AppError } from "../../worker/errors";
 import type { ServiceCtx } from "../../worker/services/context";
+import { countingDb } from "../helpers/counting-db";
 import { createTestActor, type TestActor } from "../helpers/create-test-actor";
 import {
   failingModel,
   scriptedModel,
   textStep,
   toolCallStep,
+  toolCallsStep,
 } from "../helpers/mock-model";
 import { AUTH_WARMUP_TIMEOUT_MS, warmUpAuth } from "../helpers/warm-up-auth";
 
@@ -246,5 +248,24 @@ describe("handleChat", () => {
     expect(text).toContain("AI sedang tidak bisa dihubungi");
     const { messages } = await rowsFor(threadId);
     expect(messages.map((m) => m.role)).toEqual(["user"]);
+  });
+
+  it("(j) jalur terburuk tool database tetap ≤ 40 query D1 per giliran", async () => {
+    const actor = await createTestActor({ role: "manager" });
+    await setSetting(actor, "ai_model", "vendor/model-tes");
+    const counter = countingDb();
+    // Setiap langkah memanggil 5 tool database paralel, sampai 8 langkah.
+    const { model, callCount } = scriptedModel([], () =>
+      toolCallsStep(
+        Array.from({ length: 5 }, () => ["funnel_summary", { month: "all" }]),
+      ),
+    );
+    const { text } = await run({
+      ctx: { ...makeCtx(actor), db: counter.db },
+      model,
+    });
+    expect(callCount()).toBe(MAX_STEPS);
+    expect(counter.count()).toBeLessThanOrEqual(40);
+    expect(text).toContain("budget_exhausted");
   });
 });
