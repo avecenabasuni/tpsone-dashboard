@@ -232,7 +232,13 @@ export function CertFormDialog({
           className="grid gap-4 sm:grid-cols-2"
           onSubmit={handleSubmit((values) => mutation.mutate(values))}
         >
-          {canPickPersonnel ? (
+          {certification ? (
+            // TPS tidak bisa dipindah lewat edit (PATCH tidak menerima personnel_id).
+            <div className="flex flex-col gap-1.5 sm:col-span-2">
+              <span className="font-medium text-sm">TPS</span>
+              <p className="text-sm">{certification.personnel.full_name}</p>
+            </div>
+          ) : canPickPersonnel ? (
             <FormField
               id="cf-personnel"
               label="TPS"
