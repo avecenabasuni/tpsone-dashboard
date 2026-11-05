@@ -357,31 +357,31 @@ Catatan eksekusi:
     - Scope: staff menargetkan kalender orang lain → ditolak tanpa fetch, manager menargetkan personnel aktif → diizinkan, email asing → ditolak.
     - _Requirements: 10.6, 10.8, 10.9, 10.10, 10.11, 12.3, 12.4_
 
-- [ ] 10. AI chat berbasis data dashboard
+- [x] 10. AI chat berbasis data dashboard
   - **Objective:** AI menjawab dari DB dengan aman dan biaya terkontrol.
   - **Demo:** manager bertanya "berapa close won bulan ini dan siapa paling banyak?", lalu AI menjawab dengan angka yang sama dengan dashboard.
-  - [ ] 10.1 Siapkan OpenRouter dan pemilih model
+  - [x] 10.1 Siapkan OpenRouter dan pemilih model
     - **[USER]** Minta user menjalankan `npx wrangler secret put OPENROUTER_API_KEY`, mengisi `.dev.vars`, dan memasang credit limit di dashboard OpenRouter.
     - `worker/ai/openrouter.ts` memakai `createOpenRouter({ apiKey })` **[VERIFY]** (rilis provider untuk `ai@^7`).
     - `GET /api/settings/ai-models` meneruskan request ke `/api/v1/models?supported_parameters=tools` dengan cache 1 jam. Tab Settings > AI berisi pemilih model, toggle ZDR, batas harian, dan ringkasan biaya per orang.
     - _Requirements: 11.2, 11.3, 11.4_
-  - [ ] 10.2 Simpan thread dan pesan chat
+  - [x] 10.2 Simpan thread dan pesan chat
     - Tabel `chat_threads`, `chat_messages`, dan `ai_usage`. Service `chat-store` memuat 20 pesan terakhir dan menyimpan `UIMessage`. Akses thread hanya untuk pemiliknya.
     - _Requirements: 11.9, 11.10_
-  - [ ] 10.3 Susun system prompt
+  - [x] 10.3 Susun system prompt
     - `worker/ai/prompt.ts` sesuai bagian System prompt di `design.md`: actor, tanggal Jakarta, daftar tim, stage, dan aturan.
     - _Requirements: 11.7, 11.8_
-  - [ ] 10.4 Buat tools database
+  - [x] 10.4 Buat tools database
     - `worker/ai/tools/db.ts`: `search_projects`, `get_project`, `funnel_summary`, dan `cert_summary` dengan batas baris. Semua tool memanggil service yang sama dengan dashboard dan mengembalikan error terstruktur.
     - _Requirements: 11.5, 9.11_
-  - [ ] 10.5 Buat handler `/api/chat`
+  - [x] 10.5 Buat handler `/api/chat`
     - Cek batas harian (429), muat riwayat, lalu `streamText` dengan `stopWhen: stepCountIs(8)`, provider preference `data_collection: "deny"` dan ZDR opsional **[VERIFY]**, serta usage accounting. Simpan hasil di `onFinish`. Error OpenRouter dikirim sebagai error part di stream.
     - _Requirements: 11.6, 11.10, 11.11, 11.12, 11.13_
-  - [ ] 10.6 Bangun panel chat
+  - [x] 10.6 Bangun panel chat
     - `ChatPanel` (Sheet kanan, bisa dibuka dari halaman mana pun) memakai AI Elements dan `useChat` **[VERIFY]** dengan `prepareSendMessagesRequest` yang hanya mengirim pesan terakhir dan `thread_id`.
     - Daftar thread, saran pertanyaan, tampilan tool call yang ringkas, dan pesan error.
     - _Requirements: 11.1, 11.9, 11.13_
-  - [ ] 10.7 Tulis test
+  - [x] 10.7 Tulis test
     - Tools pada fixture DB menghasilkan angka yang sama dengan `reports.summary`.
     - Mock model dari `ai/test`: tool dipanggil dengan benar, berhenti di 8 langkah, model diambil dari `app_settings`, batas harian → 429, thread orang lain → 403.
     - _Requirements: 11.2, 11.5, 11.6, 11.9, 11.11_
