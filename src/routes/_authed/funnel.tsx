@@ -8,11 +8,12 @@ import { STAGE_KEYS, STAGES } from "@shared/stages";
 import type { ProjectView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, Filter, Plus, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { ProjectDrawer } from "@/components/project-drawer";
 import { ProjectFormDialog } from "@/components/project-form";
@@ -29,7 +30,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { api } from "@/lib/api";
-import { toastError, unwrap } from "@/lib/api-error";
+import { toastApiError, unwrap } from "@/lib/api-error";
 import {
   divisionsQueryOptions,
   personnelQueryOptions,
@@ -152,7 +153,7 @@ function FunnelPage() {
       setDeleting(null);
     },
     onError: (error) => {
-      toastError(error);
+      toastApiError(error);
       setDeleting(null);
     },
   });
@@ -286,21 +287,16 @@ function FunnelPage() {
           {projectsQuery.error.message}
         </p>
       ) : data && data.items.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed p-10 text-center">
-          <Filter className="size-8 text-muted-foreground" />
-          <div className="flex flex-col gap-1">
-            <p className="font-medium">
-              {hasFilters
-                ? "Tidak ada project yang cocok"
-                : "Belum ada project"}
-            </p>
-            <p className="text-muted-foreground text-sm">
-              {hasFilters
-                ? "Ubah atau reset filter untuk melihat project lain."
-                : "Tambahkan project pertama dengan tombol Tambah project."}
-            </p>
-          </div>
-        </div>
+        <EmptyState
+          title={
+            hasFilters ? "Tidak ada project yang cocok" : "Belum ada project"
+          }
+          description={
+            hasFilters
+              ? "Ubah atau reset filter untuk melihat project lain."
+              : "Tambahkan project pertama dengan tombol Tambah project."
+          }
+        />
       ) : data ? (
         <>
           <ProjectTable

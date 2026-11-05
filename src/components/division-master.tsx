@@ -28,7 +28,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { api } from "@/lib/api";
-import { toastError, unwrap } from "@/lib/api-error";
+import { toastApiError, unwrap } from "@/lib/api-error";
 import { divisionsQueryOptions } from "@/lib/master-data";
 import { queryKeys } from "@/lib/query-keys";
 import { applyServerError, FormField } from "./form-field";
@@ -156,7 +156,7 @@ export function DivisionMaster() {
         queryKey: queryKeys.divisions.all,
       });
     },
-    onError: toastError,
+    onError: toastApiError,
   });
 
   return (

@@ -32,7 +32,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useActivityProjectOptions } from "@/hooks/use-activity-project-options";
 import { api } from "@/lib/api";
-import { toastError, unwrap } from "@/lib/api-error";
+import { toastApiError, unwrap } from "@/lib/api-error";
 import { queryKeys } from "@/lib/query-keys";
 import { applyServerError, FormField } from "./form-field";
 
@@ -256,7 +256,7 @@ export function ActivityDeleteDialog({
       });
       onClose();
     },
-    onError: toastError,
+    onError: toastApiError,
   });
 
   return (

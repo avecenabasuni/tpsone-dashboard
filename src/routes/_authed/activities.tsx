@@ -15,6 +15,7 @@ import {
   ActivityEditDialog,
 } from "@/components/activity-edit-dialog";
 import { ActivityQuickAdd } from "@/components/activity-quick-add";
+import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import {
@@ -259,9 +260,10 @@ function ActivitiesPage() {
       ) : null}
 
       {activities.isSuccess && activities.data.items.length === 0 ? (
-        <p className="text-muted-foreground text-sm">
-          Belum ada aktivitas dengan filter ini.
-        </p>
+        <EmptyState
+          title="Belum ada aktivitas dengan filter ini."
+          description="Hapus filter atau catat aktivitas baru dari drawer project."
+        />
       ) : null}
 
       <Dialog open={quickAddOpen} onOpenChange={setQuickAddOpen}>

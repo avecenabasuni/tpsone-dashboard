@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
-import { errorMessage, toastError, unwrap } from "@/lib/api-error";
+import { errorMessage, toastApiError, unwrap } from "@/lib/api-error";
 import { connectGoogleWorkspace, googleStatusQueryOptions } from "@/lib/google";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -43,7 +43,7 @@ export function GoogleConnectionCard() {
   const test = useMutation({
     mutationFn: () => unwrap(api.api.google.test.$post()),
     onError: async (error) => {
-      toastError(error);
+      toastApiError(error);
       // 409 google_reconnect_required mengubah status.
       await queryClient.invalidateQueries({
         queryKey: queryKeys.google.status,

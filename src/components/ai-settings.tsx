@@ -35,7 +35,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { api } from "@/lib/api";
-import { errorMessage, toastError, unwrap } from "@/lib/api-error";
+import { errorMessage, toastApiError, unwrap } from "@/lib/api-error";
 import { queryKeys } from "@/lib/query-keys";
 import { settingsQueryOptions } from "@/lib/settings";
 import { cn } from "@/lib/utils";
@@ -94,7 +94,7 @@ export function AiSettings() {
       queryClient.setQueryData(queryKeys.settings.all, saved);
       toast.success("Settings AI disimpan.");
     },
-    onError: toastError,
+    onError: toastApiError,
   });
 
   if (settings.isPending) {

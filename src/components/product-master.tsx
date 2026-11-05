@@ -37,7 +37,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { api } from "@/lib/api";
-import { toastError, unwrap } from "@/lib/api-error";
+import { toastApiError, unwrap } from "@/lib/api-error";
 import { productsQueryOptions } from "@/lib/master-data";
 import { queryKeys } from "@/lib/query-keys";
 import { ConfirmDialog } from "./confirm-dialog";
@@ -204,7 +204,7 @@ export function ProductMaster() {
       setAction(null);
     },
     onError: (err) => {
-      toastError(err);
+      toastApiError(err);
       setAction(null);
     },
   });
@@ -218,7 +218,7 @@ export function ProductMaster() {
       setAction(null);
     },
     onError: (err) => {
-      toastError(err);
+      toastApiError(err);
       setAction(null);
     },
   });

@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/table";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { api } from "@/lib/api";
-import { toastError, unwrap } from "@/lib/api-error";
+import { toastApiError, unwrap } from "@/lib/api-error";
 import { queryKeys } from "@/lib/query-keys";
 import type { EntityOption } from "./entity-combobox";
 import { applyServerError, FormField } from "./form-field";
@@ -198,7 +198,7 @@ function MergeDialog({
       await queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
       onOpenChange(false);
     },
-    onError: toastError,
+    onError: toastApiError,
   });
 
   return (

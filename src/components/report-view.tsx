@@ -10,6 +10,7 @@ import type {
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { ActivityTrendChart } from "@/components/activity-trend-chart";
+import { EmptyState } from "@/components/empty-state";
 import { FunnelChart } from "@/components/funnel-chart";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -455,13 +456,10 @@ export function ReportView({
       {report ? (
         <>
           {isEmpty ? (
-            <Card>
-              <CardContent className="p-4 text-sm text-muted-foreground">
-                Belum ada data di periode ini. Mulai dengan mencatat project di
-                Funnel dan aktivitas di halaman Aktivitas. Angka di sini akan
-                terisi otomatis.
-              </CardContent>
-            </Card>
+            <EmptyState
+              title="Belum ada data di periode ini."
+              description="Mulai dengan mencatat project di Funnel dan aktivitas di halaman Aktivitas. Angka di sini akan terisi otomatis."
+            />
           ) : null}
 
           <KpiGrid kpi={report.kpi} delta={report.kpi_delta} />

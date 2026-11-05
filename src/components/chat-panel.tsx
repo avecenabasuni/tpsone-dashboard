@@ -44,6 +44,7 @@ import {
   ToolOutput,
 } from "@/components/ai-elements/tool";
 import { ApprovalCard } from "@/components/approval-card";
+import { EmptyState } from "@/components/empty-state";
 import { EvidenceSources } from "@/components/evidence-card";
 import { Button } from "@/components/ui/button";
 import {
@@ -63,7 +64,7 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { errorMessage, toastError } from "@/lib/api-error";
+import { errorMessage, toastApiError } from "@/lib/api-error";
 import {
   chatErrorMessage,
   chatThreadQueryOptions,
@@ -136,7 +137,7 @@ export default function ChatPanel({ open, onOpenChange }: ChatPanelProps) {
       toast.success("Chat dihapus.");
       startNewThread();
     },
-    onError: toastError,
+    onError: toastApiError,
   });
 
   async function handleTurnEnd() {
@@ -183,9 +184,12 @@ export default function ChatPanel({ open, onOpenChange }: ChatPanelProps) {
                       {errorMessage(threads.error)}
                     </DropdownMenuItem>
                   ) : threads.data.length === 0 ? (
-                    <DropdownMenuItem disabled>
-                      Belum ada chat.
-                    </DropdownMenuItem>
+                    <div className="p-1">
+                      <EmptyState
+                        title="Belum ada chat."
+                        description="Kirim pesan pertama untuk memulai."
+                      />
+                    </div>
                   ) : (
                     threads.data.map((thread) => (
                       <DropdownMenuItem

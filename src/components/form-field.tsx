@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { FieldValues, Path, UseFormSetError } from "react-hook-form";
 import { Label } from "@/components/ui/label";
-import { ApiError, toastError } from "@/lib/api-error";
+import { ApiError, toastApiError } from "@/lib/api-error";
 import { cn } from "@/lib/utils";
 
 /** Label, kontrol, petunjuk, dan pesan error satu field form. */
@@ -58,5 +58,5 @@ export function applyServerError<T extends FieldValues>(
       return;
     }
   }
-  toastError(error);
+  toastApiError(error);
 }

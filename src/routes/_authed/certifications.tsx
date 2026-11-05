@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { CertFormDialog } from "@/components/cert-form";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { EmptyState } from "@/components/empty-state";
 import { ExpiryBadge } from "@/components/expiry-badge";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
@@ -35,7 +36,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { api } from "@/lib/api";
-import { errorMessage, toastError, unwrap } from "@/lib/api-error";
+import { errorMessage, toastApiError, unwrap } from "@/lib/api-error";
 import {
   certificationIssuersQueryOptions,
   certificationsQueryOptions,
@@ -82,7 +83,7 @@ function CertificationsPage() {
         queryKey: queryKeys.certifications.all,
       });
     },
-    onError: toastError,
+    onError: toastApiError,
   });
 
   const setFilter = (key: keyof typeof search, value: string) => {
@@ -245,9 +246,10 @@ function CertificationsPage() {
       ) : null}
 
       {list.isSuccess && list.data.items.length === 0 ? (
-        <p className="text-muted-foreground text-sm">
-          Belum ada training atau sertifikasi dengan filter ini.
-        </p>
+        <EmptyState
+          title="Belum ada training atau sertifikasi dengan filter ini."
+          description="Hapus filter atau tambahkan training dan sertifikasi baru."
+        />
       ) : null}
 
       {formOpen ? (

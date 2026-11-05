@@ -82,7 +82,24 @@ export function errorMessage(error: unknown): string {
   return "Terjadi kesalahan. Silakan coba lagi.";
 }
 
-/** Toast Sonner untuk error API atau error lain. */
-export function toastError(error: unknown): void {
-  toast.error(errorMessage(error));
+/**
+ * Pesan toast seragam per status HTTP. 400 tidak lewat sini, karena pesan
+ * validasinya ditampilkan per field di form.
+ */
+export function apiErrorToastMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 403) return "Anda tidak punya akses untuk aksi ini";
+    if (error.status === 409 || error.status === 429) return error.message;
+    if (error.status === 502) {
+      return "Layanan luar sedang bermasalah. Coba lagi sebentar lagi.";
+    }
+    if (error.status === 400) return errorMessage(error);
+    return `Terjadi kesalahan. Kode: ${error.requestId ?? "tidak tersedia"}`;
+  }
+  return `Terjadi kesalahan. Kode: tidak tersedia`;
+}
+
+/** Toast Sonner seragam untuk error mutation (lihat `apiErrorToastMessage`). */
+export function toastApiError(error: unknown): void {
+  toast.error(apiErrorToastMessage(error));
 }

@@ -17,7 +17,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
-import { toastError } from "@/lib/api-error";
+import { toastApiError } from "@/lib/api-error";
 import { cn } from "@/lib/utils";
 
 export type EntityOption = {
@@ -113,7 +113,7 @@ export function EntityCombobox({
       onChange(created);
       close();
     } catch (error) {
-      toastError(error);
+      toastApiError(error);
     } finally {
       setCreating(false);
     }

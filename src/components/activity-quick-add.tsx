@@ -22,7 +22,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useActivityProjectOptions } from "@/hooks/use-activity-project-options";
 import { api } from "@/lib/api";
-import { toastError, unwrap } from "@/lib/api-error";
+import { toastApiError, unwrap } from "@/lib/api-error";
 import { personnelQueryOptions } from "@/lib/master-data";
 import { meQueryOptions } from "@/lib/me";
 import { queryKeys } from "@/lib/query-keys";
@@ -105,7 +105,7 @@ export function ActivityQuickAdd({
       });
       onDone?.();
     },
-    onError: toastError,
+    onError: toastApiError,
   });
 
   const onSubmit = (values: FormValues) => {

@@ -39,7 +39,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
-import { ApiError, errorMessage, toastError, unwrap } from "@/lib/api-error";
+import { ApiError, errorMessage, toastApiError, unwrap } from "@/lib/api-error";
 import {
   divisionsQueryOptions,
   personnelQueryOptions,
@@ -250,7 +250,7 @@ function ProjectFormContent({
     onError: (error) => {
       // Konflik stage (409) menjelaskan alasannya di toast, bukan di field.
       if (error instanceof ApiError && error.status === 409) {
-        toastError(error);
+        toastApiError(error);
         return;
       }
       applyServerError(error, setError, FIELDS);

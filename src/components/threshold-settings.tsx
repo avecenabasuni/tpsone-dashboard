@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
-import { errorMessage, toastError, unwrap } from "@/lib/api-error";
+import { errorMessage, toastApiError, unwrap } from "@/lib/api-error";
 import { queryKeys } from "@/lib/query-keys";
 import { settingsQueryOptions } from "@/lib/settings";
 
@@ -50,7 +50,7 @@ export function ThresholdSettings() {
       await queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
       toast.success("Ambang disimpan.");
     },
-    onError: toastError,
+    onError: toastApiError,
   });
 
   if (query.isPending) {

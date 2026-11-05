@@ -1,11 +1,12 @@
 import type { PersonnelView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { MoreHorizontal, Plus, Users } from "lucide-react";
+import { MoreHorizontal, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import {
   PersonnelCreateDialog,
@@ -34,7 +35,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { api } from "@/lib/api";
-import { toastError, unwrap } from "@/lib/api-error";
+import { toastApiError, unwrap } from "@/lib/api-error";
 import { personnelQueryOptions, productsQueryOptions } from "@/lib/master-data";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -91,7 +92,7 @@ function TeamPage() {
       setToggling(null);
     },
     onError: (error) => {
-      toastError(error);
+      toastApiError(error);
       setToggling(null);
     },
   });
@@ -141,10 +142,10 @@ function TeamPage() {
           {personnelQuery.error.message}
         </p>
       ) : personnelQuery.data.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed p-10 text-center">
-          <Users className="size-8 text-muted-foreground" />
-          <p className="text-muted-foreground text-sm">Belum ada personnel.</p>
-        </div>
+        <EmptyState
+          title="Belum ada personnel."
+          description="Admin bisa menambahkan personnel lewat tombol tambah di halaman ini."
+        />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {personnelQuery.data.map((person) => (
