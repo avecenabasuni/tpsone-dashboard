@@ -1,8 +1,11 @@
 import { env, exports } from "cloudflare:workers";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { GOOGLE_WORKSPACE_SCOPES } from "../../shared/google";
 import { createAuth } from "../../worker/auth";
+import { getDb } from "../../worker/db/client";
+import { getGoogleAccessToken } from "../../worker/google/token";
 import { createTestActor } from "../helpers/create-test-actor";
+import { seedGoogleAccount } from "../helpers/google-account";
 import { AUTH_WARMUP_TIMEOUT_MS, warmUpAuth } from "../helpers/warm-up-auth";
 
 // Origin sama dengan `BETTER_AUTH_URL` di `vitest.config.ts`.
@@ -58,5 +61,38 @@ describe("alur connect Google Workspace (Task 9.1)", () => {
     expect(auth.options.account?.accountLinking?.allowDifferentEmails).not.toBe(
       true,
     );
+  });
+});
+
+describe("token Google tidak keluar ke browser (review Task 9-11)", () => {
+  it("endpoint HTTP get-access-token dan refresh-token Better Auth ditutup (404)", async () => {
+    const t = await createTestActor();
+    const accountId = await seedGoogleAccount(t.actor.userId);
+    const spy = vi.spyOn(globalThis, "fetch");
+    for (const path of ["get-access-token", "refresh-token"]) {
+      const response = await exports.default.fetch(
+        `${ORIGIN}/api/auth/${path}`,
+        {
+          method: "POST",
+          headers: {
+            origin: ORIGIN,
+            cookie: t.cookie,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ accountId }),
+        },
+      );
+      expect(response.status).toBe(404);
+      expect(await response.text()).not.toContain("ya29.valid");
+    }
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it("server tetap bisa mengambil token lewat auth.api.getAccessToken", async () => {
+    const t = await createTestActor();
+    await seedGoogleAccount(t.actor.userId);
+    const result = await getGoogleAccessToken(env, getDb(env), t.actor.userId);
+    expect(result).toEqual({ ok: true, accessToken: "ya29.valid" });
   });
 });

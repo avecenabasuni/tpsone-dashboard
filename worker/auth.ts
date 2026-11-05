@@ -72,6 +72,11 @@ export function createAuth(env: Env) {
     // Handler di-mount di Hono dengan basePath `/api`, lalu `/auth/*`, jadi
     // endpoint Better Auth berada di bawah `/api/auth`.
     basePath: "/api/auth",
+    // Token Google hanya dipakai server (`auth.api.getAccessToken` di
+    // `worker/google/token.ts`, tidak terpengaruh opsi ini). Endpoint HTTP
+    // bawaan ini mengembalikan access token dan refresh token ke browser yang
+    // punya session, jadi ditutup (404).
+    disabledPaths: ["/get-access-token", "/refresh-token"],
     trustedOrigins: buildTrustedOrigins(baseURL),
     database: drizzleAdapter(db, {
       provider: "sqlite",
