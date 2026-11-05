@@ -80,3 +80,20 @@ export function canEditCertification(
     certification.personnelId === actor.personnelId
   );
 }
+
+/** Aturan Google memakai `role`, bukan `isAdmin` (design.md, Authorization Matrix). */
+export function canReadCalendarOf(
+  actor: Actor,
+  target: { email: string; active: boolean },
+): boolean {
+  if (target.email.toLowerCase() === actor.email.toLowerCase()) return true;
+  return actor.role === "manager" && target.active;
+}
+
+/** Filter mailbox mengikuti aturan yang sama dengan kalender. */
+export function canFilterMailboxBy(
+  actor: Actor,
+  target: { email: string; active: boolean },
+): boolean {
+  return canReadCalendarOf(actor, target);
+}
