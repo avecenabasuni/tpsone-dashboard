@@ -264,6 +264,7 @@ export async function createActivity(
         date: input.date,
         summary: input.summary,
         evidence_link_count: links.length,
+        evidence_links: links,
       },
     }),
   ];

@@ -9,6 +9,7 @@ import {
   jakartaToday,
   readDetail,
 } from "../helpers/project-fixtures";
+import { auditRowsFor } from "../helpers/seed-data";
 import { AUTH_WARMUP_TIMEOUT_MS, warmUpAuth } from "../helpers/warm-up-auth";
 
 beforeAll(warmUpAuth, AUTH_WARMUP_TIMEOUT_MS);
@@ -117,6 +118,27 @@ describe("POST /api/activities", () => {
     expect(created.source).toBe("manual");
     expect(created.evidence).toHaveLength(1);
     expect(created.evidence[0]?.url).toBe("https://example.com/bukti");
+  });
+
+  it("audit create mencatat URL bukti", async () => {
+    const { staff, project } = await createOwnedProject();
+
+    const response = await createActivity(staff, {
+      type: "meeting",
+      date: jakartaToday(),
+      summary: "Meeting dengan notulen",
+      project_id: project.id,
+      evidence_links: ["https://example.com/notulen"],
+    });
+
+    expect(response.status).toBe(201);
+    const created = await readJson<ActivityView>(response);
+    const createRow = (await auditRowsFor("activity", created.id)).find(
+      (row) => row.action === "create",
+    );
+    expect(
+      JSON.parse(createRow?.changesJson ?? "{}").after.evidence_links,
+    ).toEqual(["https://example.com/notulen"]);
   });
 
   it("staff mencatat ke project orang lain dibalas 403", async () => {
