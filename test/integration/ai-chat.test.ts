@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { handleChat, MAX_STEPS } from "../../worker/ai/chat";
 import { getDb, schema } from "../../worker/db/client";
 import { AppError } from "../../worker/errors";
+import { loadRecentMessages } from "../../worker/services/chat-store";
 import type { ServiceCtx } from "../../worker/services/context";
 import { countingDb } from "../helpers/counting-db";
 import { createTestActor, type TestActor } from "../helpers/create-test-actor";
@@ -267,5 +268,36 @@ describe("handleChat", () => {
     expect(callCount()).toBe(MAX_STEPS);
     expect(counter.count()).toBeLessThanOrEqual(40);
     expect(text).toContain("budget_exhausted");
+  });
+});
+
+describe("loadRecentMessages", () => {
+  it("riwayat yang dipotong 20 pesan selalu diawali pesan user", async () => {
+    const actor = await createTestActor({ role: "staff" });
+    const threadId = crypto.randomUUID();
+    const now = Date.now();
+    const db = getDb(env);
+    await db.insert(schema.chatThreads).values({
+      id: threadId,
+      personnelId: actor.actor.personnelId,
+      title: "panjang",
+      createdAt: now,
+      updatedAt: now,
+    });
+    // 21 pesan berselang-seling user/assistant, diakhiri pesan user.
+    for (let i = 0; i < 21; i += 1) {
+      await db.insert(schema.chatMessages).values({
+        id: crypto.randomUUID(),
+        threadId,
+        role: i % 2 === 0 ? "user" : "assistant",
+        partsJson: JSON.stringify([{ type: "text", text: `m${i}` }]),
+        createdAt: now + i,
+      });
+    }
+    const history = await loadRecentMessages(makeCtx(actor, now), threadId);
+    expect(history).toHaveLength(19);
+    expect(history[0]?.role).toBe("user");
+    expect(history[0]?.parts).toEqual([{ type: "text", text: "m2" }]);
+    expect(history.at(-1)?.parts).toEqual([{ type: "text", text: "m20" }]);
   });
 });

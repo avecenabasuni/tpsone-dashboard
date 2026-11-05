@@ -125,7 +125,11 @@ export async function saveUserMessage(
   ]);
 }
 
-/** Riwayat terbaru (maks 20), urut dari yang paling lama. */
+/**
+ * Riwayat terbaru (maks 20), urut dari yang paling lama. Pesan assistant di
+ * awal potongan dibuang, supaya riwayat selalu diawali pesan user (sebagian
+ * provider menolak percakapan yang dimulai assistant atau tool call).
+ */
 export async function loadRecentMessages(
   ctx: ServiceCtx,
   threadId: string,
@@ -136,7 +140,9 @@ export async function loadRecentMessages(
     .where(eq(chatMessages.threadId, threadId))
     .orderBy(desc(chatMessages.createdAt), desc(sql`rowid`))
     .limit(HISTORY_LIMIT);
-  return rows.reverse().map((row) => ({
+  const ordered = rows.reverse();
+  const firstUser = ordered.findIndex((row) => row.role === "user");
+  return ordered.slice(Math.max(firstUser, 0)).map((row) => ({
     id: row.id,
     role: row.role,
     parts: parseParts(row.partsJson),
