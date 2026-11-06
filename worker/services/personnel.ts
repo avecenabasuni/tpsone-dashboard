@@ -5,7 +5,7 @@
 // 1. Izin dicek di awal lewat `worker/policy.ts`, bukan di route.
 // 2. Aturan bisnis dicek dengan membaca DB.
 // 3. Data, relasi, dan `auditStatement` ditulis dalam satu `db.batch()`.
-import { and, asc, count, eq, inArray, ne, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, inArray, type SQL, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import {
   type PersonnelCreateInput,
@@ -124,24 +124,6 @@ async function countActiveProducts(
       and(
         eq(personnelProducts.personnelId, personnelId),
         eq(products.active, true),
-      ),
-    );
-  return row?.value ?? 0;
-}
-
-/** Jumlah admin aktif selain personnel `personnelId`. */
-async function countOtherActiveAdmins(
-  db: Db,
-  personnelId: string,
-): Promise<number> {
-  const [row] = await db
-    .select({ value: count() })
-    .from(personnel)
-    .where(
-      and(
-        eq(personnel.isAdmin, true),
-        eq(personnel.active, true),
-        ne(personnel.id, personnelId),
       ),
     );
   return row?.value ?? 0;
@@ -315,9 +297,6 @@ export async function updatePersonnel(
   const nextActive = patch.active ?? current.active;
   const losesActiveAdmin =
     current.isAdmin && current.active && !(nextIsAdmin && nextActive);
-  if (losesActiveAdmin && (await countOtherActiveAdmins(ctx.db, id)) === 0) {
-    throw new AppError("conflict", "Harus tersisa minimal satu admin aktif.");
-  }
 
   // Hanya field yang benar-benar berubah yang ditulis dan dicatat di audit.
   const updates: Partial<NewPersonnel> = {};
@@ -350,10 +329,35 @@ export async function updatePersonnel(
   updates.updatedAt = ctx.now;
 
   try {
-    await ctx.db.batch([
-      ctx.db.update(personnel).set(updates).where(eq(personnel.id, id)),
-      auditStatement(ctx, "personnel", id, "update", { before, after }),
-    ]);
+    if (losesActiveAdmin) {
+      // Guard dicek di dalam batch, saat statement dijalankan, supaya dua
+      // permintaan bersamaan tidak sama-sama lolos. Jika masih ada admin aktif
+      // lain, update kena 1 baris dan audit ditulis. Jika tidak, keduanya nol.
+      const guard = sql`exists (select 1 from personnel p2 where p2.is_admin = 1 and p2.active = 1 and p2.id <> ${id})`;
+      const [updated] = await ctx.db.batch([
+        ctx.db
+          .update(personnel)
+          .set(updates)
+          .where(and(eq(personnel.id, id), guard))
+          .returning({ id: personnel.id }),
+        ctx.db
+          .insert(schema.auditLog)
+          .select(
+            sql`select ${crypto.randomUUID()}, ${ctx.actor.personnelId}, ${ctx.source}, 'personnel', ${id}, 'update', ${JSON.stringify({ before, after })}, ${ctx.now} where ${guard}`,
+          ),
+      ]);
+      if (updated.length === 0) {
+        throw new AppError(
+          "conflict",
+          "Harus tersisa minimal satu admin aktif.",
+        );
+      }
+    } else {
+      await ctx.db.batch([
+        ctx.db.update(personnel).set(updates).where(eq(personnel.id, id)),
+        auditStatement(ctx, "personnel", id, "update", { before, after }),
+      ]);
+    }
   } catch (error) {
     if (isUniqueConstraintError(error)) {
       throw new AppError(

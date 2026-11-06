@@ -337,6 +337,58 @@ describe("PATCH /api/personnel/:id (Requirement 2.2, 3.2, 3.7, 3.10)", () => {
     expect(revokeSelf.status).toBe(409);
   });
 
+  it("menurunkan atau menonaktifkan admin aktif terakhir dibalas 409 tanpa audit baru", async () => {
+    const admin = await createTestActor({ role: "staff", isAdmin: true });
+    // Admin seed dinonaktifkan dulu supaya `admin` menjadi satu-satunya.
+    const deactivateSeed = await api("PATCH", `/personnel/${SEED_ADMIN_ID}`, {
+      cookie: admin.cookie,
+      body: { active: false },
+    });
+    expect(deactivateSeed.status).toBe(200);
+    const selfId = admin.actor.personnelId;
+    const auditBefore = (await auditRowsFor("personnel", selfId)).length;
+
+    for (const body of [{ is_admin: false }, { active: false }]) {
+      const response = await api("PATCH", `/personnel/${selfId}`, {
+        cookie: admin.cookie,
+        body,
+      });
+      expect(response.status).toBe(409);
+      expect((await readJson<ErrorBody>(response)).error.message).toBe(
+        "Harus tersisa minimal satu admin aktif.",
+      );
+    }
+
+    expect((await auditRowsFor("personnel", selfId)).length).toBe(auditBefore);
+    const self = (await listTeam(admin.cookie, true)).find(
+      (person) => person.id === selfId,
+    );
+    expect(self).toMatchObject({ is_admin: true, active: true });
+  });
+
+  it("dengan dua admin, menurunkan salah satu dicatat tepat satu audit update", async () => {
+    const actingAdmin = await createTestActor({ role: "staff", isAdmin: true });
+    const otherAdmin = await createTestActor({ role: "staff", isAdmin: true });
+    const targetId = otherAdmin.actor.personnelId;
+
+    const response = await api("PATCH", `/personnel/${targetId}`, {
+      cookie: actingAdmin.cookie,
+      body: { is_admin: false },
+    });
+
+    expect(response.status).toBe(200);
+    expect((await readJson<PersonnelView>(response)).is_admin).toBe(false);
+    const updates = (await auditRowsFor("personnel", targetId)).filter(
+      (row) => row.action === "update",
+    );
+    expect(updates).toHaveLength(1);
+    expect(updates[0]?.source).toBe("manual");
+    expect(JSON.parse(updates[0]?.changesJson ?? "{}")).toEqual({
+      before: { is_admin: true },
+      after: { is_admin: false },
+    });
+  });
+
   it("manager tanpa produk tidak bisa diubah menjadi staff sebelum punya produk", async () => {
     const admin = await createTestActor({ role: "staff", isAdmin: true });
 
