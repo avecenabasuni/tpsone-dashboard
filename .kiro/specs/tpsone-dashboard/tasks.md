@@ -427,7 +427,7 @@ Catatan eksekusi:
     - Tanpa approval → DB tidak berubah. Approve → stage dan audit (`source = ai`) tertulis. Approval yang sama dikirim dua kali → 409 dan stage hanya satu. Staff menyetujui usulan untuk project orang lain → ditolak. Usulan manager untuk project siapa pun → berhasil. Penolakan → tidak ada penulisan.
     - _Requirements: 13.2, 13.4, 13.5, 13.6_
 
-- [ ] 13. Rapikan dan rilis MVP
+- [x] 13. Rapikan dan rilis MVP
   - **Objective:** siap dipakai manager dan tim.
   - **Demo:** manager dan 1 sampai 2 staff memakai dashboard dan AI di `tpsone-dashboard.rroihans.id`.
   - [x] 13.1 Lengkapi state UI
@@ -443,7 +443,7 @@ Catatan eksekusi:
   - [x] 13.4 Tulis README
     - Setup lokal, daftar secret dan vars, langkah Google Cloud, perintah migrasi dan deploy, tautan ke `docs/IT-NOTES.md` dan `docs/metrics.md`, serta roadmap dari `design.md`.
     - _Requirements: 15.6_
-  - [ ] 13.5 Rilis dan smoke test
+  - [x] 13.5 Rilis dan smoke test
     - Terapkan migrasi remote, deploy, dan pastikan CI hijau. Langkah ini dikerjakan setelah review, bukan oleh agent implementasi (keputusan user 2026-11-05).
     - Jalankan checklist smoke test per role (staff, manager, admin): login, input project/stage/aktivitas/sertifikasi, dashboard, connect Google, tanya AI, dan approve usulan stage.
     - _Requirements: 15.1, 15.3, 15.4_
