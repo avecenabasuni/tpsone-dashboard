@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `products_name_lower_uq` ON `products` (lower("name"));

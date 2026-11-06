@@ -1,3 +1,4 @@
+import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ProductView } from "../../shared/types";
 import { api, type ErrorBody, readJson } from "../helpers/api";
@@ -120,6 +121,18 @@ describe("POST /api/products", () => {
     const body = await readJson<ErrorBody>(response);
     expect(body.error.code).toBe("conflict");
     expect(body.error.fields).toHaveProperty("name");
+  });
+
+  it("indeks unik lower(name) di DB menolak nama yang hanya beda huruf besar-kecil", async () => {
+    await env.DB.prepare("INSERT INTO products (id, name) VALUES (?, ?)")
+      .bind("prd_fortinet_a", "Fortinet")
+      .run();
+
+    await expect(
+      env.DB.prepare("INSERT INTO products (id, name) VALUES (?, ?)")
+        .bind("prd_fortinet_b", "fortinet")
+        .run(),
+    ).rejects.toThrow(/UNIQUE constraint failed/);
   });
 
   it("body tidak valid dibalas 400 dengan fields", async () => {

@@ -60,18 +60,24 @@ export const salesDivisions = sqliteTable("sales_divisions", {
 });
 
 /** Produk yang dipegang TPS. Daftarnya dikelola lewat dashboard, tanpa seed. */
-export const products = sqliteTable("products", {
-  id: text("id").primaryKey(),
-  name: text("name").notNull().unique(),
-  color: text("color").notNull().default("#64748b"),
-  active: integer("active", { mode: "boolean" }).notNull().default(true),
-  createdAt: integer("created_at")
-    .notNull()
-    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
-  updatedAt: integer("updated_at")
-    .notNull()
-    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
-});
+export const products = sqliteTable(
+  "products",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull().unique(),
+    color: text("color").notNull().default("#64748b"),
+    active: integer("active", { mode: "boolean" }).notNull().default(true),
+    createdAt: integer("created_at")
+      .notNull()
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
+    updatedAt: integer("updated_at")
+      .notNull()
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
+  },
+  (table) => [
+    uniqueIndex("products_name_lower_uq").on(sql`lower(${table.name})`),
+  ],
+);
 
 /** Penugasan produk ke personnel. Relasi many-to-many. */
 export const personnelProducts = sqliteTable(
