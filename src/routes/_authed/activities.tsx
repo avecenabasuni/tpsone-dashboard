@@ -183,7 +183,7 @@ function ActivitiesPage() {
         />
       ) : null}
 
-      {activities.isSuccess ? (
+      {activities.data ? (
         <Table>
           <TableHeader>
             <TableRow>
@@ -258,7 +258,7 @@ function ActivitiesPage() {
         </Table>
       ) : null}
 
-      {activities.isSuccess &&
+      {activities.data &&
       activities.data.items.length >= ACTIVITY_LIST_LIMIT ? (
         <p className="text-muted-foreground text-sm">
           Menampilkan {ACTIVITY_LIST_LIMIT} aktivitas terbaru. Persempit filter
@@ -266,7 +266,7 @@ function ActivitiesPage() {
         </p>
       ) : null}
 
-      {activities.isSuccess && activities.data.items.length === 0 ? (
+      {activities.data && activities.data.items.length === 0 ? (
         <EmptyState
           title="Belum ada aktivitas dengan filter ini."
           description="Hapus filter atau catat aktivitas baru dari drawer project."

@@ -173,7 +173,7 @@ function CertificationsPage() {
         <QueryError error={list.error} onRetry={() => void list.refetch()} />
       ) : null}
 
-      {list.isSuccess ? (
+      {list.data ? (
         <Table>
           <TableHeader>
             <TableRow>
@@ -243,14 +243,14 @@ function CertificationsPage() {
         </Table>
       ) : null}
 
-      {list.isSuccess && list.data.items.length >= CERTIFICATION_LIST_LIMIT ? (
+      {list.data && list.data.items.length >= CERTIFICATION_LIST_LIMIT ? (
         <p className="text-muted-foreground text-sm">
           Menampilkan {CERTIFICATION_LIST_LIMIT} data terbaru. Persempit filter
           untuk melihat data yang lebih lama.
         </p>
       ) : null}
 
-      {list.isSuccess && list.data.items.length === 0 ? (
+      {list.data && list.data.items.length === 0 ? (
         <EmptyState
           title="Belum ada training atau sertifikasi dengan filter ini."
           description="Hapus filter atau tambahkan training dan sertifikasi baru."
