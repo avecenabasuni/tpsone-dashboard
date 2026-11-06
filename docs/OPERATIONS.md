@@ -19,7 +19,7 @@ Cara mengulang pengukuran laporan:
 npx vitest run test/integration/reports.test.ts -t "jumlah query"
 ```
 
-Test memakai `test/helpers/counting-db.ts`. Satu `db.batch()` dihitung satu query, sama seperti cara D1 menghitung batas per invocation.
+Test memakai `test/helpers/counting-db.ts`. Satu `db.batch()` dihitung satu query, sama seperti cara D1 menghitung batas per invocation. Halaman D1 Limits menulis: "a `db.batch()` call counts as a single query against it, not one query per statement".
 
 ## Anggaran subrequest chat
 
@@ -40,9 +40,10 @@ Kutipan dari [halaman Limits Cloudflare](https://developers.cloudflare.com/worke
 ## Rekomendasi
 
 - Tetap di Workers Free untuk sekarang.
-- Upgrade ke Workers Paid ($5/bulan) jika Error 1102 muncul, atau jika AI dipakai rutin. Paid memberi CPU time 5 menit, "Subrequests per invocation" 10,000, dan "Queries per Worker invocation" 1000 untuk D1. Sumber batas: halaman Limits Cloudflare, halaman D1 Limits, dan design.md.
+- Upgrade ke Workers Paid ($5/bulan) jika Error 1102 muncul, atau jika AI dipakai rutin. Paid memberi CPU time default 30 detik per request, "Subrequests per invocation" 10,000, dan "Queries per Worker invocation" 1000 untuk D1. CPU time bisa dinaikkan sampai 5 menit hanya dengan mengisi `limits.cpu_ms` di `wrangler.jsonc` (halaman Limits: "5 min (default: 30 seconds)"). Sumber batas: halaman Limits Cloudflare, halaman D1 Limits, dan design.md.
 - Paid juga memberi ruang lebih untuk batas subrequest di bagian atas jika panggilan D1 ikut dihitung. Ini belum diverifikasi di produksi.
 
 ## Utang yang ditunda
 
 - `reportSummary` membaca seluruh tabel project, stage, aktivitas, sertifikasi, dan personnel, lalu memfilter di memori. Biaya CPU naik seiring jumlah data. Perbaikannya mendorong filter TPS dan rentang tanggal ke SQL. Dikerjakan setelah rilis, saat data sudah cukup untuk diukur.
+- Kolom `products.name` masih punya indeks unik lama `products_name_unique` (beda huruf besar-kecil). Sejak migrasi 0013, indeks `products_name_lower_uq` sudah mencakupnya, jadi indeks lama redundan. Biayanya kecil untuk tabel produk. Indeks lama bisa dihapus lewat migrasi baru jika tabel sudah besar.
