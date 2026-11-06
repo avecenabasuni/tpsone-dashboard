@@ -4,7 +4,7 @@
 // yang harus dimasukkan ke `ctx.db.batch([...])` yang sama dengan penulisan
 // datanya, supaya data, relasi, dan jejak audit atomik (D1 tidak punya
 // transaksi interaktif).
-import { type SQL, sql } from "drizzle-orm";
+import { getTableColumns, type SQL, sql } from "drizzle-orm";
 import { schema } from "../db/client";
 import type { ServiceCtx } from "./context";
 
@@ -29,6 +29,47 @@ export function auditStatement(
   changes: Record<string, unknown>,
   computed?: Record<string, SQL>,
 ) {
+  return ctx.db
+    .insert(schema.auditLog)
+    .values(auditValues(ctx, entity, entityId, action, changes, computed));
+}
+
+/**
+ * Sama seperti `auditStatement`, tetapi baris audit hanya ditulis jika `guard`
+ * bernilai benar saat statement dijalankan. Pasangkan dengan UPDATE yang
+ * memakai guard yang sama di batch yang sama, supaya data dan audit sama-sama
+ * tertulis atau sama-sama batal.
+ */
+export function guardedAuditStatement(
+  ctx: ServiceCtx,
+  entity: string,
+  entityId: string,
+  action: AuditAction,
+  changes: Record<string, unknown>,
+  guard: SQL,
+) {
+  const values = auditValues(ctx, entity, entityId, action, changes);
+  // Insert-select mengirim semua kolom tabel sesuai urutan definisinya, jadi
+  // nilai di SELECT disusun dari `getTableColumns`, bukan urutan tulisan tangan.
+  const columns = Object.keys(getTableColumns(schema.auditLog)) as Array<
+    keyof typeof values
+  >;
+  return ctx.db.insert(schema.auditLog).select(
+    sql`select ${sql.join(
+      columns.map((column) => sql`${values[column]}`),
+      sql`, `,
+    )} where ${guard}`,
+  );
+}
+
+function auditValues(
+  ctx: ServiceCtx,
+  entity: string,
+  entityId: string,
+  action: AuditAction,
+  changes: Record<string, unknown>,
+  computed?: Record<string, SQL>,
+) {
   const json = JSON.stringify(changes);
   const entries = Object.entries(computed ?? {});
   const changesJson: string | SQL =
@@ -38,7 +79,7 @@ export function auditStatement(
           entries.flatMap(([key, expr]) => [sql`${`$.${key}`}`, expr]),
           sql`, `,
         )})`;
-  return ctx.db.insert(schema.auditLog).values({
+  return {
     id: crypto.randomUUID(),
     actorPersonnelId: ctx.actor.personnelId,
     source: ctx.source,
@@ -47,5 +88,5 @@ export function auditStatement(
     action,
     changesJson,
     at: ctx.now,
-  });
+  };
 }

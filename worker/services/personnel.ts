@@ -5,8 +5,19 @@
 // 1. Izin dicek di awal lewat `worker/policy.ts`, bukan di route.
 // 2. Aturan bisnis dicek dengan membaca DB.
 // 3. Data, relasi, dan `auditStatement` ditulis dalam satu `db.batch()`.
-import { and, asc, count, eq, inArray, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  eq,
+  exists,
+  inArray,
+  ne,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
+import { alias } from "drizzle-orm/sqlite-core";
 import {
   type PersonnelCreateInput,
   type PersonnelProductsInput,
@@ -20,7 +31,7 @@ import { isUniqueConstraintError } from "../db/errors";
 import type { NewPersonnel, Personnel } from "../db/schema";
 import { AppError } from "../errors";
 import { canManageProducts, canManageUsers } from "../policy";
-import { auditStatement } from "./audit";
+import { auditStatement, guardedAuditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
 import { findPersonnelByEmail } from "./personnel-auth";
 
@@ -293,10 +304,11 @@ export async function updatePersonnel(
     });
   }
 
-  const nextIsAdmin = patch.is_admin ?? current.isAdmin;
-  const nextActive = patch.active ?? current.active;
-  const losesActiveAdmin =
-    current.isAdmin && current.active && !(nextIsAdmin && nextActive);
+  // Ditentukan dari patch, bukan dari `current`, karena `current` bisa sudah
+  // basi saat batch dijalankan (misalnya target baru saja dipromosikan admin).
+  // Patch tanpa `false` di salah satu field ini tidak bisa mengurangi admin.
+  const mayRemoveActiveAdmin =
+    patch.is_admin === false || patch.active === false;
 
   // Hanya field yang benar-benar berubah yang ditulis dan dicatat di audit.
   const updates: Partial<NewPersonnel> = {};
@@ -329,22 +341,37 @@ export async function updatePersonnel(
   updates.updatedAt = ctx.now;
 
   try {
-    if (losesActiveAdmin) {
+    if (mayRemoveActiveAdmin) {
       // Guard dicek di dalam batch, saat statement dijalankan, supaya dua
       // permintaan bersamaan tidak sama-sama lolos. Jika masih ada admin aktif
       // lain, update kena 1 baris dan audit ditulis. Jika tidak, keduanya nol.
-      const guard = sql`exists (select 1 from personnel p2 where p2.is_admin = 1 and p2.active = 1 and p2.id <> ${id})`;
+      const otherAdmin = alias(personnel, "other_admin");
+      const guard = exists(
+        ctx.db
+          .select({ one: sql`1` })
+          .from(otherAdmin)
+          .where(
+            and(
+              eq(otherAdmin.isAdmin, true),
+              eq(otherAdmin.active, true),
+              ne(otherAdmin.id, id),
+            ),
+          ),
+      );
       const [updated] = await ctx.db.batch([
         ctx.db
           .update(personnel)
           .set(updates)
           .where(and(eq(personnel.id, id), guard))
           .returning({ id: personnel.id }),
-        ctx.db
-          .insert(schema.auditLog)
-          .select(
-            sql`select ${crypto.randomUUID()}, ${ctx.actor.personnelId}, ${ctx.source}, 'personnel', ${id}, 'update', ${JSON.stringify({ before, after })}, ${ctx.now} where ${guard}`,
-          ),
+        guardedAuditStatement(
+          ctx,
+          "personnel",
+          id,
+          "update",
+          { before, after },
+          guard,
+        ),
       ]);
       if (updated.length === 0) {
         throw new AppError(

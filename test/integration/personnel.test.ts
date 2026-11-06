@@ -310,36 +310,9 @@ describe("PATCH /api/personnel/:id (Requirement 2.2, 3.2, 3.7, 3.10)", () => {
     expect(response.status).toBe(409);
   });
 
-  it("menonaktifkan admin aktif terakhir, termasuk diri sendiri, dibalas 409", async () => {
+  it("menurunkan atau menonaktifkan admin aktif terakhir, termasuk diri sendiri, dibalas 409 tanpa audit baru", async () => {
     const admin = await createTestActor({ role: "staff", isAdmin: true });
     // Akun admin seed dinonaktifkan dulu supaya `admin` menjadi satu-satunya.
-    const deactivateSeed = await api("PATCH", `/personnel/${SEED_ADMIN_ID}`, {
-      cookie: admin.cookie,
-      body: { active: false },
-    });
-    expect(deactivateSeed.status).toBe(200);
-
-    const deactivateSelf = await api(
-      "PATCH",
-      `/personnel/${admin.actor.personnelId}`,
-      { cookie: admin.cookie, body: { active: false } },
-    );
-    expect(deactivateSelf.status).toBe(409);
-    expect((await readJson<ErrorBody>(deactivateSelf)).error.message).toBe(
-      "Harus tersisa minimal satu admin aktif.",
-    );
-
-    const revokeSelf = await api(
-      "PATCH",
-      `/personnel/${admin.actor.personnelId}`,
-      { cookie: admin.cookie, body: { is_admin: false } },
-    );
-    expect(revokeSelf.status).toBe(409);
-  });
-
-  it("menurunkan atau menonaktifkan admin aktif terakhir dibalas 409 tanpa audit baru", async () => {
-    const admin = await createTestActor({ role: "staff", isAdmin: true });
-    // Admin seed dinonaktifkan dulu supaya `admin` menjadi satu-satunya.
     const deactivateSeed = await api("PATCH", `/personnel/${SEED_ADMIN_ID}`, {
       cookie: admin.cookie,
       body: { active: false },
@@ -348,7 +321,7 @@ describe("PATCH /api/personnel/:id (Requirement 2.2, 3.2, 3.7, 3.10)", () => {
     const selfId = admin.actor.personnelId;
     const auditBefore = (await auditRowsFor("personnel", selfId)).length;
 
-    for (const body of [{ is_admin: false }, { active: false }]) {
+    for (const body of [{ active: false }, { is_admin: false }]) {
       const response = await api("PATCH", `/personnel/${selfId}`, {
         cookie: admin.cookie,
         body,
@@ -386,6 +359,30 @@ describe("PATCH /api/personnel/:id (Requirement 2.2, 3.2, 3.7, 3.10)", () => {
     expect(JSON.parse(updates[0]?.changesJson ?? "{}")).toEqual({
       before: { is_admin: true },
       after: { is_admin: false },
+    });
+  });
+
+  it("menonaktifkan personnel non-admin lewat jalur guard dicatat tepat satu audit update", async () => {
+    const admin = await createTestActor({ role: "staff", isAdmin: true });
+
+    const response = await api("PATCH", `/personnel/${SEED_MANAGER_ID}`, {
+      cookie: admin.cookie,
+      body: { active: false, short_name: "Ardi Nonaktif" },
+    });
+
+    expect(response.status).toBe(200);
+    expect(await readJson<PersonnelView>(response)).toMatchObject({
+      active: false,
+      short_name: "Ardi Nonaktif",
+    });
+    const updates = (await auditRowsFor("personnel", SEED_MANAGER_ID)).filter(
+      (row) => row.action === "update",
+    );
+    expect(updates).toHaveLength(1);
+    expect(updates[0]?.actorPersonnelId).toBe(admin.actor.personnelId);
+    expect(JSON.parse(updates[0]?.changesJson ?? "{}")).toEqual({
+      before: { short_name: "Ardi", active: true },
+      after: { short_name: "Ardi Nonaktif", active: false },
     });
   });
 
