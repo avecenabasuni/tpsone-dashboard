@@ -904,3 +904,16 @@ Prinsip:
 - **Mapping vendor → customer** dari sheet Legend.
 - **Export laporan** (CSV/Excel/PDF).
 - **E2E test** dengan Playwright.
+- **Gerbang test sebelum deploy** (usulan 2026-11-06). `npm run deploy` sekarang hanya build lalu `wrangler deploy`, sedangkan CI baru menjalankan typecheck, lint, dan test setelah push. Akibatnya kode yang gagal test bisa ter-deploy dari laptop. Rencananya tambah `predeploy` yang menjalankan `npm run typecheck`, `npm run lint`, dan `npm test`, dan deploy berhenti jika salah satunya gagal. Catat juga di `docs/OPERATIONS.md`.
+- **CHANGELOG.md** (usulan 2026-11-06). Changelog per versi (v0.8.0 sampai sekarang) disusun dari tag git, git log, dan bagian "Perubahan v…" di dokumen ini. Isinya ditulis untuk pengguna dan admin, dan migrasi DB tiap versi ikut dicatat. Tambahkan aturan di `tech.md` "Versi aplikasi": setiap bump versi juga memperbarui `CHANGELOG.md`.
+- **Test komponen UI** untuk form dan tabel penting (form project, form sertifikasi, tabel Funnel). Bug v1.0.1 ("Halaman gagal dimuat" saat tambah project) adalah bug UI yang lolos dari semua test API.
+
+### Pola aman menambah fitur (saran 2026-11-06)
+
+Test API dan service sudah luas (58 file), tetapi UI belum punya test, dan deploy belum digerbangi test. Sampai gerbang di atas dibuat, ikuti pola ini:
+
+1. Setiap fitur baru membawa test sendiri, termasuk kasus negatif (401, 403, 409, 400).
+2. Jalankan `npm run typecheck`, `npm run lint`, `npm run build`, dan `npm test` sampai hijau sebelum deploy.
+3. Sebelum migrasi remote, buat bookmark Time Travel (`npx wrangler d1 time-travel info tpsone-db`) dan catat.
+4. Setelah deploy, cek `/api/health` (versi harus sesuai), lalu smoke test singkat sesuai `docs/SMOKE-TEST.md`, terutama halaman yang tersentuh perubahan.
+5. Data produksi sekarang berisi bentuk yang jarang muncul di fixture test: produk nonaktif di project, project tanpa sales, dan tanggal stage 2026-01-01 hasil import (lihat `docs/DATA-IMPORT.md`). Uji fitur baru terhadap kasus ini juga.
