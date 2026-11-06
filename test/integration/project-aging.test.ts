@@ -68,9 +68,43 @@ describe("nilai turunan project di detail", () => {
 
     const detail = await readDetail(staff, project.id);
 
-    expect(detail.days_since_update).toBe(30);
+    // Freeze: dihitung sampai tanggal close, bukan hari ini.
+    expect(detail.days_since_update).toBe(0);
+    expect(detail.closed_on).toBe(jakartaOffset(-30));
     expect(detail.is_closed).toBe(true);
     expect(detail.is_stale).toBe(false);
+  });
+
+  it("project closed membekukan Aging Card, Days Since Update, dan Aging POC di tanggal close", async () => {
+    const { staff, project } = await createOwnedProject({
+      body: { poc_start: jakartaOffset(-50) },
+    });
+    await addStage(staff, project.id, {
+      stage: "presentation",
+      date: jakartaOffset(-40),
+    });
+    await addStage(staff, project.id, {
+      stage: "poc",
+      date: jakartaOffset(-25),
+    });
+
+    const open = await readDetail(staff, project.id);
+    expect(open.closed_on).toBeNull();
+    expect(open.aging_card).toBe(40);
+    expect(open.days_since_update).toBe(25);
+    expect(open.aging_poc).toBe(50);
+
+    await addStage(staff, project.id, {
+      stage: "close_lost",
+      date: jakartaOffset(-10),
+    });
+
+    const closed = await readDetail(staff, project.id);
+    expect(closed.closed_on).toBe(jakartaOffset(-10));
+    expect(closed.aging_card).toBe(30);
+    expect(closed.days_since_update).toBe(0);
+    expect(closed.aging_poc).toBe(40);
+    expect(closed.is_poc_too_long).toBe(false);
   });
 
   it("POC aktif yang berjalan lebih dari poc_warn_days ditandai, dihitung sampai hari ini", async () => {

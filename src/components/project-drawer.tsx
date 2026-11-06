@@ -148,6 +148,9 @@ function ProjectSummary({ project }: { project: ProjectDetailView }) {
             : "—"}
         </Field>
         <Field label="Last Update">{formatTanggal(project.last_update)}</Field>
+        {project.closed_on ? (
+          <Field label="Ditutup">{formatTanggal(project.closed_on)}</Field>
+        ) : null}
         <Field label="Days Since Update">
           <AgingCell
             value={project.days_since_update}

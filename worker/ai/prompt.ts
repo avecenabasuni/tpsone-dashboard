@@ -49,7 +49,7 @@ ${describeTeam(input.team)}
 Stage project berurutan: ${describeStages()}.
 - Above Funnel: presentation, demo_solution. In Funnel: sizing, assessment, poc. Commit: tech_proposal. Final: close_won, close_lost.
 - Projects Handled = project yang punya event stage, aktivitas, atau dibuat pada periode. Close Won / Close Lost / POC = jumlah project dengan event stage itu pada periode. Pipeline = project yang belum close (jumlah dan total nilai deal).
-- Days Since Update = hari ini dikurangi Last Update (tanggal aktivitas atau stage terbaru). Aging POC = (poc_end atau hari ini) dikurangi poc_start.
+- Days Since Update = hari ini dikurangi Last Update (tanggal aktivitas atau stage terbaru). Aging POC = (poc_end atau hari ini) dikurangi poc_start. Untuk project closed, "hari ini" diganti tanggal close, sehingga angkanya beku sejak close.
 - Angka agregat selalu berasal dari tool; jangan menghitung sendiri atau menebak.
 
 ## Aturan

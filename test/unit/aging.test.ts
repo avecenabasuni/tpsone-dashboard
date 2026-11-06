@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   agingCard,
   agingPoc,
+  agingReferenceDate,
   daysSinceUpdate,
   isPocTooLong,
   isStale,
@@ -19,6 +20,16 @@ describe("addDays", () => {
 
   it("mundur 14 hari", () => {
     expect(addDays("2026-11-04", -14)).toBe("2026-10-21");
+  });
+});
+
+describe("agingReferenceDate", () => {
+  it("project open dihitung sampai hari ini", () => {
+    expect(agingReferenceDate(null, "2026-05-15")).toBe("2026-05-15");
+  });
+
+  it("project closed dibekukan di tanggal close", () => {
+    expect(agingReferenceDate("2026-05-01", "2026-05-15")).toBe("2026-05-01");
   });
 });
 

@@ -6,6 +6,18 @@ import { daysBetween, type IsoDate } from "./dates";
 import type { StageKey } from "./stages";
 
 /**
+ * Tanggal acuan aging. Project open dihitung sampai hari ini. Project closed
+ * dibekukan di tanggal stage penutup (`close_won`/`close_lost`), sehingga Days
+ * Since Update, Aging Card, dan Aging POC tidak bertambah lagi setelah close.
+ */
+export function agingReferenceDate(
+  closedOn: IsoDate | null,
+  today: IsoDate,
+): IsoDate {
+  return closedOn ?? today;
+}
+
+/**
  * Hari sejak Last Update. Last Update berupa tanggal bisnis, jadi selisihnya
  * selalu bilangan bulat (bisa negatif jika tanggal stage di masa depan).
  */

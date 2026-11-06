@@ -23,6 +23,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import {
   agingCard,
   agingPoc,
+  agingReferenceDate,
   daysSinceUpdate,
   isPocTooLong,
   isStale,
@@ -99,6 +100,11 @@ const firstActivityExpr = sql<
 /** Last Update: tanggal paling baru dari stage dan aktivitas, fallback tanggal `created_at`. */
 const lastUpdateExpr = sql<string>`COALESCE((SELECT MAX(d.date) FROM (${projectDateRowsSql}) d), ${createdDateExpr})`;
 
+/** Tanggal stage penutup. Hanya ada satu per project (migrasi 0007). */
+const closedOnExpr = sql<
+  string | null
+>`(SELECT MIN(ps.date) FROM project_stages ps WHERE ps.project_id = ${projects.id} AND ps.stage IN ('close_won', 'close_lost'))`;
+
 /** Project beserta nama customer, pemilik, sales, divisi, dan tanggal turunan. */
 function selectProjects(db: Db) {
   return db
@@ -112,6 +118,7 @@ function selectProjects(db: Db) {
       createdDate: createdDateExpr,
       firstActivity: firstActivityExpr,
       lastUpdate: lastUpdateExpr,
+      closedOn: closedOnExpr,
     })
     .from(projects)
     .innerJoin(customers, eq(customers.id, projects.customerId))
@@ -173,8 +180,10 @@ function toView(
   aging: AgingContext,
 ): ProjectView {
   const p = row.project;
-  const daysSince = daysSinceUpdate(row.lastUpdate, aging.today);
-  const pocAging = agingPoc(p.pocStart, p.pocEnd, aging.today);
+  // Project closed dibekukan di tanggal close (lihat `agingReferenceDate`).
+  const referenceDate = agingReferenceDate(row.closedOn, aging.today);
+  const daysSince = daysSinceUpdate(row.lastUpdate, referenceDate);
+  const pocAging = agingPoc(p.pocStart, p.pocEnd, referenceDate);
   const totalBant = bantTotal({
     bant_budget: p.bantBudget,
     bant_authority: p.bantAuthority,
@@ -217,7 +226,8 @@ function toView(
     first_activity: row.firstActivity,
     last_update: row.lastUpdate,
     days_since_update: daysSince,
-    aging_card: agingCard(row.firstActivity, row.createdDate, aging.today),
+    closed_on: row.closedOn,
+    aging_card: agingCard(row.firstActivity, row.createdDate, referenceDate),
     aging_poc: pocAging,
     is_stale: isStale(
       { isClosed: p.isClosed, daysSinceUpdate: daysSince },

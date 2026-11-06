@@ -125,9 +125,14 @@ export type ProjectView = {
   first_activity: string | null;
   /** Tanggal stage (dan nanti aktivitas) paling baru, fallback tanggal dibuat. */
   last_update: string;
-  /** Hari sejak `last_update` sampai hari ini (Asia/Jakarta). */
+  /** Hari sejak `last_update` sampai hari ini (Asia/Jakarta), atau sampai `closed_on`. */
   days_since_update: number;
-  /** Hari sejak `first_activity` (fallback tanggal dibuat) sampai hari ini. */
+  /** Tanggal stage penutup. Null jika project masih open. */
+  closed_on: string | null;
+  /**
+   * Hari sejak `first_activity` (fallback tanggal dibuat) sampai hari ini, atau
+   * sampai `closed_on` jika project sudah closed.
+   */
   aging_card: number;
   /** Hari sejak `poc_start` sampai `poc_end` atau hari ini. Null jika POC belum mulai. */
   aging_poc: number | null;
