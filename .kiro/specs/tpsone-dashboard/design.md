@@ -278,13 +278,14 @@ Semua route di bawah `/api`. Kolom akses merujuk ke Authorization Matrix.
 | GET, POST, PATCH    | `/sales-people`, `/sales-people/:id`, `/sales-people/:id/merge` | sama seperti customers  | `POST` wajib `division_id`                              |
 | GET                 | `/projects`                                                     | login                   | Filter, sort, pagination, kolom turunan                 |
 | POST                | `/projects`                                                     | login + policy          | Body boleh berisi `stage_keys` (lihat Stage)            |
-| GET                 | `/projects/:id`                                                 | login                   | Detail + stages + activities + evidence                 |
+| GET                 | `/projects/:id`                                                 | login                   | Detail + stages                                         |
 | PATCH, DELETE       | `/projects/:id`                                                 | pemilik, manager, admin | DELETE = soft delete. PATCH boleh berisi `stage_keys`   |
 | POST                | `/projects/:id/stages`                                          | pemilik, manager, admin | Untuk tool AI (Task 12). UI memakai `stage_keys`        |
 | PATCH, DELETE       | `/projects/:id/stages/:stageId`                                 | pemilik, manager, admin | PATCH hanya tanggal                                     |
-| GET                 | `/activities`                                                   | login                   | Filter TPS, tipe, project, rentang tanggal              |
+| GET                 | `/activities`                                                   | login                   | Filter TPS, tipe, rentang tanggal                       |
 | POST                | `/activities`                                                   | login + policy          |                                                         |
 | PATCH, DELETE       | `/activities/:id`                                               | pemilik, manager, admin |                                                         |
+| GET, POST           | `/activity-types`                                               | login                   | Cari dan find-or-create tipe aktivitas (v1.1.0)         |
 | GET                 | `/certifications`                                               | login                   | Filter                                                  |
 | GET                 | `/certifications/issuers`                                       | login                   | Saran penerbit (distinct)                               |
 | POST, PATCH, DELETE | `/certifications`, `/certifications/:id`                        | login + policy          |                                                         |
@@ -321,7 +322,7 @@ Format error standar:
 | `/dashboard?month=`                                              | Management View (tampilan Tim) | Bisa dibuka semua role                                                |
 | `/me?month=`                                                     | Dashboard Saya                 | Metrik actor + project yang perlu perhatian                           |
 | `/funnel?tps&product&division&stage&status&q&sort&page&project=` | Funnel                         | `project=<id>` membuka drawer detail                                  |
-| `/activities?tps&type&project&from&to`                           | Aktivitas                      | Quick-add di header                                                   |
+| `/activities?tps&type&from&to`                                   | Aktivitas                      | Quick-add di header                                                   |
 | `/certifications?tps&issuer&kind&status&expiry`                  | Training & Sertifikasi         |                                                                       |
 | `/team`                                                          | Tim                            | Kartu profil + produk. Aksi admin/manager sesuai izin                 |
 | `/profile`                                                       | Profil Saya                    | Read-only + status dan tombol koneksi Google                          |
@@ -371,8 +372,8 @@ erDiagram
   projects ||--|{ project_products : ""
   products ||--o{ project_products : ""
   projects ||--o{ project_stages : ""
-  projects ||--o{ activities : ""
   personnel ||--o{ activities : ""
+  activity_types ||--o{ activities : ""
   activities ||--o{ evidence : ""
   projects ||--o{ evidence : ""
   personnel ||--o{ certifications : ""
@@ -432,9 +433,10 @@ erDiagram
 | owner_id                                              | text FK personnel | TPS pemilik                         |
 | sales_person_id                                       | text FK null      | wajib di API, null hanya data lama  |
 | sales_division_id                                     | text FK null      | snapshot, diisi otomatis dari sales |
-| deal_value_idr                                        | integer           | ≥ 0, default 0                      |
+| deal_value_usd                                        | integer           | ≥ 0, dolar penuh, default 0 (v1.1.0)|
 | bant_budget, bant_authority, bant_need, bant_timeline | integer           | 0 atau 25                           |
 | poc_start, poc_end                                    | text null         | `YYYY-MM-DD`                        |
+| poc_result                                            | text null         | `success` atau `failed` (v1.1.0)    |
 | notes                                                 | text null         | maks 5.000 karakter                 |
 | current_stage                                         | text null         | cache                               |
 | is_closed                                             | integer bool      | cache                               |
@@ -448,7 +450,9 @@ Total Score BANT tidak disimpan. Nilainya dihitung sebagai jumlah empat kolom BA
 
 **`project_stages`**: id, project_id FK, stage (enum dari `STAGES`), date, created_by, created_at. Unik (project_id, stage).
 
-**`activities`**: id, personnel_id FK, project_id FK null, type, date, summary (maks 2.000 karakter), source (`manual` atau `ai`), created_by, created_at, updated_at.
+**`activity_types`** (v1.1.0): id, name, normalized_name (unik), created_by FK null (null untuk seed), created_at. Seed migrasi 0016 memakai id = nilai lama `activities.type` (`meeting`, `presentation`, `demo`, `poc`, `email`, `call`, `other`) ditambah `extra_miles` dan `out_of_scope`.
+
+**`activities`**: id, personnel_id FK, project_id FK null (legacy, tidak dipakai sejak v1.1.0), type (id `activity_types`, dicek di service), date, summary (maks 2.000 karakter), source (`manual` atau `ai`), created_by, created_at, updated_at.
 
 **`evidence`**
 
@@ -598,6 +602,15 @@ canFilterMailboxBy(actor, target); // diri sendiri, atau manager dan target pers
 - UI: tombol "Kirim saran" di footer sidebar membuka dialog Judul + Isi. Halaman `/suggestions` ("Saran") hanya tampil di menu untuk admin (`permissions.manageSuggestions`), berisi filter status dan pemilih status per saran. Pengirim tidak melihat daftar saran.
 - Tidak ada hapus dan tidak ada edit isi saran.
 
+## Perubahan v1.1.0 (permintaan user, 2026-11-06)
+
+Diimplementasikan Claude Code atas permintaan user. Keputusan yang tidak disebut user ditandai "pilihan Claude".
+
+- **V11-1 Deal value USD.** Kolom `deal_value_idr` diganti nama menjadi `deal_value_usd` (migrasi 0015), integer dolar penuh. Data lama dikonversi dengan kurs Rp16.500 per USD dan dibulatkan (pilihan Claude). Kurs acuan disimpan di `app_settings.usd_idr_rate` (1.000 sampai 100.000, default 16.500), diubah admin di Settings > Kurs USD, dan bisa dibaca semua pengguna login lewat `GET /api/settings`. Form project menampilkan label "Deal value (USD)" dengan tooltip kurs dan hint "≈ Rp…". Mengubah kurs tidak mengubah data yang tersimpan.
+- **V11-2 Aging beku saat closed.** Days Since Update, Aging Card, dan Aging POC project closed dihitung sampai tanggal stage close, bukan hari ini. Karena stage close wajib bertanggal paling akhir, Days Since Update project closed bernilai 0. Aging POC ikut beku (pilihan Claude). `ProjectView.closed_on` berisi tanggal close dan tampil di drawer.
+- **V11-3 Status POC.** Kolom `projects.poc_result` (`success`, `failed`, atau kosong, migrasi 0014), diisi di form project kapan saja (tanpa syarat stage, pilihan Claude). Tabel Funnel dan drawer menampilkan badge hijau (Success) dan merah (Failed).
+- **V11-4 Aktivitas mandiri.** Aktivitas adalah catatan kerja TPS di luar funnel (extra miles, out of scope, dan lainnya), tidak terhubung ke project. Tipe aktivitas menjadi master data `activity_types` dengan find-or-create untuk semua pengguna login (pola sama dengan customer). First Activity, Last Update, dan Projects Handled hanya dari stage. Drawer project hanya menampilkan timeline stage. Kolom `activities.project_id` dibiarkan sebagai legacy supaya tidak perlu rebuild tabel (pilihan Claude). Rename dan merge tipe oleh admin belum ada (roadmap).
+
 ## Metric Definitions
 
 Definisi ini akan disalin ke `docs/metrics.md` di Task 8 dan dikunci dengan test fixture.
@@ -608,13 +621,13 @@ Definisi ini akan disalin ke `docs/metrics.md` di Task 8 dan dikunci dengan test
 
 | Metrik                 | Definisi                                                                                          |
 | ---------------------- | ------------------------------------------------------------------------------------------------- |
-| Projects Handled       | Project yang punya event stage, aktivitas, atau `created_at` di periode. Untuk ALL: semua project |
+| Projects Handled       | Project yang punya event stage atau `created_at` di periode. Untuk ALL: semua project             |
 | Hitungan stage X       | Jumlah project dengan event stage X di periode                                                    |
 | Close Won / Close Lost | Jumlah project dengan event `close_won` / `close_lost` di periode                                 |
 | POC (KPI)              | Jumlah project dengan event `poc` di periode                                                      |
 | POC aktif              | `current_stage = poc` dan `is_closed = false` (kondisi saat ini, tanpa filter periode)            |
 | Bundle                 | Projects Handled di periode yang memiliki 2 produk atau lebih                                     |
-| Pipeline               | Projects Handled di periode yang saat ini belum close: jumlah dan total `deal_value_idr`          |
+| Pipeline               | Projects Handled di periode yang saat ini belum close: jumlah dan total `deal_value_usd`          |
 | Win Rate               | Close Won / (Close Won + Close Lost) di periode. Tampilkan "–" jika penyebutnya 0                 |
 | Selisih KPI            | Nilai bulan terpilih dikurangi nilai bulan sebelumnya. Tidak ditampilkan untuk ALL                |
 
@@ -622,11 +635,12 @@ Definisi ini akan disalin ke `docs/metrics.md` di Task 8 dan dikunci dengan test
 
 | Nilai             | Definisi                                                                    |
 | ----------------- | --------------------------------------------------------------------------- |
-| First Activity    | `min(tanggal aktivitas, tanggal stage)`, kosong jika tidak ada              |
-| Last Update       | `max(tanggal aktivitas, tanggal stage)`, fallback tanggal dari `created_at` |
-| Days Since Update | hari ini − Last Update                                                      |
-| Aging Card        | hari ini − (First Activity, fallback tanggal `created_at`)                  |
-| Aging POC         | (`poc_end` atau hari ini) − `poc_start`. Kosong jika `poc_start` kosong     |
+| Tanggal acuan     | hari ini untuk project open; tanggal stage close untuk project closed       |
+| First Activity    | `min(tanggal stage)`, kosong jika tidak ada                                 |
+| Last Update       | `max(tanggal stage)`, fallback tanggal dari `created_at`                    |
+| Days Since Update | tanggal acuan − Last Update                                                 |
+| Aging Card        | tanggal acuan − (First Activity, fallback tanggal `created_at`)             |
+| Aging POC         | (`poc_end` atau tanggal acuan) − `poc_start`. Kosong jika `poc_start` kosong|
 | Basi              | project open dan Days Since Update > `stale_days`                           |
 | POC terlalu lama  | POC aktif dan Aging POC > `poc_warn_days`                                   |
 | Priority          | Total Score BANT ≥ 75 → `high`, ≥ 50 → `medium`, selain itu `low`           |
@@ -703,7 +717,7 @@ Disusun di `worker/ai/prompt.ts` dari bagian berikut:
 | Tool              | Input (zod)                                                                                                                   | Output                                                                                                        | Batas              |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------ |
 | `search_projects` | `q?`, `tps_email?`, `product?`, `stage?`, `status` (`open` default, `closed`, `all`, `needs_update` = filter "Perlu diupdate" Funnel), `limit` ≤ 20 | Baris ringkas: id, customer, TPS, produk, current_stage, deal value, last update, days since update, `is_stale`, info POC | 20 baris           |
-| `get_project`     | `project_id`                                                                                                                  | Detail, semua stage, 10 aktivitas terakhir, dan evidence ringkas                                              | 1 project          |
+| `get_project`     | `project_id`                                                                                                                  | Detail dan semua stage (aktivitas tidak terhubung ke project sejak v1.1.0)                                    | 1 project          |
 | `funnel_summary`  | `month` (`all` atau `YYYY-MM`), `tps_email?`                                                                                  | Hasil `reports.summary` (KPI + breakdown)                                                                     | agregat            |
 | `cert_summary`    | `month?`, `tps_email?`, `expiring_within_days?`                                                                               | Rekap per TPS dan maks 20 sertifikasi yang segera expired                                                     | 20 baris           |
 | `search_email`    | `query` ≤ 200 karakter, `person_email?`, `newer_than_days` (default 90, maks 365), `max` ≤ 8                                  | Metadata: gmail_id, thread_id, Message-ID, from, to, cc, subject, date, snippet, link                         | 8 email            |

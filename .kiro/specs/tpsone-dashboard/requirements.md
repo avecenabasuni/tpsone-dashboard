@@ -102,7 +102,7 @@ Konvensi dokumen ini:
 
 #### Acceptance Criteria
 
-1. The system SHALL menyimpan project dengan field: customer, pemilik (TPS), produk, sales (wajib), sales division, deal value, BANT (Budget, Authority, Need, Timeline), POC start, POC end, dan notes. Priority dan POC decision tidak diisi manual, tetapi dihitung dari Total Score BANT (kriteria 17).
+1. The system SHALL menyimpan project dengan field: customer, pemilik (TPS), produk, sales (wajib), sales division, deal value, BANT (Budget, Authority, Need, Timeline), POC start, POC end, status POC (opsional), dan notes. Priority dan POC decision tidak diisi manual, tetapi dihitung dari Total Score BANT (kriteria 17).
 2. WHEN staff membuat project THEN the system SHALL menetapkan pemilik project = staff tersebut, apa pun nilai yang dikirim client.
 3. WHEN manager atau admin membuat project THEN the system SHALL mewajibkan pemilihan pemilik dari personnel aktif ber-role `staff`.
 4. WHEN form project menampilkan pilihan produk THEN the system SHALL hanya menampilkan produk aktif yang sedang dipegang pemilik project.
@@ -111,7 +111,7 @@ Konvensi dokumen ini:
 7. IF project disimpan tanpa produk THEN the system SHALL menolak dengan pesan "Project wajib memiliki minimal 1 produk."
 8. WHERE project memiliki 2 produk atau lebih, the system SHALL menampilkan badge "Bundle".
 9. The system SHALL menerima nilai 0 atau 25 untuk setiap komponen BANT, menghitung Total Score (0 sampai 100) otomatis, dan menampilkan tooltip penjelasan sesuai Legend.
-10. The system SHALL menyimpan deal value sebagai integer rupiah ≥ 0 dan menampilkannya dengan format `id-ID` (contoh "Rp25.916.857.000").
+10. The system SHALL menyimpan deal value sebagai integer dolar AS (USD) ≥ 0 dan menampilkannya dengan format `id-ID` (contoh "US$25.000"). Form project menampilkan tooltip kurs acuan rupiah per USD dan perkiraan nilai rupiah. Kurs diubah admin di Settings (v1.1.0, design.md V11-1).
 11. WHEN pengguna memilih sales THEN the system SHALL mengisi sales division project dari divisi sales tersebut, dan pengguna boleh mengubahnya.
 12. WHEN project dibuat atau diubah THEN the system SHALL menulis project, produk, dan audit secara atomik dengan `db.batch()`, sehingga kegagalan sebagian tidak meninggalkan data parsial.
 13. WHEN pengguna yang berwenang menghapus project THEN the system SHALL melakukan soft delete (`deleted_at`) dan menyembunyikan project dari daftar, laporan, dan tools AI.
@@ -120,6 +120,7 @@ Konvensi dokumen ini:
 16. IF project dibuat tanpa sales, atau sales project diubah menjadi kosong THEN the system SHALL menolak dengan 400 dan pesan "Sales wajib dipilih." Project lama yang belum punya sales tetap tampil, dan form edit mewajibkan sales sebelum disimpan.
 17. The system SHALL menghitung Priority dan POC Decision dari Total Score BANT sesuai formula sheet: Total ≥ 75 → HIGH dan APPROVE, Total ≥ 50 → MEDIUM dan REVIEW, selain itu LOW dan REJECT. Keduanya tidak bisa diisi manual.
 18. WHEN pengguna membuka halaman Funnel THEN the system SHALL menampilkan kolom First Activity di samping Last Update.
+19. The system SHALL menyimpan status POC opsional (`success` atau `failed`) yang diisi di form project, dan menampilkannya di tabel Funnel dan drawer sebagai badge hijau untuk Success dan merah untuk Failed (v1.1.0, design.md V11-3).
 
 ### Requirement 6: Stage, POC, dan aging
 
@@ -139,23 +140,27 @@ Konvensi dokumen ini:
 10. The system SHALL menghitung Aging POC, First Activity, Last Update, Days Since Update, dan Aging Card saat query sesuai Metric Definitions di `design.md`, tidak disimpan sebagai input manual.
 11. WHEN Days Since Update melebihi `stale_days` pada project open, atau Aging POC melebihi `poc_warn_days` pada POC aktif THEN the system SHALL menyorot sel tersebut dengan warna merah.
 12. WHEN admin mengubah `stale_days` atau `poc_warn_days` di Settings THEN the system SHALL memakai nilai baru tanpa deploy ulang.
-13. WHEN pengguna membuka detail project THEN the system SHALL menampilkan timeline stage dan aktivitas yang diurutkan dari tanggal terbaru.
+13. WHEN pengguna membuka detail project THEN the system SHALL menampilkan timeline stage yang diurutkan dari tanggal terbaru. Aktivitas tidak ditampilkan karena tidak terhubung ke project (v1.1.0).
 14. WHEN pengguna membuat atau mengedit project THEN the system SHALL menyediakan multi-select stage di form project seperti dropdown chip di sheet. Stage yang baru dicentang disimpan dengan tanggal hari ini (Asia/Jakarta), stage yang dihapus centangnya dihapus dari riwayat, dan stage yang tetap dicentang tidak berubah tanggalnya. Form tidak menampilkan input tanggal stage, dan timeline di drawer hanya menampilkan stage tanpa aksi ubah.
+15. WHEN project sudah Close Won atau Close Lost THEN the system SHALL membekukan Days Since Update, Aging Card, dan Aging POC di tanggal stage close, sehingga angkanya tidak bertambah lagi (v1.1.0, design.md V11-2).
 
 ### Requirement 7: Aktivitas dan evidence
 
-**User Story:** Sebagai staff, saya ingin mencatat aktivitas harian (meeting, presentasi, demo, POC) dengan bukti opsional, sehingga produktivitas dan status terakhir project terlihat oleh manager.
+**User Story:** Sebagai staff, saya ingin mencatat pekerjaan di luar funnel (extra miles, out of scope, dan lainnya) dengan bukti opsional, sehingga kontribusi di luar pipeline terlihat oleh manager.
+
+> Diubah pada v1.1.0 atas permintaan user (2026-11-06, design.md V11-4). Aktivitas tidak lagi terhubung ke project Funnel.
 
 #### Acceptance Criteria
 
-1. The system SHALL mencatat aktivitas dengan field: personnel, tipe (`meeting`, `presentation`, `demo`, `poc`, `email`, `call`, `other`), tanggal, ringkasan, project (opsional), dan source (`manual` atau `ai`).
-2. WHEN staff mencatat aktivitas THEN the system SHALL menetapkan personnel = staff tersebut, dan IF project dipilih THEN the system SHALL mewajibkan project tersebut milik staff itu.
-3. WHEN manager atau admin mencatat aktivitas THEN the system SHALL mewajibkan pemilihan personnel, dan project boleh milik siapa pun.
-4. IF tanggal aktivitas berada di masa depan, atau ringkasan kosong atau lebih dari 2.000 karakter THEN the system SHALL menolak penyimpanan.
+1. The system SHALL mencatat aktivitas dengan field: personnel, tipe (dari master `activity_types`), tanggal, ringkasan, dan source (`manual` atau `ai`). Aktivitas tidak terhubung ke project.
+2. WHEN staff mencatat aktivitas THEN the system SHALL menetapkan personnel = staff tersebut.
+3. WHEN manager atau admin mencatat aktivitas THEN the system SHALL mewajibkan pemilihan personnel.
+4. IF tanggal aktivitas berada di masa depan, ringkasan kosong atau lebih dari 2.000 karakter, atau tipe tidak dikenal THEN the system SHALL menolak penyimpanan.
 5. WHEN pengguna menambahkan link bukti manual THEN the system SHALL menyimpannya sebagai evidence `kind = link` dan hanya menerima URL `https://`.
-6. WHEN aktivitas pada sebuah project ditambah, diubah, atau dihapus THEN the system SHALL memperhitungkannya pada Last Update dan First Activity project tersebut.
-7. WHEN pengguna membuka halaman Aktivitas THEN the system SHALL menampilkan daftar aktivitas dengan filter TPS, tipe, project, dan rentang tanggal.
-8. The system SHALL menyediakan quick-add aktivitas dari drawer detail project dan dari halaman Aktivitas.
+6. The system SHALL menyediakan combobox tipe aktivitas yang bisa mencari dan menambah tipe baru (find-or-create berdasarkan nama yang dinormalisasi) untuk semua pengguna login, sama seperti sales di form project. Tipe awal mencakup Extra Miles dan Out of Scope.
+7. WHEN pengguna membuka halaman Aktivitas THEN the system SHALL menampilkan daftar aktivitas dengan filter TPS, tipe, dan rentang tanggal.
+8. The system SHALL menyediakan quick-add aktivitas dari halaman Aktivitas.
+9. Aktivitas SHALL NOT memengaruhi First Activity, Last Update, Days Since Update, atau Projects Handled project mana pun.
 
 ### Requirement 8: Training dan sertifikasi
 
