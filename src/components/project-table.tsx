@@ -1,5 +1,5 @@
 import { BANT_LEGEND } from "@shared/bant";
-import { formatRupiah, formatTanggal } from "@shared/format";
+import { formatTanggal, formatUsd } from "@shared/format";
 import { POC_DECISION_LABELS, PRIORITY_LABELS } from "@shared/schemas/project";
 import type { ProjectView } from "@shared/types";
 import {
@@ -99,9 +99,9 @@ function buildColumns(actions: ProjectTableActions) {
       id: "division",
       header: "Divisi",
     }),
-    helper.accessor("deal_value_idr", {
-      header: "Deal Value",
-      cell: (info) => formatRupiah(info.getValue()),
+    helper.accessor("deal_value_usd", {
+      header: "Deal Value (USD)",
+      cell: (info) => formatUsd(info.getValue()),
       meta: { className: "text-right tabular-nums whitespace-nowrap" },
     }),
     helper.accessor("bant_total", {

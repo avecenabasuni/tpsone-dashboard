@@ -196,7 +196,7 @@ export const projects = sqliteTable(
     salesDivisionId: text("sales_division_id").references(
       () => salesDivisions.id,
     ),
-    dealValueIdr: integer("deal_value_idr").notNull().default(0),
+    dealValueUsd: integer("deal_value_usd").notNull().default(0),
     bantBudget: integer("bant_budget").notNull().default(0),
     bantAuthority: integer("bant_authority").notNull().default(0),
     bantNeed: integer("bant_need").notNull().default(0),

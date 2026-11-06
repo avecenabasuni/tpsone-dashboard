@@ -19,6 +19,20 @@ export function formatRupiah(amount: number): string {
   return rupiahFormatter.format(amount);
 }
 
+const usdFormatter = new Intl.NumberFormat("id-ID", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 0,
+});
+
+/**
+ * Format dolar AS. Deal value disimpan sebagai integer (dolar penuh).
+ * Contoh: 25000 -> "US$25.000".
+ */
+export function formatUsd(amount: number): string {
+  return usdFormatter.format(amount);
+}
+
 const longDateFormatter = new Intl.DateTimeFormat("id-ID", {
   timeZone: JAKARTA_TIME_ZONE,
   day: "numeric",

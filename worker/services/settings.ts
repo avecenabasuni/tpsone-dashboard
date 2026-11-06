@@ -1,6 +1,6 @@
-// Service settings aplikasi (ambang aging dan AI).
+// Service settings aplikasi (ambang aging, kurs USD, dan AI).
 //
-// - Baca: semua pengguna login membaca ambang. Bagian AI hanya untuk admin.
+// - Baca: semua pengguna login membaca ambang dan kurs. Bagian AI hanya untuk admin.
 // - Ubah: hanya admin (`canManageSettings`).
 // - Setiap perubahan menulis `app_settings` dan `audit_log` dalam satu `db.batch()`.
 // - `loadSettings` dipakai juga oleh perhitungan aging dan handler chat,
@@ -12,6 +12,9 @@ import {
   AI_DAILY_LIMIT_MAX,
   AI_DAILY_LIMIT_MIN,
   type SettingsUpdateInput,
+  USD_IDR_RATE_DEFAULT,
+  USD_IDR_RATE_MAX,
+  USD_IDR_RATE_MIN,
 } from "../../shared/schemas/settings";
 import type { PublicSettingsView, SettingsView } from "../../shared/types";
 import { type Db, schema } from "../db/client";
@@ -28,6 +31,7 @@ type SettingKey = keyof SettingsView;
 export const SETTINGS_DEFAULTS: SettingsView = {
   stale_days: 14,
   poc_warn_days: 30,
+  usd_idr_rate: USD_IDR_RATE_DEFAULT,
   ai_model: null,
   ai_daily_limit: AI_DAILY_LIMIT_DEFAULT,
   ai_zdr_only: false,
@@ -41,6 +45,12 @@ const PARSERS: {
 } = {
   stale_days: parseInteger,
   poc_warn_days: parseInteger,
+  usd_idr_rate: (raw) => {
+    const n = parseInteger(raw);
+    return n !== undefined && n >= USD_IDR_RATE_MIN && n <= USD_IDR_RATE_MAX
+      ? n
+      : undefined;
+  },
   ai_model: (raw) =>
     raw === null || (typeof raw === "string" && raw.length > 0)
       ? raw
@@ -80,11 +90,12 @@ export async function loadSettings(db: Db): Promise<SettingsView> {
   return result;
 }
 
-/** Ambang saja, untuk pengguna yang bukan admin. */
+/** Ambang dan kurs, untuk pengguna yang bukan admin. */
 export function toPublicSettings(settings: SettingsView): PublicSettingsView {
   return {
     stale_days: settings.stale_days,
     poc_warn_days: settings.poc_warn_days,
+    usd_idr_rate: settings.usd_idr_rate,
   };
 }
 

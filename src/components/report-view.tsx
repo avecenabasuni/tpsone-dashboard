@@ -1,5 +1,5 @@
 import { todayJakarta } from "@shared/dates";
-import { formatRupiah, formatTanggal } from "@shared/format";
+import { formatTanggal, formatUsd } from "@shared/format";
 import type {
   ReportAttentionProject,
   ReportBreakdownRow,
@@ -147,7 +147,7 @@ function KpiGrid({ kpi, delta }: { kpi: ReportKpi; delta: ReportKpi | null }) {
         delta={delta?.pipeline_count ?? null}
         extra={
           <span className="text-muted-foreground text-xs">
-            {formatRupiah(kpi.pipeline_value_idr)}
+            {formatUsd(kpi.pipeline_value_usd)}
           </span>
         }
       />

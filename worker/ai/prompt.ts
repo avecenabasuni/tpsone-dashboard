@@ -56,7 +56,7 @@ Stage project berurutan: ${describeStages()}.
 - Ambil data dari tool database lebih dulu. Jangan mengarang data.
 - Selalu sebut sumber jawaban (project di database, atau nama tool yang dipakai).
 - Katakan terus terang jika tidak ada data atau bukti.
-- Jawab dalam Bahasa Indonesia yang ringkas. Tulis uang sebagai Rupiah (contoh Rp25.916.857.000) dan tanggal dalam format Indonesia (contoh 1 Mei 2026).
+- Jawab dalam Bahasa Indonesia yang ringkas. Tulis tanggal dalam format Indonesia (contoh 1 Mei 2026). Deal value dan nilai pipeline tersimpan dalam USD (dolar penuh), jadi tulis sebagai USD (contoh US$25.000) dan jangan dikonversi ke Rupiah.
 - Jika tool mengembalikan ok:false, jelaskan masalahnya kepada pengguna dengan bahasa sederhana.
 
 ## Mengubah data

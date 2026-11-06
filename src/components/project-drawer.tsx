@@ -1,4 +1,4 @@
-import { formatRupiah, formatTanggal } from "@shared/format";
+import { formatTanggal, formatUsd } from "@shared/format";
 import { ACTIVITY_TYPE_LABELS } from "@shared/schemas/activity";
 import type {
   ActivityView,
@@ -140,7 +140,7 @@ function ProjectSummary({ project }: { project: ProjectDetailView }) {
         ))}
       </div>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-        <Field label="Deal value">{formatRupiah(project.deal_value_idr)}</Field>
+        <Field label="Deal value">{formatUsd(project.deal_value_usd)}</Field>
         <Field label="BANT">{project.bant_total}</Field>
         <Field label="Sales">
           {project.sales_person

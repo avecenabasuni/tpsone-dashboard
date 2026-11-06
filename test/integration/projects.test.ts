@@ -82,7 +82,7 @@ describe("POST /api/projects", () => {
       owner_id: other.actor.personnelId,
       product_ids: [veeam, trellix],
       sales_person_id: tiffany.id,
-      deal_value_idr: 25_916_857_000,
+      deal_value_usd: 25_916_857_000,
       bant_budget: 25,
       bant_need: 25,
     });
@@ -94,7 +94,7 @@ describe("POST /api/projects", () => {
     expect(project.product_ids.sort()).toEqual([veeam, trellix].sort());
     expect(project.sales_division).toEqual({ id: "div_ci", code: "CI" });
     expect(project.bant_total).toBe(50);
-    expect(project.deal_value_idr).toBe(25_916_857_000);
+    expect(project.deal_value_usd).toBe(25_916_857_000);
     expect(project.can_edit).toBe(true);
 
     const audit = await auditRowsFor("project", project.id);
@@ -217,18 +217,18 @@ describe("POST /api/projects", () => {
     const response = await createProject(staff, {
       customer_id: customer.id,
       product_ids: [veeam],
-      deal_value_idr: -1,
+      deal_value_usd: -1,
       bant_budget: 10,
     });
     expect(response.status).toBe(400);
     const fields = (await readJson<ErrorBody>(response)).error.fields;
-    expect(fields).toHaveProperty("deal_value_idr");
+    expect(fields).toHaveProperty("deal_value_usd");
     expect(fields).toHaveProperty("bant_budget");
 
     const fraction = await createProject(staff, {
       customer_id: customer.id,
       product_ids: [veeam],
-      deal_value_idr: 10.5,
+      deal_value_usd: 10.5,
     });
     expect(fraction.status).toBe(400);
   });
@@ -283,7 +283,7 @@ describe("PATCH dan DELETE /api/projects/:id", () => {
 
     const response = await api("PATCH", `/projects/${project.id}`, {
       cookie: other.cookie,
-      body: { deal_value_idr: 1 },
+      body: { deal_value_usd: 1 },
     });
     expect(response.status).toBe(403);
 
@@ -291,7 +291,7 @@ describe("PATCH dan DELETE /api/projects/:id", () => {
       await api("GET", `/projects/${project.id}`, { cookie: other.cookie }),
     );
     expect(detail.can_edit).toBe(false);
-    expect(detail.deal_value_idr).toBe(0);
+    expect(detail.deal_value_usd).toBe(0);
 
     const del = await api("DELETE", `/projects/${project.id}`, {
       cookie: other.cookie,
@@ -305,12 +305,12 @@ describe("PATCH dan DELETE /api/projects/:id", () => {
 
     const response = await api("PATCH", `/projects/${project.id}`, {
       cookie: manager.cookie,
-      body: { deal_value_idr: 1_000_000, notes: "Catatan baru" },
+      body: { deal_value_usd: 1_000_000, notes: "Catatan baru" },
     });
 
     expect(response.status).toBe(200);
     expect(await readJson<ProjectView>(response)).toMatchObject({
-      deal_value_idr: 1_000_000,
+      deal_value_usd: 1_000_000,
       notes: "Catatan baru",
       can_edit: true,
     });
@@ -318,8 +318,8 @@ describe("PATCH dan DELETE /api/projects/:id", () => {
       (row) => row.action === "update",
     );
     expect(JSON.parse(update?.changesJson ?? "{}")).toEqual({
-      before: { deal_value_idr: 0, notes: null },
-      after: { deal_value_idr: 1_000_000, notes: "Catatan baru" },
+      before: { deal_value_usd: 0, notes: null },
+      after: { deal_value_usd: 1_000_000, notes: "Catatan baru" },
     });
   });
 

@@ -50,7 +50,7 @@ describe("GET /api/reports/summary untuk satu TPS", () => {
       poc: 1,
       bundle: 1,
       pipeline_count: 1,
-      pipeline_value_idr: 100_000_000,
+      pipeline_value_usd: 100_000_000,
       win_rate: 1,
     });
   });
@@ -75,7 +75,7 @@ describe("GET /api/reports/summary untuk satu TPS", () => {
       poc: 1,
       bundle: 0,
       pipeline_count: 1,
-      pipeline_value_idr: 20_000_000,
+      pipeline_value_usd: 20_000_000,
       win_rate: null,
     });
     // Selisih Mei - April: handled 3-2=1, bundle 1-0=1, pipeline value 100jt-20jt=80jt.
@@ -88,7 +88,7 @@ describe("GET /api/reports/summary untuk satu TPS", () => {
       poc: 0,
       bundle: 1,
       pipeline_count: 0,
-      pipeline_value_idr: 80_000_000,
+      pipeline_value_usd: 80_000_000,
       win_rate: null,
     });
   });
@@ -113,7 +113,7 @@ describe("GET /api/reports/summary untuk satu TPS", () => {
       poc: 2,
       bundle: 1,
       pipeline_count: 2,
-      pipeline_value_idr: 120_000_000,
+      pipeline_value_usd: 120_000_000,
       win_rate: 0.5,
     });
   });

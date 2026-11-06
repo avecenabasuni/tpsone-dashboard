@@ -101,7 +101,7 @@ const bantSchema = z.union([z.literal(0), z.literal(25)], {
 
 const dealValueSchema = z
   .number({ error: "Deal value harus berupa angka." })
-  .int({ error: "Deal value harus bilangan bulat rupiah." })
+  .int({ error: "Deal value harus bilangan bulat dolar (USD)." })
   .min(0, { error: "Deal value tidak boleh negatif." })
   .max(Number.MAX_SAFE_INTEGER, { error: "Deal value terlalu besar." });
 
@@ -135,7 +135,7 @@ const projectFields = {
   sales_person_id: idSchema("Sales wajib dipilih."),
   /** Jika tidak dikirim, diisi dari divisi sales. */
   sales_division_id: idSchema("Divisi tidak valid.").nullable(),
-  deal_value_idr: dealValueSchema,
+  deal_value_usd: dealValueSchema,
   bant_budget: bantSchema,
   bant_authority: bantSchema,
   bant_need: bantSchema,
@@ -154,7 +154,7 @@ export const projectCreateSchema = z
     product_ids: projectFields.product_ids,
     sales_person_id: projectFields.sales_person_id,
     sales_division_id: projectFields.sales_division_id.optional(),
-    deal_value_idr: projectFields.deal_value_idr.default(0),
+    deal_value_usd: projectFields.deal_value_usd.default(0),
     bant_budget: projectFields.bant_budget.default(0),
     bant_authority: projectFields.bant_authority.default(0),
     bant_need: projectFields.bant_need.default(0),
@@ -180,7 +180,7 @@ export const projectUpdateSchema = z
     product_ids: projectFields.product_ids.optional(),
     sales_person_id: projectFields.sales_person_id.optional(),
     sales_division_id: projectFields.sales_division_id.optional(),
-    deal_value_idr: projectFields.deal_value_idr.optional(),
+    deal_value_usd: projectFields.deal_value_usd.optional(),
     bant_budget: projectFields.bant_budget.optional(),
     bant_authority: projectFields.bant_authority.optional(),
     bant_need: projectFields.bant_need.optional(),

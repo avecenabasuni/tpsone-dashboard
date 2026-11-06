@@ -8,7 +8,7 @@ import { AUTH_WARMUP_TIMEOUT_MS, warmUpAuth } from "../helpers/warm-up-auth";
 beforeAll(warmUpAuth, AUTH_WARMUP_TIMEOUT_MS);
 
 describe("GET /api/settings", () => {
-  it("login boleh membaca ambang sebagai angka (nilai seed)", async () => {
+  it("login boleh membaca ambang dan kurs USD sebagai angka (nilai seed)", async () => {
     const staff = await createTestActor({ role: "staff" });
 
     const response = await api("GET", "/settings", { cookie: staff.cookie });
@@ -17,6 +17,7 @@ describe("GET /api/settings", () => {
     expect(await readJson<SettingsView>(response)).toEqual({
       stale_days: 14,
       poc_warn_days: 30,
+      usd_idr_rate: 16_500,
     });
   });
 
@@ -64,6 +65,7 @@ describe("PATCH /api/settings", () => {
     const expected = {
       stale_days: 21,
       poc_warn_days: 45,
+      usd_idr_rate: 16_500,
       ai_model: null,
       ai_daily_limit: 50,
       ai_zdr_only: false,
@@ -104,6 +106,46 @@ describe("PATCH /api/settings", () => {
     expect((await readJson<ErrorBody>(tooLarge)).error.fields).toHaveProperty(
       "poc_warn_days",
     );
+  });
+
+  it("admin mengubah kurs USD, staff langsung membaca kurs baru", async () => {
+    const admin = await createTestActor({ role: "manager", isAdmin: true });
+    const staff = await createTestActor({ role: "staff" });
+
+    const response = await api("PATCH", "/settings", {
+      cookie: admin.cookie,
+      body: { usd_idr_rate: 16_250 },
+    });
+    expect(response.status).toBe(200);
+
+    const reread = await api("GET", "/settings", { cookie: staff.cookie });
+    expect((await readJson<SettingsView>(reread)).usd_idr_rate).toBe(16_250);
+    const rows = await auditRowsFor("app_settings", "usd_idr_rate");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.changesJson).toContain('"value":16250');
+  });
+
+  it("staff tidak bisa mengubah kurs USD (403)", async () => {
+    const staff = await createTestActor({ role: "staff" });
+    const response = await api("PATCH", "/settings", {
+      cookie: staff.cookie,
+      body: { usd_idr_rate: 15_000 },
+    });
+    expect(response.status).toBe(403);
+  });
+
+  it("kurs USD di luar 1.000 sampai 100.000 atau pecahan dibalas 400", async () => {
+    const admin = await createTestActor({ role: "manager", isAdmin: true });
+    for (const value of [999, 100_001, 16_500.5]) {
+      const response = await api("PATCH", "/settings", {
+        cookie: admin.cookie,
+        body: { usd_idr_rate: value },
+      });
+      expect(response.status).toBe(400);
+      expect((await readJson<ErrorBody>(response)).error.fields).toHaveProperty(
+        "usd_idr_rate",
+      );
+    }
   });
 
   it("perubahan tercatat di audit_log dengan entity app_settings", async () => {

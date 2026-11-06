@@ -55,7 +55,7 @@ type ProjectRow = {
   customerName: string;
   isClosed: boolean;
   currentStage: StageKey | null;
-  dealValueIdr: number;
+  dealValueUsd: number;
   pocStart: string | null;
   pocEnd: string | null;
   createdAt: number;
@@ -211,7 +211,7 @@ export async function reportSummary(
           customerName: customers.name,
           isClosed: projects.isClosed,
           currentStage: projects.currentStage,
-          dealValueIdr: projects.dealValueIdr,
+          dealValueUsd: projects.dealValueUsd,
           pocStart: projects.pocStart,
           pocEnd: projects.pocEnd,
           createdAt: projects.createdAt,
@@ -326,7 +326,7 @@ export async function reportSummary(
       if (project.productCount >= 2) bundle += 1;
       if (!project.isClosed) {
         pipelineCount += 1;
-        pipelineValue += project.dealValueIdr;
+        pipelineValue += project.dealValueUsd;
       }
     }
 
@@ -339,7 +339,7 @@ export async function reportSummary(
       poc: totals.stages.poc,
       bundle,
       pipeline_count: pipelineCount,
-      pipeline_value_idr: pipelineValue,
+      pipeline_value_usd: pipelineValue,
       win_rate: won + lost > 0 ? won / (won + lost) : null,
     };
     return { kpi, totals, owners };
@@ -559,8 +559,8 @@ function diffKpi(current: ReportKpi, previous: ReportKpi): ReportKpi {
     poc: current.poc - previous.poc,
     bundle: current.bundle - previous.bundle,
     pipeline_count: current.pipeline_count - previous.pipeline_count,
-    pipeline_value_idr:
-      current.pipeline_value_idr - previous.pipeline_value_idr,
+    pipeline_value_usd:
+      current.pipeline_value_usd - previous.pipeline_value_usd,
     win_rate:
       current.win_rate !== null && previous.win_rate !== null
         ? current.win_rate - previous.win_rate

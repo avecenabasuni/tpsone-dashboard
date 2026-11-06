@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { BantKey } from "@shared/bant";
+import { formatRupiah } from "@shared/format";
 import {
   NOTES_MAX,
   POC_RESULT_LABELS,
@@ -16,6 +17,7 @@ import type {
 } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { Info } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
@@ -41,6 +43,11 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { api } from "@/lib/api";
 import { ApiError, errorMessage, toastApiError, unwrap } from "@/lib/api-error";
 import {
@@ -49,6 +56,7 @@ import {
 } from "@/lib/master-data";
 import { projectDetailQueryOptions } from "@/lib/projects";
 import { queryKeys } from "@/lib/query-keys";
+import { settingsQueryOptions } from "@/lib/settings";
 import { BantToggleGroup } from "./bant-toggle-group";
 import type { EntityOption } from "./entity-combobox";
 import { applyServerError, FormField } from "./form-field";
@@ -62,13 +70,41 @@ type FormOutput = z.output<typeof projectCreateSchema>;
 
 const NONE = "__none__";
 
+/**
+ * Label deal value dengan ikon info. Tooltip menampilkan kurs acuan dari
+ * Settings, karena quote dari vendor biasanya dalam rupiah.
+ */
+function DealValueLabel({ rate }: { rate: number | undefined }) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      Deal value (USD)
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            className="text-muted-foreground hover:text-foreground"
+            aria-label="Info kurs USD"
+          >
+            <Info className="size-3.5" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent className="max-w-64">
+          {rate
+            ? `Kurs acuan 1 USD = ${formatRupiah(rate)} (diatur admin di Settings). Bagi quote rupiah dengan kurs ini.`
+            : "Kurs acuan sedang dimuat."}
+        </TooltipContent>
+      </Tooltip>
+    </span>
+  );
+}
+
 const FIELDS = [
   "customer_id",
   "owner_id",
   "product_ids",
   "sales_person_id",
   "sales_division_id",
-  "deal_value_idr",
+  "deal_value_usd",
   "bant_budget",
   "bant_authority",
   "bant_need",
@@ -91,7 +127,7 @@ function defaultsFor(
     // Sales wajib. Project lama tanpa sales harus memilih sales saat diedit.
     sales_person_id: project?.sales_person?.id ?? "",
     sales_division_id: project?.sales_division?.id ?? null,
-    deal_value_idr: project?.deal_value_idr ?? 0,
+    deal_value_usd: project?.deal_value_usd ?? 0,
     bant_budget: project?.bant_budget === 25 ? 25 : 0,
     bant_authority: project?.bant_authority === 25 ? 25 : 0,
     bant_need: project?.bant_need === 25 ? 25 : 0,
@@ -211,6 +247,12 @@ function ProjectFormContent({
   }, [open, project, defaultOwner, reset]);
 
   const ownerId = useWatch({ control, name: "owner_id" }) ?? "";
+  const dealValue = useWatch({ control, name: "deal_value_usd" }) ?? 0;
+  const { data: settings } = useQuery({
+    ...settingsQueryOptions,
+    enabled: open,
+  });
+  const usdIdrRate = settings?.usd_idr_rate;
   const bant = useWatch({
     control,
     name: ["bant_budget", "bant_authority", "bant_need", "bant_timeline"],
@@ -427,19 +469,24 @@ function ProjectFormContent({
 
           <FormField
             id="pf-deal"
-            label="Deal value"
-            error={errors.deal_value_idr?.message}
+            label={<DealValueLabel rate={usdIdrRate} />}
+            error={errors.deal_value_usd?.message}
+            hint={
+              usdIdrRate && dealValue > 0
+                ? `≈ ${formatRupiah(dealValue * usdIdrRate)}`
+                : undefined
+            }
           >
             <Controller
               control={control}
-              name="deal_value_idr"
+              name="deal_value_usd"
               render={({ field }) => (
                 <MoneyInput
                   id="pf-deal"
                   value={field.value}
                   onChange={field.onChange}
                   onBlur={field.onBlur}
-                  invalid={errors.deal_value_idr !== undefined}
+                  invalid={errors.deal_value_usd !== undefined}
                 />
               )}
             />

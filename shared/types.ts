@@ -105,7 +105,7 @@ export type ProjectView = {
   products: PersonnelProduct[];
   product_ids: string[];
   is_bundle: boolean;
-  deal_value_idr: number;
+  deal_value_usd: number;
   bant_budget: number;
   bant_authority: number;
   bant_need: number;
@@ -173,6 +173,8 @@ export type PublicSettingsView = {
   stale_days: number;
   /** POC aktif dengan Aging POC di atas nilai ini ditandai terlalu lama. */
   poc_warn_days: number;
+  /** Kurs acuan rupiah per 1 USD, untuk tooltip konversi deal value. */
+  usd_idr_rate: number;
 };
 
 /** Semua settings. Bagian AI hanya dikirim ke admin (`GET /api/settings`). */
@@ -279,7 +281,7 @@ export type ReportKpi = {
   poc: number;
   bundle: number;
   pipeline_count: number;
-  pipeline_value_idr: number;
+  pipeline_value_usd: number;
   win_rate: number | null;
 };
 

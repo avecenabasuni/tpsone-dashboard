@@ -209,7 +209,7 @@ function toView(
     products: productList,
     product_ids: productList.map((product) => product.id),
     is_bundle: productList.length >= 2,
-    deal_value_idr: p.dealValueIdr,
+    deal_value_usd: p.dealValueUsd,
     bant_budget: p.bantBudget,
     bant_authority: p.bantAuthority,
     bant_need: p.bantNeed,
@@ -310,7 +310,7 @@ function orderFor(sort: ProjectListQuery["sort"]): SQL[] {
     case "customer_asc":
       return [asc(customers.name), desc(projects.updatedAt)];
     case "deal_value_desc":
-      return [desc(projects.dealValueIdr), desc(projects.updatedAt)];
+      return [desc(projects.dealValueUsd), desc(projects.updatedAt)];
     default:
       return [desc(projects.updatedAt), desc(projects.id)];
   }
@@ -506,7 +506,7 @@ export async function createProject(
     ownerId,
     salesPersonId,
     salesDivisionId,
-    dealValueIdr: input.deal_value_idr,
+    dealValueUsd: input.deal_value_usd,
     bantBudget: input.bant_budget,
     bantAuthority: input.bant_authority,
     bantNeed: input.bant_need,
@@ -533,7 +533,7 @@ export async function createProject(
         owner_id: row.ownerId,
         sales_person_id: row.salesPersonId,
         sales_division_id: row.salesDivisionId,
-        deal_value_idr: row.dealValueIdr,
+        deal_value_usd: row.dealValueUsd,
         bant_budget: row.bantBudget,
         bant_authority: row.bantAuthority,
         bant_need: row.bantNeed,
@@ -560,7 +560,7 @@ const UPDATABLE = {
   owner_id: "ownerId",
   sales_person_id: "salesPersonId",
   sales_division_id: "salesDivisionId",
-  deal_value_idr: "dealValueIdr",
+  deal_value_usd: "dealValueUsd",
   bant_budget: "bantBudget",
   bant_authority: "bantAuthority",
   bant_need: "bantNeed",
@@ -636,7 +636,7 @@ export async function updateProject(
   }
 
   const simple = [
-    "deal_value_idr",
+    "deal_value_usd",
     "bant_budget",
     "bant_authority",
     "bant_need",
