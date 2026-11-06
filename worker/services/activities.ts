@@ -1,16 +1,17 @@
 // Service aktivitas dan evidence manual.
 //
 // Aturan:
+// - Aktivitas adalah catatan kerja TPS di luar Funnel (extra miles, out of
+//   scope, dan lainnya). Tidak terhubung ke project dan tidak memengaruhi
+//   Last Update atau First Activity project.
 // - Staff mencatat aktivitas atas namanya sendiri. Manager dan admin wajib
 //   memilih personnel aktif.
-// - Project boleh kosong. Jika dipilih, staff hanya boleh memakai project miliknya
-//   (`canEditProject`), sedangkan manager dan admin boleh memakai project siapa pun.
+// - Tipe aktivitas harus ada di `activity_types` (bisa ditambah lewat
+//   find-or-create di `activity-types.ts`).
 // - Ubah dan hapus lewat `canEditActivity`.
 // - Tanggal aktivitas tidak boleh di masa depan (Asia/Jakarta, `ctx.now`).
 // - Aktivitas, evidence, dan audit ditulis dalam satu `db.batch()`.
-// - Nilai Last Update dan First Activity project dihitung dari tabel ini di
-//   `projects.ts` (Task 6.3), bukan disimpan di sini.
-import { and, asc, desc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { todayJakarta } from "../../shared/dates";
 import {
@@ -23,15 +24,12 @@ import type { ActivityView, EvidenceView } from "../../shared/types";
 import { chunkRows } from "../db/bulk";
 import { type Db, schema } from "../db/client";
 import { AppError } from "../errors";
-import {
-  canEditActivity,
-  canEditProject,
-  canManageAllRecords,
-} from "../policy";
+import { canEditActivity, canManageAllRecords } from "../policy";
+import { assertActivityTypeExists } from "./activity-types";
 import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
 
-const { activities, customers, evidence, personnel, projects } = schema;
+const { activities, activityTypes, evidence, personnel } = schema;
 
 type Statements = [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]];
 
@@ -56,35 +54,18 @@ async function assertActivePersonnel(db: Db, personnelId: string) {
   }
 }
 
-/** Project yang dipilih harus ada dan boleh dipakai actor. */
-async function assertProjectAllowed(ctx: ServiceCtx, projectId: string) {
-  const project = await ctx.db.query.projects.findFirst({
-    where: and(eq(projects.id, projectId), isNull(projects.deletedAt)),
-  });
-  if (!project) {
-    throw invalid("project_id", "Project tidak ditemukan.");
-  }
-  if (!canEditProject(ctx.actor, project)) {
-    throw new AppError(
-      "forbidden",
-      "Anda hanya dapat mencatat aktivitas pada project milik sendiri.",
-    );
-  }
-}
-
-/** Satu baris aktivitas beserta join personnel dan customer project. */
+/** Satu baris aktivitas beserta join personnel dan nama tipe. */
 function selectActivities(db: Db) {
   return db
     .select({
       activity: activities,
       personnelFullName: personnel.fullName,
       personnelShortName: personnel.shortName,
-      customerName: customers.name,
+      typeName: activityTypes.name,
     })
     .from(activities)
     .innerJoin(personnel, eq(personnel.id, activities.personnelId))
-    .leftJoin(projects, eq(projects.id, activities.projectId))
-    .leftJoin(customers, eq(customers.id, projects.customerId));
+    .leftJoin(activityTypes, eq(activityTypes.id, activities.typeId));
 }
 
 type ActivityRow = Awaited<ReturnType<typeof selectActivities>>[number];
@@ -134,18 +115,15 @@ async function toViews(
     rows.map((row) => row.activity.id),
   );
   return rows.map(
-    ({ activity, personnelFullName, personnelShortName, customerName }) => ({
+    ({ activity, personnelFullName, personnelShortName, typeName }) => ({
       id: activity.id,
       personnel: {
         id: activity.personnelId,
         full_name: personnelFullName,
         short_name: personnelShortName,
       },
-      project:
-        activity.projectId && customerName !== null
-          ? { id: activity.projectId, customer_name: customerName }
-          : null,
-      type: activity.type,
+      // Tipe selalu ada (dicek saat tulis). Fallback id hanya untuk data rusak.
+      type: { id: activity.typeId, name: typeName ?? activity.typeId },
       date: activity.date,
       summary: activity.summary,
       source: activity.source,
@@ -185,7 +163,7 @@ async function loadActivity(db: Db, id: string) {
   return row;
 }
 
-/** Daftar aktivitas, terbaru di atas, dengan filter TPS, tipe, project, dan tanggal. */
+/** Daftar aktivitas, terbaru di atas, dengan filter TPS, tipe, dan tanggal. */
 export async function listActivities(
   ctx: ServiceCtx,
   query: ActivityListQuery,
@@ -195,8 +173,7 @@ export async function listActivities(
   }
   const where = and(
     query.tps ? eq(activities.personnelId, query.tps) : undefined,
-    query.type ? eq(activities.type, query.type) : undefined,
-    query.project ? eq(activities.projectId, query.project) : undefined,
+    query.type ? eq(activities.typeId, query.type) : undefined,
     query.from ? gte(activities.date, query.from) : undefined,
     query.to ? lte(activities.date, query.to) : undefined,
   );
@@ -222,10 +199,7 @@ export async function createActivity(
     personnelId = input.personnel_id;
   }
 
-  const projectId = input.project_id ?? null;
-  if (projectId) {
-    await assertProjectAllowed(ctx, projectId);
-  }
+  await assertActivityTypeExists(ctx.db, input.type_id);
   assertNotFuture(input.date, ctx.now);
 
   const id = crypto.randomUUID();
@@ -234,8 +208,7 @@ export async function createActivity(
     ctx.db.insert(activities).values({
       id,
       personnelId,
-      projectId,
-      type: input.type,
+      typeId: input.type_id,
       date: input.date,
       summary: input.summary,
       source: ctx.source,
@@ -247,7 +220,6 @@ export async function createActivity(
       ctx.db.insert(evidence).values({
         id: crypto.randomUUID(),
         activityId: id,
-        projectId,
         kind: "link",
         url,
         createdBy: ctx.actor.personnelId,
@@ -257,8 +229,7 @@ export async function createActivity(
     auditStatement(ctx, AUDIT_ENTITY, id, "create", {
       after: {
         personnel_id: personnelId,
-        project_id: projectId,
-        type: input.type,
+        type_id: input.type_id,
         date: input.date,
         summary: input.summary,
         evidence_link_count: links.length,
@@ -288,21 +259,11 @@ export async function updateActivity(
   const before: Record<string, unknown> = {};
   const after: Record<string, unknown> = {};
 
-  if (patch.project_id !== undefined) {
-    const nextProjectId = patch.project_id ?? null;
-    if (nextProjectId !== current.projectId) {
-      if (nextProjectId) {
-        await assertProjectAllowed(ctx, nextProjectId);
-      }
-      next.projectId = nextProjectId;
-      before.project_id = current.projectId;
-      after.project_id = nextProjectId;
-    }
-  }
-  if (patch.type !== undefined && patch.type !== current.type) {
-    next.type = patch.type;
-    before.type = current.type;
-    after.type = patch.type;
+  if (patch.type_id !== undefined && patch.type_id !== current.typeId) {
+    await assertActivityTypeExists(ctx.db, patch.type_id);
+    next.typeId = patch.type_id;
+    before.type_id = current.typeId;
+    after.type_id = patch.type_id;
   }
   if (patch.date !== undefined && patch.date !== current.date) {
     assertNotFuture(patch.date, ctx.now);
@@ -327,15 +288,6 @@ export async function updateActivity(
       .where(eq(activities.id, id)),
     auditStatement(ctx, AUDIT_ENTITY, id, "update", { before, after }),
   ];
-  // Evidence ikut project aktivitas agar tetap konsisten.
-  if (next.projectId !== undefined) {
-    statements.push(
-      ctx.db
-        .update(evidence)
-        .set({ projectId: next.projectId })
-        .where(eq(evidence.activityId, id)),
-    );
-  }
   await ctx.db.batch(statements);
   return getActivityView(ctx, id);
 }

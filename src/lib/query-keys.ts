@@ -60,6 +60,13 @@ export const queryKeys = {
       ["certifications", "list", filters] as const,
     issuers: ["certifications", "issuers"] as const,
   },
+  activityTypes: {
+    all: ["activity-types"] as const,
+    /** Semua tipe untuk filter halaman Aktivitas. */
+    list: ["activity-types", "list"] as const,
+    /** Opsi combobox (`EntityOption`), bentuk data beda dari `list`. */
+    options: (q: string) => ["activity-types", "options", q] as const,
+  },
   activities: {
     all: ["activities"] as const,
     list: (filters: Record<string, unknown>) =>

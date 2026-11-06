@@ -18,12 +18,11 @@ import { assignProducts, insertProduct } from "./seed-data";
  * Project (owner = staff):
  *   P1  2 produk, deal 100.000.000. Stage: presentation 2026-05-05, poc 2026-05-20. Open.
  *   P2  1 produk, deal  50.000.000. Stage: presentation 2026-04-10, close_won 2026-05-31. Closed.
- *   P3  1 produk, deal  30.000.000. Stage: close_lost 2026-06-01. Aktivitas 2026-05-15. Closed.
+ *   P3  1 produk, deal  30.000.000. Stage: close_lost 2026-06-01. Closed.
  *   P4  1 produk, deal  20.000.000. Stage: poc 2026-04-20. poc_start 2026-04-01. Open.
  *
- * Aktivitas (personnel = staff):
- *   2026-04-29 (tanpa project), 2026-05-04, 2026-05-06 (tanpa project),
- *   2026-05-15 (P3), 2026-06-02 (tanpa project).
+ * Aktivitas (personnel = staff, tidak terhubung ke project sejak v1.1.0):
+ *   2026-04-29, 2026-05-04, 2026-05-06, 2026-05-15, 2026-06-02.
  *
  * Sertifikasi (personnel = staff):
  *   C1 training done 2026-05-10
@@ -64,18 +63,14 @@ export async function createProjectFor(
   return (await readJson<{ id: string }>(response)).id;
 }
 
-async function postActivity(
-  staff: TestActor,
-  date: string,
-  projectId?: string,
-): Promise<void> {
+/** Aktivitas TPS. Tidak terhubung ke project (v1.1.0). */
+async function postActivity(staff: TestActor, date: string): Promise<void> {
   const response = await api("POST", "/activities", {
     cookie: staff.cookie,
     body: {
-      type: "call",
+      type_id: "extra_miles",
       date,
       summary: "Aktivitas fixture laporan",
-      project_id: projectId,
     },
   });
   expect(response.status).toBe(201);
@@ -116,7 +111,7 @@ export async function buildFixture(): Promise<Fixture> {
 
   const p3 = await createProjectFor(staff, [d], { deal_value_usd: 30_000_000 });
   await addStage(staff, p3, { stage: "close_lost", date: "2026-06-01" });
-  await postActivity(staff, "2026-05-15", p3);
+  await postActivity(staff, "2026-05-15");
 
   const p4 = await createProjectFor(staff, [e], {
     deal_value_usd: 20_000_000,

@@ -18,7 +18,6 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
-import { ACTIVITY_TYPES } from "../../shared/schemas/activity";
 import {
   CERTIFICATION_KINDS,
   CERTIFICATION_STATUSES,
@@ -282,9 +281,25 @@ export const projectStages = sqliteTable(
 export type ProjectStage = typeof projectStages.$inferSelect;
 
 /**
- * Aktivitas harian TPS (meeting, presentasi, demo, dan lainnya). `project_id`
- * boleh kosong. Aktivitas tanpa project tidak masuk Last Update atau First
- * Activity project mana pun.
+ * Tipe aktivitas (master data). Siapa pun yang login boleh menambah tipe baru
+ * lewat find-or-create berdasarkan `normalized_name`. Tipe awal di-seed di
+ * migrasi 0016 dengan id sama dengan nilai lama kolom `activities.type`.
+ */
+export const activityTypes = sqliteTable("activity_types", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  normalizedName: text("normalized_name").notNull().unique(),
+  /** Kosong untuk tipe hasil seed. */
+  createdBy: text("created_by").references(() => personnel.id),
+  createdAt: integer("created_at").notNull(),
+});
+
+export type ActivityType = typeof activityTypes.$inferSelect;
+
+/**
+ * Aktivitas TPS di luar Funnel: extra miles, pekerjaan out of scope, dan
+ * lainnya. Aktivitas tidak terhubung ke project dan tidak memengaruhi Last
+ * Update atau First Activity project.
  */
 export const activities = sqliteTable(
   "activities",
@@ -293,8 +308,14 @@ export const activities = sqliteTable(
     personnelId: text("personnel_id")
       .notNull()
       .references(() => personnel.id),
+    /**
+     * Legacy: dulu menautkan aktivitas ke project. Sejak v1.1.0 tidak ditulis
+     * atau dibaca lagi. Dibiarkan karena menghapusnya butuh rebuild tabel yang
+     * di-FK oleh `evidence`.
+     */
     projectId: text("project_id").references(() => projects.id),
-    type: text("type", { enum: ACTIVITY_TYPES }).notNull(),
+    /** Id `activity_types`. Nama kolom tetap `type` (data lama berisi key tipe). */
+    typeId: text("type").notNull(),
     /** Tanggal bisnis `YYYY-MM-DD` (Asia/Jakarta), tidak boleh di masa depan. */
     date: text("date").notNull(),
     summary: text("summary").notNull(),

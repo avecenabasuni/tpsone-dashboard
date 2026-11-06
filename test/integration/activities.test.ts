@@ -1,5 +1,7 @@
+import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
-import type { ActivityView, ProjectView } from "../../shared/types";
+import type { ActivityView } from "../../shared/types";
+import { getDb, schema } from "../../worker/db/client";
 import { api, type ErrorBody, readJson } from "../helpers/api";
 import { createTestActor, type TestActor } from "../helpers/create-test-actor";
 import {
@@ -18,116 +20,139 @@ function createActivity(actor: TestActor, body: Record<string, unknown>) {
   return api("POST", "/activities", { cookie: actor.cookie, body });
 }
 
-function listByProject(actor: TestActor, projectId: string) {
-  return api("GET", `/activities?project=${projectId}`, {
-    cookie: actor.cookie,
-  });
-}
-
-/** Aktivitas staff di project miliknya. Tanggal lewat `jakartaOffset`. */
+/** Aktivitas staff bertipe Extra Miles (tipe seed migrasi 0016). */
 async function recordAs(
   staff: TestActor,
-  project: ProjectView,
   date: string,
   summary = "Catatan",
 ): Promise<ActivityView> {
   const response = await createActivity(staff, {
-    type: "call",
+    type_id: "extra_miles",
     date,
     summary,
-    project_id: project.id,
   });
   expect(response.status).toBe(201);
   return readJson<ActivityView>(response);
 }
 
-describe("Last Update dan First Activity", () => {
-  it("project baru memakai tanggal dibuat sebagai Last Update dan kosong untuk First Activity", async () => {
-    const { project } = await createOwnedProject();
-
-    expect(project.first_activity).toBeNull();
-    expect(project.last_update).toBe(jakartaToday());
-  });
-
-  it("stage dan aktivitas project dihitung bersama", async () => {
-    const { staff, project } = await createOwnedProject();
-
-    // Aktivitas paling awal -10 hari, stage di -3, aktivitas terbaru di -1.
-    await recordAs(staff, project, jakartaOffset(-10), "Telepon awal");
-    const stage = await addStage(staff, project.id, {
-      stage: "presentation",
-      date: jakartaOffset(-3),
-    });
-    expect(stage.status).toBe(201);
-    await recordAs(staff, project, jakartaOffset(-1), "Follow up");
-
-    const detail = await readDetail(staff, project.id);
-    expect(detail.first_activity).toBe(jakartaOffset(-10));
-    expect(detail.last_update).toBe(jakartaOffset(-1));
-    expect(detail.days_since_update).toBe(1);
-  });
-
-  it("aktivitas tanpa project tidak mengubah tanggal project mana pun", async () => {
-    const { staff, project } = await createOwnedProject();
-
-    const response = await createActivity(staff, {
-      type: "other",
-      date: jakartaOffset(-20),
-      summary: "Tidak terkait project",
-    });
-    expect(response.status).toBe(201);
-
-    const detail = await readDetail(staff, project.id);
-    expect(detail.first_activity).toBeNull();
-    expect(detail.last_update).toBe(jakartaToday());
-  });
-
-  it("menghapus aktivitas terbaru memundurkan Last Update", async () => {
+describe("aktivitas tidak terhubung ke Funnel", () => {
+  it("aktivitas tidak mengubah First Activity dan Last Update project", async () => {
     const { staff, project } = await createOwnedProject();
     await addStage(staff, project.id, {
       stage: "presentation",
       date: jakartaOffset(-3),
     });
-    const latest = await recordAs(staff, project, jakartaOffset(-1));
 
-    const removed = await api("DELETE", `/activities/${latest.id}`, {
-      cookie: staff.cookie,
-    });
-    expect(removed.status).toBe(200);
+    await recordAs(staff, jakartaOffset(-10), "Lebih awal dari stage");
+    await recordAs(staff, jakartaOffset(-1), "Lebih baru dari stage");
 
     const detail = await readDetail(staff, project.id);
+    expect(detail.first_activity).toBe(jakartaOffset(-3));
     expect(detail.last_update).toBe(jakartaOffset(-3));
+    expect(detail.days_since_update).toBe(3);
+  });
+
+  it("project_id yang dikirim client diabaikan, tidak ditolak", async () => {
+    const { staff, project } = await createOwnedProject();
+
+    const response = await createActivity(staff, {
+      type_id: "out_of_scope",
+      date: jakartaOffset(-1),
+      summary: "Client lama masih mengirim project_id",
+      project_id: project.id,
+    });
+
+    expect(response.status).toBe(201);
+    const created = await readJson<ActivityView>(response);
+    expect(created).not.toHaveProperty("project");
+    const [row] = await getDb(env)
+      .select({ projectId: schema.activities.projectId })
+      .from(schema.activities);
+    expect(row?.projectId).toBeNull();
+    expect((await readDetail(staff, project.id)).last_update).toBe(
+      jakartaToday(),
+    );
   });
 });
 
 describe("POST /api/activities", () => {
-  it("staff mencatat ke project milik sendiri dengan personnel dirinya sendiri", async () => {
-    const { staff, project } = await createOwnedProject();
+  it("staff mencatat dengan personnel dirinya sendiri dan tipe dari master", async () => {
+    const staff = await createTestActor({ role: "staff" });
 
     const response = await createActivity(staff, {
-      type: "demo",
+      type_id: "extra_miles",
       date: jakartaToday(),
-      summary: "Demo ke tim customer",
-      project_id: project.id,
+      summary: "Bantu customer di luar jam kerja",
       evidence_links: ["https://example.com/bukti"],
     });
 
     expect(response.status).toBe(201);
     const created = await readJson<ActivityView>(response);
     expect(created.personnel.id).toBe(staff.actor.personnelId);
+    expect(created.type).toEqual({ id: "extra_miles", name: "Extra Miles" });
     expect(created.source).toBe("manual");
     expect(created.evidence).toHaveLength(1);
     expect(created.evidence[0]?.url).toBe("https://example.com/bukti");
   });
 
-  it("audit create mencatat URL bukti", async () => {
-    const { staff, project } = await createOwnedProject();
+  it("tipe baru hasil find-or-create langsung bisa dipakai", async () => {
+    const staff = await createTestActor({ role: "staff" });
+    const typeResponse = await api("POST", "/activity-types", {
+      cookie: staff.cookie,
+      body: { name: "Mentoring Partner" },
+    });
+    expect(typeResponse.status).toBe(201);
+    const { item } = await readJson<{ item: { id: string; name: string } }>(
+      typeResponse,
+    );
 
     const response = await createActivity(staff, {
-      type: "meeting",
+      type_id: item.id,
+      date: jakartaToday(),
+      summary: "Mentoring partner baru",
+    });
+
+    expect(response.status).toBe(201);
+    expect((await readJson<ActivityView>(response)).type).toEqual({
+      id: item.id,
+      name: "Mentoring Partner",
+    });
+  });
+
+  it("type_id yang tidak ada dibalas 400 dengan field type_id", async () => {
+    const staff = await createTestActor({ role: "staff" });
+
+    const response = await createActivity(staff, {
+      type_id: "tidak-ada",
+      date: jakartaToday(),
+      summary: "Tipe asal",
+    });
+
+    expect(response.status).toBe(400);
+    const body = await readJson<ErrorBody>(response);
+    expect(body.error.fields).toHaveProperty("type_id");
+  });
+
+  it("tanpa type_id dibalas 400 dengan field type_id", async () => {
+    const staff = await createTestActor({ role: "staff" });
+
+    const response = await createActivity(staff, {
+      date: jakartaToday(),
+      summary: "Tanpa tipe",
+    });
+
+    expect(response.status).toBe(400);
+    const body = await readJson<ErrorBody>(response);
+    expect(body.error.fields).toHaveProperty("type_id");
+  });
+
+  it("audit create mencatat tipe dan URL bukti", async () => {
+    const staff = await createTestActor({ role: "staff" });
+
+    const response = await createActivity(staff, {
+      type_id: "meeting",
       date: jakartaToday(),
       summary: "Meeting dengan notulen",
-      project_id: project.id,
       evidence_links: ["https://example.com/notulen"],
     });
 
@@ -136,39 +161,21 @@ describe("POST /api/activities", () => {
     const createRow = (await auditRowsFor("activity", created.id)).find(
       (row) => row.action === "create",
     );
-    expect(
-      JSON.parse(createRow?.changesJson ?? "{}").after.evidence_links,
-    ).toEqual(["https://example.com/notulen"]);
+    const after = JSON.parse(createRow?.changesJson ?? "{}").after;
+    expect(after.type_id).toBe("meeting");
+    expect(after.evidence_links).toEqual(["https://example.com/notulen"]);
+    expect(after).not.toHaveProperty("project_id");
   });
 
-  it("staff mencatat ke project orang lain dibalas 403", async () => {
-    const { project } = await createOwnedProject();
-    const otherStaff = await createTestActor({ role: "staff" });
-
-    const response = await createActivity(otherStaff, {
-      type: "meeting",
-      date: jakartaToday(),
-      summary: "Tidak boleh",
-      project_id: project.id,
-    });
-
-    expect(response.status).toBe(403);
-    const list = await readJson<{ items: ActivityView[] }>(
-      await listByProject(otherStaff, project.id),
-    );
-    expect(list.items).toHaveLength(0);
-  });
-
-  it("manager mencatat ke project siapa pun untuk personnel yang dipilih", async () => {
-    const { staff, project } = await createOwnedProject();
+  it("manager mencatat untuk personnel yang dipilih", async () => {
+    const staff = await createTestActor({ role: "staff" });
     const manager = await createTestActor({ role: "manager" });
 
     const response = await createActivity(manager, {
       personnel_id: staff.actor.personnelId,
-      type: "presentation",
+      type_id: "presentation",
       date: jakartaToday(),
       summary: "Presentasi oleh manager",
-      project_id: project.id,
     });
 
     expect(response.status).toBe(201);
@@ -180,7 +187,7 @@ describe("POST /api/activities", () => {
     const manager = await createTestActor({ role: "manager" });
 
     const response = await createActivity(manager, {
-      type: "call",
+      type_id: "call",
       date: jakartaToday(),
       summary: "Tanpa personnel",
     });
@@ -191,10 +198,10 @@ describe("POST /api/activities", () => {
   });
 
   it("tanggal di masa depan dibalas 400 dengan field date", async () => {
-    const { staff } = await createOwnedProject();
+    const staff = await createTestActor({ role: "staff" });
 
     const response = await createActivity(staff, {
-      type: "call",
+      type_id: "call",
       date: jakartaOffset(1),
       summary: "Besok",
     });
@@ -205,10 +212,10 @@ describe("POST /api/activities", () => {
   });
 
   it("ringkasan kosong dibalas 400 dengan field summary", async () => {
-    const { staff } = await createOwnedProject();
+    const staff = await createTestActor({ role: "staff" });
 
     const response = await createActivity(staff, {
-      type: "call",
+      type_id: "call",
       date: jakartaToday(),
       summary: "   ",
     });
@@ -220,10 +227,10 @@ describe("POST /api/activities", () => {
   });
 
   it("link bukti non-https dibalas 400", async () => {
-    const { staff } = await createOwnedProject();
+    const staff = await createTestActor({ role: "staff" });
 
     const response = await createActivity(staff, {
-      type: "email",
+      type_id: "email",
       date: jakartaToday(),
       summary: "Link tidak aman",
       evidence_links: ["http://example.com/bukti"],
@@ -236,7 +243,11 @@ describe("POST /api/activities", () => {
 
   it("tanpa session dibalas 401", async () => {
     const response = await api("POST", "/activities", {
-      body: { type: "call", date: jakartaToday(), summary: "Tanpa login" },
+      body: {
+        type_id: "call",
+        date: jakartaToday(),
+        summary: "Tanpa login",
+      },
     });
 
     expect(response.status).toBe(401);
@@ -245,8 +256,8 @@ describe("POST /api/activities", () => {
 
 describe("PATCH dan DELETE /api/activities/:id", () => {
   it("staff lain tidak bisa mengubah atau menghapus aktivitas orang", async () => {
-    const { staff, project } = await createOwnedProject();
-    const activity = await recordAs(staff, project, jakartaToday());
+    const staff = await createTestActor({ role: "staff" });
+    const activity = await recordAs(staff, jakartaToday());
     const otherStaff = await createTestActor({ role: "staff" });
 
     const patched = await api("PATCH", `/activities/${activity.id}`, {
@@ -261,23 +272,46 @@ describe("PATCH dan DELETE /api/activities/:id", () => {
     expect(deleted.status).toBe(403);
   });
 
-  it("pemilik dan manager boleh mengubah aktivitas", async () => {
-    const { staff, project } = await createOwnedProject();
-    const activity = await recordAs(staff, project, jakartaToday());
+  it("pemilik dan manager boleh mengubah aktivitas, termasuk tipenya", async () => {
+    const staff = await createTestActor({ role: "staff" });
+    const activity = await recordAs(staff, jakartaToday());
     const manager = await createTestActor({ role: "manager" });
 
     const patched = await api("PATCH", `/activities/${activity.id}`, {
       cookie: manager.cookie,
-      body: { summary: "Diperbarui manager" },
+      body: { summary: "Diperbarui manager", type_id: "out_of_scope" },
     });
 
     expect(patched.status).toBe(200);
     const updated = await readJson<ActivityView>(patched);
     expect(updated.summary).toBe("Diperbarui manager");
+    expect(updated.type).toEqual({ id: "out_of_scope", name: "Out of Scope" });
+    const update = (await auditRowsFor("activity", activity.id)).find(
+      (row) => row.action === "update",
+    );
+    expect(JSON.parse(update?.changesJson ?? "{}")).toMatchObject({
+      before: { type_id: "extra_miles" },
+      after: { type_id: "out_of_scope" },
+    });
+  });
+
+  it("mengubah ke type_id yang tidak ada dibalas 400", async () => {
+    const staff = await createTestActor({ role: "staff" });
+    const activity = await recordAs(staff, jakartaToday());
+
+    const patched = await api("PATCH", `/activities/${activity.id}`, {
+      cookie: staff.cookie,
+      body: { type_id: "tidak-ada" },
+    });
+
+    expect(patched.status).toBe(400);
+    expect((await readJson<ErrorBody>(patched)).error.fields).toHaveProperty(
+      "type_id",
+    );
   });
 
   it("aktivitas yang tidak ada dibalas 404", async () => {
-    const { staff } = await createOwnedProject();
+    const staff = await createTestActor({ role: "staff" });
 
     const response = await api("PATCH", "/activities/tidak-ada", {
       cookie: staff.cookie,
@@ -289,14 +323,19 @@ describe("PATCH dan DELETE /api/activities/:id", () => {
 });
 
 describe("GET /api/activities", () => {
-  it("memfilter dengan rentang tanggal dan mengurutkan dari tanggal terbaru", async () => {
-    const { staff, project } = await createOwnedProject();
-    await recordAs(staff, project, jakartaOffset(-5), "Lama");
-    await recordAs(staff, project, jakartaOffset(-2), "Baru");
+  it("memfilter dengan rentang tanggal dan tipe, terbaru di atas", async () => {
+    const staff = await createTestActor({ role: "staff" });
+    await recordAs(staff, jakartaOffset(-5), "Lama");
+    await recordAs(staff, jakartaOffset(-2), "Baru");
+    await createActivity(staff, {
+      type_id: "call",
+      date: jakartaOffset(-1),
+      summary: "Telepon",
+    });
 
     const response = await api(
       "GET",
-      `/activities?project=${project.id}&from=${jakartaOffset(-3)}`,
+      `/activities?tps=${staff.actor.personnelId}&type=extra_miles&from=${jakartaOffset(-3)}`,
       { cookie: staff.cookie },
     );
 
@@ -306,7 +345,7 @@ describe("GET /api/activities", () => {
   });
 
   it("rentang tanggal terbalik dibalas 400 dengan field to", async () => {
-    const { staff } = await createOwnedProject();
+    const staff = await createTestActor({ role: "staff" });
 
     const response = await api(
       "GET",

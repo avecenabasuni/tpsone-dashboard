@@ -1,25 +1,13 @@
 import { formatTanggal, formatUsd } from "@shared/format";
-import { ACTIVITY_TYPE_LABELS } from "@shared/schemas/activity";
-import type {
-  ActivityView,
-  ProjectDetailView,
-  ProjectStageView,
-} from "@shared/types";
+import type { ProjectDetailView, ProjectStageView } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
-import { Pencil, Plus, Trash2 } from "lucide-react";
-import { type ReactNode, useState } from "react";
-import {
-  ActivityDeleteDialog,
-  ActivityEditDialog,
-} from "@/components/activity-edit-dialog";
-import { ActivityQuickAdd } from "@/components/activity-quick-add";
+import type { ReactNode } from "react";
 import { AgingCell } from "@/components/aging-cell";
 import { PocResultBadge } from "@/components/poc-result-badge";
 import { BundleBadge, ProductBadge } from "@/components/product-badge";
 import { QueryError } from "@/components/query-error";
 import { StageChip } from "@/components/stage-chip";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
   Sheet,
   SheetContent,
@@ -28,13 +16,12 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { activitiesQueryOptions } from "@/lib/activities";
 import { projectDetailQueryOptions } from "@/lib/projects";
 
 /**
  * Detail project dalam panel samping. Dibuka lewat `?project=<id>`. Stage
  * diubah lewat form project, sehingga timeline di sini hanya untuk dibaca.
- * Aktivitas bisa dicatat langsung dari panel ini.
+ * Aktivitas TPS dicatat terpisah di halaman Aktivitas.
  */
 export function ProjectDrawer({
   projectId,
@@ -190,61 +177,24 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-type TimelineEntry = { key: string; date: string; node: ReactNode };
-
-/** Stage dan aktivitas project, tanggal terbaru di atas. Stage hanya ditampilkan. */
+/** Riwayat stage project, tanggal terbaru di atas. Stage diubah lewat form project. */
 function ProjectTimeline({ project }: { project: ProjectDetailView }) {
-  const [adding, setAdding] = useState(false);
-  const activities = useQuery(activitiesQueryOptions({ project: project.id }));
-
-  const entries: TimelineEntry[] = [
-    ...project.stages.map((stage) => ({
-      key: `stage-${stage.id}`,
-      date: stage.date,
-      node: <StageEntry stage={stage} />,
-    })),
-    ...(activities.data?.items ?? []).map((activity) => ({
-      key: `activity-${activity.id}`,
-      date: activity.date,
-      node: <ActivityEntry activity={activity} />,
-    })),
-  ].sort((a, b) => b.date.localeCompare(a.date));
-
+  const stages = [...project.stages].sort((a, b) =>
+    b.date.localeCompare(a.date),
+  );
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="font-medium">Timeline</h3>
-        {adding || !project.can_edit ? null : (
-          <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
-            <Plus />
-            Catat aktivitas
-          </Button>
-        )}
-      </div>
-
-      {adding ? (
-        <ActivityQuickAdd
-          projectId={project.id}
-          onDone={() => setAdding(false)}
-        />
-      ) : null}
-
-      {activities.isPending ? <Skeleton className="h-20" /> : null}
-      {activities.isError ? (
-        <QueryError
-          error={activities.error}
-          onRetry={() => void activities.refetch()}
-        />
-      ) : null}
-
-      {entries.length === 0 && activities.data ? (
+      <h3 className="font-medium">Timeline stage</h3>
+      {stages.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          Belum ada stage atau aktivitas untuk project ini.
+          Belum ada stage untuk project ini.
         </p>
       ) : (
         <ol className="flex flex-col gap-2">
-          {entries.map((entry) => (
-            <li key={entry.key}>{entry.node}</li>
+          {stages.map((stage) => (
+            <li key={stage.id}>
+              <StageEntry stage={stage} />
+            </li>
           ))}
         </ol>
       )}
@@ -259,82 +209,6 @@ function StageEntry({ stage }: { stage: ProjectStageView }) {
       <span className="text-muted-foreground text-xs tabular-nums">
         {formatTanggal(stage.date)}
       </span>
-    </div>
-  );
-}
-
-function ActivityEntry({ activity }: { activity: ActivityView }) {
-  const [editing, setEditing] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-
-  return (
-    <div className="flex flex-col gap-1 rounded-md border p-3">
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="font-medium">
-          {ACTIVITY_TYPE_LABELS[activity.type]} ·{" "}
-          {activity.personnel.short_name}
-          {activity.source === "ai" ? " · AI" : ""}
-        </span>
-        <div className="flex items-center gap-1">
-          <span className="text-muted-foreground tabular-nums">
-            {formatTanggal(activity.date)}
-          </span>
-          {activity.can_edit ? (
-            <>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Ubah aktivitas"
-                onClick={() => setEditing(true)}
-              >
-                <Pencil />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Hapus aktivitas"
-                onClick={() => setDeleting(true)}
-              >
-                <Trash2 />
-              </Button>
-            </>
-          ) : null}
-        </div>
-      </div>
-      {editing ? (
-        <ActivityEditDialog
-          activity={activity}
-          open
-          onOpenChange={(open) => {
-            if (!open) setEditing(false);
-          }}
-        />
-      ) : null}
-      {deleting ? (
-        <ActivityDeleteDialog
-          activity={activity}
-          onClose={() => setDeleting(false)}
-        />
-      ) : null}
-      <p className="whitespace-pre-wrap text-sm">{activity.summary}</p>
-      {activity.evidence.length > 0 ? (
-        <ul className="flex flex-col gap-0.5 text-xs">
-          {activity.evidence.map((item) =>
-            item.url ? (
-              <li key={item.id}>
-                <a
-                  href={item.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-primary underline underline-offset-2"
-                >
-                  Buka bukti
-                </a>
-              </li>
-            ) : null,
-          )}
-        </ul>
-      ) : null}
     </div>
   );
 }

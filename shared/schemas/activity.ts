@@ -1,30 +1,32 @@
 // Schema zod aktivitas dan evidence. Dipakai route (validasi di boundary) dan
 // form UI. Agnostik runtime.
 import { z } from "zod";
+import { normalizeName } from "../normalize";
 import { idParamSchema, isoDateSchema } from "./common";
 
-/** Tipe aktivitas (requirements 7.1). Label tampilan ada di `ACTIVITY_TYPE_LABELS`. */
-export const ACTIVITY_TYPES = [
-  "meeting",
-  "presentation",
-  "demo",
-  "poc",
-  "email",
-  "call",
-  "other",
-] as const;
+/**
+ * Tipe aktivitas adalah master data (`activity_types`, migrasi 0016). Semua
+ * pengguna login boleh menambah tipe baru lewat find-or-create, sama seperti
+ * customer dan sales. Tipe awal (Meeting, Extra Miles, Out of Scope, dll.)
+ * di-seed di migrasi.
+ */
+export const ACTIVITY_TYPE_NAME_MAX = 60;
 
-export type ActivityType = (typeof ACTIVITY_TYPES)[number];
+/** Nama tipe aktivitas baru. Wajib menyisakan huruf/angka setelah dinormalisasi. */
+export const activityTypeNameSchema = z.object({
+  name: z
+    .string({ error: "Nama tipe wajib diisi." })
+    .trim()
+    .min(1, { error: "Nama tipe wajib diisi." })
+    .max(ACTIVITY_TYPE_NAME_MAX, {
+      error: `Nama tipe maksimal ${ACTIVITY_TYPE_NAME_MAX} karakter.`,
+    })
+    .refine((value) => normalizeName(value) !== "", {
+      error: "Nama tipe harus berisi huruf atau angka.",
+    }),
+});
 
-export const ACTIVITY_TYPE_LABELS: Record<ActivityType, string> = {
-  meeting: "Meeting",
-  presentation: "Presentation",
-  demo: "Demo",
-  poc: "POC",
-  email: "Email",
-  call: "Call",
-  other: "Lainnya",
-};
+export type ActivityTypeNameInput = z.output<typeof activityTypeNameSchema>;
 
 /** Batas baris daftar aktivitas dalam satu respons (tanpa pagination). */
 export const ACTIVITY_LIST_LIMIT = 200;
@@ -54,19 +56,17 @@ const summarySchema = z
   .min(1, { error: "Ringkasan wajib diisi." })
   .max(2000, { error: "Ringkasan maks 2.000 karakter." });
 
-const projectIdSchema = z
-  .string({ error: "Project tidak valid." })
+/** Id tipe aktivitas dari `activity_types`. Keberadaannya dicek di service. */
+const activityTypeIdSchema = z
+  .string({ error: "Tipe aktivitas wajib dipilih." })
   .trim()
-  .min(1, { error: "Project tidak valid." })
-  .max(64, { error: "Project tidak valid." });
-
-const activityTypeSchema = z.enum(ACTIVITY_TYPES, {
-  error: "Tipe aktivitas tidak dikenal.",
-});
+  .min(1, { error: "Tipe aktivitas wajib dipilih." })
+  .max(64, { error: "Tipe aktivitas tidak dikenal." });
 
 /**
  * Body `POST /api/activities`. `personnel_id` wajib untuk manager dan admin, dan
- * diabaikan untuk staff (service memakai actor). `project_id` boleh kosong.
+ * diabaikan untuk staff (service memakai actor). Aktivitas tidak terhubung ke
+ * project Funnel.
  */
 export const activityCreateSchema = z.object({
   personnel_id: z
@@ -75,8 +75,7 @@ export const activityCreateSchema = z.object({
     .min(1, { error: "Personnel tidak valid." })
     .max(64, { error: "Personnel tidak valid." })
     .optional(),
-  project_id: projectIdSchema.nullish(),
-  type: activityTypeSchema,
+  type_id: activityTypeIdSchema,
   date: isoDateSchema,
   summary: summarySchema,
   evidence_links: z
@@ -90,8 +89,7 @@ export const activityCreateSchema = z.object({
 /** Body `PATCH /api/activities/:id`. Personnel tidak bisa dipindah. */
 export const activityUpdateSchema = z
   .object({
-    project_id: projectIdSchema.nullish(),
-    type: activityTypeSchema.optional(),
+    type_id: activityTypeIdSchema.optional(),
     date: isoDateSchema.optional(),
     summary: summarySchema.optional(),
   })
@@ -105,8 +103,7 @@ export const activityParamSchema = idParamSchema;
 /** Query `GET /api/activities`. Tanggal dan filter opsional. */
 export const activityListQuerySchema = z.object({
   tps: z.string().trim().max(64).optional(),
-  type: activityTypeSchema.optional(),
-  project: z.string().trim().max(64).optional(),
+  type: z.string().trim().max(64).optional(),
   from: isoDateSchema.optional(),
   to: isoDateSchema.optional(),
 });

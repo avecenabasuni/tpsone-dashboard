@@ -1,14 +1,12 @@
-import type { ActivityType } from "@shared/schemas/activity";
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "./api";
 import { unwrap } from "./api-error";
 import { queryKeys } from "./query-keys";
 
-/** Filter halaman Aktivitas dan timeline project, disimpan di search params URL. */
+/** Filter halaman Aktivitas, disimpan di search params URL. `type` = id tipe. */
 export type ActivityFilters = {
   tps?: string;
-  type?: ActivityType;
-  project?: string;
+  type?: string;
   from?: string;
   to?: string;
 };
@@ -26,3 +24,10 @@ export function activitiesQueryOptions(filters: ActivityFilters) {
     queryFn: () => unwrap(api.api.activities.$get({ query })),
   });
 }
+
+/** Semua tipe aktivitas (`GET /api/activity-types` tanpa kata kunci), untuk filter. */
+export const activityTypesQueryOptions = queryOptions({
+  queryKey: queryKeys.activityTypes.list,
+  queryFn: () => unwrap(api.api["activity-types"].$get({ query: { q: "" } })),
+  staleTime: 60_000,
+});

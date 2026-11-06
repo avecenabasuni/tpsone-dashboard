@@ -87,17 +87,17 @@ function invalid(field: string, message: string): AppError {
 const createdDateExpr = sql<string>`date(${projects.createdAt} / 1000, 'unixepoch', '+7 hours')`;
 
 /**
- * Tanggal yang dihitung untuk project: tanggal stage dan tanggal aktivitas
- * dengan `project_id` sama. Aktivitas tanpa project tidak ikut.
+ * Tanggal yang dihitung untuk project: tanggal stage saja. Aktivitas TPS tidak
+ * terhubung ke project sejak v1.1.0.
  */
-const projectDateRowsSql = sql`SELECT ps.date AS date FROM project_stages ps WHERE ps.project_id = ${projects.id} UNION ALL SELECT a.date AS date FROM activities a WHERE a.project_id = ${projects.id}`;
+const projectDateRowsSql = sql`SELECT ps.date AS date FROM project_stages ps WHERE ps.project_id = ${projects.id}`;
 
-/** First Activity: tanggal paling awal dari stage dan aktivitas, kosong jika belum ada. */
+/** First Activity: tanggal stage paling awal, kosong jika belum ada stage. */
 const firstActivityExpr = sql<
   string | null
 >`(SELECT MIN(d.date) FROM (${projectDateRowsSql}) d)`;
 
-/** Last Update: tanggal paling baru dari stage dan aktivitas, fallback tanggal `created_at`. */
+/** Last Update: tanggal stage paling baru, fallback tanggal `created_at`. */
 const lastUpdateExpr = sql<string>`COALESCE((SELECT MAX(d.date) FROM (${projectDateRowsSql}) d), ${createdDateExpr})`;
 
 /** Tanggal stage penutup. Hanya ada satu per project (migrasi 0007). */

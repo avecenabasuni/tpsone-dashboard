@@ -147,7 +147,7 @@ describe("tool search_projects", () => {
 });
 
 describe("tool get_project", () => {
-  it("mengembalikan ringkasan, stage, dan aktivitas", async () => {
+  it("mengembalikan ringkasan dan stage, tanpa aktivitas", async () => {
     const { fixture, call } = await setup();
     const result = await call("get_project", {
       project_id: fixture.projectIds.p3,
@@ -155,8 +155,10 @@ describe("tool get_project", () => {
     expect(result.ok).toBe(true);
     expect(result.project.id).toBe(fixture.projectIds.p3);
     expect(result.project.current_stage).toBe("close_lost");
-    expect(result.activities).toHaveLength(1);
-    expect(result.activities[0].date).toBe("2026-05-15");
+    expect(result.project.stages).toEqual([
+      { stage: "close_lost", date: "2026-06-01" },
+    ]);
+    expect(result).not.toHaveProperty("activities");
   });
 
   it("project tidak ada → ok:false not_found", async () => {

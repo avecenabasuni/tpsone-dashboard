@@ -65,7 +65,6 @@ type ProjectRow = {
 type StageEvent = { projectId: string; stage: StageKey; date: string };
 type ActivityRow = {
   personnelId: string;
-  projectId: string | null;
   date: string;
 };
 type CertRow = {
@@ -230,7 +229,6 @@ export async function reportSummary(
       ctx.db
         .select({
           personnelId: activities.personnelId,
-          projectId: activities.projectId,
           date: activities.date,
         })
         .from(activities),
@@ -271,13 +269,6 @@ export async function reportSummary(
     bucket.push(row);
     eventsByProject.set(row.projectId, bucket);
   }
-  const actsByProject = new Map<string, ActivityRow[]>();
-  for (const row of activityRows as ActivityRow[]) {
-    if (row.projectId === null || !scopeProjectIds.has(row.projectId)) continue;
-    const bucket = actsByProject.get(row.projectId) ?? [];
-    bucket.push(row);
-    actsByProject.set(row.projectId, bucket);
-  }
   const certList = (certRows as CertRow[]).filter(
     (row) => scopeTps === null || row.personnelId === scopeTps,
   );
@@ -307,13 +298,9 @@ export async function reportSummary(
       const events = (eventsByProject.get(project.id) ?? []).filter((event) =>
         inPeriod(event.date, period),
       );
-      const acts = (actsByProject.get(project.id) ?? []).filter((act) =>
-        inPeriod(act.date, period),
-      );
       const handled =
         period.start === null ||
         events.length > 0 ||
-        acts.length > 0 ||
         createdInPeriod(project.createdAt, period);
       const owner = ownerOf(project.ownerId);
       for (const stage of new Set(events.map((event) => event.stage))) {
@@ -423,13 +410,12 @@ export async function reportSummary(
   });
 
   // Perlu perhatian: kondisi saat ini, tidak dibatasi periode.
-  // Last Update = tanggal stage/aktivitas paling baru. Fallback tanggal dibuat hanya
-  // jika project belum punya stage maupun aktivitas.
+  // Last Update = tanggal stage paling baru. Fallback tanggal dibuat hanya
+  // jika project belum punya stage. Aktivitas tidak terhubung ke project.
   const lastUpdateOf = (project: ProjectRow): IsoDate => {
-    const dates = [
-      ...(eventsByProject.get(project.id) ?? []).map((event) => event.date),
-      ...(actsByProject.get(project.id) ?? []).map((act) => act.date),
-    ];
+    const dates = (eventsByProject.get(project.id) ?? []).map(
+      (event) => event.date,
+    );
     if (dates.length === 0) {
       return todayJakarta(project.createdAt);
     }

@@ -4,7 +4,6 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { STAGE_KEYS } from "../../../shared/stages";
-import { listActivities } from "../../services/activities";
 import { listExpiringCertifications } from "../../services/certifications";
 import type { ServiceCtx } from "../../services/context";
 import { listProducts } from "../../services/products";
@@ -15,21 +14,19 @@ import { DB_BUDGET_EXHAUSTED_MESSAGE, TurnBudget } from "../budget";
 import { runTool, toolFailure } from "./result";
 
 const SEARCH_LIMIT_MAX = 20;
-const ACTIVITY_LIMIT = 10;
 const CERT_LIMIT = 20;
 
 /**
  * Query D1 terburuk per panggilan tool (satu `batch()` = 1), dipesan dari
  * `TurnBudget` sebelum tool berjalan.
  * - search_projects: produk, settings, count, daftar, produk project.
- * - get_project: project, produk, settings, stage, aktivitas (maks 200),
- *   evidence (2 potongan @100 id).
+ * - get_project: project, produk, settings, stage.
  * - funnel_summary: settings + satu batch laporan.
  * - cert_summary: funnel_summary + sertifikasi segera expired.
  */
 const DB_QUERY_COST = {
   search_projects: 5,
-  get_project: 7,
+  get_project: 4,
   funnel_summary: 2,
   cert_summary: 3,
 } as const;
@@ -150,16 +147,11 @@ export function createDbTools(
 
     get_project: tool({
       description:
-        "Detail satu project: ringkasan, riwayat stage, 10 aktivitas terbaru beserta ringkasan bukti.",
+        "Detail satu project: ringkasan dan riwayat stage. Aktivitas TPS tidak terhubung ke project.",
       inputSchema: z.object({ project_id: z.string().min(1).max(64) }),
       execute: ({ project_id }) =>
         run("get_project", async () => {
           const project = await getProject(ctx, project_id);
-          const activities = (
-            await listActivities(ctx, { project: project_id })
-          )
-            .sort((a, b) => b.date.localeCompare(a.date))
-            .slice(0, ACTIVITY_LIMIT);
           return {
             project: {
               id: project.id,
@@ -187,19 +179,6 @@ export function createDbTools(
                 date: s.date,
               })),
             },
-            activities: activities.map((a) => ({
-              date: a.date,
-              type: a.type,
-              tps: a.personnel.short_name,
-              summary: a.summary,
-              source: a.source,
-              evidence: a.evidence.map((e) => ({
-                kind: e.kind,
-                subject: e.subject,
-                from_addr: e.from_addr,
-                occurred_at: e.occurred_at,
-              })),
-            })),
           };
         }),
     }),

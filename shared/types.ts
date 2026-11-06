@@ -1,7 +1,6 @@
 // Tipe bersama browser dan Worker. Agnostik runtime: hanya tipe.
 
 import type { ExpiryStatus } from "./expiry";
-import type { ActivityType } from "./schemas/activity";
 import type {
   CertificationKind,
   CertificationStatus,
@@ -222,8 +221,7 @@ export type EvidenceView = {
 export type ActivityView = {
   id: string;
   personnel: { id: string; full_name: string; short_name: string };
-  project: { id: string; customer_name: string } | null;
-  type: ActivityType;
+  type: { id: string; name: string };
   /** Tanggal bisnis `YYYY-MM-DD` (Asia/Jakarta). */
   date: string;
   summary: string;
@@ -233,6 +231,13 @@ export type ActivityView = {
   can_edit: boolean;
   created_at: number;
   updated_at: number;
+};
+
+/** Tipe aktivitas (master data, `GET /api/activity-types`). */
+export type ActivityTypeView = {
+  id: string;
+  name: string;
+  normalized_name: string;
 };
 
 /** Respons `GET /api/activities`. */

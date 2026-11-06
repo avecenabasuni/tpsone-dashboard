@@ -1,14 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { todayJakarta } from "@shared/dates";
-import {
-  ACTIVITY_TYPE_LABELS,
-  ACTIVITY_TYPES,
-  type ActivityUpdateInput,
-} from "@shared/schemas/activity";
+import type { ActivityUpdateInput } from "@shared/schemas/activity";
 import { isoDateSchema } from "@shared/schemas/common";
 import type { ActivityView } from "@shared/types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Controller, useForm } from "react-hook-form";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -22,34 +19,24 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { useActivityProjectOptions } from "@/hooks/use-activity-project-options";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import { queryKeys } from "@/lib/query-keys";
+import type { EntityOption } from "./entity-combobox";
 import { applyServerError, FormField } from "./form-field";
+import { ActivityTypeCombobox } from "./master-comboboxes";
 
-/** Nilai pilihan kosong. Radix Select tidak menerima string kosong sebagai nilai. */
-const NONE = "none";
-
-const FIELDS = ["type", "date", "summary", "project_id"] as const;
+const FIELDS = ["type_id", "date", "summary"] as const;
 
 const formSchema = z.object({
-  type: z.enum(ACTIVITY_TYPES, { error: "Pilih tipe aktivitas." }),
+  type_id: z.string().min(1, { error: "Pilih atau tambah tipe aktivitas." }),
   date: isoDateSchema,
   summary: z
     .string()
     .trim()
     .min(1, { error: "Ringkasan wajib diisi." })
     .max(2000, { error: "Ringkasan maks 2.000 karakter." }),
-  project_id: z.string(),
 });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -65,47 +52,33 @@ export function ActivityEditDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const queryClient = useQueryClient();
-  const projects = useActivityProjectOptions(open);
+  const [type, setType] = useState<EntityOption | null>({
+    id: activity.type.id,
+    label: activity.type.name,
+  });
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      type: activity.type,
+      type_id: activity.type.id,
       date: activity.date,
       summary: activity.summary,
-      project_id: activity.project?.id ?? "",
     },
   });
   const {
-    control,
     register,
     handleSubmit,
     setError,
-    formState: { errors },
+    setValue,
+    formState: { errors, isSubmitted },
   } = form;
-
-  const projectOptions = (projects.data?.items ?? []).map((project) => ({
-    id: project.id,
-    name: project.customer.name,
-  }));
-  const currentProject = activity.project;
-  if (
-    currentProject &&
-    !projectOptions.some((option) => option.id === currentProject.id)
-  ) {
-    projectOptions.push({
-      id: currentProject.id,
-      name: currentProject.customer_name,
-    });
-  }
 
   const mutation = useMutation({
     mutationFn: (values: FormValues) => {
       const json: ActivityUpdateInput = {
-        type: values.type,
+        type_id: values.type_id,
         date: values.date,
         summary: values.summary,
-        project_id: values.project_id || null,
       };
       return unwrap(
         api.api.activities[":id"].$patch({
@@ -118,9 +91,6 @@ export function ActivityEditDialog({
       toast.success("Aktivitas diperbarui.");
       await queryClient.invalidateQueries({
         queryKey: queryKeys.activities.all,
-      });
-      await queryClient.invalidateQueries({
-        queryKey: queryKeys.projects.all,
       });
       onOpenChange(false);
     },
@@ -141,24 +111,18 @@ export function ActivityEditDialog({
           className="grid gap-4 sm:grid-cols-2"
           onSubmit={handleSubmit((values) => mutation.mutate(values))}
         >
-          <FormField id="ae-type" label="Tipe" error={errors.type?.message}>
-            <Controller
-              control={control}
-              name="type"
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger id="ae-type" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ACTIVITY_TYPES.map((type) => (
-                      <SelectItem key={type} value={type}>
-                        {ACTIVITY_TYPE_LABELS[type]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
+          <FormField id="ae-type" label="Tipe" error={errors.type_id?.message}>
+            <ActivityTypeCombobox
+              id="ae-type"
+              value={type}
+              invalid={errors.type_id !== undefined}
+              onChange={(option) => {
+                setType(option);
+                setValue("type_id", option?.id ?? "", {
+                  shouldDirty: true,
+                  shouldValidate: isSubmitted,
+                });
+              }}
             />
           </FormField>
 
@@ -168,38 +132,6 @@ export function ActivityEditDialog({
               type="date"
               max={todayJakarta()}
               {...register("date")}
-            />
-          </FormField>
-
-          <FormField
-            id="ae-project"
-            label="Project"
-            error={errors.project_id?.message}
-            className="sm:col-span-2"
-          >
-            <Controller
-              control={control}
-              name="project_id"
-              render={({ field }) => (
-                <Select
-                  value={field.value || NONE}
-                  onValueChange={(next) =>
-                    field.onChange(next === NONE ? "" : next)
-                  }
-                >
-                  <SelectTrigger id="ae-project" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NONE}>Tanpa project</SelectItem>
-                    {projectOptions.map((option) => (
-                      <SelectItem key={option.id} value={option.id}>
-                        {option.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
             />
           </FormField>
 
@@ -250,9 +182,6 @@ export function ActivityDeleteDialog({
       toast.success("Aktivitas dihapus.");
       await queryClient.invalidateQueries({
         queryKey: queryKeys.activities.all,
-      });
-      await queryClient.invalidateQueries({
-        queryKey: queryKeys.projects.all,
       });
       onClose();
     },

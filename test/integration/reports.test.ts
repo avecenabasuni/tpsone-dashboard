@@ -38,13 +38,14 @@ describe("GET /api/reports/summary untuk satu TPS", () => {
       `month=2026-05&tps=${staff.actor.personnelId}`,
     );
 
-    // Projects Handled: P1 (stage Mei), P2 (close_won 31 Mei), P3 (aktivitas 15 Mei). P4 tidak.
+    // Projects Handled: P1 (stage Mei) dan P2 (close_won 31 Mei). P3 tidak
+    // (stage-nya 1 Juni; aktivitas tidak terhubung ke project). P4 tidak.
     // Close Won: P2 = 1. Close Lost: 0 (close_lost P3 tanggal 1 Juni).
     // POC: P1 = 1 (P4 tanggal April). Bundle: P1 = 1.
-    // Pipeline: P1 saja (open) = 1 project, Rp100.000.000.
+    // Pipeline: P1 saja (open) = 1 project, US$100.000.000.
     // Win Rate: 1 / (1 + 0) = 1.
     expect(report.kpi).toEqual({
-      projects_handled: 3,
+      projects_handled: 2,
       close_won: 1,
       close_lost: 0,
       poc: 1,
@@ -67,7 +68,7 @@ describe("GET /api/reports/summary untuk satu TPS", () => {
     );
 
     // April: Projects Handled P2 (presentation 10 Apr) dan P4 (poc 20 Apr) = 2.
-    // POC = 1 (P4). Bundle = 0. Pipeline: P4 open = 1, Rp20.000.000. Win Rate kosong (0 + 0).
+    // POC = 1 (P4). Bundle = 0. Pipeline: P4 open = 1, US$20.000.000. Win Rate kosong (0 + 0).
     expect(april.kpi).toEqual({
       projects_handled: 2,
       close_won: 0,
@@ -78,11 +79,11 @@ describe("GET /api/reports/summary untuk satu TPS", () => {
       pipeline_value_usd: 20_000_000,
       win_rate: null,
     });
-    // Selisih Mei - April: handled 3-2=1, bundle 1-0=1, pipeline value 100jt-20jt=80jt.
+    // Selisih Mei - April: handled 2-2=0, bundle 1-0=1, pipeline value 100jt-20jt=80jt.
     // Win Rate Mei 1 dan April null, jadi selisihnya null.
     expect(report.previous_month).toBe("2026-04");
     expect(report.kpi_delta).toEqual({
-      projects_handled: 1,
+      projects_handled: 0,
       close_won: 1,
       close_lost: 0,
       poc: 0,
@@ -101,7 +102,7 @@ describe("GET /api/reports/summary untuk satu TPS", () => {
     );
 
     // Semua project non-hapus: 4. Close Won 1 (P2), Close Lost 1 (P3).
-    // POC 2 (P1 dan P4). Bundle 1. Pipeline open P1 dan P4 = 2, Rp120.000.000.
+    // POC 2 (P1 dan P4). Bundle 1. Pipeline open P1 dan P4 = 2, US$120.000.000.
     // Win Rate 1 / (1 + 1) = 0.5.
     expect(report.month).toBe("ALL");
     expect(report.previous_month).toBeNull();
@@ -141,8 +142,8 @@ describe("GET /api/reports/summary untuk satu TPS", () => {
       close_lost: 0,
     });
     expect(report.breakdown.rows).toHaveLength(1);
-    expect(report.breakdown.rows[0]?.projects_handled).toBe(3);
-    expect(report.breakdown.total.projects_handled).toBe(3);
+    expect(report.breakdown.rows[0]?.projects_handled).toBe(2);
+    expect(report.breakdown.total.projects_handled).toBe(2);
     expect(report.breakdown.total.stages).toEqual(counts);
   });
 

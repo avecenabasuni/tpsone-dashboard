@@ -1,4 +1,8 @@
-import type { CustomerView, SalesPersonView } from "@shared/types";
+import type {
+  ActivityTypeView,
+  CustomerView,
+  SalesPersonView,
+} from "@shared/types";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { unwrap } from "@/lib/api-error";
@@ -131,6 +135,46 @@ export function SalesCombobox({
             }
           : undefined
       }
+    />
+  );
+}
+
+export function activityTypeOption(type: ActivityTypeView): EntityOption {
+  return { id: type.id, label: type.name, normalized: type.normalized_name };
+}
+
+/**
+ * Combobox tipe aktivitas: cari atau tambah tipe baru (semua role), sama
+ * seperti customer di form project.
+ */
+export function ActivityTypeCombobox({
+  onChange,
+  ...props
+}: Omit<CommonProps, "allowCreate" | "excludeId"> & {
+  onChange: (option: EntityOption | null) => void;
+}) {
+  const queryClient = useQueryClient();
+  return (
+    <EntityCombobox
+      {...props}
+      onChange={onChange}
+      placeholder="Pilih tipe"
+      searchPlaceholder="Cari atau ketik tipe baru..."
+      queryKey={queryKeys.activityTypes.options}
+      search={async (q) =>
+        (await unwrap(api.api["activity-types"].$get({ query: { q } }))).map(
+          activityTypeOption,
+        )
+      }
+      onCreate={async (name) => {
+        const result = await unwrap(
+          api.api["activity-types"].$post({ json: { name } }),
+        );
+        await queryClient.invalidateQueries({
+          queryKey: queryKeys.activityTypes.all,
+        });
+        return activityTypeOption(result.item);
+      }}
     />
   );
 }

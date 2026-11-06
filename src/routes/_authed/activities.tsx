@@ -1,9 +1,5 @@
 import { formatTanggal } from "@shared/format";
-import {
-  ACTIVITY_LIST_LIMIT,
-  ACTIVITY_TYPE_LABELS,
-  ACTIVITY_TYPES,
-} from "@shared/schemas/activity";
+import { ACTIVITY_LIST_LIMIT } from "@shared/schemas/activity";
 import type { ActivityView } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
@@ -43,15 +39,16 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { activitiesQueryOptions } from "@/lib/activities";
+import {
+  activitiesQueryOptions,
+  activityTypesQueryOptions,
+} from "@/lib/activities";
 import { personnelQueryOptions } from "@/lib/master-data";
-import { projectsQueryOptions } from "@/lib/projects";
 
 /** Filter di URL. Nilai kosong atau `all` berarti tanpa filter. */
 const searchSchema = z.object({
   tps: z.string().optional(),
-  type: z.enum(ACTIVITY_TYPES).optional(),
-  project: z.string().optional(),
+  type: z.string().max(64).optional(),
   from: z.string().optional(),
   to: z.string().optional(),
 });
@@ -72,9 +69,7 @@ function ActivitiesPage() {
 
   const activities = useQuery(activitiesQueryOptions(search));
   const personnel = useQuery(personnelQueryOptions(false));
-  const projects = useQuery(
-    projectsQueryOptions({ sort: "customer_asc", page_size: 100 }),
-  );
+  const types = useQuery(activityTypesQueryOptions);
 
   const setFilter = (key: keyof typeof search, value: string) => {
     navigate({
@@ -89,7 +84,7 @@ function ActivitiesPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Aktivitas"
-        description="Aktivitas harian TPS dan bukti pendukungnya."
+        description="Catatan kerja TPS di luar funnel, seperti extra miles dan pekerjaan out of scope, beserta buktinya."
         actions={
           <Button size="sm" onClick={() => setQuickAddOpen(true)}>
             <Plus />
@@ -98,7 +93,7 @@ function ActivitiesPage() {
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <FilterField label="TPS">
           <Select
             value={search.tps ?? ALL}
@@ -128,28 +123,9 @@ function ActivitiesPage() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={ALL}>Semua tipe</SelectItem>
-              {ACTIVITY_TYPES.map((type) => (
-                <SelectItem key={type} value={type}>
-                  {ACTIVITY_TYPE_LABELS[type]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </FilterField>
-
-        <FilterField label="Project">
-          <Select
-            value={search.project ?? ALL}
-            onValueChange={(value) => setFilter("project", value)}
-          >
-            <SelectTrigger aria-label="Filter project" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>Semua project</SelectItem>
-              {(projects.data?.items ?? []).map((project) => (
-                <SelectItem key={project.id} value={project.id}>
-                  {project.customer.name}
+              {(types.data ?? []).map((type) => (
+                <SelectItem key={type.id} value={type.id}>
+                  {type.name}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -190,7 +166,6 @@ function ActivitiesPage() {
               <TableHead>Tanggal</TableHead>
               <TableHead>TPS</TableHead>
               <TableHead>Tipe</TableHead>
-              <TableHead>Project</TableHead>
               <TableHead>Ringkasan</TableHead>
               <TableHead>Bukti</TableHead>
               <TableHead className="w-24" />
@@ -210,8 +185,7 @@ function ActivitiesPage() {
                     </span>
                   ) : null}
                 </TableCell>
-                <TableCell>{ACTIVITY_TYPE_LABELS[activity.type]}</TableCell>
-                <TableCell>{activity.project?.customer_name ?? "—"}</TableCell>
+                <TableCell>{activity.type.name}</TableCell>
                 <TableCell className="max-w-md whitespace-pre-wrap">
                   {activity.summary}
                 </TableCell>
@@ -269,7 +243,7 @@ function ActivitiesPage() {
       {activities.data && activities.data.items.length === 0 ? (
         <EmptyState
           title="Belum ada aktivitas dengan filter ini."
-          description="Hapus filter atau catat aktivitas baru dari drawer project."
+          description="Hapus filter atau catat aktivitas baru dengan tombol Catat aktivitas."
         />
       ) : null}
 
@@ -278,7 +252,8 @@ function ActivitiesPage() {
           <DialogHeader>
             <DialogTitle>Catat aktivitas</DialogTitle>
             <DialogDescription>
-              Aktivitas tercatat atas nama Anda, atau personnel yang Anda pilih.
+              Catat pekerjaan di luar funnel, misalnya extra miles atau out of
+              scope. Tercatat atas nama Anda, atau personnel yang Anda pilih.
             </DialogDescription>
           </DialogHeader>
           <ActivityQuickAdd onDone={() => setQuickAddOpen(false)} />
