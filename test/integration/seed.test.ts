@@ -40,6 +40,7 @@ describe("seed master data (Requirement 4.1, 4.2)", () => {
       ai_zdr_only: "false",
       stale_days: "14",
       poc_warn_days: "30",
+      usd_idr_rate: "16500",
     });
   });
 

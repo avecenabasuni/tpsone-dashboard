@@ -150,6 +150,7 @@ describe("settings AI", () => {
     expect(Object.keys(staffView).sort()).toEqual([
       "poc_warn_days",
       "stale_days",
+      "usd_idr_rate",
     ]);
 
     const invalid = await api("PATCH", "/settings", {
