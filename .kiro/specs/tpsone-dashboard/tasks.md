@@ -436,8 +436,7 @@ Catatan eksekusi:
   - [x] 13.2 Cek tampilan mobile
     - Uji Management View, Funnel, dan panel chat di lebar 360 px dan 768 px. Perbaiki overflow.
     - _Requirements: 9.12_
-  - [ ] 13.3 Cek batas platform
-    - Status: query laporan, docs/OPERATIONS.md, dan merge moved_projects selesai. Cek admin terakhir (c) dan indeks unik products (e) belum selesai.
+  - [x] 13.3 Cek batas platform
     - Tinjau observability untuk CPU time dan error 1102. Pastikan jumlah query per request laporan dan chat sesuai target. Catat rekomendasi Workers Paid jika diperlukan.
     - Temuan tertunda yang diangkat (keputusan user 2026-11-05): cek admin terakhir di `updatePersonnel` tanpa race, angka `moved_projects` di audit merge dihitung di dalam batch, dan indeks unik `lower(products.name)`.
     - _Requirements: 15.5_
