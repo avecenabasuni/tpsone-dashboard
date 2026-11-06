@@ -230,7 +230,7 @@ function ProjectTimeline({ project }: { project: ProjectDetailView }) {
         />
       ) : null}
 
-      {entries.length === 0 && activities.isSuccess ? (
+      {entries.length === 0 && activities.data ? (
         <p className="text-muted-foreground text-sm">
           Belum ada stage atau aktivitas untuk project ini.
         </p>

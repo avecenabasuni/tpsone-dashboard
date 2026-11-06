@@ -197,7 +197,7 @@ function ActivitiesPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {(activities.data?.items ?? []).map((activity) => (
+            {activities.data.items.map((activity) => (
               <TableRow key={activity.id}>
                 <TableCell className="tabular-nums">
                   {formatTanggal(activity.date)}

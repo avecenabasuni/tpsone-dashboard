@@ -189,7 +189,7 @@ function CertificationsPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {(list.data?.items ?? []).map((cert) => (
+            {list.data.items.map((cert) => (
               <TableRow key={cert.id}>
                 <TableCell>{cert.personnel.short_name}</TableCell>
                 <TableCell>{cert.issuer}</TableCell>
