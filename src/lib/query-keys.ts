@@ -22,13 +22,18 @@ export const queryKeys = {
     list: (status: string | undefined) =>
       ["suggestions", "list", { status }] as const,
   },
+  // `search` berisi baris Settings > Master Data, `options` berisi opsi
+  // combobox (`EntityOption`). Bentuk datanya beda, jadi key-nya wajib beda.
   customers: {
     all: ["customers"] as const,
     search: (q: string) => ["customers", "search", q] as const,
+    options: (q: string) => ["customers", "options", q] as const,
   },
   salesPeople: {
     all: ["sales-people"] as const,
     search: (q: string) => ["sales-people", "search", q] as const,
+    options: (q: string, divisionId: string | undefined) =>
+      ["sales-people", "options", q, divisionId ?? ""] as const,
   },
   settings: {
     all: ["settings"] as const,

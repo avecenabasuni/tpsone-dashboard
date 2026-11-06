@@ -51,7 +51,7 @@ export function CustomerCombobox({
       onChange={onChange}
       placeholder="Pilih customer"
       searchPlaceholder="Cari customer..."
-      queryKey={queryKeys.customers.search}
+      queryKey={queryKeys.customers.options}
       search={async (q) =>
         (await unwrap(api.api.customers.$get({ query: { q } }))).map(
           customerOption,
@@ -104,7 +104,7 @@ export function SalesCombobox({
       onChange={(option) => onChange(option as SalesOption | null)}
       placeholder="Pilih sales"
       searchPlaceholder="Cari sales..."
-      queryKey={(q) => [...queryKeys.salesPeople.search(q), divisionId ?? ""]}
+      queryKey={(q) => queryKeys.salesPeople.options(q, divisionId)}
       search={async (q) =>
         (
           await unwrap(
