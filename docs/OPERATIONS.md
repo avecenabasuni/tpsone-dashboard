@@ -23,8 +23,11 @@ Test memakai `test/helpers/counting-db.ts`. Satu `db.batch()` dihitung satu quer
 
 ## Anggaran subrequest chat
 
-- Kode menghitung 8 langkah LLM (`MAX_STEPS`) dan 24 panggilan Google, total 32, di bawah batas 50 per request Workers Free (`worker/ai/budget.ts`).
-- **Belum terverifikasi:** halaman Limits Cloudflare yang dibaca saat menyusun dokumen ini menyatakan bahwa panggilan ke layanan Cloudflare seperti D1 juga dihitung sebagai subrequest. Jika itu berlaku, giliran terburuk bisa mencapai 32 + 40 = 72, di atas batas 50. Anggaran di kode dan design.md belum memperhitungkan query D1. Perlu dicek di produksi (lihat langkah [USER] di bawah).
+Kutipan dari [halaman Limits Cloudflare](https://developers.cloudflare.com/workers/platform/limits/) dan [halaman D1 Limits](https://developers.cloudflare.com/d1/platform/limits/), dibaca ulang pada 6 November 2026.
+
+- (a) Fetch eksternal per giliran chat: OpenRouter 8 langkah LLM (`MAX_STEPS`) dan 24 panggilan Google, total 32. Batasnya baris "Subrequests per invocation" dengan nilai 50 untuk Workers Free. Sumber: `worker/ai/budget.ts`.
+- (b) Query D1 dibatasi sendiri sampai ≤ 40 per giliran (test (j) di `test/integration/ai-chat.test.ts`). Halaman D1 Limits mencantumkan "Queries per Worker invocation (read subrequest limits)" dengan nilai 50 untuk Free. Halaman Limits juga mencantumkan "Subrequests to internal services" dengan nilai 1,000 untuk Free. Halaman Limits mendefinisikan subrequest sebagai "any request a Worker makes using the Fetch API or to Cloudflare services like R2, KV, or D1".
+- (c) Apakah panggilan D1 ikut dihitung di kuota 50 belum pasti, jadi tetap dipantau lewat langkah [USER] nomor 4.
 
 ## Langkah [USER]: memantau CPU time dan Error 1102
 
@@ -37,8 +40,8 @@ Test memakai `test/helpers/counting-db.ts`. Satu `db.batch()` dihitung satu quer
 ## Rekomendasi
 
 - Tetap di Workers Free untuk sekarang.
-- Upgrade ke Workers Paid ($5/bulan) jika Error 1102 muncul, atau jika AI dipakai rutin. Paid memberi CPU default 30 detik, 10.000 subrequest per request, dan 1.000 query D1 per invocation. Sumber batas: halaman Limits Cloudflare dan design.md.
-- Upgrade juga menyelesaikan kemungkinan batas subrequest di atas, tetapi belum diverifikasi di produksi.
+- Upgrade ke Workers Paid ($5/bulan) jika Error 1102 muncul, atau jika AI dipakai rutin. Paid memberi CPU time 5 menit, "Subrequests per invocation" 10,000, dan "Queries per Worker invocation" 1000 untuk D1. Sumber batas: halaman Limits Cloudflare, halaman D1 Limits, dan design.md.
+- Paid juga memberi ruang lebih untuk batas subrequest di bagian atas jika panggilan D1 ikut dihitung. Ini belum diverifikasi di produksi.
 
 ## Utang yang ditunda
 
