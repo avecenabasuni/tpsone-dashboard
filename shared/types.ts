@@ -6,7 +6,7 @@ import type {
   CertificationKind,
   CertificationStatus,
 } from "./schemas/certification";
-import type { PocDecision, Priority } from "./schemas/project";
+import type { PocDecision, PocResult, Priority } from "./schemas/project";
 import type { SuggestionStatus } from "./schemas/suggestion";
 import type { StageKey } from "./stages";
 
@@ -117,6 +117,7 @@ export type ProjectView = {
   poc_decision: PocDecision;
   poc_start: string | null;
   poc_end: string | null;
+  poc_result: PocResult | null;
   notes: string | null;
   current_stage: StageKey | null;
   is_closed: boolean;

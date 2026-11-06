@@ -142,6 +142,7 @@ export function createDbTools(
               is_stale: p.is_stale,
               poc_start: p.poc_start,
               poc_end: p.poc_end,
+              poc_result: p.poc_result,
             })),
           };
         }),
@@ -174,6 +175,7 @@ export function createDbTools(
               poc_decision: project.poc_decision,
               poc_start: project.poc_start,
               poc_end: project.poc_end,
+              poc_result: project.poc_result,
               aging_poc: project.aging_poc,
               current_stage: project.current_stage,
               is_closed: project.is_closed,

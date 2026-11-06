@@ -14,6 +14,7 @@ import {
 } from "@/components/activity-edit-dialog";
 import { ActivityQuickAdd } from "@/components/activity-quick-add";
 import { AgingCell } from "@/components/aging-cell";
+import { PocResultBadge } from "@/components/poc-result-badge";
 import { BundleBadge, ProductBadge } from "@/components/product-badge";
 import { QueryError } from "@/components/query-error";
 import { StageChip } from "@/components/stage-chip";
@@ -163,6 +164,9 @@ function ProjectSummary({ project }: { project: ProjectDetailView }) {
         </Field>
         <Field label="Aging POC">
           <AgingCell value={project.aging_poc} flag={project.is_poc_too_long} />
+        </Field>
+        <Field label="Status POC">
+          <PocResultBadge result={project.poc_result} />
         </Field>
       </dl>
       {project.notes ? (

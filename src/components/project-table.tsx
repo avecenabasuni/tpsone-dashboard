@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { AgingCell } from "./aging-cell";
+import { PocResultBadge } from "./poc-result-badge";
 import { BundleBadge, ProductBadge } from "./product-badge";
 import { StageChip } from "./stage-chip";
 
@@ -186,6 +187,10 @@ function buildColumns(actions: ProjectTableActions) {
         />
       ),
       meta: { className: "text-right whitespace-nowrap" },
+    }),
+    helper.accessor("poc_result", {
+      header: "Status POC",
+      cell: (info) => <PocResultBadge result={info.getValue()} />,
     }),
     helper.accessor("is_closed", {
       header: "Status",

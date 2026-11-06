@@ -323,6 +323,47 @@ describe("PATCH dan DELETE /api/projects/:id", () => {
     });
   });
 
+  it("status POC bisa diisi, diubah, dikosongkan, dan tercatat di audit", async () => {
+    const { staff, project } = await seedProject();
+    expect(project.poc_result).toBeNull();
+
+    const success = await api("PATCH", `/projects/${project.id}`, {
+      cookie: staff.cookie,
+      body: { poc_result: "success" },
+    });
+    expect(success.status).toBe(200);
+    expect((await readJson<ProjectView>(success)).poc_result).toBe("success");
+
+    const cleared = await api("PATCH", `/projects/${project.id}`, {
+      cookie: staff.cookie,
+      body: { poc_result: null },
+    });
+    expect((await readJson<ProjectView>(cleared)).poc_result).toBeNull();
+
+    const updates = (await auditRowsFor("project", project.id))
+      .filter((row) => row.action === "update")
+      .map((row) => JSON.parse(row.changesJson ?? "{}"));
+    expect(updates).toContainEqual({
+      before: { poc_result: null },
+      after: { poc_result: "success" },
+    });
+    expect(updates).toContainEqual({
+      before: { poc_result: "success" },
+      after: { poc_result: null },
+    });
+  });
+
+  it("status POC di luar success/failed ditolak 400", async () => {
+    const { staff, project } = await seedProject();
+    const response = await api("PATCH", `/projects/${project.id}`, {
+      cookie: staff.cookie,
+      body: { poc_result: "pending" },
+    });
+    expect(response.status).toBe(400);
+    const body = await readJson<ErrorBody>(response);
+    expect(body.error.fields?.poc_result).toBeDefined();
+  });
+
   it("staff menambah produk yang tidak dipegang saat edit dibalas 400", async () => {
     const { staff, veeam, project } = await seedProject();
     const notHeld = await insertProduct({ name: "Fortinet" });

@@ -210,6 +210,7 @@ function toView(
     poc_decision: bantPocDecision(totalBant),
     poc_start: p.pocStart,
     poc_end: p.pocEnd,
+    poc_result: p.pocResult,
     notes: p.notes,
     current_stage: p.currentStage,
     is_closed: p.isClosed,
@@ -502,6 +503,7 @@ export async function createProject(
     bantTimeline: input.bant_timeline,
     pocStart: input.poc_start ?? null,
     pocEnd: input.poc_end ?? null,
+    pocResult: input.poc_result ?? null,
     notes: input.notes ?? null,
     currentStage: null,
     isClosed: false,
@@ -528,6 +530,7 @@ export async function createProject(
         bant_timeline: row.bantTimeline,
         poc_start: row.pocStart,
         poc_end: row.pocEnd,
+        poc_result: row.pocResult,
         notes: row.notes,
         product_ids: input.product_ids,
       },
@@ -554,6 +557,7 @@ const UPDATABLE = {
   bant_timeline: "bantTimeline",
   poc_start: "pocStart",
   poc_end: "pocEnd",
+  poc_result: "pocResult",
   notes: "notes",
 } as const satisfies Record<string, keyof NewProject>;
 
@@ -629,6 +633,7 @@ export async function updateProject(
     "bant_timeline",
     "poc_start",
     "poc_end",
+    "poc_result",
     "notes",
   ] as const;
   for (const field of simple) {

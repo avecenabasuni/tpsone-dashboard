@@ -1,0 +1,1 @@
+ALTER TABLE `projects` ADD `poc_result` text;

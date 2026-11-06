@@ -105,6 +105,19 @@ const dealValueSchema = z
   .min(0, { error: "Deal value tidak boleh negatif." })
   .max(Number.MAX_SAFE_INTEGER, { error: "Deal value terlalu besar." });
 
+/** Hasil POC. Kosong (`null`) berarti belum ada hasil. */
+export const POC_RESULTS = ["success", "failed"] as const;
+export type PocResult = (typeof POC_RESULTS)[number];
+
+export const POC_RESULT_LABELS: Record<PocResult, string> = {
+  success: "Success",
+  failed: "Failed",
+};
+
+const pocResultSchema = z.enum(POC_RESULTS, {
+  error: "Status POC harus success atau failed.",
+});
+
 /** Catatan opsional. String kosong disimpan sebagai null. */
 const notesSchema = z
   .string({ error: "Catatan harus berupa teks." })
@@ -129,6 +142,7 @@ const projectFields = {
   bant_timeline: bantSchema,
   poc_start: isoDateSchema.nullable(),
   poc_end: isoDateSchema.nullable(),
+  poc_result: pocResultSchema.nullable(),
   notes: notesSchema.nullable(),
 };
 
@@ -147,6 +161,7 @@ export const projectCreateSchema = z
     bant_timeline: projectFields.bant_timeline.default(0),
     poc_start: projectFields.poc_start.optional(),
     poc_end: projectFields.poc_end.optional(),
+    poc_result: projectFields.poc_result.optional(),
     notes: projectFields.notes.optional(),
     /** Stage yang dicentang. Kosong jika tidak dikirim. */
     stage_keys: stageKeysSchema.default([]),
@@ -172,6 +187,7 @@ export const projectUpdateSchema = z
     bant_timeline: projectFields.bant_timeline.optional(),
     poc_start: projectFields.poc_start.optional(),
     poc_end: projectFields.poc_end.optional(),
+    poc_result: projectFields.poc_result.optional(),
     notes: projectFields.notes.optional(),
     /** Daftar stage pengganti. `[]` menghapus semua stage. */
     stage_keys: stageKeysSchema.optional(),

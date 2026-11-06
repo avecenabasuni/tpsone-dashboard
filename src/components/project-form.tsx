@@ -2,6 +2,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import type { BantKey } from "@shared/bant";
 import {
   NOTES_MAX,
+  POC_RESULT_LABELS,
+  POC_RESULTS,
+  type PocResult,
   PROJECT_PRODUCT_MESSAGE,
   projectCreateSchema,
 } from "@shared/schemas/project";
@@ -72,6 +75,7 @@ const FIELDS = [
   "bant_timeline",
   "poc_start",
   "poc_end",
+  "poc_result",
   "stage_keys",
   "notes",
 ] as const;
@@ -94,6 +98,7 @@ function defaultsFor(
     bant_timeline: project?.bant_timeline === 25 ? 25 : 0,
     poc_start: project?.poc_start ?? null,
     poc_end: project?.poc_end ?? null,
+    poc_result: project?.poc_result ?? null,
     stage_keys: project?.stages.map((stage) => stage.stage) ?? [],
     notes: project?.notes ?? "",
   };
@@ -506,6 +511,37 @@ function ProjectFormContent({
               />
             </FormField>
           </div>
+
+          <FormField
+            id="pf-poc-result"
+            label="Status POC"
+            error={errors.poc_result?.message}
+          >
+            <Controller
+              control={control}
+              name="poc_result"
+              render={({ field }) => (
+                <Select
+                  value={field.value ?? NONE}
+                  onValueChange={(next) =>
+                    field.onChange(next === NONE ? null : (next as PocResult))
+                  }
+                >
+                  <SelectTrigger id="pf-poc-result" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>Belum ada hasil</SelectItem>
+                    {POC_RESULTS.map((result) => (
+                      <SelectItem key={result} value={result}>
+                        {POC_RESULT_LABELS[result]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
+          </FormField>
 
           <FormField
             id="pf-notes"

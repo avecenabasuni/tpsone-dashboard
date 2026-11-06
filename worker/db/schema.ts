@@ -23,6 +23,7 @@ import {
   CERTIFICATION_KINDS,
   CERTIFICATION_STATUSES,
 } from "../../shared/schemas/certification";
+import { POC_RESULTS } from "../../shared/schemas/project";
 import { STAGE_KEYS } from "../../shared/stages";
 import { user } from "./auth-schema";
 
@@ -202,6 +203,8 @@ export const projects = sqliteTable(
     bantTimeline: integer("bant_timeline").notNull().default(0),
     pocStart: text("poc_start"),
     pocEnd: text("poc_end"),
+    /** Hasil POC yang diisi pengguna. Kosong jika belum ada hasil. */
+    pocResult: text("poc_result", { enum: POC_RESULTS }),
     notes: text("notes"),
     currentStage: text("current_stage", { enum: STAGE_KEYS }),
     isClosed: integer("is_closed", { mode: "boolean" })
