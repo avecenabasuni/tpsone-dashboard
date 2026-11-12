@@ -1,12 +1,14 @@
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
+import { TurnBudget } from "../../worker/ai/budget";
 import { createDbTools } from "../../worker/ai/tools/db";
-import { getDb } from "../../worker/db/client";
+import { getDb, schema } from "../../worker/db/client";
 import type { ServiceCtx } from "../../worker/services/context";
 import { listProjects } from "../../worker/services/projects";
 import { reportSummary } from "../../worker/services/reports";
 import { loadTeam } from "../../worker/services/team";
+import { createTestActor } from "../helpers/create-test-actor";
 import { buildFixture } from "../helpers/report-fixture";
 import { AUTH_WARMUP_TIMEOUT_MS, warmUpAuth } from "../helpers/warm-up-auth";
 
@@ -195,5 +197,182 @@ describe("tool cert_summary", () => {
       "C7",
       "C8",
     ]);
+  });
+});
+
+describe("tool recent_changes", () => {
+  const options = { toolCallId: "call_1", messages: [] } as never;
+
+  /** Tools dengan `now` tetap, supaya rentang tanggal tidak tercampur data test lain. */
+  async function setupAt(nowIso: string, budget?: TurnBudget) {
+    const a = await createTestActor({ role: "staff" });
+    const b = await createTestActor({ role: "staff" });
+    const ctx: ServiceCtx = {
+      db: getDb(env),
+      actor: a.actor,
+      source: "ai",
+      now: Date.parse(nowIso),
+    };
+    const team = await loadTeam(ctx);
+    const tools = createDbTools(ctx, team, { budget });
+    const call = (input: unknown) =>
+      (
+        tools.recent_changes as unknown as {
+          execute: (input: unknown, options: never) => Promise<AnyResult>;
+        }
+      ).execute(input, options);
+    let seq = 0;
+    const audit = (
+      actorId: string,
+      entity: string,
+      action: "create" | "update" | "delete",
+      atIso: string,
+      source: "manual" | "ai" = "manual",
+    ) => {
+      seq += 1;
+      return ctx.db.insert(schema.auditLog).values({
+        id: `rc-${crypto.randomUUID()}-${seq}`,
+        actorPersonnelId: actorId,
+        source,
+        entity,
+        entityId: `e-${seq}`,
+        action,
+        changesJson: "{}",
+        at: Date.parse(atIso),
+      });
+    };
+    return { a, b, ctx, call, audit };
+  }
+
+  it("menghitung perubahan per orang di hari Jakarta, sisanya masuk no_changes", async () => {
+    const { a, b, call, audit } = await setupAt("2020-03-10T15:00:00+07:00");
+    const A = a.actor.personnelId;
+    await audit(A, "project", "create", "2020-03-10T00:00:00+07:00");
+    await audit(A, "project_stage", "create", "2020-03-10T09:00:00+07:00");
+    await audit(
+      A,
+      "project_stage",
+      "create",
+      "2020-03-10T09:30:00+07:00",
+      "ai",
+    );
+    await audit(A, "activity", "update", "2020-03-10T10:15:00+07:00");
+    await audit(A, "certification", "delete", "2020-03-10T11:00:00+07:00");
+    // Di luar hari itu (batas tepat 00:00 hari berikutnya dan hari sebelumnya).
+    await audit(A, "project", "update", "2020-03-11T00:00:00+07:00");
+    await audit(A, "project", "update", "2020-03-09T23:59:59+07:00");
+    // Entitas di luar data kerja tidak dihitung.
+    await audit(A, "suggestion", "create", "2020-03-10T12:00:00+07:00");
+    await audit(A, "personnel", "update", "2020-03-10T12:00:00+07:00");
+    await audit(A, "app_settings", "update", "2020-03-10T12:00:00+07:00");
+
+    const result = await call({});
+    expect(result.ok).toBe(true);
+    expect(result.from).toBe("2020-03-10");
+    expect(result.to).toBe("2020-03-10");
+    const mine = result.people.find(
+      (p: { email: string }) => p.email === a.actor.email,
+    );
+    expect(mine).toEqual({
+      tps: a.actor.shortName,
+      email: a.actor.email,
+      total: 5,
+      via_ai: 1,
+      last_change_at: "2020-03-10 11:00",
+      by_entity: {
+        project: { create: 1, update: 0, delete: 0 },
+        project_stage: { create: 2, update: 0, delete: 0 },
+        activity: { create: 0, update: 1, delete: 0 },
+        certification: { create: 0, update: 0, delete: 1 },
+      },
+    });
+    expect(result.no_changes).toContain(b.actor.shortName);
+    expect(result.no_changes).not.toContain(a.actor.shortName);
+  });
+
+  it("rentang from..to inklusif dan tps_email membatasi ke satu orang tanpa no_changes", async () => {
+    const { a, b, call, audit } = await setupAt("2020-04-20T08:00:00+07:00");
+    await audit(
+      a.actor.personnelId,
+      "activity",
+      "create",
+      "2020-04-01T08:00:00+07:00",
+    );
+    await audit(
+      a.actor.personnelId,
+      "activity",
+      "create",
+      "2020-04-03T23:00:00+07:00",
+    );
+    await audit(
+      b.actor.personnelId,
+      "activity",
+      "create",
+      "2020-04-02T08:00:00+07:00",
+    );
+
+    const result = await call({
+      from: "2020-04-01",
+      to: "2020-04-03",
+      tps_email: a.actor.email.toUpperCase(),
+    });
+    expect(result.ok).toBe(true);
+    expect(result.people).toHaveLength(1);
+    expect(result.people[0]).toMatchObject({
+      email: a.actor.email,
+      total: 2,
+      last_change_at: "2020-04-03 23:00",
+    });
+    expect(result).not.toHaveProperty("no_changes");
+  });
+
+  it("input tidak valid → ok:false", async () => {
+    const { call } = await setupAt("2020-05-15T08:00:00+07:00");
+    expect(await call({ tps_email: "orang.asing@gmail.com" })).toMatchObject({
+      ok: false,
+      code: "not_found",
+    });
+    expect(await call({ from: "2020-05-10", to: "2020-05-09" })).toMatchObject({
+      ok: false,
+      code: "validation",
+    });
+    expect(await call({ from: "2020-05-16" })).toMatchObject({
+      ok: false,
+      code: "validation",
+    });
+    expect(await call({ from: "2020-04-01", to: "2020-05-02" })).toMatchObject({
+      ok: false,
+      code: "validation",
+    });
+    // 31 hari inklusif masih boleh.
+    expect((await call({ from: "2020-04-01", to: "2020-05-01" })).ok).toBe(
+      true,
+    );
+  });
+
+  it("memakai 1 query dari anggaran giliran", async () => {
+    const { call } = await setupAt(
+      "2020-06-01T08:00:00+07:00",
+      new TurnBudget({ dbQueries: 1 }),
+    );
+    expect((await call({})).ok).toBe(true);
+    expect(await call({})).toMatchObject({
+      ok: false,
+      code: "budget_exhausted",
+    });
+  });
+
+  it("mencatat input lewat API pada hari ini untuk TPS itu", async () => {
+    const { fixture, call } = await setup();
+    const result = await call("recent_changes", {
+      tps_email: fixture.staff.actor.email,
+    });
+    expect(result.ok).toBe(true);
+    expect(result.people).toHaveLength(1);
+    const byEntity = result.people[0].by_entity;
+    expect(byEntity.project.create).toBeGreaterThan(0);
+    expect(byEntity.project_stage.create).toBeGreaterThan(0);
+    expect(byEntity.activity.create).toBeGreaterThan(0);
+    expect(byEntity.certification.create).toBeGreaterThan(0);
   });
 });

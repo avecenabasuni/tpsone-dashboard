@@ -3,11 +3,16 @@
 // mengakses DB langsung.
 import { tool } from "ai";
 import { z } from "zod";
+import { daysBetween, todayJakarta } from "../../../shared/dates";
 import { STAGE_KEYS } from "../../../shared/stages";
 import { listExpiringCertifications } from "../../services/certifications";
 import type { ServiceCtx } from "../../services/context";
 import { listProducts } from "../../services/products";
 import { getProject, listProjects } from "../../services/projects";
+import {
+  RECENT_CHANGE_ENTITIES,
+  summarizeRecentChanges,
+} from "../../services/recent-changes";
 import { reportSummary } from "../../services/reports";
 import type { TeamPerson } from "../../services/team";
 import { DB_BUDGET_EXHAUSTED_MESSAGE, TurnBudget } from "../budget";
@@ -15,6 +20,8 @@ import { runTool, toolFailure } from "./result";
 
 const SEARCH_LIMIT_MAX = 20;
 const CERT_LIMIT = 20;
+const RECENT_CHANGES_MAX_DAYS = 31;
+const JAKARTA_OFFSET_MS = 7 * 60 * 60 * 1000;
 
 /**
  * Query D1 terburuk per panggilan tool (satu `batch()` = 1), dipesan dari
@@ -23,12 +30,14 @@ const CERT_LIMIT = 20;
  * - get_project: project, produk, settings, stage.
  * - funnel_summary: settings + satu batch laporan.
  * - cert_summary: funnel_summary + sertifikasi segera expired.
+ * - recent_changes: satu query agregat `audit_log`.
  */
 const DB_QUERY_COST = {
   search_projects: 5,
   get_project: 4,
   funnel_summary: 2,
   cert_summary: 3,
+  recent_changes: 1,
 } as const;
 
 type DbToolName = keyof typeof DB_QUERY_COST;
@@ -49,6 +58,16 @@ function normalizeMonth(value: string | undefined): string {
   const month = value?.trim() ?? "all";
   return month.toLowerCase() === "all" ? "ALL" : month;
 }
+
+/** Epoch ms → `YYYY-MM-DD HH:mm` Asia/Jakarta (UTC+7 tanpa DST). */
+function jakartaDateTime(epochMs: number): string {
+  return new Date(epochMs + JAKARTA_OFFSET_MS)
+    .toISOString()
+    .slice(0, 16)
+    .replace("T", " ");
+}
+
+type ActionCounts = { create: number; update: number; delete: number };
 
 const monthSchema = z
   .string()
@@ -257,6 +276,107 @@ export function createDbTools(
               expiry: c.expiry,
               status: c.status,
             })),
+          };
+        }),
+    }),
+    recent_changes: tool({
+      description:
+        "Siapa yang menginput atau mengubah data (project, stage, aktivitas, training/sertifikasi) pada rentang tanggal tertentu, berdasarkan waktu input di audit log. Mengembalikan jumlah perubahan per orang dan daftar anggota tim yang tidak punya perubahan. Pakai ini untuk pertanyaan 'siapa yang sudah/belum input/update hari ini' dalam satu panggilan.",
+      inputSchema: z.object({
+        from: z.iso
+          .date({ error: "from harus tanggal YYYY-MM-DD." })
+          .optional(),
+        to: z.iso.date({ error: "to harus tanggal YYYY-MM-DD." }).optional(),
+        tps_email: z.string().max(200).optional(),
+      }),
+      execute: (input) =>
+        run("recent_changes", async () => {
+          const today = todayJakarta(ctx.now);
+          const from = input.from ?? today;
+          const to = input.to ?? from;
+          if (to < from) {
+            return toolFailure("validation", "to tidak boleh sebelum from.");
+          }
+          if (to > today) {
+            return toolFailure(
+              "validation",
+              `Tanggal tidak boleh melewati hari ini (${today}).`,
+            );
+          }
+          if (daysBetween(from, to) + 1 > RECENT_CHANGES_MAX_DAYS) {
+            return toolFailure(
+              "validation",
+              `Rentang maksimal ${RECENT_CHANGES_MAX_DAYS} hari.`,
+            );
+          }
+          let actorId: string | undefined;
+          if (input.tps_email) {
+            const person = findByEmail(team, input.tps_email);
+            if (!person) {
+              return toolFailure(
+                "not_found",
+                `TPS dengan email ${input.tps_email} tidak ditemukan di tim aktif.`,
+              );
+            }
+            actorId = person.id;
+          }
+
+          const rows = await summarizeRecentChanges(ctx, { from, to, actorId });
+          type Person = {
+            tps: string;
+            email: string | null;
+            total: number;
+            via_ai: number;
+            last_at: number;
+            by_entity: Partial<Record<string, ActionCounts>>;
+          };
+          const byActor = new Map<string, Person>();
+          for (const row of rows) {
+            let person = byActor.get(row.actorId);
+            if (!person) {
+              const member = team.find((m) => m.id === row.actorId);
+              person = {
+                tps: member?.shortName ?? "(nonaktif)",
+                email: member?.email ?? null,
+                total: 0,
+                via_ai: 0,
+                last_at: 0,
+                by_entity: {},
+              };
+              byActor.set(row.actorId, person);
+            }
+            person.total += row.count;
+            if (row.source === "ai") person.via_ai += row.count;
+            person.last_at = Math.max(person.last_at, row.lastAt);
+            const counts = person.by_entity[row.entity] ?? {
+              create: 0,
+              update: 0,
+              delete: 0,
+            };
+            person.by_entity[row.entity] = counts;
+            // "merge" tidak dipakai entitas ini; dihitung sebagai update.
+            const action = row.action === "merge" ? "update" : row.action;
+            counts[action] += row.count;
+          }
+
+          const people = [...byActor.values()]
+            .sort((a, b) => b.last_at - a.last_at)
+            .map(({ last_at, ...person }) => ({
+              ...person,
+              last_change_at: jakartaDateTime(last_at),
+            }));
+          return {
+            from,
+            to,
+            entities: [...RECENT_CHANGE_ENTITIES],
+            people,
+            ...(actorId
+              ? {}
+              : {
+                  no_changes: team
+                    .filter((m) => !byActor.has(m.id))
+                    .map((m) => m.shortName),
+                }),
           };
         }),
     }),
