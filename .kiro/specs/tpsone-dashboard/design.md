@@ -720,6 +720,7 @@ Disusun di `worker/ai/prompt.ts` dari bagian berikut:
 | `get_project`     | `project_id`                                                                                                                  | Detail dan semua stage (aktivitas tidak terhubung ke project sejak v1.1.0)                                    | 1 project          |
 | `funnel_summary`  | `month` (`all` atau `YYYY-MM`), `tps_email?`                                                                                  | Hasil `reports.summary` (KPI + breakdown)                                                                     | agregat            |
 | `cert_summary`    | `month?`, `tps_email?`, `expiring_within_days?`                                                                               | Rekap per TPS dan maks 20 sertifikasi yang segera expired                                                     | 20 baris           |
+| `recent_changes` | `from?` (default hari ini), `to?` (default `from`, rentang ≤ 31 hari, tidak di masa depan), `tps_email?` | Dari `audit_log` (entitas project, project_stage, activity, certification): jumlah perubahan per orang per entitas dan aksi, `via_ai`, jam perubahan terakhir, dan `no_changes` (anggota tim aktif tanpa perubahan). Tanpa `changes_json` | agregat, 1 query |
 | `search_email`    | `query` ≤ 200 karakter, `person_email?`, `newer_than_days` (default 90, maks 365), `max` ≤ 8                                  | Metadata: gmail_id, thread_id, Message-ID, from, to, cc, subject, date, snippet, link                         | 8 email            |
 | `read_email`      | `gmail_id`                                                                                                                    | from, to, cc, subject, date, body ≤ 3.000 karakter, link                                                      | maks 3 per giliran |
 | `list_events`     | `person_email?`, `from`, `to` (rentang ≤ 62 hari), `query?`                                                                   | summary, start, end, location, organizer, attendees (email saja), htmlLink                                    | 20 event           |
@@ -749,7 +750,9 @@ Aturan eksekusi tool:
 
 Total subrequest terburuk sekitar 8 + 24 = 32, di bawah batas 50 pada Workers Free. Jika anggaran habis, tool mengembalikan `{ ok: false, code: "budget_exhausted" }` dan AI diminta menyimpulkan dari data yang sudah ada.
 
-Setiap tool database memesan jumlah query terburuknya sebelum berjalan (`search_projects` 5, `get_project` 7, `funnel_summary` 2, `cert_summary` 3; satu `batch()` dihitung satu query). Tanpa anggaran ini, model yang memanggil banyak tool paralel bisa melewati 50 query dan penyimpanan hasil giliran ikut gagal (temuan review Task 9–11).
+Setiap tool database memesan jumlah query terburuknya sebelum berjalan (`search_projects` 5, `get_project` 4, `funnel_summary` 2, `cert_summary` 3, `recent_changes` 1; satu `batch()` dihitung satu query). Tanpa anggaran ini, model yang memanggil banyak tool paralel bisa melewati 50 query dan penyimpanan hasil giliran ikut gagal (temuan review Task 9–11).
+
+`recent_changes` (v1.1.1) ditambahkan karena pertanyaan "siapa yang sudah input hari ini" sebelumnya dijawab dengan `search_projects` per orang. Satu panggilan makan 5 query, sehingga anggaran 20 habis setelah 3–4 orang. Selain itu, Last Update adalah tanggal stage, bukan waktu input. Tool ini membaca `audit_log` dalam satu query agregat. Entitas personnel, settings, master data, dan saran sengaja tidak dihitung, supaya perubahan admin dan identitas pengirim saran tidak terbuka ke staff.
 
 ### Pemilih model dan biaya
 
@@ -900,6 +903,7 @@ Prinsip:
 - **KV atau Cache API** untuk cache laporan.
 - **Environment staging** dan **Workers Builds** (auto deploy dari GitHub).
 - **Halaman audit log** untuk admin.
+- **Indeks `audit_log(at)`** jika `recent_changes` mulai lambat. Sekarang tool itu full scan, dan tabelnya masih kecil.
 - **Tool AI `log_activity`** dengan evidence Gmail/Calendar yang diambil ulang dari Google, dan evidence untuk stage (tabel `evidence` belum punya `stage_id`). Ditunda dari Task 12 (K12-1, 2026-11-05).
 - **Mapping vendor → customer** dari sheet Legend.
 - **Export laporan** (CSV/Excel/PDF).
