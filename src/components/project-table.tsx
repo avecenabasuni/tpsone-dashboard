@@ -52,6 +52,37 @@ export type ProjectTableActions = {
 
 function buildColumns(actions: ProjectTableActions) {
   return helper.columns([
+    helper.display({
+      id: "actions",
+      header: () => <span className="sr-only">Aksi</span>,
+      cell: ({ row }) =>
+        // Tombol hanya untuk yang diizinkan; server tetap menegakkan aturan.
+        row.original.can_edit ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Aksi untuk ${row.original.customer.name}`}
+              >
+                <MoreHorizontal />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuItem onSelect={() => actions.onEdit(row.original)}>
+                Edit
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={() => actions.onDelete(row.original)}
+              >
+                Hapus
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null,
+      meta: { className: "w-12" },
+    }),
     helper.accessor((row) => row.owner.short_name, {
       id: "tps",
       header: "TPS",
@@ -200,37 +231,6 @@ function buildColumns(actions: ProjectTableActions) {
         ) : (
           <Badge variant="secondary">Open</Badge>
         ),
-    }),
-    helper.display({
-      id: "actions",
-      header: () => <span className="sr-only">Aksi</span>,
-      cell: ({ row }) =>
-        // Tombol hanya untuk yang diizinkan; server tetap menegakkan aturan.
-        row.original.can_edit ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Aksi untuk ${row.original.customer.name}`}
-              >
-                <MoreHorizontal />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => actions.onEdit(row.original)}>
-                Edit
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                variant="destructive"
-                onSelect={() => actions.onDelete(row.original)}
-              >
-                Hapus
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : null,
-      meta: { className: "w-12" },
     }),
   ]);
 }
