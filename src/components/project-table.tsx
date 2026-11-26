@@ -62,6 +62,7 @@ function buildColumns(actions: ProjectTableActions) {
               <Button
                 variant="ghost"
                 size="icon"
+                className="size-8"
                 aria-label={`Aksi untuk ${row.original.customer.name}`}
               >
                 <MoreHorizontal />
