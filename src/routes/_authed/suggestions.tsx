@@ -180,6 +180,8 @@ function SuggestionCard({ suggestion }: { suggestion: SuggestionView }) {
                 return;
               }
               setPickingVersion(false);
+              // Batal memilih Diterapkan: status tidak berubah, tanpa request.
+              if (value === suggestion.status) return;
               update.mutate({ status: value as SuggestionStatus });
             }}
           >
