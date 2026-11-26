@@ -611,6 +611,20 @@ Diimplementasikan Claude Code atas permintaan user. Keputusan yang tidak disebut
 - **V11-3 Status POC.** Kolom `projects.poc_result` (`success`, `failed`, atau kosong, migrasi 0014), diisi di form project kapan saja (tanpa syarat stage, pilihan Claude). Tabel Funnel dan drawer menampilkan badge hijau (Success) dan merah (Failed).
 - **V11-4 Aktivitas mandiri.** Aktivitas adalah catatan kerja TPS di luar funnel (extra miles, out of scope, dan lainnya), tidak terhubung ke project. Tipe aktivitas menjadi master data `activity_types` dengan find-or-create untuk semua pengguna login (pola sama dengan customer). First Activity, Last Update, dan Projects Handled hanya dari stage. Drawer project hanya menampilkan timeline stage. Kolom `activities.project_id` dibiarkan sebagai legacy supaya tidak perlu rebuild tabel (pilihan Claude). Rename dan merge tipe oleh admin belum ada (roadmap).
 
+## Perubahan v1.1.2 (permintaan user, 2026-11-26)
+
+Disetujui user lewat prototype HTML dan masukan tim. Keputusan yang tidak disebut user ditandai "pilihan Claude".
+
+- **V112-1 Tabel Funnel tinggi tetap.** Di md ke atas, halaman Funnel setinggi layar (`100svh` dikurangi topbar dan padding). Tabel mengisi sisa tinggi dan scroll sendiri, sehingga scrollbar horizontal selalu terlihat. Header tabel sticky. Di bawah md, perilaku lama dipertahankan (pilihan Claude).
+- **V112-2 Kolom kiri sticky.** Kolom Aksi, TPS, Customer, dan Produk menempel di kiri saat tabel digeser ke kanan, dengan lebar tetap 48/80/256/192 px. Nama customer yang panjang dipotong, dengan nama lengkap di tooltip.
+- **V112-3 Menu aksi di kiri.** Menu Edit/Hapus pindah dari kolom paling kanan ke kolom pertama. Drawer detail tidak mendapat tombol Edit (keputusan user).
+- **V112-4 Pagination.** Ukuran halaman tetap 50. Nomor halaman ditampilkan (semua jika ≤ 7, selain itu 1, terakhir, dan halaman ±1). Tombol pagination disembunyikan jika hanya ada satu halaman.
+- **V112-5 Logo sidebar.** Kotak logo `shrink-0`, dan teks "TPS One / Berca" disembunyikan saat sidebar collapsed.
+- **V112-6 Form tidak hilang.** Semua dialog form memakai `FormDialog`: tidak tertutup saat klik di luar kotak. Esc, ✕, dan Batal meminta konfirmasi "Buang perubahan?" jika form sudah diubah (`formState.isDirty`). Simpan yang berhasil langsung menutup form.
+- **V112-7 Panel Asisten AI non-modal.** Di md ke atas, panel menjadi kolom kanan selebar 384px tanpa overlay, sehingga halaman lain tetap bisa dibuka. Panel yang ditutup hanya disembunyikan, sehingga chat bertahan saat pindah halaman. Refresh browser mengosongkan panel, dan chat lama dibuka lewat Riwayat (keputusan user). Di bawah md, panel layar penuh.
+- **V112-8 Changelog.** Halaman `/changelog` untuk semua login, menu terakhir di sidebar. Isi per versi ada di `shared/changelog.ts`, mulai v1.0.0 (keputusan user). Bagian "Saran yang diterapkan" menggabungkan `feedback` di entri changelog dengan saran berstatus `implemented` dari `GET /api/suggestions/implemented`, yang hanya mengembalikan id, judul, dan versi (tanpa pengirim dan isi).
+- **V112-9 Versi saran yang diterapkan.** Kolom `suggestions.implemented_version` (migrasi 0017). Saat admin memilih status Diterapkan, versi wajib dipilih dari daftar versi changelog. Status lain mengosongkan versi.
+
 ## Metric Definitions
 
 Definisi ini akan disalin ke `docs/metrics.md` di Task 8 dan dikunci dengan test fixture.
@@ -909,7 +923,7 @@ Prinsip:
 - **Export laporan** (CSV/Excel/PDF).
 - **E2E test** dengan Playwright.
 - **Gerbang test sebelum deploy** (usulan 2026-11-06). `npm run deploy` sekarang hanya build lalu `wrangler deploy`, sedangkan CI baru menjalankan typecheck, lint, dan test setelah push. Akibatnya kode yang gagal test bisa ter-deploy dari laptop. Rencananya tambah `predeploy` yang menjalankan `npm run typecheck`, `npm run lint`, dan `npm test`, dan deploy berhenti jika salah satunya gagal. Catat juga di `docs/OPERATIONS.md`.
-- **CHANGELOG.md** (usulan 2026-11-06). Changelog per versi (v0.8.0 sampai sekarang) disusun dari tag git, git log, dan bagian "Perubahan v…" di dokumen ini. Isinya ditulis untuk pengguna dan admin, dan migrasi DB tiap versi ikut dicatat. Tambahkan aturan di `tech.md` "Versi aplikasi": setiap bump versi juga memperbarui `CHANGELOG.md`.
+- ~~**CHANGELOG.md**~~ Diganti halaman Changelog di aplikasi (V112-8, v1.1.2).
 - **Test komponen UI** untuk form dan tabel penting (form project, form sertifikasi, tabel Funnel). Bug v1.0.1 ("Halaman gagal dimuat" saat tambah project) adalah bug UI yang lolos dari semua test API.
 
 ### Pola aman menambah fitur (saran 2026-11-06)
