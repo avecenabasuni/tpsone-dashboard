@@ -37,6 +37,7 @@ import {
   personnelQueryOptions,
   productsQueryOptions,
 } from "@/lib/master-data";
+import { pageWindow } from "@/lib/page-window";
 import { type FunnelFilters, projectsQueryOptions } from "@/lib/projects";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -317,39 +318,71 @@ function FunnelPage() {
           />
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-sm">
             <span className="text-muted-foreground">
-              {data.total} project · halaman {page} dari {pageCount}
+              {pageCount <= 1
+                ? `${data.total} project`
+                : `${data.total} project · halaman ${page} dari ${pageCount}`}
             </span>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page <= 1}
-                onClick={() =>
-                  void navigate({
-                    search: (prev) => ({
-                      ...prev,
-                      page: page - 1 > 1 ? page - 1 : undefined,
-                    }),
-                  })
-                }
-              >
-                <ChevronLeft />
-                Sebelumnya
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page >= pageCount}
-                onClick={() =>
-                  void navigate({
-                    search: (prev) => ({ ...prev, page: page + 1 }),
-                  })
-                }
-              >
-                Berikutnya
-                <ChevronRight />
-              </Button>
-            </div>
+            {pageCount > 1 ? (
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page <= 1}
+                  onClick={() =>
+                    void navigate({
+                      search: (prev) => ({
+                        ...prev,
+                        page: page - 1 > 1 ? page - 1 : undefined,
+                      }),
+                    })
+                  }
+                >
+                  <ChevronLeft />
+                  Sebelumnya
+                </Button>
+                {pageWindow(page, pageCount).map((item, index) =>
+                  item === "ellipsis" ? (
+                    <span
+                      // biome-ignore lint/suspicious/noArrayIndexKey: posisi ellipsis ditentukan pageWindow dan tidak punya identitas lain.
+                      key={`ellipsis-${index}`}
+                      className="px-1 text-muted-foreground"
+                    >
+                      …
+                    </span>
+                  ) : (
+                    <Button
+                      key={`page-${item}`}
+                      size="sm"
+                      variant={item === page ? "default" : "outline"}
+                      aria-current={item === page ? "page" : undefined}
+                      onClick={() =>
+                        void navigate({
+                          search: (prev) => ({
+                            ...prev,
+                            page: item > 1 ? item : undefined,
+                          }),
+                        })
+                      }
+                    >
+                      {item}
+                    </Button>
+                  ),
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page >= pageCount}
+                  onClick={() =>
+                    void navigate({
+                      search: (prev) => ({ ...prev, page: page + 1 }),
+                    })
+                  }
+                >
+                  Berikutnya
+                  <ChevronRight />
+                </Button>
+              </div>
+            ) : null}
           </div>
         </>
       ) : null}
