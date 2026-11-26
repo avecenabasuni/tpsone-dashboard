@@ -1,5 +1,7 @@
-// Panel chat AI (Sheet kanan). Dimuat lazy dari layout supaya Streamdown dan
-// AI SDK tidak masuk bundle utama.
+// Panel chat AI (kolom kanan, bukan modal). Dimuat lazy dari layout supaya
+// Streamdown dan AI SDK tidak masuk bundle utama. Panel yang ditutup hanya
+// disembunyikan supaya sesi useChat tetap hidup saat pindah halaman; refresh
+// browser mengosongkannya (keputusan user 2026-11-26).
 //
 // Client hanya mengirim `thread_id` dan pesan terakhir. Riwayat disimpan dan
 // dimuat server (design.md, Endpoint `/api/chat`), jadi setiap thread punya
@@ -21,6 +23,7 @@ import {
   Sparkles,
   Square,
   Trash2,
+  X,
 } from "lucide-react";
 import { type KeyboardEvent, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -55,13 +58,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage, toastApiError } from "@/lib/api-error";
@@ -72,6 +68,7 @@ import {
   deleteChatThread,
 } from "@/lib/chat";
 import { queryKeys } from "@/lib/query-keys";
+import { cn } from "@/lib/utils";
 
 const MAX_INPUT_CHARS = 4000;
 
@@ -155,109 +152,119 @@ export default function ChatPanel({ open, onOpenChange }: ChatPanelProps) {
   const savedThread = threads.data?.some((t) => t.id === threadId) ?? false;
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="right"
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-lg"
-      >
-        <SheetHeader className="border-b px-4 py-3">
-          <div className="flex items-center gap-2 pr-8">
-            <Sparkles className="size-4 text-muted-foreground" />
-            <SheetTitle className="text-base">Asisten AI</SheetTitle>
-            <div className="ml-auto flex items-center gap-1">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" aria-label="Riwayat chat">
-                    <History />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="end"
-                  className="max-h-80 w-72 overflow-y-auto"
-                >
-                  <DropdownMenuLabel>Riwayat chat</DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  {threads.isPending ? (
-                    <DropdownMenuItem disabled>Memuat...</DropdownMenuItem>
-                  ) : threads.isError ? (
-                    <DropdownMenuItem disabled>
-                      {errorMessage(threads.error)}
+    <aside
+      aria-label="Asisten AI"
+      className={cn(
+        "flex-col border-l bg-background",
+        "fixed inset-0 z-50 md:sticky md:inset-auto md:top-0 md:z-auto md:h-svh md:w-96 md:shrink-0",
+        open ? "flex" : "hidden",
+      )}
+    >
+      <div className="border-b px-4 py-3">
+        <div className="flex items-center gap-2">
+          <Sparkles className="size-4 text-muted-foreground" />
+          <h2 className="font-semibold text-base">Asisten AI</h2>
+          <div className="ml-auto flex items-center gap-1">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" aria-label="Riwayat chat">
+                  <History />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                className="max-h-80 w-72 overflow-y-auto"
+              >
+                <DropdownMenuLabel>Riwayat chat</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {threads.isPending ? (
+                  <DropdownMenuItem disabled>Memuat...</DropdownMenuItem>
+                ) : threads.isError ? (
+                  <DropdownMenuItem disabled>
+                    {errorMessage(threads.error)}
+                  </DropdownMenuItem>
+                ) : threads.data.length === 0 ? (
+                  <div className="p-1">
+                    <EmptyState
+                      title="Belum ada chat."
+                      description="Kirim pesan pertama untuk memulai."
+                    />
+                  </div>
+                ) : (
+                  threads.data.map((thread) => (
+                    <DropdownMenuItem
+                      key={thread.id}
+                      onSelect={() => openThread(thread.id)}
+                      className="flex flex-col items-start gap-0"
+                    >
+                      <span className="w-full truncate">{thread.title}</span>
+                      <span className="text-muted-foreground text-xs">
+                        {threadDateFormat.format(thread.updated_at)}
+                      </span>
                     </DropdownMenuItem>
-                  ) : threads.data.length === 0 ? (
-                    <div className="p-1">
-                      <EmptyState
-                        title="Belum ada chat."
-                        description="Kirim pesan pertama untuk memulai."
-                      />
-                    </div>
-                  ) : (
-                    threads.data.map((thread) => (
-                      <DropdownMenuItem
-                        key={thread.id}
-                        onSelect={() => openThread(thread.id)}
-                        className="flex flex-col items-start gap-0"
-                      >
-                        <span className="w-full truncate">{thread.title}</span>
-                        <span className="text-muted-foreground text-xs">
-                          {threadDateFormat.format(thread.updated_at)}
-                        </span>
-                      </DropdownMenuItem>
-                    ))
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
+                  ))
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Chat baru"
+              onClick={startNewThread}
+            >
+              <MessageSquarePlus />
+            </Button>
+            {savedThread ? (
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="Chat baru"
-                onClick={startNewThread}
+                aria-label="Hapus chat ini"
+                disabled={removeThread.isPending}
+                onClick={() => removeThread.mutate(threadId)}
               >
-                <MessageSquarePlus />
+                <Trash2 />
               </Button>
-              {savedThread ? (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Hapus chat ini"
-                  disabled={removeThread.isPending}
-                  onClick={() => removeThread.mutate(threadId)}
-                >
-                  <Trash2 />
-                </Button>
-              ) : null}
-            </div>
+            ) : null}
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Tutup panel AI"
+              onClick={() => onOpenChange(false)}
+            >
+              <X />
+            </Button>
           </div>
-          <SheetDescription className="sr-only">
-            Tanya data funnel, aktivitas, sertifikasi, email, dan kalender.
-          </SheetDescription>
-        </SheetHeader>
+        </div>
+        <p className="sr-only">
+          Tanya data funnel, aktivitas, sertifikasi, email, dan kalender.
+        </p>
+      </div>
 
-        {isNew ? (
-          <ChatSession
-            key={threadId}
-            threadId={threadId}
-            initialMessages={[]}
-            onTurnEnd={handleTurnEnd}
-          />
-        ) : detail.isPending ? (
-          <div className="flex flex-1 flex-col gap-3 p-4">
-            <Skeleton className="h-12 w-3/4 self-end" />
-            <Skeleton className="h-24 w-full" />
-          </div>
-        ) : detail.isError ? (
-          <p className="p-4 text-destructive text-sm">
-            {errorMessage(detail.error)}
-          </p>
-        ) : (
-          <ChatSession
-            key={threadId}
-            threadId={threadId}
-            initialMessages={detail.data.messages}
-            onTurnEnd={handleTurnEnd}
-          />
-        )}
-      </SheetContent>
-    </Sheet>
+      {isNew ? (
+        <ChatSession
+          key={threadId}
+          threadId={threadId}
+          initialMessages={[]}
+          onTurnEnd={handleTurnEnd}
+        />
+      ) : detail.isPending ? (
+        <div className="flex flex-1 flex-col gap-3 p-4">
+          <Skeleton className="h-12 w-3/4 self-end" />
+          <Skeleton className="h-24 w-full" />
+        </div>
+      ) : detail.isError ? (
+        <p className="p-4 text-destructive text-sm">
+          {errorMessage(detail.error)}
+        </p>
+      ) : (
+        <ChatSession
+          key={threadId}
+          threadId={threadId}
+          initialMessages={detail.data.messages}
+          onTurnEnd={handleTurnEnd}
+        />
+      )}
+    </aside>
   );
 }
 

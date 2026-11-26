@@ -34,8 +34,8 @@ function AuthedLayout() {
   const { me } = Route.useRouteContext();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
-  // Tetap ter-mount setelah dibuka sekali, supaya percakapan tidak hilang saat
-  // panel ditutup.
+  // Tetap ter-mount setelah dibuka sekali; ChatPanel hanya disembunyikan saat
+  // ditutup, jadi percakapan tidak hilang saat pindah halaman.
   const [chatMounted, setChatMounted] = useState(false);
 
   return (
