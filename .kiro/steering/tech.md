@@ -96,7 +96,7 @@ Script dibuat di Task 1 dan Task 2. Nama berikut adalah target.
 | Test sekali jalan                    | `npm test` (`vitest run`)        |
 | Generate tipe Env                    | `npx wrangler types`             |
 | Generate migrasi dari schema         | `npm run db:generate`            |
-| Terapkan migrasi lokal               | `npm run db:migrate:local`       |
+| Terapkan migrasi lokal (dijalankan user sendiri) | `npm run db:migrate:local` |
 | Terapkan migrasi remote              | `npm run db:migrate:remote`      |
 | Build dan deploy                     | `npm run deploy`                 |
 | Set secret produksi                  | `npx wrangler secret put <NAMA>` |
