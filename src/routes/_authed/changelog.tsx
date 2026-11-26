@@ -1,0 +1,73 @@
+// Halaman Changelog (V112-8). Semua login. Isi per versi dari
+// `shared/changelog.ts`; saran yang diterapkan dari API (judul dan versi saja).
+import { CHANGELOG } from "@shared/changelog";
+import { formatTanggal } from "@shared/format";
+import { APP_VERSION } from "@shared/version";
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute } from "@tanstack/react-router";
+import { PageHeader } from "@/components/page-header";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { implementedSuggestionsQueryOptions } from "@/lib/suggestions";
+
+export const Route = createFileRoute("/_authed/changelog")({
+  component: ChangelogPage,
+});
+
+function ChangelogPage() {
+  // Saat pending atau error, changelog tetap tampil tanpa saran dari API.
+  const implemented = useQuery(implementedSuggestionsQueryOptions);
+  const suggestions = implemented.data ?? [];
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Changelog"
+        description="Perubahan di setiap versi TPS One."
+      />
+      {CHANGELOG.map((entry) => {
+        const applied = [
+          ...(entry.feedback ?? []).map((text) => ({
+            key: `feedback-${text}`,
+            text,
+          })),
+          ...suggestions
+            .filter((s) => s.implemented_version === entry.version)
+            .map((s) => ({ key: s.id, text: s.title })),
+        ];
+        return (
+          <Card key={entry.version}>
+            <CardHeader className="flex flex-row flex-wrap items-center gap-2">
+              <CardTitle>v{entry.version}</CardTitle>
+              <span className="text-muted-foreground text-xs">
+                {formatTanggal(entry.date)}
+              </span>
+              {entry.version === APP_VERSION ? (
+                <Badge variant="secondary">Versi saat ini</Badge>
+              ) : null}
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              <ul className="list-disc pl-5 text-sm">
+                {entry.changes.map((change) => (
+                  <li key={change}>{change}</li>
+                ))}
+              </ul>
+              {applied.length > 0 ? (
+                <div className="flex flex-col gap-1">
+                  <h3 className="font-medium text-muted-foreground text-xs">
+                    Saran yang diterapkan
+                  </h3>
+                  <ul className="list-disc pl-5 text-sm">
+                    {applied.map((item) => (
+                      <li key={item.key}>{item.text}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </CardContent>
+          </Card>
+        );
+      })}
+    </div>
+  );
+}

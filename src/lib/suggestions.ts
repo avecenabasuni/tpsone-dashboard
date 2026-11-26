@@ -12,3 +12,9 @@ export function suggestionsQueryOptions(status: SuggestionStatus | undefined) {
       unwrap(api.api.suggestions.$get({ query: status ? { status } : {} })),
   });
 }
+
+/** Saran yang sudah diterapkan, untuk halaman Changelog (semua login). */
+export const implementedSuggestionsQueryOptions = queryOptions({
+  queryKey: queryKeys.suggestions.implemented,
+  queryFn: () => unwrap(api.api.suggestions.implemented.$get()),
+});

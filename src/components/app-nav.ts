@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   Lightbulb,
   type LucideIcon,
+  ScrollText,
   Settings,
   User,
   Users,
@@ -20,7 +21,8 @@ export type NavItem = {
     | "/certifications"
     | "/team"
     | "/suggestions"
-    | "/settings";
+    | "/settings"
+    | "/changelog";
   label: string;
   icon: LucideIcon;
   /** Menu hanya tampil jika fungsi ini mengembalikan true. */
@@ -47,6 +49,7 @@ export const NAV_ITEMS: NavItem[] = [
     icon: Settings,
     visible: (p) => p.manageProducts || p.manageSettings,
   },
+  { to: "/changelog", label: "Changelog", icon: ScrollText },
 ];
 
 export function visibleNavItems(permissions: Permissions): NavItem[] {

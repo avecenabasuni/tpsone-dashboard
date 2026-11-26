@@ -14,6 +14,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AuthedIndexRouteImport } from './routes/_authed/index'
 import { Route as AuthedActivitiesRouteImport } from './routes/_authed/activities'
 import { Route as AuthedCertificationsRouteImport } from './routes/_authed/certifications'
+import { Route as AuthedChangelogRouteImport } from './routes/_authed/changelog'
 import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
 import { Route as AuthedFunnelRouteImport } from './routes/_authed/funnel'
 import { Route as AuthedMeRouteImport } from './routes/_authed/me'
@@ -44,6 +45,11 @@ const AuthedActivitiesRoute = AuthedActivitiesRouteImport.update({
 const AuthedCertificationsRoute = AuthedCertificationsRouteImport.update({
   id: '/certifications',
   path: '/certifications',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedChangelogRoute = AuthedChangelogRouteImport.update({
+  id: '/changelog',
+  path: '/changelog',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedDashboardRoute = AuthedDashboardRouteImport.update({
@@ -87,6 +93,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/activities': typeof AuthedActivitiesRoute
   '/certifications': typeof AuthedCertificationsRoute
+  '/changelog': typeof AuthedChangelogRoute
   '/dashboard': typeof AuthedDashboardRoute
   '/funnel': typeof AuthedFunnelRoute
   '/me': typeof AuthedMeRoute
@@ -99,6 +106,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/activities': typeof AuthedActivitiesRoute
   '/certifications': typeof AuthedCertificationsRoute
+  '/changelog': typeof AuthedChangelogRoute
   '/dashboard': typeof AuthedDashboardRoute
   '/funnel': typeof AuthedFunnelRoute
   '/me': typeof AuthedMeRoute
@@ -114,6 +122,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/_authed/activities': typeof AuthedActivitiesRoute
   '/_authed/certifications': typeof AuthedCertificationsRoute
+  '/_authed/changelog': typeof AuthedChangelogRoute
   '/_authed/dashboard': typeof AuthedDashboardRoute
   '/_authed/funnel': typeof AuthedFunnelRoute
   '/_authed/me': typeof AuthedMeRoute
@@ -130,6 +139,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/activities'
     | '/certifications'
+    | '/changelog'
     | '/dashboard'
     | '/funnel'
     | '/me'
@@ -142,6 +152,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/activities'
     | '/certifications'
+    | '/changelog'
     | '/dashboard'
     | '/funnel'
     | '/me'
@@ -156,6 +167,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/_authed/activities'
     | '/_authed/certifications'
+    | '/_authed/changelog'
     | '/_authed/dashboard'
     | '/_authed/funnel'
     | '/_authed/me'
@@ -206,6 +218,13 @@ declare module '@tanstack/react-router' {
       path: '/certifications'
       fullPath: '/certifications'
       preLoaderRoute: typeof AuthedCertificationsRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/changelog': {
+      id: '/_authed/changelog'
+      path: '/changelog'
+      fullPath: '/changelog'
+      preLoaderRoute: typeof AuthedChangelogRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/dashboard': {
@@ -263,6 +282,7 @@ declare module '@tanstack/react-router' {
 interface AuthedRouteChildren {
   AuthedActivitiesRoute: typeof AuthedActivitiesRoute
   AuthedCertificationsRoute: typeof AuthedCertificationsRoute
+  AuthedChangelogRoute: typeof AuthedChangelogRoute
   AuthedDashboardRoute: typeof AuthedDashboardRoute
   AuthedFunnelRoute: typeof AuthedFunnelRoute
   AuthedMeRoute: typeof AuthedMeRoute
@@ -276,6 +296,7 @@ interface AuthedRouteChildren {
 const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedActivitiesRoute: AuthedActivitiesRoute,
   AuthedCertificationsRoute: AuthedCertificationsRoute,
+  AuthedChangelogRoute: AuthedChangelogRoute,
   AuthedDashboardRoute: AuthedDashboardRoute,
   AuthedFunnelRoute: AuthedFunnelRoute,
   AuthedMeRoute: AuthedMeRoute,

@@ -1,5 +1,6 @@
 // Halaman Saran (Task 13.6). Hanya admin: daftar saran dari semua pengguna,
 // filter status, dan perubahan status per saran. API tetap menegakkan izin.
+import { CHANGELOG_VERSIONS } from "@shared/changelog";
 import {
   SUGGESTION_STATUS_LABELS,
   SUGGESTION_STATUSES,
@@ -8,6 +9,7 @@ import {
 import type { SuggestionView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { EmptyState } from "@/components/empty-state";
@@ -119,15 +121,20 @@ function SuggestionsPage() {
 
 function SuggestionCard({ suggestion }: { suggestion: SuggestionView }) {
   const queryClient = useQueryClient();
+  const [pickingVersion, setPickingVersion] = useState(false);
   const update = useMutation({
-    mutationFn: (status: SuggestionStatus) =>
+    mutationFn: (json: {
+      status: SuggestionStatus;
+      implemented_version?: string;
+    }) =>
       unwrap(
         api.api.suggestions[":id"].$patch({
           param: { id: suggestion.id },
-          json: { status },
+          json,
         }),
       ),
     onSuccess: async (updated) => {
+      setPickingVersion(false);
       toast.success(
         `Status diubah menjadi ${SUGGESTION_STATUS_LABELS[updated.status]}.`,
       );
@@ -148,13 +155,23 @@ function SuggestionCard({ suggestion }: { suggestion: SuggestionView }) {
           <p className="text-muted-foreground text-xs">
             {suggestion.author.full_name} ·{" "}
             {dateTimeFormat.format(new Date(suggestion.created_at))}
+            {suggestion.implemented_version
+              ? ` · diterapkan di v${suggestion.implemented_version}`
+              : null}
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Select
-            value={suggestion.status}
+            value={pickingVersion ? "implemented" : suggestion.status}
             disabled={update.isPending}
-            onValueChange={(value) => update.mutate(value as SuggestionStatus)}
+            onValueChange={(value) => {
+              if (value === "implemented") {
+                setPickingVersion(true);
+                return;
+              }
+              setPickingVersion(false);
+              update.mutate({ status: value as SuggestionStatus });
+            }}
           >
             <SelectTrigger
               aria-label={`Ubah status saran ${suggestion.title}`}
@@ -171,6 +188,33 @@ function SuggestionCard({ suggestion }: { suggestion: SuggestionView }) {
               ))}
             </SelectContent>
           </Select>
+          {pickingVersion || suggestion.status === "implemented" ? (
+            <Select
+              value={suggestion.implemented_version ?? undefined}
+              disabled={update.isPending}
+              onValueChange={(version) =>
+                update.mutate({
+                  status: "implemented",
+                  implemented_version: version,
+                })
+              }
+            >
+              <SelectTrigger
+                aria-label={`Versi diterapkan untuk ${suggestion.title}`}
+                className="w-28"
+                size="sm"
+              >
+                <SelectValue placeholder="Pilih versi" />
+              </SelectTrigger>
+              <SelectContent>
+                {CHANGELOG_VERSIONS.map((version) => (
+                  <SelectItem key={version} value={version}>
+                    v{version}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : null}
         </div>
       </CardHeader>
       <CardContent>

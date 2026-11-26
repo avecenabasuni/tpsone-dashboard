@@ -19,6 +19,7 @@ export const queryKeys = {
   },
   suggestions: {
     all: ["suggestions"] as const,
+    implemented: ["suggestions", "implemented"] as const,
     list: (status: string | undefined) =>
       ["suggestions", "list", { status }] as const,
   },
