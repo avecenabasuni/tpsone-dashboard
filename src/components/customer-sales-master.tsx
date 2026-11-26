@@ -11,9 +11,7 @@ import { QueryError } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
   DialogClose,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -201,56 +199,56 @@ function MergeDialog({
   });
 
   return (
-    <Dialog open={row !== null} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Merge {row?.name}</DialogTitle>
-          <DialogDescription>
-            Semua project milik "{row?.name}" dipindahkan ke tujuan, lalu "
-            {row?.name}" dihapus. Tindakan ini tidak dapat dibatalkan.
-            {kind === "sales"
-              ? " Merge hanya untuk sales di divisi yang sama."
-              : ""}
-          </DialogDescription>
-        </DialogHeader>
-        <FormField id="merge-target" label="Gabungkan ke">
-          {kind === "customer" ? (
-            <CustomerCombobox
-              id="merge-target"
-              value={target}
-              onChange={setTarget}
-              excludeId={row?.id}
-              allowCreate={false}
-            />
-          ) : (
-            <SalesCombobox
-              id="merge-target"
-              value={target}
-              onChange={setTarget}
-              excludeId={row?.id}
-              divisionId={row?.divisionId}
-              allowCreate={false}
-            />
-          )}
-        </FormField>
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-          >
+    <FormDialog
+      open={row !== null}
+      onOpenChange={onOpenChange}
+      dirty={target !== null}
+    >
+      <DialogHeader>
+        <DialogTitle>Merge {row?.name}</DialogTitle>
+        <DialogDescription>
+          Semua project milik "{row?.name}" dipindahkan ke tujuan, lalu "
+          {row?.name}" dihapus. Tindakan ini tidak dapat dibatalkan.
+          {kind === "sales"
+            ? " Merge hanya untuk sales di divisi yang sama."
+            : ""}
+        </DialogDescription>
+      </DialogHeader>
+      <FormField id="merge-target" label="Gabungkan ke">
+        {kind === "customer" ? (
+          <CustomerCombobox
+            id="merge-target"
+            value={target}
+            onChange={setTarget}
+            excludeId={row?.id}
+            allowCreate={false}
+          />
+        ) : (
+          <SalesCombobox
+            id="merge-target"
+            value={target}
+            onChange={setTarget}
+            excludeId={row?.id}
+            divisionId={row?.divisionId}
+            allowCreate={false}
+          />
+        )}
+      </FormField>
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button type="button" variant="outline">
             Batal
           </Button>
-          <Button
-            variant="destructive"
-            disabled={!target || mutation.isPending}
-            onClick={() => mutation.mutate()}
-          >
-            {mutation.isPending ? "Memproses..." : "Merge"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </DialogClose>
+        <Button
+          variant="destructive"
+          disabled={!target || mutation.isPending}
+          onClick={() => mutation.mutate()}
+        >
+          {mutation.isPending ? "Memproses..." : "Merge"}
+        </Button>
+      </DialogFooter>
+    </FormDialog>
   );
 }
 

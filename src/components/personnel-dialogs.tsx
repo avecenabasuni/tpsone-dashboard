@@ -15,9 +15,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
-  Dialog,
   DialogClose,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -484,65 +482,71 @@ export function PersonnelProductsDialog({
   const activeIds = new Set(products.filter((p) => p.active).map((p) => p.id));
   const activeSelected = selected.filter((id) => activeIds.has(id)).length;
   const staffWithoutProduct = person?.role === "staff" && activeSelected === 0;
+  // Dibandingkan sebagai set: urutan centang tidak dianggap perubahan.
+  const initialIds = new Set(person?.product_ids ?? []);
+  const selectedIds = new Set(selected);
+  const dirty =
+    selectedIds.size !== initialIds.size ||
+    [...selectedIds].some((id) => !initialIds.has(id));
 
   return (
-    <Dialog open={person !== null} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Atur produk {person?.short_name}</DialogTitle>
-          <DialogDescription>
-            {person?.role === "staff"
-              ? STAFF_PRODUCT_MESSAGE
-              : "Manager boleh tanpa produk."}
-          </DialogDescription>
-        </DialogHeader>
-        {activeIds.size === 0 && selected.length === 0 ? (
-          <Alert>
-            <AlertDescription>
-              Belum ada produk aktif.{" "}
-              {canManageProducts ? (
-                <Link
-                  to="/settings"
-                  search={{ tab: "products" }}
-                  className="underline"
-                >
-                  Tambahkan produk di Settings &gt; Master Data
-                </Link>
-              ) : null}
-            </AlertDescription>
-          </Alert>
-        ) : (
-          <ProductChecklist
-            idPrefix="pp-product"
-            products={products}
-            value={selected}
-            onChange={(next) => {
-              setSelected(next);
-              setFieldError(null);
-            }}
-          />
-        )}
-        {fieldError || staffWithoutProduct ? (
-          <p className="text-destructive text-xs" role="alert">
-            {fieldError ?? STAFF_PRODUCT_MESSAGE}
-          </p>
-        ) : null}
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-          >
+    <FormDialog
+      open={person !== null}
+      onOpenChange={onOpenChange}
+      dirty={dirty}
+    >
+      <DialogHeader>
+        <DialogTitle>Atur produk {person?.short_name}</DialogTitle>
+        <DialogDescription>
+          {person?.role === "staff"
+            ? STAFF_PRODUCT_MESSAGE
+            : "Manager boleh tanpa produk."}
+        </DialogDescription>
+      </DialogHeader>
+      {activeIds.size === 0 && selected.length === 0 ? (
+        <Alert>
+          <AlertDescription>
+            Belum ada produk aktif.{" "}
+            {canManageProducts ? (
+              <Link
+                to="/settings"
+                search={{ tab: "products" }}
+                className="underline"
+              >
+                Tambahkan produk di Settings &gt; Master Data
+              </Link>
+            ) : null}
+          </AlertDescription>
+        </Alert>
+      ) : (
+        <ProductChecklist
+          idPrefix="pp-product"
+          products={products}
+          value={selected}
+          onChange={(next) => {
+            setSelected(next);
+            setFieldError(null);
+          }}
+        />
+      )}
+      {fieldError || staffWithoutProduct ? (
+        <p className="text-destructive text-xs" role="alert">
+          {fieldError ?? STAFF_PRODUCT_MESSAGE}
+        </p>
+      ) : null}
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button type="button" variant="outline">
             Batal
           </Button>
-          <Button
-            disabled={mutation.isPending || staffWithoutProduct}
-            onClick={() => mutation.mutate(selected)}
-          >
-            {mutation.isPending ? "Menyimpan..." : "Simpan"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </DialogClose>
+        <Button
+          disabled={mutation.isPending || staffWithoutProduct}
+          onClick={() => mutation.mutate(selected)}
+        >
+          {mutation.isPending ? "Menyimpan..." : "Simpan"}
+        </Button>
+      </DialogFooter>
+    </FormDialog>
   );
 }
