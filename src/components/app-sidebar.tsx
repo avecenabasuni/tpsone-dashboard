@@ -37,10 +37,10 @@ export function AppSidebar({ permissions }: { permissions: Permissions }) {
             <SidebarMenuItem>
               <SidebarMenuButton size="lg" asChild>
                 <Link to="/">
-                  <div className="flex size-8 items-center justify-center rounded-md bg-primary font-semibold text-primary-foreground text-xs">
+                  <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary font-semibold text-primary-foreground text-xs">
                     TPS
                   </div>
-                  <div className="flex flex-col leading-tight">
+                  <div className="flex flex-col leading-tight group-data-[collapsible=icon]:hidden">
                     <span className="font-semibold">TPS One</span>
                     <span className="text-muted-foreground text-xs">Berca</span>
                   </div>
