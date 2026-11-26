@@ -9,7 +9,7 @@ import {
 import type { SuggestionView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { EmptyState } from "@/components/empty-state";
@@ -122,6 +122,13 @@ function SuggestionsPage() {
 function SuggestionCard({ suggestion }: { suggestion: SuggestionView }) {
   const queryClient = useQueryClient();
   const [pickingVersion, setPickingVersion] = useState(false);
+  // Versi terpilih selalu controlled; "" berarti belum dipilih (placeholder).
+  const [version, setVersion] = useState<string>(
+    suggestion.implemented_version ?? "",
+  );
+  useEffect(() => {
+    setVersion(suggestion.implemented_version ?? "");
+  }, [suggestion.implemented_version]);
   const update = useMutation({
     mutationFn: (json: {
       status: SuggestionStatus;
@@ -142,7 +149,10 @@ function SuggestionCard({ suggestion }: { suggestion: SuggestionView }) {
         queryKey: queryKeys.suggestions.all,
       });
     },
-    onError: toastApiError,
+    onError: (error) => {
+      setVersion(suggestion.implemented_version ?? "");
+      toastApiError(error);
+    },
   });
 
   return (
@@ -190,14 +200,15 @@ function SuggestionCard({ suggestion }: { suggestion: SuggestionView }) {
           </Select>
           {pickingVersion || suggestion.status === "implemented" ? (
             <Select
-              value={suggestion.implemented_version ?? undefined}
+              value={version}
               disabled={update.isPending}
-              onValueChange={(version) =>
+              onValueChange={(next) => {
+                setVersion(next);
                 update.mutate({
                   status: "implemented",
-                  implemented_version: version,
-                })
-              }
+                  implemented_version: next,
+                });
+              }}
             >
               <SelectTrigger
                 aria-label={`Versi diterapkan untuk ${suggestion.title}`}
