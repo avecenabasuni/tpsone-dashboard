@@ -18,10 +18,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { FormDialog } from "@/components/form-dialog";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
+  DialogClose,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -215,170 +215,55 @@ export function CertFormDialog({
   });
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>
-            {certification
-              ? "Edit training atau sertifikasi"
-              : "Tambah training atau sertifikasi"}
-          </DialogTitle>
-          <DialogDescription>
-            Masa berlaku (expiry) boleh dikosongkan.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          id="cert-form"
-          className="grid gap-4 sm:grid-cols-2"
-          onSubmit={handleSubmit((values) => mutation.mutate(values))}
-        >
-          {certification ? (
-            // TPS tidak bisa dipindah lewat edit (PATCH tidak menerima personnel_id).
-            <div className="flex flex-col gap-1.5 sm:col-span-2">
-              <span className="font-medium text-sm">TPS</span>
-              <p className="text-sm">{certification.personnel.full_name}</p>
-            </div>
-          ) : canPickPersonnel ? (
-            <FormField
-              id="cf-personnel"
-              label="TPS"
-              error={errors.personnel_id?.message}
-              className="sm:col-span-2"
-            >
-              <Controller
-                control={control}
-                name="personnel_id"
-                render={({ field }) => (
-                  <Select
-                    value={field.value || NONE}
-                    onValueChange={field.onChange}
-                  >
-                    <SelectTrigger id="cf-personnel" className="w-full">
-                      <SelectValue placeholder="Pilih personnel" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(personnel.data ?? []).map((person) => (
-                        <SelectItem key={person.id} value={person.id}>
-                          {person.full_name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </FormField>
-          ) : null}
-
-          <FormField id="cf-kind" label="Tipe" error={errors.kind?.message}>
-            <Controller
-              control={control}
-              name="kind"
-              render={({ field }) => (
-                <Select
-                  value={field.value}
-                  onValueChange={(next) => {
-                    field.onChange(next);
-                    const allowed: readonly string[] =
-                      next === "training"
-                        ? TRAINING_STATUSES
-                        : CERTIFICATION_ONLY_STATUSES;
-                    if (!allowed.includes(watch("status"))) {
-                      setValue("status", allowed[0] ?? "planned");
-                    }
-                  }}
-                >
-                  <SelectTrigger id="cf-kind" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CERTIFICATION_KINDS.map((item) => (
-                      <SelectItem key={item} value={item}>
-                        {KIND_LABELS[item]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-          </FormField>
-
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      dirty={form.formState.isDirty}
+      className="max-h-[90svh] overflow-y-auto sm:max-w-xl"
+    >
+      <DialogHeader>
+        <DialogTitle>
+          {certification
+            ? "Edit training atau sertifikasi"
+            : "Tambah training atau sertifikasi"}
+        </DialogTitle>
+        <DialogDescription>
+          Masa berlaku (expiry) boleh dikosongkan.
+        </DialogDescription>
+      </DialogHeader>
+      <form
+        id="cert-form"
+        className="grid gap-4 sm:grid-cols-2"
+        onSubmit={handleSubmit((values) => mutation.mutate(values))}
+      >
+        {certification ? (
+          // TPS tidak bisa dipindah lewat edit (PATCH tidak menerima personnel_id).
+          <div className="flex flex-col gap-1.5 sm:col-span-2">
+            <span className="font-medium text-sm">TPS</span>
+            <p className="text-sm">{certification.personnel.full_name}</p>
+          </div>
+        ) : canPickPersonnel ? (
           <FormField
-            id="cf-status"
-            label="Status"
-            error={errors.status?.message}
-          >
-            <Controller
-              control={control}
-              name="status"
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger id="cf-status" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {statusOptions.map((item) => (
-                      <SelectItem key={item} value={item}>
-                        {STATUS_LABELS[item]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-          </FormField>
-
-          <FormField
-            id="cf-name"
-            label="Nama"
-            error={errors.name?.message}
+            id="cf-personnel"
+            label="TPS"
+            error={errors.personnel_id?.message}
             className="sm:col-span-2"
           >
-            <Input id="cf-name" {...register("name")} />
-          </FormField>
-
-          <FormField
-            id="cf-issuer"
-            label="Penerbit"
-            error={errors.issuer?.message}
-          >
             <Controller
               control={control}
-              name="issuer"
-              render={({ field }) => (
-                <IssuerCombobox
-                  id="cf-issuer"
-                  value={field.value}
-                  onChange={field.onChange}
-                  options={issuers.data ?? []}
-                  invalid={errors.issuer !== undefined}
-                />
-              )}
-            />
-          </FormField>
-
-          <FormField
-            id="cf-product"
-            label="Produk (opsional)"
-            error={errors.product_id?.message}
-          >
-            <Controller
-              control={control}
-              name="product_id"
+              name="personnel_id"
               render={({ field }) => (
                 <Select
                   value={field.value || NONE}
-                  onValueChange={(next) =>
-                    field.onChange(next === NONE ? "" : next)
-                  }
+                  onValueChange={field.onChange}
                 >
-                  <SelectTrigger id="cf-product" className="w-full">
-                    <SelectValue />
+                  <SelectTrigger id="cf-personnel" className="w-full">
+                    <SelectValue placeholder="Pilih personnel" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={NONE}>Tanpa produk</SelectItem>
-                    {(products.data ?? []).map((product) => (
-                      <SelectItem key={product.id} value={product.id}>
-                        {product.name}
+                    {(personnel.data ?? []).map((person) => (
+                      <SelectItem key={person.id} value={person.id}>
+                        {person.full_name}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -386,37 +271,149 @@ export function CertFormDialog({
               )}
             />
           </FormField>
+        ) : null}
 
-          <FormField id="cf-date" label="Tanggal" error={errors.date?.message}>
-            <Input
-              id="cf-date"
-              type="date"
-              max={todayJakarta()}
-              {...register("date")}
-            />
-          </FormField>
+        <FormField id="cf-kind" label="Tipe" error={errors.kind?.message}>
+          <Controller
+            control={control}
+            name="kind"
+            render={({ field }) => (
+              <Select
+                value={field.value}
+                onValueChange={(next) => {
+                  field.onChange(next);
+                  const allowed: readonly string[] =
+                    next === "training"
+                      ? TRAINING_STATUSES
+                      : CERTIFICATION_ONLY_STATUSES;
+                  if (!allowed.includes(watch("status"))) {
+                    setValue("status", allowed[0] ?? "planned");
+                  }
+                }}
+              >
+                <SelectTrigger id="cf-kind" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {CERTIFICATION_KINDS.map((item) => (
+                    <SelectItem key={item} value={item}>
+                      {KIND_LABELS[item]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          />
+        </FormField>
 
-          <FormField
-            id="cf-expiry"
-            label="Expiry (opsional)"
-            error={errors.expiry?.message}
-          >
-            <Input id="cf-expiry" type="date" {...register("expiry")} />
-          </FormField>
-        </form>
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-          >
+        <FormField id="cf-status" label="Status" error={errors.status?.message}>
+          <Controller
+            control={control}
+            name="status"
+            render={({ field }) => (
+              <Select value={field.value} onValueChange={field.onChange}>
+                <SelectTrigger id="cf-status" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {statusOptions.map((item) => (
+                    <SelectItem key={item} value={item}>
+                      {STATUS_LABELS[item]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          />
+        </FormField>
+
+        <FormField
+          id="cf-name"
+          label="Nama"
+          error={errors.name?.message}
+          className="sm:col-span-2"
+        >
+          <Input id="cf-name" {...register("name")} />
+        </FormField>
+
+        <FormField
+          id="cf-issuer"
+          label="Penerbit"
+          error={errors.issuer?.message}
+        >
+          <Controller
+            control={control}
+            name="issuer"
+            render={({ field }) => (
+              <IssuerCombobox
+                id="cf-issuer"
+                value={field.value}
+                onChange={field.onChange}
+                options={issuers.data ?? []}
+                invalid={errors.issuer !== undefined}
+              />
+            )}
+          />
+        </FormField>
+
+        <FormField
+          id="cf-product"
+          label="Produk (opsional)"
+          error={errors.product_id?.message}
+        >
+          <Controller
+            control={control}
+            name="product_id"
+            render={({ field }) => (
+              <Select
+                value={field.value || NONE}
+                onValueChange={(next) =>
+                  field.onChange(next === NONE ? "" : next)
+                }
+              >
+                <SelectTrigger id="cf-product" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Tanpa produk</SelectItem>
+                  {(products.data ?? []).map((product) => (
+                    <SelectItem key={product.id} value={product.id}>
+                      {product.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          />
+        </FormField>
+
+        <FormField id="cf-date" label="Tanggal" error={errors.date?.message}>
+          <Input
+            id="cf-date"
+            type="date"
+            max={todayJakarta()}
+            {...register("date")}
+          />
+        </FormField>
+
+        <FormField
+          id="cf-expiry"
+          label="Expiry (opsional)"
+          error={errors.expiry?.message}
+        >
+          <Input id="cf-expiry" type="date" {...register("expiry")} />
+        </FormField>
+      </form>
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button type="button" variant="outline">
             Batal
           </Button>
-          <Button type="submit" form="cert-form" disabled={mutation.isPending}>
-            {mutation.isPending ? "Menyimpan..." : "Simpan"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </DialogClose>
+        <Button type="submit" form="cert-form" disabled={mutation.isPending}>
+          {mutation.isPending ? "Menyimpan..." : "Simpan"}
+        </Button>
+      </DialogFooter>
+    </FormDialog>
   );
 }

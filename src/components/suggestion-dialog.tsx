@@ -10,10 +10,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { FormDialog } from "@/components/form-dialog";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
+  DialogClose,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -63,64 +63,64 @@ export function SuggestionDialog({
   });
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Kirim saran</DialogTitle>
-          <DialogDescription>
-            Saran tentang aplikasi atau cara kerja tim. Saran dibaca oleh admin.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          id="suggestion-form"
-          className="flex flex-col gap-4"
-          onSubmit={handleSubmit((values) => mutation.mutate(values))}
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      dirty={form.formState.isDirty}
+    >
+      <DialogHeader>
+        <DialogTitle>Kirim saran</DialogTitle>
+        <DialogDescription>
+          Saran tentang aplikasi atau cara kerja tim. Saran dibaca oleh admin.
+        </DialogDescription>
+      </DialogHeader>
+      <form
+        id="suggestion-form"
+        className="flex flex-col gap-4"
+        onSubmit={handleSubmit((values) => mutation.mutate(values))}
+      >
+        <FormField
+          id="suggestion-title"
+          label="Judul"
+          error={errors.title?.message}
         >
-          <FormField
+          <Input
             id="suggestion-title"
-            label="Judul"
-            error={errors.title?.message}
-          >
-            <Input
-              id="suggestion-title"
-              placeholder="Contoh: Tambah ekspor laporan ke Excel"
-              autoFocus
-              {...register("title")}
-            />
-          </FormField>
-          <FormField
+            placeholder="Contoh: Tambah ekspor laporan ke Excel"
+            autoFocus
+            {...register("title")}
+          />
+        </FormField>
+        <FormField
+          id="suggestion-body"
+          label="Isi"
+          error={errors.body?.message}
+        >
+          <Textarea
             id="suggestion-body"
-            label="Isi"
-            error={errors.body?.message}
-          >
-            <Textarea
-              id="suggestion-body"
-              rows={6}
-              placeholder="Jelaskan sarannya dan kenapa itu membantu."
-              {...register("body")}
-            />
-          </FormField>
-          <p className="-mt-2 text-right text-muted-foreground text-xs tabular-nums">
-            {bodyLength}/{SUGGESTION_BODY_MAX}
-          </p>
-        </form>
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-          >
+            rows={6}
+            placeholder="Jelaskan sarannya dan kenapa itu membantu."
+            {...register("body")}
+          />
+        </FormField>
+        <p className="-mt-2 text-right text-muted-foreground text-xs tabular-nums">
+          {bodyLength}/{SUGGESTION_BODY_MAX}
+        </p>
+      </form>
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button type="button" variant="outline">
             Batal
           </Button>
-          <Button
-            type="submit"
-            form="suggestion-form"
-            disabled={mutation.isPending}
-          >
-            {mutation.isPending ? "Mengirim..." : "Kirim"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </DialogClose>
+        <Button
+          type="submit"
+          form="suggestion-form"
+          disabled={mutation.isPending}
+        >
+          {mutation.isPending ? "Mengirim..." : "Kirim"}
+        </Button>
+      </DialogFooter>
+    </FormDialog>
   );
 }

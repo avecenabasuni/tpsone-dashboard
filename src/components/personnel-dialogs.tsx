@@ -10,11 +10,13 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { FormDialog } from "@/components/form-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -128,143 +130,142 @@ export function PersonnelCreateDialog({
   const noProducts = products.length === 0;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Tambah personnel</DialogTitle>
-          <DialogDescription>
-            Hanya email @berca.co.id yang terdaftar di sini yang bisa login.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          id="personnel-create-form"
-          className="grid gap-4 sm:grid-cols-2"
-          onSubmit={handleSubmit((values) => mutation.mutate(values))}
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      dirty={form.formState.isDirty}
+      className="sm:max-w-lg"
+    >
+      <DialogHeader>
+        <DialogTitle>Tambah personnel</DialogTitle>
+        <DialogDescription>
+          Hanya email @berca.co.id yang terdaftar di sini yang bisa login.
+        </DialogDescription>
+      </DialogHeader>
+      <form
+        id="personnel-create-form"
+        className="grid gap-4 sm:grid-cols-2"
+        onSubmit={handleSubmit((values) => mutation.mutate(values))}
+      >
+        <FormField
+          id="pc-full-name"
+          label="Nama lengkap"
+          error={errors.full_name?.message}
         >
-          <FormField
-            id="pc-full-name"
-            label="Nama lengkap"
-            error={errors.full_name?.message}
-          >
-            <Input id="pc-full-name" autoFocus {...register("full_name")} />
-          </FormField>
-          <FormField
-            id="pc-short-name"
-            label="Nama panggilan"
-            error={errors.short_name?.message}
-          >
-            <Input id="pc-short-name" {...register("short_name")} />
-          </FormField>
-          <FormField
+          <Input id="pc-full-name" autoFocus {...register("full_name")} />
+        </FormField>
+        <FormField
+          id="pc-short-name"
+          label="Nama panggilan"
+          error={errors.short_name?.message}
+        >
+          <Input id="pc-short-name" {...register("short_name")} />
+        </FormField>
+        <FormField
+          id="pc-email"
+          label="Email"
+          error={errors.email?.message}
+          className="sm:col-span-2"
+        >
+          <Input
             id="pc-email"
-            label="Email"
-            error={errors.email?.message}
-            className="sm:col-span-2"
-          >
-            <Input
-              id="pc-email"
-              type="email"
-              placeholder="nama@berca.co.id"
-              {...register("email")}
-            />
-          </FormField>
-          <FormField
-            id="pc-title"
-            label="Jabatan (opsional)"
-            error={errors.title?.message}
-          >
-            <Input id="pc-title" {...register("title")} />
-          </FormField>
-          <FormField id="pc-role" label="Role" error={errors.role?.message}>
+            type="email"
+            placeholder="nama@berca.co.id"
+            {...register("email")}
+          />
+        </FormField>
+        <FormField
+          id="pc-title"
+          label="Jabatan (opsional)"
+          error={errors.title?.message}
+        >
+          <Input id="pc-title" {...register("title")} />
+        </FormField>
+        <FormField id="pc-role" label="Role" error={errors.role?.message}>
+          <Controller
+            control={control}
+            name="role"
+            render={({ field }) => (
+              <RoleSelect
+                id="pc-role"
+                value={field.value}
+                onChange={field.onChange}
+              />
+            )}
+          />
+        </FormField>
+        <div className="flex items-center gap-2 sm:col-span-2">
+          <Controller
+            control={control}
+            name="is_admin"
+            render={({ field }) => (
+              <Checkbox
+                id="pc-is-admin"
+                checked={field.value === true}
+                onCheckedChange={(checked) => field.onChange(checked === true)}
+              />
+            )}
+          />
+          <Label htmlFor="pc-is-admin" className="font-normal">
+            Admin aplikasi (kelola user, master data, dan settings)
+          </Label>
+        </div>
+        <FormField
+          label={
+            role === "staff" ? "Produk yang dipegang" : "Produk (opsional)"
+          }
+          error={errors.product_ids?.message}
+          className="sm:col-span-2"
+        >
+          {noProducts ? (
+            <Alert>
+              <AlertDescription>
+                {role === "staff" ? `${STAFF_PRODUCT_MESSAGE} ` : ""}
+                Belum ada produk aktif.{" "}
+                {canManageProducts ? (
+                  <Link
+                    to="/settings"
+                    search={{ tab: "products" }}
+                    className="underline"
+                  >
+                    Tambahkan produk di Settings &gt; Master Data
+                  </Link>
+                ) : (
+                  "Minta manager menambahkan produk di Settings > Master Data."
+                )}
+              </AlertDescription>
+            </Alert>
+          ) : (
             <Controller
               control={control}
-              name="role"
+              name="product_ids"
               render={({ field }) => (
-                <RoleSelect
-                  id="pc-role"
-                  value={field.value}
+                <ProductChecklist
+                  idPrefix="pc-product"
+                  products={products}
+                  value={field.value ?? []}
                   onChange={field.onChange}
                 />
               )}
             />
-          </FormField>
-          <div className="flex items-center gap-2 sm:col-span-2">
-            <Controller
-              control={control}
-              name="is_admin"
-              render={({ field }) => (
-                <Checkbox
-                  id="pc-is-admin"
-                  checked={field.value === true}
-                  onCheckedChange={(checked) =>
-                    field.onChange(checked === true)
-                  }
-                />
-              )}
-            />
-            <Label htmlFor="pc-is-admin" className="font-normal">
-              Admin aplikasi (kelola user, master data, dan settings)
-            </Label>
-          </div>
-          <FormField
-            label={
-              role === "staff" ? "Produk yang dipegang" : "Produk (opsional)"
-            }
-            error={errors.product_ids?.message}
-            className="sm:col-span-2"
-          >
-            {noProducts ? (
-              <Alert>
-                <AlertDescription>
-                  {role === "staff" ? `${STAFF_PRODUCT_MESSAGE} ` : ""}
-                  Belum ada produk aktif.{" "}
-                  {canManageProducts ? (
-                    <Link
-                      to="/settings"
-                      search={{ tab: "products" }}
-                      className="underline"
-                    >
-                      Tambahkan produk di Settings &gt; Master Data
-                    </Link>
-                  ) : (
-                    "Minta manager menambahkan produk di Settings > Master Data."
-                  )}
-                </AlertDescription>
-              </Alert>
-            ) : (
-              <Controller
-                control={control}
-                name="product_ids"
-                render={({ field }) => (
-                  <ProductChecklist
-                    idPrefix="pc-product"
-                    products={products}
-                    value={field.value ?? []}
-                    onChange={field.onChange}
-                  />
-                )}
-              />
-            )}
-          </FormField>
-        </form>
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-          >
+          )}
+        </FormField>
+      </form>
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button type="button" variant="outline">
             Batal
           </Button>
-          <Button
-            type="submit"
-            form="personnel-create-form"
-            disabled={mutation.isPending || (role === "staff" && noProducts)}
-          >
-            {mutation.isPending ? "Menyimpan..." : "Simpan"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </DialogClose>
+        <Button
+          type="submit"
+          form="personnel-create-form"
+          disabled={mutation.isPending || (role === "staff" && noProducts)}
+        >
+          {mutation.isPending ? "Menyimpan..." : "Simpan"}
+        </Button>
+      </DialogFooter>
+    </FormDialog>
   );
 }
 
@@ -330,107 +331,106 @@ export function PersonnelEditDialog({
   });
 
   return (
-    <Dialog open={person !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Edit personnel</DialogTitle>
-          <DialogDescription>
-            Penugasan produk diatur lewat aksi "Atur produk".
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          id="personnel-edit-form"
-          className="grid gap-4 sm:grid-cols-2"
-          onSubmit={handleSubmit((values) => mutation.mutate(values))}
+    <FormDialog
+      open={person !== null}
+      onOpenChange={onOpenChange}
+      dirty={form.formState.isDirty}
+      className="sm:max-w-lg"
+    >
+      <DialogHeader>
+        <DialogTitle>Edit personnel</DialogTitle>
+        <DialogDescription>
+          Penugasan produk diatur lewat aksi "Atur produk".
+        </DialogDescription>
+      </DialogHeader>
+      <form
+        id="personnel-edit-form"
+        className="grid gap-4 sm:grid-cols-2"
+        onSubmit={handleSubmit((values) => mutation.mutate(values))}
+      >
+        <FormField
+          id="pe-full-name"
+          label="Nama lengkap"
+          error={errors.full_name?.message}
         >
-          <FormField
-            id="pe-full-name"
-            label="Nama lengkap"
-            error={errors.full_name?.message}
-          >
-            <Input id="pe-full-name" {...register("full_name")} />
-          </FormField>
-          <FormField
-            id="pe-short-name"
-            label="Nama panggilan"
-            error={errors.short_name?.message}
-          >
-            <Input id="pe-short-name" {...register("short_name")} />
-          </FormField>
-          <FormField
+          <Input id="pe-full-name" {...register("full_name")} />
+        </FormField>
+        <FormField
+          id="pe-short-name"
+          label="Nama panggilan"
+          error={errors.short_name?.message}
+        >
+          <Input id="pe-short-name" {...register("short_name")} />
+        </FormField>
+        <FormField
+          id="pe-email"
+          label="Email"
+          error={errors.email?.message}
+          hint={
+            linked
+              ? "Email terkunci karena akun sudah tertaut ke login."
+              : undefined
+          }
+          className="sm:col-span-2"
+        >
+          <Input
             id="pe-email"
-            label="Email"
-            error={errors.email?.message}
-            hint={
-              linked
-                ? "Email terkunci karena akun sudah tertaut ke login."
-                : undefined
-            }
-            className="sm:col-span-2"
-          >
-            <Input
-              id="pe-email"
-              type="email"
-              {...register("email", { disabled: linked })}
-            />
-          </FormField>
-          <FormField
-            id="pe-title"
-            label="Jabatan (opsional)"
-            error={errors.title?.message}
-          >
-            <Input id="pe-title" {...register("title")} />
-          </FormField>
-          <FormField id="pe-role" label="Role" error={errors.role?.message}>
-            <Controller
-              control={control}
-              name="role"
-              render={({ field }) => (
-                <RoleSelect
-                  id="pe-role"
-                  value={field.value}
-                  onChange={field.onChange}
-                />
-              )}
-            />
-          </FormField>
-          <div className="flex items-center gap-2 sm:col-span-2">
-            <Controller
-              control={control}
-              name="is_admin"
-              render={({ field }) => (
-                <Checkbox
-                  id="pe-is-admin"
-                  checked={field.value === true}
-                  onCheckedChange={(checked) =>
-                    field.onChange(checked === true)
-                  }
-                />
-              )}
-            />
-            <Label htmlFor="pe-is-admin" className="font-normal">
-              Admin aplikasi
-            </Label>
-          </div>
-        </form>
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-          >
+            type="email"
+            {...register("email", { disabled: linked })}
+          />
+        </FormField>
+        <FormField
+          id="pe-title"
+          label="Jabatan (opsional)"
+          error={errors.title?.message}
+        >
+          <Input id="pe-title" {...register("title")} />
+        </FormField>
+        <FormField id="pe-role" label="Role" error={errors.role?.message}>
+          <Controller
+            control={control}
+            name="role"
+            render={({ field }) => (
+              <RoleSelect
+                id="pe-role"
+                value={field.value}
+                onChange={field.onChange}
+              />
+            )}
+          />
+        </FormField>
+        <div className="flex items-center gap-2 sm:col-span-2">
+          <Controller
+            control={control}
+            name="is_admin"
+            render={({ field }) => (
+              <Checkbox
+                id="pe-is-admin"
+                checked={field.value === true}
+                onCheckedChange={(checked) => field.onChange(checked === true)}
+              />
+            )}
+          />
+          <Label htmlFor="pe-is-admin" className="font-normal">
+            Admin aplikasi
+          </Label>
+        </div>
+      </form>
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button type="button" variant="outline">
             Batal
           </Button>
-          <Button
-            type="submit"
-            form="personnel-edit-form"
-            disabled={mutation.isPending}
-          >
-            {mutation.isPending ? "Menyimpan..." : "Simpan"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </DialogClose>
+        <Button
+          type="submit"
+          form="personnel-edit-form"
+          disabled={mutation.isPending}
+        >
+          {mutation.isPending ? "Menyimpan..." : "Simpan"}
+        </Button>
+      </DialogFooter>
+    </FormDialog>
   );
 }
 

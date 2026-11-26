@@ -3,7 +3,7 @@ import { todayJakarta } from "@shared/dates";
 import type { ActivityCreateInput } from "@shared/schemas/activity";
 import { isoDateSchema } from "@shared/schemas/common";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -51,7 +51,13 @@ type FormValues = z.infer<typeof formSchema>;
  * project. Tipe dipilih atau ditambah lewat combobox. Manager dan admin
  * memilih personnel. Staff selalu mencatat atas namanya sendiri di server.
  */
-export function ActivityQuickAdd({ onDone }: { onDone?: () => void }) {
+export function ActivityQuickAdd({
+  onDone,
+  onDirtyChange,
+}: {
+  onDone?: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
+}) {
   const queryClient = useQueryClient();
   const me = useQuery(meQueryOptions);
   const canPickPersonnel = me.data?.permissions.manageAllRecords ?? false;
@@ -80,6 +86,10 @@ export function ActivityQuickAdd({ onDone }: { onDone?: () => void }) {
     setValue,
     formState: { errors, isSubmitted },
   } = form;
+
+  useEffect(() => {
+    onDirtyChange?.(form.formState.isDirty);
+  }, [form.formState.isDirty, onDirtyChange]);
 
   const create = useMutation({
     mutationFn: (payload: ActivityCreateInput) =>
@@ -156,6 +166,7 @@ export function ActivityQuickAdd({ onDone }: { onDone?: () => void }) {
             onChange={(option) => {
               setType(option);
               setValue("type_id", option?.id ?? "", {
+                shouldDirty: true,
                 shouldValidate: isSubmitted,
               });
             }}

@@ -6,12 +6,12 @@ import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { FormDialog } from "@/components/form-dialog";
 import { QueryError } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
+  DialogClose,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -81,59 +81,49 @@ function DivisionDialog({
   });
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {division ? "Edit divisi" : "Tambah divisi"}
-          </DialogTitle>
-          <DialogDescription>
-            Divisi sales dipakai untuk sales dan project.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          id="division-form"
-          className="flex flex-col gap-4"
-          onSubmit={handleSubmit((values) => mutation.mutate(values))}
-        >
-          <FormField
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      dirty={form.formState.isDirty}
+    >
+      <DialogHeader>
+        <DialogTitle>{division ? "Edit divisi" : "Tambah divisi"}</DialogTitle>
+        <DialogDescription>
+          Divisi sales dipakai untuk sales dan project.
+        </DialogDescription>
+      </DialogHeader>
+      <form
+        id="division-form"
+        className="flex flex-col gap-4"
+        onSubmit={handleSubmit((values) => mutation.mutate(values))}
+      >
+        <FormField id="division-code" label="Kode" error={errors.code?.message}>
+          <Input
             id="division-code"
-            label="Kode"
-            error={errors.code?.message}
-          >
-            <Input
-              id="division-code"
-              placeholder="Contoh: ERI"
-              autoFocus
-              {...register("code")}
-            />
-          </FormField>
-          <FormField
-            id="division-name"
-            label="Nama"
-            error={errors.name?.message}
-          >
-            <Input id="division-name" {...register("name")} />
-          </FormField>
-        </form>
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-          >
+            placeholder="Contoh: ERI"
+            autoFocus
+            {...register("code")}
+          />
+        </FormField>
+        <FormField id="division-name" label="Nama" error={errors.name?.message}>
+          <Input id="division-name" {...register("name")} />
+        </FormField>
+      </form>
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button type="button" variant="outline">
             Batal
           </Button>
-          <Button
-            type="submit"
-            form="division-form"
-            disabled={mutation.isPending}
-          >
-            {mutation.isPending ? "Menyimpan..." : "Simpan"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </DialogClose>
+        <Button
+          type="submit"
+          form="division-form"
+          disabled={mutation.isPending}
+        >
+          {mutation.isPending ? "Menyimpan..." : "Simpan"}
+        </Button>
+      </DialogFooter>
+    </FormDialog>
   );
 }
 

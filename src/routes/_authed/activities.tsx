@@ -12,12 +12,11 @@ import {
 } from "@/components/activity-edit-dialog";
 import { ActivityQuickAdd } from "@/components/activity-quick-add";
 import { EmptyState } from "@/components/empty-state";
+import { FormDialog } from "@/components/form-dialog";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -64,6 +63,7 @@ function ActivitiesPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [quickAddDirty, setQuickAddDirty] = useState(false);
   const [editing, setEditing] = useState<ActivityView | null>(null);
   const [deleting, setDeleting] = useState<ActivityView | null>(null);
 
@@ -247,18 +247,24 @@ function ActivitiesPage() {
         />
       ) : null}
 
-      <Dialog open={quickAddOpen} onOpenChange={setQuickAddOpen}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Catat aktivitas</DialogTitle>
-            <DialogDescription>
-              Catat pekerjaan di luar funnel, misalnya extra miles atau out of
-              scope. Tercatat atas nama Anda, atau personnel yang Anda pilih.
-            </DialogDescription>
-          </DialogHeader>
-          <ActivityQuickAdd onDone={() => setQuickAddOpen(false)} />
-        </DialogContent>
-      </Dialog>
+      <FormDialog
+        open={quickAddOpen}
+        onOpenChange={setQuickAddOpen}
+        dirty={quickAddDirty}
+        className="sm:max-w-lg"
+      >
+        <DialogHeader>
+          <DialogTitle>Catat aktivitas</DialogTitle>
+          <DialogDescription>
+            Catat pekerjaan di luar funnel, misalnya extra miles atau out of
+            scope. Tercatat atas nama Anda, atau personnel yang Anda pilih.
+          </DialogDescription>
+        </DialogHeader>
+        <ActivityQuickAdd
+          onDone={() => setQuickAddOpen(false)}
+          onDirtyChange={setQuickAddDirty}
+        />
+      </FormDialog>
 
       {editing ? (
         <ActivityEditDialog

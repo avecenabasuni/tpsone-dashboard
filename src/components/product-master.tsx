@@ -9,12 +9,12 @@ import { MoreHorizontal, Package, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { FormDialog } from "@/components/form-dialog";
 import { QueryError } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
+  DialogClose,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -99,74 +99,65 @@ function ProductDialog({
   const color = watch("color") ?? DEFAULT_PRODUCT_COLOR;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{product ? "Edit produk" : "Tambah produk"}</DialogTitle>
-          <DialogDescription>
-            Produk dipakai untuk penugasan staff dan pilihan project.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          id="product-form"
-          className="flex flex-col gap-4"
-          onSubmit={handleSubmit((values) => mutation.mutate(values))}
-        >
-          <FormField
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      dirty={form.formState.isDirty}
+    >
+      <DialogHeader>
+        <DialogTitle>{product ? "Edit produk" : "Tambah produk"}</DialogTitle>
+        <DialogDescription>
+          Produk dipakai untuk penugasan staff dan pilihan project.
+        </DialogDescription>
+      </DialogHeader>
+      <form
+        id="product-form"
+        className="flex flex-col gap-4"
+        onSubmit={handleSubmit((values) => mutation.mutate(values))}
+      >
+        <FormField id="product-name" label="Nama" error={errors.name?.message}>
+          <Input
             id="product-name"
-            label="Nama"
-            error={errors.name?.message}
-          >
-            <Input
-              id="product-name"
-              placeholder="Contoh: Veeam"
-              autoFocus
-              {...register("name")}
+            placeholder="Contoh: Veeam"
+            autoFocus
+            {...register("name")}
+          />
+        </FormField>
+        <FormField
+          id="product-color"
+          label="Warna"
+          error={errors.color?.message}
+        >
+          <div className="flex items-center gap-2">
+            <input
+              type="color"
+              aria-label="Pilih warna"
+              className="h-9 w-12 cursor-pointer rounded-md border bg-transparent p-1"
+              value={
+                /^#[0-9a-fA-F]{6}$/.test(color) ? color : DEFAULT_PRODUCT_COLOR
+              }
+              onChange={(event) =>
+                setValue("color", event.target.value, {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                })
+              }
             />
-          </FormField>
-          <FormField
-            id="product-color"
-            label="Warna"
-            error={errors.color?.message}
-          >
-            <div className="flex items-center gap-2">
-              <input
-                type="color"
-                aria-label="Pilih warna"
-                className="h-9 w-12 cursor-pointer rounded-md border bg-transparent p-1"
-                value={
-                  /^#[0-9a-fA-F]{6}$/.test(color)
-                    ? color
-                    : DEFAULT_PRODUCT_COLOR
-                }
-                onChange={(event) =>
-                  setValue("color", event.target.value, {
-                    shouldValidate: true,
-                  })
-                }
-              />
-              <Input id="product-color" {...register("color")} />
-            </div>
-          </FormField>
-        </form>
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-          >
+            <Input id="product-color" {...register("color")} />
+          </div>
+        </FormField>
+      </form>
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button type="button" variant="outline">
             Batal
           </Button>
-          <Button
-            type="submit"
-            form="product-form"
-            disabled={mutation.isPending}
-          >
-            {mutation.isPending ? "Menyimpan..." : "Simpan"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </DialogClose>
+        <Button type="submit" form="product-form" disabled={mutation.isPending}>
+          {mutation.isPending ? "Menyimpan..." : "Simpan"}
+        </Button>
+      </DialogFooter>
+    </FormDialog>
   );
 }
 

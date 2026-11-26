@@ -6,11 +6,13 @@ import { Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { FormDialog } from "@/components/form-dialog";
 import { QueryError } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -117,41 +119,37 @@ function RenameDialog({
   });
 
   return (
-    <Dialog open={row !== null} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Rename {LABELS[kind].noun}</DialogTitle>
-          <DialogDescription>
-            Nama baru juga dipakai untuk mencegah duplikat. Jika bentrok dengan
-            entri lain, gunakan merge.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          id="rename-form"
-          onSubmit={handleSubmit((values) => mutation.mutate(values.name))}
-        >
-          <FormField id="rename-name" label="Nama" error={error}>
-            <Input id="rename-name" autoFocus {...register("name")} />
-          </FormField>
-        </form>
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-          >
+    <FormDialog
+      open={row !== null}
+      onOpenChange={onOpenChange}
+      dirty={form.formState.isDirty}
+    >
+      <DialogHeader>
+        <DialogTitle>Rename {LABELS[kind].noun}</DialogTitle>
+        <DialogDescription>
+          Nama baru juga dipakai untuk mencegah duplikat. Jika bentrok dengan
+          entri lain, gunakan merge.
+        </DialogDescription>
+      </DialogHeader>
+      <form
+        id="rename-form"
+        onSubmit={handleSubmit((values) => mutation.mutate(values.name))}
+      >
+        <FormField id="rename-name" label="Nama" error={error}>
+          <Input id="rename-name" autoFocus {...register("name")} />
+        </FormField>
+      </form>
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button type="button" variant="outline">
             Batal
           </Button>
-          <Button
-            type="submit"
-            form="rename-form"
-            disabled={mutation.isPending}
-          >
-            {mutation.isPending ? "Menyimpan..." : "Simpan"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </DialogClose>
+        <Button type="submit" form="rename-form" disabled={mutation.isPending}>
+          {mutation.isPending ? "Menyimpan..." : "Simpan"}
+        </Button>
+      </DialogFooter>
+    </FormDialog>
   );
 }
 

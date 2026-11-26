@@ -9,10 +9,10 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { FormDialog } from "@/components/form-dialog";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
+  DialogClose,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -98,70 +98,71 @@ export function ActivityEditDialog({
   });
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Ubah aktivitas</DialogTitle>
-          <DialogDescription>
-            Personnel aktivitas tidak bisa diubah.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          id="activity-edit-form"
-          className="grid gap-4 sm:grid-cols-2"
-          onSubmit={handleSubmit((values) => mutation.mutate(values))}
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      dirty={form.formState.isDirty}
+      className="max-h-[90svh] overflow-y-auto sm:max-w-lg"
+    >
+      <DialogHeader>
+        <DialogTitle>Ubah aktivitas</DialogTitle>
+        <DialogDescription>
+          Personnel aktivitas tidak bisa diubah.
+        </DialogDescription>
+      </DialogHeader>
+      <form
+        id="activity-edit-form"
+        className="grid gap-4 sm:grid-cols-2"
+        onSubmit={handleSubmit((values) => mutation.mutate(values))}
+      >
+        <FormField id="ae-type" label="Tipe" error={errors.type_id?.message}>
+          <ActivityTypeCombobox
+            id="ae-type"
+            value={type}
+            invalid={errors.type_id !== undefined}
+            onChange={(option) => {
+              setType(option);
+              setValue("type_id", option?.id ?? "", {
+                shouldDirty: true,
+                shouldValidate: isSubmitted,
+              });
+            }}
+          />
+        </FormField>
+
+        <FormField id="ae-date" label="Tanggal" error={errors.date?.message}>
+          <Input
+            id="ae-date"
+            type="date"
+            max={todayJakarta()}
+            {...register("date")}
+          />
+        </FormField>
+
+        <FormField
+          id="ae-summary"
+          label="Ringkasan"
+          error={errors.summary?.message}
+          className="sm:col-span-2"
         >
-          <FormField id="ae-type" label="Tipe" error={errors.type_id?.message}>
-            <ActivityTypeCombobox
-              id="ae-type"
-              value={type}
-              invalid={errors.type_id !== undefined}
-              onChange={(option) => {
-                setType(option);
-                setValue("type_id", option?.id ?? "", {
-                  shouldDirty: true,
-                  shouldValidate: isSubmitted,
-                });
-              }}
-            />
-          </FormField>
-
-          <FormField id="ae-date" label="Tanggal" error={errors.date?.message}>
-            <Input
-              id="ae-date"
-              type="date"
-              max={todayJakarta()}
-              {...register("date")}
-            />
-          </FormField>
-
-          <FormField
-            id="ae-summary"
-            label="Ringkasan"
-            error={errors.summary?.message}
-            className="sm:col-span-2"
-          >
-            <Textarea id="ae-summary" rows={4} {...register("summary")} />
-          </FormField>
-        </form>
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-          >
+          <Textarea id="ae-summary" rows={4} {...register("summary")} />
+        </FormField>
+      </form>
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button type="button" variant="outline">
             Batal
           </Button>
-          <Button
-            type="submit"
-            form="activity-edit-form"
-            disabled={mutation.isPending}
-          >
-            {mutation.isPending ? "Menyimpan..." : "Simpan"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </DialogClose>
+        <Button
+          type="submit"
+          form="activity-edit-form"
+          disabled={mutation.isPending}
+        >
+          {mutation.isPending ? "Menyimpan..." : "Simpan"}
+        </Button>
+      </DialogFooter>
+    </FormDialog>
   );
 }
 
