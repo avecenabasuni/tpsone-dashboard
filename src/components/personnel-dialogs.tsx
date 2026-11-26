@@ -132,6 +132,7 @@ export function PersonnelCreateDialog({
       open={open}
       onOpenChange={onOpenChange}
       dirty={form.formState.isDirty}
+      pending={mutation.isPending}
       className="sm:max-w-lg"
     >
       <DialogHeader>
@@ -333,6 +334,7 @@ export function PersonnelEditDialog({
       open={person !== null}
       onOpenChange={onOpenChange}
       dirty={form.formState.isDirty}
+      pending={mutation.isPending}
       className="sm:max-w-lg"
     >
       <DialogHeader>
@@ -494,6 +496,7 @@ export function PersonnelProductsDialog({
       open={person !== null}
       onOpenChange={onOpenChange}
       dirty={dirty}
+      pending={mutation.isPending}
     >
       <DialogHeader>
         <DialogTitle>Atur produk {person?.short_name}</DialogTitle>

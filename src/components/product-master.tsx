@@ -103,6 +103,7 @@ function ProductDialog({
       open={open}
       onOpenChange={onOpenChange}
       dirty={form.formState.isDirty}
+      pending={mutation.isPending}
     >
       <DialogHeader>
         <DialogTitle>{product ? "Edit produk" : "Tambah produk"}</DialogTitle>

@@ -85,6 +85,7 @@ function DivisionDialog({
       open={open}
       onOpenChange={onOpenChange}
       dirty={form.formState.isDirty}
+      pending={mutation.isPending}
     >
       <DialogHeader>
         <DialogTitle>{division ? "Edit divisi" : "Tambah divisi"}</DialogTitle>

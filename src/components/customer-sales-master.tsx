@@ -121,6 +121,7 @@ function RenameDialog({
       open={row !== null}
       onOpenChange={onOpenChange}
       dirty={form.formState.isDirty}
+      pending={mutation.isPending}
     >
       <DialogHeader>
         <DialogTitle>Rename {LABELS[kind].noun}</DialogTitle>
@@ -203,6 +204,7 @@ function MergeDialog({
       open={row !== null}
       onOpenChange={onOpenChange}
       dirty={target !== null}
+      pending={mutation.isPending}
     >
       <DialogHeader>
         <DialogTitle>Merge {row?.name}</DialogTitle>

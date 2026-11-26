@@ -102,6 +102,7 @@ export function ActivityEditDialog({
       open={open}
       onOpenChange={onOpenChange}
       dirty={form.formState.isDirty}
+      pending={mutation.isPending}
       className="max-h-[90svh] overflow-y-auto sm:max-w-lg"
     >
       <DialogHeader>

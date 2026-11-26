@@ -67,6 +67,7 @@ export function SuggestionDialog({
       open={open}
       onOpenChange={onOpenChange}
       dirty={form.formState.isDirty}
+      pending={mutation.isPending}
     >
       <DialogHeader>
         <DialogTitle>Kirim saran</DialogTitle>
