@@ -17,7 +17,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  Table,
   TableBody,
   TableCell,
   TableHead,
@@ -81,7 +80,10 @@ function buildColumns(actions: ProjectTableActions) {
             </DropdownMenuContent>
           </DropdownMenu>
         ) : null,
-      meta: { className: "w-12" },
+      meta: {
+        className:
+          "w-12 min-w-12 max-w-12 bg-background md:sticky md:left-0 md:z-10",
+      },
     }),
     helper.accessor((row) => row.owner.short_name, {
       id: "tps",
@@ -89,7 +91,10 @@ function buildColumns(actions: ProjectTableActions) {
       cell: (info) => (
         <span title={info.row.original.owner.full_name}>{info.getValue()}</span>
       ),
-      meta: { className: "sticky left-0 z-[1] bg-background" },
+      meta: {
+        className:
+          "w-20 min-w-20 max-w-20 bg-background md:sticky md:left-12 md:z-10",
+      },
     }),
     helper.accessor((row) => row.customer.name, {
       id: "customer",
@@ -97,13 +102,17 @@ function buildColumns(actions: ProjectTableActions) {
       cell: ({ row }) => (
         <Button
           variant="link"
-          className="h-auto p-0 font-medium"
+          className="block h-auto max-w-full truncate p-0 font-medium"
+          title={row.original.customer.name}
           onClick={() => actions.onOpen(row.original)}
         >
           {row.original.customer.name}
         </Button>
       ),
-      meta: { className: "min-w-44" },
+      meta: {
+        className:
+          "w-64 min-w-64 max-w-64 bg-background md:sticky md:left-32 md:z-10",
+      },
     }),
     helper.display({
       id: "products",
@@ -121,6 +130,10 @@ function buildColumns(actions: ProjectTableActions) {
           {row.original.is_bundle ? <BundleBadge /> : null}
         </div>
       ),
+      meta: {
+        className:
+          "w-48 min-w-48 max-w-48 bg-background md:sticky md:left-96 md:z-10 md:border-r",
+      },
     }),
     helper.accessor((row) => row.sales_person?.name ?? "—", {
       id: "sales",
@@ -235,7 +248,7 @@ function buildColumns(actions: ProjectTableActions) {
   ]);
 }
 
-/** Tabel Funnel (TanStack Table). Data sudah dipaginasi server. */
+/** Tabel Funnel (TanStack Table). Data sudah dipaginasi server. Header dan kolom Aksi, TPS, Customer, Produk sticky di md ke atas; container ini yang scroll. */
 export function ProjectTable({
   data,
   actions,
@@ -251,16 +264,19 @@ export function ProjectTable({
   });
 
   return (
-    <div className="overflow-x-auto rounded-md border">
-      <Table>
-        <TableHeader className="sticky top-0 bg-background">
+    <div className="min-h-0 flex-1 overflow-auto rounded-md border">
+      <table
+        data-slot="table"
+        className="w-full caption-bottom border-separate border-spacing-0 text-sm"
+      >
+        <TableHeader className="sticky top-0 z-20 bg-background">
           {table.getHeaderGroups().map((group) => (
             <TableRow key={group.id}>
               {group.headers.map((header) => (
                 <TableHead
                   key={header.id}
                   className={cn(
-                    "whitespace-nowrap",
+                    "whitespace-nowrap border-b",
                     header.column.columnDef.meta?.className,
                   )}
                 >
@@ -278,7 +294,10 @@ export function ProjectTable({
               {row.getAllCells().map((cell) => (
                 <TableCell
                   key={cell.id}
-                  className={cell.column.columnDef.meta?.className}
+                  className={cn(
+                    "border-b",
+                    cell.column.columnDef.meta?.className,
+                  )}
                 >
                   <table.FlexRender cell={cell} />
                 </TableCell>
@@ -286,7 +305,7 @@ export function ProjectTable({
             </TableRow>
           ))}
         </TableBody>
-      </Table>
+      </table>
     </div>
   );
 }
