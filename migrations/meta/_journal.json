@@ -120,6 +120,13 @@
       "when": 1793954395866,
       "tag": "0016_activity_types",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1795686436434,
+      "tag": "0017_living_scrambler",
+      "breakpoints": true
     }
   ]
 }

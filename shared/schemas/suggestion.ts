@@ -1,6 +1,7 @@
 // Schema zod kotak saran (Task 13.6). Dipakai route (validasi di boundary) dan
 // form UI. Agnostik runtime.
 import { z } from "zod";
+import { CHANGELOG_VERSIONS } from "../changelog";
 
 export const SUGGESTION_STATUSES = [
   "new",
@@ -45,10 +46,24 @@ export const suggestionCreateSchema = z.object({
     }),
 });
 
-/** Body `PATCH /api/suggestions/:id`. Admin hanya mengubah status. */
-export const suggestionStatusUpdateSchema = z.object({
-  status: statusSchema,
-});
+/** Body `PATCH /api/suggestions/:id`. Admin mengubah status; status `implemented` wajib menyertakan versi. */
+export const suggestionStatusUpdateSchema = z
+  .object({
+    status: statusSchema,
+    implemented_version: z
+      .string()
+      .refine((v) => CHANGELOG_VERSIONS.includes(v), {
+        error: "Versi tidak dikenal.",
+      })
+      .optional(),
+  })
+  .refine(
+    (v) => v.status !== "implemented" || v.implemented_version !== undefined,
+    {
+      error: "Pilih versi tempat saran diterapkan.",
+      path: ["implemented_version"],
+    },
+  );
 
 /** Query `GET /api/suggestions`. Tanpa `status` berarti semua status. */
 export const suggestionListQuerySchema = z.object({

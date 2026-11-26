@@ -12,6 +12,7 @@ import { validate } from "../middleware/validate";
 import { createServiceCtx } from "../services/context";
 import {
   createSuggestion,
+  listImplementedSuggestions,
   listSuggestions,
   updateSuggestionStatus,
 } from "../services/suggestions";
@@ -22,6 +23,9 @@ export const suggestionRoutes = new Hono<AppEnv>()
       await listSuggestions(createServiceCtx(c), c.req.valid("query")),
     );
   })
+  .get("/implemented", async (c) =>
+    c.json(await listImplementedSuggestions(createServiceCtx(c))),
+  )
   .post("/", validate("json", suggestionCreateSchema), async (c) => {
     const created = await createSuggestion(
       createServiceCtx(c),

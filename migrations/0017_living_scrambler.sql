@@ -1,0 +1,1 @@
+ALTER TABLE `suggestions` ADD `implemented_version` text;

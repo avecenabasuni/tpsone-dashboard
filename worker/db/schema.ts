@@ -493,6 +493,8 @@ export const suggestions = sqliteTable(
     })
       .notNull()
       .default("new"),
+    /** Versi aplikasi tempat saran diterapkan. Hanya terisi saat status `implemented`. */
+    implementedVersion: text("implemented_version"),
     /** Admin terakhir yang mengubah status. Kosong selama status masih `new`. */
     statusUpdatedBy: text("status_updated_by").references(() => personnel.id),
     createdAt: integer("created_at").notNull(),

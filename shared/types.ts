@@ -356,7 +356,15 @@ export type SuggestionView = {
   title: string;
   body: string;
   status: SuggestionStatus;
+  implemented_version: string | null;
   author: { id: string; full_name: string; short_name: string };
   created_at: number;
   updated_at: number;
+};
+
+/** Saran yang sudah diterapkan, untuk halaman Changelog. Tanpa pengirim dan isi. */
+export type ImplementedSuggestionView = {
+  id: string;
+  title: string;
+  implemented_version: string;
 };
