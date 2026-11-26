@@ -156,7 +156,7 @@ export default function ChatPanel({ open, onOpenChange }: ChatPanelProps) {
       aria-label="Asisten AI"
       className={cn(
         "flex-col border-l bg-background",
-        "fixed inset-0 z-50 md:sticky md:inset-auto md:top-0 md:z-auto md:h-svh md:w-96 md:shrink-0",
+        "fixed inset-0 z-50 lg:sticky lg:inset-auto lg:top-0 lg:z-auto lg:h-svh lg:w-96 lg:shrink-0",
         open ? "flex" : "hidden",
       )}
     >
