@@ -254,6 +254,52 @@ describe("GET /api/reports/summary untuk satu TPS", () => {
     ]);
   });
 
+  it("Perlu diupdate diurutkan dari yang paling lama dan membawa owner_id", async () => {
+    const viewer = await createTestActor({ role: "manager" });
+    const staffA = await createTestActor({ role: "staff" });
+    const staffB = await createTestActor({ role: "staff" });
+    const productA = await insertProduct();
+    const productB = await insertProduct();
+    await assignProducts(staffA.actor.personnelId, [productA]);
+    await assignProducts(staffB.actor.personnelId, [productB]);
+
+    // Tiga project basi dengan Last Update berbeda. Urutan yang diharapkan:
+    // januari (paling lama), februari, maret.
+    const march = await createProjectFor(staffA, [productA]);
+    await addStage(staffA, march, {
+      stage: "presentation",
+      date: "2026-03-01",
+    });
+    const january = await createProjectFor(staffB, [productB]);
+    await addStage(staffB, january, {
+      stage: "presentation",
+      date: "2026-01-10",
+    });
+    const february = await createProjectFor(staffA, [productA]);
+    await addStage(staffA, february, {
+      stage: "presentation",
+      date: "2026-02-15",
+    });
+    const owners = new Map([
+      [march, staffA.actor.personnelId],
+      [january, staffB.actor.personnelId],
+      [february, staffA.actor.personnelId],
+    ]);
+
+    const report = await summary(viewer, "month=ALL");
+    const stale = report.attention.stale;
+    for (let index = 1; index < stale.length; index++) {
+      expect(stale[index - 1]?.days ?? 0).toBeGreaterThanOrEqual(
+        stale[index]?.days ?? 0,
+      );
+    }
+    const mine = stale.filter((item) => owners.has(item.id));
+    expect(mine.map((item) => item.id)).toEqual([january, february, march]);
+    for (const item of mine) {
+      expect(item.owner_id).toBe(owners.get(item.id));
+    }
+  });
+
   it("bulan tidak valid dibalas 400", async () => {
     const staff = await createTestActor({ role: "staff" });
 

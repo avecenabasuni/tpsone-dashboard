@@ -314,6 +314,7 @@ export type ReportCertRow = {
 export type ReportAttentionProject = {
   id: string;
   customer_name: string;
+  owner_id: string;
   owner_short_name: string;
   days: number;
 };

@@ -429,6 +429,7 @@ export async function reportSummary(
   ): ReportAttentionProject => ({
     id: project.id,
     customer_name: project.customerName,
+    owner_id: project.ownerId,
     owner_short_name: personById.get(project.ownerId)?.shortName ?? "",
     days,
   });
@@ -459,6 +460,11 @@ export async function reportSummary(
       pocTooLong.push(attentionProject(project, poc));
     }
   }
+  // Paling lama dulu; jika sama, nama customer naik.
+  const byDaysDesc = (a: ReportAttentionProject, b: ReportAttentionProject) =>
+    b.days - a.days || a.customer_name.localeCompare(b.customer_name, "id");
+  stale.sort(byDaysDesc);
+  pocTooLong.sort(byDaysDesc);
   const soon = addDays(today, EXPIRY_WARN_DAYS);
   const expiringCerts: ReportAttentionCert[] = certList
     .filter(
