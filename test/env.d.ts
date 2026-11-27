@@ -14,6 +14,8 @@ declare global {
       GOOGLE_CLIENT_ID: string;
       GOOGLE_CLIENT_SECRET: string;
       OPENROUTER_API_KEY: string;
+      /** Jumlah iterasi property test D1 dari `process.env.FC_RUNS`, boleh kosong. */
+      FC_RUNS: string;
     }
   }
 }

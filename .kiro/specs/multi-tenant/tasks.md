@@ -22,14 +22,14 @@ Catatan eksekusi:
 
 ### Tahap_1 (v1.3.0)
 
-- [ ] 1. Siapkan fast-check dan helper jumlah iterasi
+- [x] 1. Siapkan fast-check dan helper jumlah iterasi
   - **Objective:** property test bisa ditulis di `test/unit/` dan `test/property/` dengan jumlah iterasi yang bisa diatur.
   - **Demo:** satu test contoh di `test/property/` berjalan dengan 20 iterasi secara default.
-  - [ ] 1.1 Pasang fast-check sebagai dev dependency
+  - [x] 1.1 Pasang fast-check sebagai dev dependency
     - `npm install --save-dev fast-check`. **[VERIFY]** versi fast-check terbaru kompatibel dengan Vitest 4.1 di runtime Workers `@cloudflare/vitest-plugin`. Alasan dependency baru dicatat di pesan commit (generator dataset dan urutan operasi acak, sesuai "library dulu").
     - File: `package.json`, `package-lock.json`.
     - _Requirements: 19.3_
-  - [ ] 1.2 Teruskan `FC_RUNS` dan buat helper `d1Runs()`
+  - [x] 1.2 Teruskan `FC_RUNS` dan buat helper `d1Runs()`
     - `vitest.config.ts` membaca `process.env.FC_RUNS` dan meneruskannya sebagai binding miniflare `FC_RUNS` di opsi `cloudflareTest` (alternatif: `define: { __FC_RUNS__ }`). **[VERIFY]** cara meneruskan binding atau `define` di versi `@cloudflare/vitest-plugin` yang terpasang, dan apakah `env` dari `cloudflare:test` tersedia di `test/property/`.
     - `test/helpers/fc-runs.ts`: `d1Runs()` mengembalikan bilangan bulat positif dari `env.FC_RUNS`, atau 20 jika kosong atau tidak valid. Pastikan pola `include` Vitest dan `test/tsconfig.json` mencakup `test/property/**/*.test.ts`. Deklarasikan binding di `test/env.d.ts`.
     - Test: `test/property/fc-runs.test.ts` (default 20, satu `fc.assert` contoh berjalan). Lulus `npx vitest run test/property/fc-runs.test.ts`.
