@@ -15,6 +15,7 @@ import {
 import { addStage } from "../helpers/project-fixtures";
 import { buildFixture, createProjectFor } from "../helpers/report-fixture";
 import { assignProducts, insertProduct } from "../helpers/seed-data";
+import { firstTenantScope } from "../helpers/service-ctx";
 import { AUTH_WARMUP_TIMEOUT_MS, warmUpAuth } from "../helpers/warm-up-auth";
 
 beforeAll(warmUpAuth, AUTH_WARMUP_TIMEOUT_MS);
@@ -388,6 +389,7 @@ describe("jumlah query D1 reportSummary (Task 13.3)", () => {
           actor: staff.actor,
           source: "manual",
           now: Date.parse("2026-05-31T17:30:00Z"),
+          tenants: firstTenantScope(),
         },
         { month },
       );

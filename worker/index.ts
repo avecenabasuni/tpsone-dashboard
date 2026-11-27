@@ -5,6 +5,11 @@ import type { AppEnv } from "./app-env";
 import { onError, onNotFound } from "./middleware/error";
 import { requestId } from "./middleware/request-id";
 import { withSession } from "./middleware/session";
+import {
+  requireTenantAccess,
+  requireTenantAccessForSuggestions,
+  requireTenantAccessOrAdmin,
+} from "./middleware/tenant";
 import { activityRoutes } from "./routes/activities";
 import { activityTypeRoutes } from "./routes/activity-types";
 import { certificationRoutes } from "./routes/certifications";
@@ -58,6 +63,23 @@ const routes = app
     });
   })
   .use("*", withSession)
+  // Tenant_Akses (Req 9.6): `/me` dan `/google/*` terbuka untuk personnel aktif
+  // tanpa Tenant_Akses. Rute admin terbuka untuk Admin_Global tanpa Tenant
+  // aktif. Rute data lain wajib Tenant_Akses. Rute baru wajib didaftarkan di
+  // salah satu baris di bawah.
+  .use("/personnel/*", requireTenantAccessOrAdmin)
+  .use("/divisions/*", requireTenantAccessOrAdmin)
+  .use("/settings/*", requireTenantAccessOrAdmin)
+  .use("/suggestions/*", requireTenantAccessForSuggestions)
+  .use("/products/*", requireTenantAccess)
+  .use("/customers/*", requireTenantAccess)
+  .use("/sales-people/*", requireTenantAccess)
+  .use("/projects/*", requireTenantAccess)
+  .use("/activities/*", requireTenantAccess)
+  .use("/activity-types/*", requireTenantAccess)
+  .use("/certifications/*", requireTenantAccess)
+  .use("/reports/*", requireTenantAccess)
+  .use("/chat/*", requireTenantAccess)
   .route("/me", meRoutes)
   .route("/personnel", personnelRoutes)
   .route("/products", productRoutes)

@@ -10,6 +10,7 @@ import { reportSummary } from "../../worker/services/reports";
 import { loadTeam } from "../../worker/services/team";
 import { createTestActor } from "../helpers/create-test-actor";
 import { buildFixture } from "../helpers/report-fixture";
+import { firstTenantScope } from "../helpers/service-ctx";
 import { AUTH_WARMUP_TIMEOUT_MS, warmUpAuth } from "../helpers/warm-up-auth";
 
 beforeAll(warmUpAuth, AUTH_WARMUP_TIMEOUT_MS);
@@ -24,6 +25,7 @@ async function setup() {
     actor: fixture.staff.actor,
     source: "ai",
     now: Date.now(),
+    tenants: firstTenantScope(),
   };
   const team = await loadTeam(ctx);
   const tools = createDbTools(ctx, team);
@@ -212,6 +214,7 @@ describe("tool recent_changes", () => {
       actor: a.actor,
       source: "ai",
       now: Date.parse(nowIso),
+      tenants: firstTenantScope(),
     };
     const team = await loadTeam(ctx);
     const tools = createDbTools(ctx, team, { budget });

@@ -66,43 +66,43 @@ Catatan eksekusi:
     - Lulus `npx vitest run test/unit/migrations-immutable.test.ts`.
     - _Requirements: 18.7_
 
-- [ ] 3. TenantScope di session dan helper tenant-scope
+- [x] 3. TenantScope di session dan helper tenant-scope
   - **Objective:** setiap request membawa Tenant_Akses dan Pilihan_Tenant yang sudah divalidasi, dan service punya satu helper filter Tenant.
   - **Demo:** request dengan header `X-Tenant-Ids` berisi Tenant di luar akses dibalas 403, request tanpa header memakai `[tnt_tps1]`.
-  - [ ] 3.1 Buat fungsi murni resolusi Pilihan_Tenant
+  - [x] 3.1 Buat fungsi murni resolusi Pilihan_Tenant
     - `worker/tenant-selection.ts`: `parseTenantHeader`, `computeAccess` (Admin_Global: semua Tenant aktif; lainnya: Tenant aktif dengan keanggotaan `active = 1`), `resolveSelection(header, stored, access)` sesuai diagram "Resolusi Pilihan_Tenant".
     - `shared/schemas/tenant.ts`: schema zod header dan nama Tenant.
     - _Requirements: 3.4, 9.4, 9.5, 16.2, 18.9_
-  - [ ] 3.2 Tulis property test resolusi Pilihan_Tenant
+  - [x] 3.2 Tulis property test resolusi Pilihan_Tenant
     - **Property 1: Resolusi Pilihan_Tenant**
     - `test/unit/tenant-selection.test.ts`, `numRuns: 100`. Bagian "menyimpan lalu me-resolve" diuji di sini memakai `stored` sebagai input fungsi murni.
     - Lulus `npx vitest run test/unit/tenant-selection.test.ts`.
     - **Validates: Requirements 3.4, 9.3, 9.4, 9.5, 16.2**
-  - [ ] 3.3 Muat TenantScope di session dan tambahkan `ServiceCtx.tenants`
+  - [x] 3.3 Muat TenantScope di session dan tambahkan `ServiceCtx.tenants`
     - `worker/middleware/session.ts`: personnel, keanggotaan aktif join Tenant aktif, Tenant aktif, dan `personnel_tenant_selections` dimuat dalam satu `db.batch()` yang sama dengan pemuatan personnel (tanpa query D1 tambahan). Isi `c.var.tenants`. Header divalidasi jika ada (400/403), selain itu fallback server.
     - `worker/app-env.ts`: tipe variabel `tenants`. `worker/middleware/tenant.ts`: `requireTenantAccess` (403 "Anda belum terdaftar di tim mana pun." jika `access` kosong).
     - `worker/services/context.ts`: `ServiceCtx.tenants`, `createServiceCtx` mengisinya dari `c.var.tenants`.
     - `worker/index.ts`: pasang `requireTenantAccess` di rute data. `/api/me`, `/api/google/*`, dan `/api/auth/*` tidak memakainya. Rute admin (`/api/personnel`, `/api/settings`, `/api/divisions`, daftar `/api/suggestions`) tetap terbuka untuk Admin_Global tanpa Tenant aktif.
     - Test lama yang menghitung query D1 (`test/helpers/counting-db.ts`) tetap lulus tanpa mengubah angka.
     - _Requirements: 3.4, 9.6, 9.7, 18.9_
-  - [ ] 3.4 Buat helper `worker/services/tenant-scope.ts`
+  - [x] 3.4 Buat helper `worker/services/tenant-scope.ts`
     - `inSelectedTenants`, `inTenants`, `assertTenantSelected`, `resolveWriteTenant`, `roleIn`, `activeMembersOf`, `visibleCertOwnerTenants`, `inVisibleCertOwners`, `assertActiveMember`, dan type helper `NoTenantUpdate<T>`, sesuai design bagian "Helper filter tenant". Filter memakai `IN (SELECT value FROM json_each(?))` dengan satu bound parameter (dua untuk visibilitas sertifikasi).
     - Belum dipakai service mana pun di task ini, kecuali dari test.
     - _Requirements: 3.2, 3.3, 3.5, 7.1, 7.3, 7.5, 8.2_
-  - [ ] 3.5 Tulis property test resolusi Tenant untuk data baru
+  - [x] 3.5 Tulis property test resolusi Tenant untuk data baru
     - **Property 2: Resolusi Tenant untuk data baru**
     - `test/unit/tenant-scope.test.ts`, `numRuns: 100`, memanggil `resolveWriteTenant` dengan `ServiceCtx` buatan.
     - Lulus `npx vitest run test/unit/tenant-scope.test.ts`.
     - **Validates: Requirements 7.1, 7.3, 7.5**
-  - [ ] 3.6 Perbarui helper test dan buat fixture dua Tenant
+  - [x] 3.6 Perbarui helper test dan buat fixture dua Tenant
     - `test/helpers/create-test-actor.ts` dan helper `ServiceCtx` test: default `tenants` = `tnt_tps1`. Helper pembuat personnel menambah keanggotaan aktif `tnt_tps1`.
     - `test/helpers/tenant-fixtures.ts` (baru): membuat Tenant B lewat insert langsung (tanpa rute `/api/tenants`), lalu untuk A dan B masing-masing manager, Admin_Tenant, dua staff, produk, project dengan stage, aktivitas dengan evidence, dan sertifikasi. Helper operasi keanggotaan (tambah, nonaktifkan, pindah, resign) untuk test Tahap_1 memakai `membershipStamp` dari task 4.1 setelah task itu selesai.
     - _Requirements: 3.9, 19.7_
-  - [ ] 3.7 Tulis test arsitektur
+  - [x] 3.7 Tulis test arsitektur
     - `test/unit/tenant-architecture.test.ts`: tidak ada file `worker/services/*.ts` selain `tenant-scope.ts` yang memuat `json_each(`, dan tidak ada file `worker/routes/*.ts` yang memanggil fungsi `can*` dari `policy.ts`. Isi file dibaca lewat `import.meta.glob(..., { query: "?raw", eager: true })`. **[VERIFY]** `import.meta.glob` dengan `?raw` berjalan di `@cloudflare/vitest-plugin`.
     - Lulus `npx vitest run test/unit/tenant-architecture.test.ts`.
     - _Requirements: 4.7, 3.9_
-  - [ ] 3.8 Tulis test middleware dan kerangka suite anti bocor
+  - [x] 3.8 Tulis test middleware dan kerangka suite anti bocor
     - `test/integration/tenant-isolation.test.ts` (baru): baris "Middleware" dari tabel anti bocor: header berisi Tenant B untuk actor A, header berisi Tenant diarsip, format header salah (400), dan personnel tanpa Tenant_Akses ke rute data (403) sementara `/api/me` tetap 200. Request tanpa header memakai `[tnt_tps1]`.
     - Lulus `npx vitest run test/integration/tenant-isolation.test.ts`.
     - _Requirements: 3.4, 9.6, 9.7, 16.2, 16.3, 19.7_

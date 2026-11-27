@@ -26,6 +26,7 @@ import {
   readDetail,
 } from "../helpers/project-fixtures";
 import { allAuditRows } from "../helpers/seed-data";
+import { firstTenantScope } from "../helpers/service-ctx";
 import { AUTH_WARMUP_TIMEOUT_MS, warmUpAuth } from "../helpers/warm-up-auth";
 
 beforeAll(warmUpAuth, AUTH_WARMUP_TIMEOUT_MS);
@@ -52,7 +53,13 @@ async function setSetting(
 }
 
 function makeCtx(actor: TestActor, db = getDb(env)): ServiceCtx {
-  return { db, actor: actor.actor, source: "manual", now: Date.now() };
+  return {
+    db,
+    actor: actor.actor,
+    source: "manual",
+    now: Date.now(),
+    tenants: firstTenantScope(),
+  };
 }
 
 /** Model yang mencatat prompt setiap panggilan (untuk memeriksa respons approval). */

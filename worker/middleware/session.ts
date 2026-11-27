@@ -1,14 +1,70 @@
 import { createMiddleware } from "hono/factory";
-import type { Actor } from "../../shared/types";
+import { TENANT_HEADER_INVALID_MESSAGE } from "../../shared/schemas/tenant";
+import { TENANT_HEADER } from "../../shared/tenant";
+import type { Actor, TenantScope } from "../../shared/types";
 import { getDb } from "../db/client";
 import { AppError } from "../errors";
-import { findPersonnelByUserId } from "../services/personnel-auth";
+import { loadSessionData, type SessionData } from "../services/personnel-auth";
+import {
+  computeAccess,
+  parseTenantHeader,
+  resolveSelection,
+} from "../tenant-selection";
 import type { RequestIdVariables } from "./request-id";
 
 /** Variabel Hono yang di-set `withSession`. */
 export type SessionVariables = {
   actor: Actor;
+  /** Tenant_Akses, Pilihan_Tenant, dan keanggotaan actor untuk request ini. */
+  tenants: TenantScope;
 };
+
+/**
+ * Rute yang tidak membaca header `X-Tenant-Ids` (design.md multi-tenant,
+ * "Resolusi Pilihan_Tenant"): `/api/me` dan turunannya. Client dengan pilihan
+ * basi (misalnya Tenant baru diarsip) tetap bisa memulihkan diri tanpa 403.
+ */
+function ignoresTenantHeader(path: string): boolean {
+  return path === "/api/me" || path.startsWith("/api/me/");
+}
+
+/**
+ * Susun `TenantScope` dari data session. Header divalidasi jika ada: format
+ * salah 400, Tenant di luar Tenant_Akses 403. Tanpa header, pilihan tersimpan
+ * yang masih bisa diakses dipakai, atau semua Tenant_Akses jika kosong.
+ */
+function buildTenantScope(
+  path: string,
+  rawHeader: string | undefined,
+  data: SessionData & { isAdmin: boolean },
+): TenantScope {
+  const memberships = data.memberships.map((m) => ({
+    tenantId: m.tenantId,
+    isTenantAdmin: m.isTenantAdmin,
+  }));
+  const access = computeAccess({
+    isAdmin: data.isAdmin,
+    tenants: data.activeTenants.map((t) => ({ ...t, status: "active" })),
+    memberships: memberships.map((m) => ({
+      tenantId: m.tenantId,
+      active: true,
+    })),
+  });
+  const header = ignoresTenantHeader(path)
+    ? parseTenantHeader(undefined)
+    : parseTenantHeader(rawHeader);
+  const result = resolveSelection(header, data.storedSelection, access);
+  if (!result.ok) {
+    if (result.code === "validation") {
+      throw new AppError("validation", TENANT_HEADER_INVALID_MESSAGE);
+    }
+    throw new AppError(
+      "forbidden",
+      "Anda tidak punya akses ke tim yang dipilih.",
+    );
+  }
+  return { access, selected: result.selected, memberships };
+}
 
 /**
  * Mewajibkan session valid dan personnel aktif.
@@ -39,7 +95,8 @@ export const withSession = createMiddleware<{
     throw new AppError("unauthorized", "Silakan masuk terlebih dahulu.");
   }
 
-  const person = await findPersonnelByUserId(getDb(c.env), session.user.id);
+  const data = await loadSessionData(getDb(c.env), session.user.id);
+  const person = data.person;
 
   if (!person) {
     throw new AppError("unauthorized", "Akun Anda belum terdaftar.");
@@ -47,6 +104,14 @@ export const withSession = createMiddleware<{
   if (!person.active) {
     throw new AppError("unauthorized", "Akun Anda dinonaktifkan.");
   }
+
+  c.set(
+    "tenants",
+    buildTenantScope(c.req.path, c.req.header(TENANT_HEADER), {
+      isAdmin: person.isAdmin,
+      ...data,
+    }),
+  );
 
   c.set("actor", {
     personnelId: person.id,

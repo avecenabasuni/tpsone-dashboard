@@ -18,6 +18,7 @@ import list from "../fixtures/google/messages-list.json";
 import { createTestActor, type TestActor } from "../helpers/create-test-actor";
 import { readRefreshToken, seedGoogleAccount } from "../helpers/google-account";
 import { scriptedModel, textStep, toolCallStep } from "../helpers/mock-model";
+import { firstTenantScope } from "../helpers/service-ctx";
 import { AUTH_WARMUP_TIMEOUT_MS, warmUpAuth } from "../helpers/warm-up-auth";
 
 beforeAll(warmUpAuth, AUTH_WARMUP_TIMEOUT_MS);
@@ -58,7 +59,13 @@ function mockGoogle(options: MockOptions = {}) {
 }
 
 function makeCtx(t: TestActor): ServiceCtx {
-  return { db: getDb(env), actor: t.actor, source: "ai", now: Date.now() };
+  return {
+    db: getDb(env),
+    actor: t.actor,
+    source: "ai",
+    now: Date.now(),
+    tenants: firstTenantScope(),
+  };
 }
 
 const execOptions = { toolCallId: "test", messages: [] } as never;

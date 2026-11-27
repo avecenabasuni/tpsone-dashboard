@@ -1,11 +1,12 @@
 // Query personnel untuk autentikasi (allowlist login dan middleware session).
 //
 // Berjalan sebelum ada actor, jadi tidak memakai `ServiceCtx`.
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { type Db, schema } from "../db/client";
 import type { Personnel } from "../db/schema";
 
-const { personnel, user } = schema;
+const { personnel, user, tenants, tenantMembers, personnelTenantSelections } =
+  schema;
 
 /** Cari personnel lewat email. Email dinormalisasi ke huruf kecil. */
 export async function findPersonnelByEmail(
@@ -27,6 +28,66 @@ export async function findPersonnelByUserId(
     where: eq(personnel.userId, userId),
   });
   return row ?? null;
+}
+
+/** Data session satu user: personnel dan bahan `TenantScope`. */
+export type SessionData = {
+  person: Personnel | null;
+  /** Keanggotaan aktif di Tenant aktif. */
+  memberships: { tenantId: string; isTenantAdmin: boolean }[];
+  /** Semua Tenant aktif. Hanya dipakai jika actor Admin_Global. */
+  activeTenants: { id: string; name: string }[];
+  /** Pilihan_Tenant tersimpan (belum dibersihkan). */
+  storedSelection: string[];
+};
+
+/**
+ * Muat personnel, keanggotaan aktif di Tenant aktif, Tenant aktif, dan
+ * Pilihan_Tenant tersimpan dalam satu `db.batch()` (satu query D1, sama dengan
+ * pemuatan personnel saja). Keanggotaan dan pilihan dicari lewat subquery
+ * `personnel.user_id`, jadi tidak perlu menunggu hasil query personnel.
+ */
+export async function loadSessionData(
+  db: Db,
+  userId: string,
+): Promise<SessionData> {
+  const personnelIdOfUser = db
+    .select({ id: personnel.id })
+    .from(personnel)
+    .where(eq(personnel.userId, userId));
+
+  const [people, memberships, activeTenants, selections] = await db.batch([
+    db.select().from(personnel).where(eq(personnel.userId, userId)).limit(1),
+    db
+      .select({
+        tenantId: tenantMembers.tenantId,
+        isTenantAdmin: tenantMembers.isTenantAdmin,
+      })
+      .from(tenantMembers)
+      .innerJoin(tenants, eq(tenants.id, tenantMembers.tenantId))
+      .where(
+        and(
+          inArray(tenantMembers.personnelId, personnelIdOfUser),
+          eq(tenantMembers.active, true),
+          eq(tenants.status, "active"),
+        ),
+      ),
+    db
+      .select({ id: tenants.id, name: tenants.name })
+      .from(tenants)
+      .where(eq(tenants.status, "active")),
+    db
+      .select({ tenantId: personnelTenantSelections.tenantId })
+      .from(personnelTenantSelections)
+      .where(inArray(personnelTenantSelections.personnelId, personnelIdOfUser)),
+  ]);
+
+  return {
+    person: people[0] ?? null,
+    memberships,
+    activeTenants,
+    storedSelection: selections.map((s) => s.tenantId),
+  };
 }
 
 /**

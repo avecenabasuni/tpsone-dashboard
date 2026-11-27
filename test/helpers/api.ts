@@ -10,6 +10,8 @@ export const ORIGIN = "https://example.com";
 export type ApiOptions = {
   cookie?: string;
   body?: unknown;
+  /** Header tambahan, contoh `{ "x-tenant-ids": "tnt_a" }`. */
+  headers?: Record<string, string>;
 };
 
 /** Error standar yang dikembalikan API (design.md, "Format error standar"). */
@@ -27,7 +29,10 @@ export function api(
   path: string,
   options: ApiOptions = {},
 ): Promise<Response> {
-  const headers: Record<string, string> = { origin: ORIGIN };
+  const headers: Record<string, string> = {
+    ...options.headers,
+    origin: ORIGIN,
+  };
   if (options.cookie) {
     headers.cookie = options.cookie;
   }

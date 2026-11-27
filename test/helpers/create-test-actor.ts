@@ -9,6 +9,7 @@
 // berasal dari binding test (`vitest.config.ts`), bukan `.dev.vars`.
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
+import { FIRST_TENANT_ID } from "../../shared/tenant";
 import type { Actor, Role } from "../../shared/types";
 import { getDb, schema } from "../../worker/db/client";
 
@@ -21,6 +22,22 @@ export type TestActorOptions = {
   emailPrefix?: string;
   fullName?: string;
   shortName?: string;
+  /**
+   * Keanggotaan Tenant personnel. Default: satu keanggotaan Tenant_Pertama
+   * `tnt_tps1` dengan status sama dengan `active` (seperti hasil migrasi 0018
+   * dan penambahan personnel di Tahap_1). `[]` membuat personnel tanpa
+   * keanggotaan.
+   */
+  memberships?: TestMembership[];
+};
+
+export type TestMembership = {
+  tenantId: string;
+  isTenantAdmin?: boolean;
+  /** Default sama dengan status personnel. */
+  active?: boolean;
+  /** Default `Date.now()`. Menentukan Keanggotaan_Terakhir. */
+  updatedAt?: number;
 };
 
 export type TestActor = {
@@ -91,6 +108,24 @@ export async function createTestActor(
     active,
     userId: user.id,
   });
+
+  const memberships = options.memberships ?? [{ tenantId: FIRST_TENANT_ID }];
+  if (memberships.length > 0) {
+    const now = Date.now();
+    await db.insert(schema.tenantMembers).values(
+      memberships.map((m) => {
+        const memberActive = m.active ?? active;
+        return {
+          tenantId: m.tenantId,
+          personnelId,
+          isTenantAdmin: memberActive && (m.isTenantAdmin ?? false),
+          active: memberActive,
+          createdAt: now,
+          updatedAt: m.updatedAt ?? now,
+        };
+      }),
+    );
+  }
 
   const login = await test.login({ userId: user.id });
   const cookie = login.headers.get("cookie");

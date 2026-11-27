@@ -15,6 +15,7 @@ import {
   toolCallStep,
   toolCallsStep,
 } from "../helpers/mock-model";
+import { firstTenantScope } from "../helpers/service-ctx";
 import { AUTH_WARMUP_TIMEOUT_MS, warmUpAuth } from "../helpers/warm-up-auth";
 
 beforeAll(warmUpAuth, AUTH_WARMUP_TIMEOUT_MS);
@@ -39,7 +40,13 @@ async function setSetting(
 }
 
 function makeCtx(actor: TestActor, now = Date.now()): ServiceCtx {
-  return { db: getDb(env), actor: actor.actor, source: "manual", now };
+  return {
+    db: getDb(env),
+    actor: actor.actor,
+    source: "manual",
+    now,
+    tenants: firstTenantScope(),
+  };
 }
 
 function body(threadId: string, text = "Halo") {
