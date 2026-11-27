@@ -10,6 +10,7 @@ import { type ReactNode, useState } from "react";
 import { ActivityTrendChart } from "@/components/activity-trend-chart";
 import { AttentionCard } from "@/components/attention-card";
 import { BreakdownChart } from "@/components/breakdown-chart";
+import { CertRecapChart } from "@/components/cert-recap-chart";
 import { EmptyState } from "@/components/empty-state";
 import { FunnelChart, FunnelTable } from "@/components/funnel-chart";
 import { MonthPicker } from "@/components/month-picker";
@@ -429,6 +430,32 @@ function ProductivityHeatmap({
   );
 }
 
+function CertRecapCard({ recap }: { recap: ReportSummary["cert_recap"] }) {
+  const [view, setView] = useState<ChartOrTable>("chart");
+  return (
+    <Card className="min-w-0">
+      <ReportCardHeader
+        title="Rekap training dan sertifikasi"
+        actions={
+          <ViewToggle
+            value={view}
+            onChange={setView}
+            options={CHART_OR_TABLE}
+            label="Tampilan Rekap training dan sertifikasi"
+          />
+        }
+      />
+      <CardContent>
+        {view === "chart" ? (
+          <CertRecapChart rows={recap.rows} total={recap.total} />
+        ) : (
+          <CertTable rows={recap.rows} total={recap.total} />
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 function CertTable({
   rows,
   total,
@@ -590,19 +617,7 @@ export function ReportView({
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">
-                Rekap training dan sertifikasi
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <CertTable
-                rows={report.cert_recap.rows}
-                total={report.cert_recap.total}
-              />
-            </CardContent>
-          </Card>
+          <CertRecapCard recap={report.cert_recap} />
         </>
       ) : null}
     </div>
