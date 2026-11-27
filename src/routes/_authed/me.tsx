@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { ReportView } from "@/components/report-view";
+import { currentMonth } from "@/lib/report-month";
 
 const searchSchema = z.object({
   month: z.string().optional(),
@@ -21,13 +22,13 @@ function MyDashboardPage() {
     <ReportView
       title="Dashboard Saya"
       description={`Angka ${me.actor.shortName} untuk bulan yang dipilih.`}
-      month={search.month ?? "ALL"}
+      month={search.month ?? currentMonth()}
       tps={me.actor.personnelId}
       onMonthChange={(month) =>
         navigate({
           search: (prev) => ({
             ...prev,
-            month: month === "ALL" ? undefined : month,
+            month: month === currentMonth() ? undefined : month,
           }),
         })
       }

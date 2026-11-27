@@ -1,4 +1,3 @@
-import { todayJakarta } from "@shared/dates";
 import { formatTanggal, formatUsd } from "@shared/format";
 import type {
   ReportAttentionProject,
@@ -12,16 +11,10 @@ import type { ReactNode } from "react";
 import { ActivityTrendChart } from "@/components/activity-trend-chart";
 import { EmptyState } from "@/components/empty-state";
 import { FunnelChart } from "@/components/funnel-chart";
+import { MonthPicker } from "@/components/month-picker";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -35,34 +28,6 @@ import {
 import { reportQueryOptions } from "@/lib/reports";
 import { cn } from "@/lib/utils";
 import { weekLabel } from "@/lib/week-label";
-
-const ALL = "ALL";
-const MONTH_OPTIONS_COUNT = 24;
-
-/** Pilihan bulan: ALL lalu 24 bulan terakhir (Asia/Jakarta). */
-function monthOptions(): string[] {
-  const today = todayJakarta();
-  const [year = 0, month = 1] = today.split("-").map(Number);
-  const options = [ALL];
-  for (let back = 0; back < MONTH_OPTIONS_COUNT; back++) {
-    const date = new Date(Date.UTC(year, month - 1 - back, 1));
-    options.push(
-      `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`,
-    );
-  }
-  return options;
-}
-
-function monthLabel(month: string): string {
-  if (month === ALL) return "Semua bulan";
-  const [year = 0, monthNumber = 1] = month.split("-").map(Number);
-  const date = new Date(Date.UTC(year, monthNumber - 1, 1));
-  return date.toLocaleDateString("id-ID", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-}
 
 /** Selisih berwarna. Bilangan positif hijau, negatif merah, nol netral. */
 function Delta({
@@ -428,24 +393,14 @@ export function ReportView({
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
-        title={title}
-        description={description}
-        actions={
-          <Select value={month} onValueChange={onMonthChange}>
-            <SelectTrigger aria-label="Bulan laporan" className="w-48">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {monthOptions().map((option) => (
-                <SelectItem key={option} value={option}>
-                  {monthLabel(option)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        }
-      />
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <PageHeader title={title} description={description} />
+        <MonthPicker
+          value={month}
+          onChange={onMonthChange}
+          className="w-full sm:w-auto"
+        />
+      </div>
 
       {query.isError ? (
         <QueryError error={query.error} onRetry={() => void query.refetch()} />
