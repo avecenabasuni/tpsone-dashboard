@@ -5,16 +5,19 @@
 //
 // Setiap task service menambah baris kasusnya sendiri di file ini.
 import { env } from "cloudflare:workers";
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { beforeAll, describe, expect, it } from "vitest";
 import { FIRST_TENANT_ID, TENANT_HEADER } from "../../shared/tenant";
 import type {
+  ActivityView,
   FindOrCreateResult,
   ProjectListResponse,
   SalesPersonView,
   TenantScope,
 } from "../../shared/types";
 import type { AppEnv } from "../../worker/app-env";
+import { getDb, schema } from "../../worker/db/client";
 import { onError } from "../../worker/middleware/error";
 import { requestId } from "../../worker/middleware/request-id";
 import { withSession } from "../../worker/middleware/session";
@@ -463,6 +466,132 @@ describe("Anti bocor: stages.ts", () => {
       scoped(a.manager, a.tenantId),
     );
     expect(crossDelete.status).toBe(404);
+
+    expect(await snapshotSide(b)).toEqual(before);
+  });
+});
+
+describe("Anti bocor: activities.ts", () => {
+  it("daftar tanpa data B, termasuk filter tps milik B", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const before = await snapshotSide(b);
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+
+    for (const actor of [a.staff1, a.manager, a.tenantAdmin, adminA]) {
+      const opts = scoped(actor, a.tenantId);
+      const list = await readJson<{ items: ActivityView[] }>(
+        await api("GET", "/activities", opts),
+      );
+      const ids = list.items.map((item) => item.id);
+      expect(ids).toContain(a.activityId);
+      expect(ids).not.toContain(b.activityId);
+
+      const byPersonnelB = await readJson<{ items: ActivityView[] }>(
+        await api("GET", `/activities?tps=${b.staff1.actor.personnelId}`, opts),
+      );
+      expect(byPersonnelB.items).toHaveLength(0);
+    }
+
+    expect(await snapshotSide(b)).toEqual(before);
+  });
+
+  it("create dengan tenant_id atau personnel milik B dibalas 400", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const before = await snapshotSide(b);
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+    const base = {
+      type_id: "meeting",
+      date: "2026-05-06",
+      summary: "Aktivitas lintas tim",
+    };
+
+    for (const actor of [a.manager, adminA]) {
+      const opts = scoped(actor, a.tenantId);
+      const tenantB = await api("POST", "/activities", {
+        ...opts,
+        body: {
+          ...base,
+          personnel_id: a.staff1.actor.personnelId,
+          tenant_id: b.tenantId,
+        },
+      });
+      expect(tenantB.status).toBe(400);
+      expect((await readJson<ErrorBody>(tenantB)).error.fields).toHaveProperty(
+        "tenant_id",
+      );
+
+      const personnelB = await api("POST", "/activities", {
+        ...opts,
+        body: { ...base, personnel_id: b.staff1.actor.personnelId },
+      });
+      expect(personnelB.status).toBe(400);
+      expect(
+        (await readJson<ErrorBody>(personnelB)).error.fields,
+      ).toHaveProperty("personnel_id");
+    }
+
+    // Staff A: tenant_id B juga ditolak.
+    const staffTenantB = await api("POST", "/activities", {
+      ...scoped(a.staff1, a.tenantId),
+      body: { ...base, tenant_id: b.tenantId },
+    });
+    expect(staffTenantB.status).toBe(400);
+
+    expect(await snapshotSide(b)).toEqual(before);
+  });
+
+  it("update dan delete aktivitas B dibalas 404", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const before = await snapshotSide(b);
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+
+    for (const actor of [a.manager, a.tenantAdmin, a.staff1, adminA]) {
+      const opts = scoped(actor, a.tenantId);
+      const patch = await api("PATCH", `/activities/${b.activityId}`, {
+        ...opts,
+        body: { summary: "dari A" },
+      });
+      expect(patch.status).toBe(404);
+      const del = await api("DELETE", `/activities/${b.activityId}`, opts);
+      expect(del.status).toBe(404);
+    }
+
+    expect(await snapshotSide(b)).toEqual(before);
+  });
+
+  it("aktivitas baru tercatat di Tenant terpilih dengan evidence dan audit Tenant itu", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const before = await snapshotSide(b);
+
+    const created = await api("POST", "/activities", {
+      ...scoped(a.staff1, a.tenantId),
+      body: {
+        type_id: "meeting",
+        date: "2026-05-06",
+        summary: "Aktivitas baru A",
+        evidence_links: ["https://example.com/bukti"],
+      },
+    });
+    expect(created.status).toBe(201);
+    const view = await readJson<ActivityView>(created);
+
+    const db = getDb(env);
+    const [row] = await db
+      .select()
+      .from(schema.activities)
+      .where(eq(schema.activities.id, view.id));
+    expect(row?.tenantId).toBe(a.tenantId);
+    const evidenceRows = await db
+      .select()
+      .from(schema.evidence)
+      .where(eq(schema.evidence.activityId, view.id));
+    expect(evidenceRows).toHaveLength(1);
+    expect(evidenceRows[0]?.tenantId).toBe(a.tenantId);
+    const [audit] = await db
+      .select()
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.entityId, view.id));
+    expect(audit?.tenantId).toBe(a.tenantId);
 
     expect(await snapshotSide(b)).toEqual(before);
   });

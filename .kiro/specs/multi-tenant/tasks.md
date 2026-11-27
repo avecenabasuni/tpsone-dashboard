@@ -163,13 +163,13 @@ Catatan eksekusi:
     - Lulus `npx vitest run test/integration/tenant-isolation.test.ts` dan test project/stage yang sudah ada.
     - _Requirements: 3.2, 3.3, 3.6, 3.9, 7.5_
 
-- [ ] 8. Filter Tenant di aktivitas
+- [x] 8. Filter Tenant di aktivitas
   - **Objective:** aktivitas dan evidence terpisah per Tenant.
   - **Demo:** aktivitas baru tercatat di Tenant terpilih, dan aktivitas Tenant B tidak muncul di daftar Tenant A.
-  - [ ] 8.1 Terapkan scope di `worker/services/activities.ts`
+  - [x] 8.1 Terapkan scope di `worker/services/activities.ts`
     - `listActivities` dan load by-id: `inSelectedTenants`. `createActivity`: `resolveWriteTenant` (field `tenant_id` opsional di `shared/schemas/activity.ts`), personnel Anggota aktif Tenant itu, evidence memakai `tenant_id` aktivitas. Update/delete: scope + `canEditActivity` dengan `roleIn`. Audit memakai Tenant aktivitas. Hapus `FIRST_TENANT_ID` sementara di file ini.
     - _Requirements: 3.2, 3.3, 3.5, 2.10, 7.1, 7.7, 13.1_
-  - [ ] 8.2 Tambahkan kasus anti bocor aktivitas
+  - [x] 8.2 Tambahkan kasus anti bocor aktivitas
     - Baris `activities.ts` di `test/integration/tenant-isolation.test.ts`: daftar tanpa B, create dengan `tenant_id` B atau personnel B 400, update/delete aktivitas B 404.
     - Lulus `npx vitest run test/integration/tenant-isolation.test.ts` dan test aktivitas yang sudah ada.
     - _Requirements: 3.2, 3.3, 3.9, 2.10_

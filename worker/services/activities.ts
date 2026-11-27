@@ -20,16 +20,26 @@ import {
   type ActivityListQuery,
   type ActivityUpdateInput,
 } from "../../shared/schemas/activity";
-import { FIRST_TENANT_ID } from "../../shared/tenant";
 import type { ActivityView, EvidenceView } from "../../shared/types";
 import { chunkRows } from "../db/bulk";
 import { type Db, schema } from "../db/client";
 import { AppError } from "../errors";
-import { canEditActivity, canManageTenantRecords } from "../policy";
+import {
+  canCreateInTenant,
+  canEditActivity,
+  canManageTenantRecords,
+} from "../policy";
 import { assertActivityTypeExists } from "./activity-types";
 import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
-import { roleIn } from "./tenant-scope";
+import {
+  assertActiveMember,
+  inSelectedTenants,
+  type NoTenantUpdate,
+  ofTenant,
+  resolveWriteTenant,
+  roleIn,
+} from "./tenant-scope";
 
 const { activities, activityTypes, evidence, personnel } = schema;
 
@@ -44,15 +54,6 @@ function invalid(field: string, message: string): AppError {
 function assertNotFuture(date: string, now: number): void {
   if (date > todayJakarta(now)) {
     throw invalid("date", "Tanggal tidak boleh di masa depan.");
-  }
-}
-
-async function assertActivePersonnel(db: Db, personnelId: string) {
-  const row = await db.query.personnel.findFirst({
-    where: eq(personnel.id, personnelId),
-  });
-  if (!row?.active) {
-    throw invalid("personnel_id", "Personnel tidak ditemukan atau nonaktif.");
   }
 }
 
@@ -74,15 +75,20 @@ type ActivityRow = Awaited<ReturnType<typeof selectActivities>>[number];
 
 /** Evidence untuk sekumpulan aktivitas. Dipecah supaya di bawah 100 parameter. */
 async function loadEvidence(
-  db: Db,
+  ctx: ServiceCtx,
   activityIds: string[],
 ): Promise<Map<string, EvidenceView[]>> {
   const grouped = new Map<string, EvidenceView[]>();
   for (const chunk of chunkRows(activityIds, 1)) {
-    const rows = await db
+    const rows = await ctx.db
       .select()
       .from(evidence)
-      .where(inArray(evidence.activityId, chunk))
+      .where(
+        and(
+          inArray(evidence.activityId, chunk),
+          inSelectedTenants(ctx, evidence.tenantId),
+        ),
+      )
       .orderBy(asc(evidence.createdAt));
     for (const row of rows) {
       if (!row.activityId) {
@@ -113,7 +119,7 @@ async function toViews(
   rows: ActivityRow[],
 ): Promise<ActivityView[]> {
   const evidenceMap = await loadEvidence(
-    ctx.db,
+    ctx,
     rows.map((row) => row.activity.id),
   );
   return rows.map(
@@ -146,7 +152,9 @@ async function getActivityView(
   id: string,
 ): Promise<ActivityView> {
   const [row] = await selectActivities(ctx.db)
-    .where(eq(activities.id, id))
+    .where(
+      and(eq(activities.id, id), inSelectedTenants(ctx, activities.tenantId)),
+    )
     .limit(1);
   if (!row) {
     throw new AppError("not_found", "Aktivitas tidak ditemukan.");
@@ -158,10 +166,16 @@ async function getActivityView(
   return view;
 }
 
-/** Aktivitas mentah untuk pengecekan izin dan diff audit. */
-async function loadActivity(db: Db, id: string) {
-  const row = await db.query.activities.findFirst({
-    where: eq(activities.id, id),
+/**
+ * Aktivitas mentah untuk pengecekan izin dan diff audit. Aktivitas di luar
+ * Pilihan_Tenant dibalas 404 (Req 3.3).
+ */
+async function loadActivity(ctx: ServiceCtx, id: string) {
+  const row = await ctx.db.query.activities.findFirst({
+    where: and(
+      eq(activities.id, id),
+      inSelectedTenants(ctx, activities.tenantId),
+    ),
   });
   if (!row) {
     throw new AppError("not_found", "Aktivitas tidak ditemukan.");
@@ -178,6 +192,7 @@ export async function listActivities(
     throw invalid("to", "Tanggal akhir harus sama atau sesudah tanggal awal.");
   }
   const where = and(
+    inSelectedTenants(ctx, activities.tenantId),
     query.tps ? eq(activities.personnelId, query.tps) : undefined,
     query.type ? eq(activities.typeId, query.type) : undefined,
     query.from ? gte(activities.date, query.from) : undefined,
@@ -195,17 +210,27 @@ export async function createActivity(
   ctx: ServiceCtx,
   input: ActivityCreateInput,
 ): Promise<ActivityView> {
+  const tenantId = resolveWriteTenant(ctx, input.tenant_id);
+  const role = roleIn(ctx, tenantId);
+  if (!canCreateInTenant(ctx.actor, role)) {
+    throw new AppError(
+      "forbidden",
+      "Anda tidak dapat menambah aktivitas di tim ini.",
+    );
+  }
+
   // Staff: personnel selalu dirinya, apa pun nilai yang dikirim client.
-  // Sementara (multi-tenant task 5.1): Tenant aktivitas baru selalu TPS 1,
-  // diganti `resolveWriteTenant` di task 8.
   let personnelId = ctx.actor.personnelId;
-  if (canManageTenantRecords(ctx.actor, roleIn(ctx, FIRST_TENANT_ID))) {
+  if (canManageTenantRecords(ctx.actor, role)) {
     if (!input.personnel_id) {
       throw invalid("personnel_id", "Personnel wajib dipilih.");
     }
-    await assertActivePersonnel(ctx.db, input.personnel_id);
     personnelId = input.personnel_id;
   }
+  await assertActiveMember(ctx, tenantId, personnelId, {
+    field: "personnel_id",
+    staffOnly: false,
+  });
 
   await assertActivityTypeExists(ctx.db, input.type_id);
   assertNotFuture(input.date, ctx.now);
@@ -223,8 +248,7 @@ export async function createActivity(
       createdBy: ctx.actor.personnelId,
       createdAt: ctx.now,
       updatedAt: ctx.now,
-      // Sementara (multi-tenant task 2.4), diganti resolveWriteTenant di task 8.
-      tenantId: FIRST_TENANT_ID,
+      tenantId,
     }),
     ...links.map((url) =>
       ctx.db.insert(evidence).values({
@@ -234,10 +258,10 @@ export async function createActivity(
         url,
         createdBy: ctx.actor.personnelId,
         createdAt: ctx.now,
-        tenantId: FIRST_TENANT_ID,
+        tenantId,
       }),
     ),
-    auditStatement(ctx, FIRST_TENANT_ID, AUDIT_ENTITY, id, "create", {
+    auditStatement(ctx, tenantId, AUDIT_ENTITY, id, "create", {
       after: {
         personnel_id: personnelId,
         type_id: input.type_id,
@@ -258,7 +282,7 @@ export async function updateActivity(
   id: string,
   patch: ActivityUpdateInput,
 ): Promise<ActivityView> {
-  const current = await loadActivity(ctx.db, id);
+  const current = await loadActivity(ctx, id);
   if (!canEditActivity(ctx.actor, roleIn(ctx, current.tenantId), current)) {
     throw new AppError(
       "forbidden",
@@ -266,7 +290,8 @@ export async function updateActivity(
     );
   }
 
-  const next: Partial<typeof activities.$inferInsert> = {};
+  // Tenant aktivitas tidak pernah berubah setelah insert (Req 7.7).
+  const next: NoTenantUpdate<Partial<typeof activities.$inferInsert>> = {};
   const before: Record<string, unknown> = {};
   const after: Record<string, unknown> = {};
 
@@ -296,7 +321,12 @@ export async function updateActivity(
     ctx.db
       .update(activities)
       .set({ ...next, updatedAt: ctx.now })
-      .where(eq(activities.id, id)),
+      .where(
+        and(
+          eq(activities.id, id),
+          ofTenant(activities.tenantId, current.tenantId),
+        ),
+      ),
     auditStatement(ctx, current.tenantId, AUDIT_ENTITY, id, "update", {
       before,
       after,
@@ -311,7 +341,7 @@ export async function deleteActivity(
   ctx: ServiceCtx,
   id: string,
 ): Promise<{ id: string }> {
-  const current = await loadActivity(ctx.db, id);
+  const current = await loadActivity(ctx, id);
   if (!canEditActivity(ctx.actor, roleIn(ctx, current.tenantId), current)) {
     throw new AppError(
       "forbidden",
@@ -320,8 +350,22 @@ export async function deleteActivity(
   }
   const snapshot = await getActivityView(ctx, id);
   await ctx.db.batch([
-    ctx.db.delete(evidence).where(eq(evidence.activityId, id)),
-    ctx.db.delete(activities).where(eq(activities.id, id)),
+    ctx.db
+      .delete(evidence)
+      .where(
+        and(
+          eq(evidence.activityId, id),
+          ofTenant(evidence.tenantId, current.tenantId),
+        ),
+      ),
+    ctx.db
+      .delete(activities)
+      .where(
+        and(
+          eq(activities.id, id),
+          ofTenant(activities.tenantId, current.tenantId),
+        ),
+      ),
     auditStatement(ctx, current.tenantId, AUDIT_ENTITY, id, "delete", {
       snapshot,
     }),

@@ -69,6 +69,16 @@ const activityTypeIdSchema = z
  * project Funnel.
  */
 export const activityCreateSchema = z.object({
+  /**
+   * Tenant aktivitas baru. Wajib jika Pilihan_Tenant berisi lebih dari satu
+   * Tenant, dan harus salah satu Tenant itu (dicek di service).
+   */
+  tenant_id: z
+    .string({ error: "Tim tidak valid." })
+    .trim()
+    .min(1, { error: "Tim tidak valid." })
+    .max(64, { error: "Tim tidak valid." })
+    .optional(),
   personnel_id: z
     .string({ error: "Personnel tidak valid." })
     .trim()
