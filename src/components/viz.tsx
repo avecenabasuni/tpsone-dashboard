@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { HEAT_SCALE_BACKGROUND } from "@/lib/heat";
 import { cn } from "@/lib/utils";
 
 /** Id pola bergaris untuk Close Lost / Cert failed di Recharts. */
@@ -32,6 +33,24 @@ export function LostStripeDefs() {
         />
       </pattern>
     </defs>
+  );
+}
+
+/** Skala heatmap: "0 [gradasi] max" dan keterangan. */
+export function HeatScale({ max, caption }: { max: number; caption: string }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground text-xs">
+      <span className="flex items-center gap-1.5 tabular-nums">
+        0
+        <span
+          aria-hidden
+          className="h-2 w-24 rounded-full"
+          style={{ background: HEAT_SCALE_BACKGROUND }}
+        />
+        {max}
+      </span>
+      <span>{caption}</span>
+    </div>
   );
 }
 

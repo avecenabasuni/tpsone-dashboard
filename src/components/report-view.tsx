@@ -9,6 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { ActivityTrendChart } from "@/components/activity-trend-chart";
 import { AttentionCard } from "@/components/attention-card";
+import { BreakdownChart } from "@/components/breakdown-chart";
 import { EmptyState } from "@/components/empty-state";
 import { FunnelChart, FunnelTable } from "@/components/funnel-chart";
 import { MonthPicker } from "@/components/month-picker";
@@ -26,6 +27,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { HeatScale } from "@/components/viz";
+import { heatStyle } from "@/lib/heat";
 import { BREAKDOWN_GROUPS, STAGE_HEADERS } from "@/lib/report-stages";
 import { reportQueryOptions } from "@/lib/reports";
 import { cn } from "@/lib/utils";
@@ -169,78 +172,198 @@ function FunnelCard({
   );
 }
 
-function BreakdownCells({ row }: { row: ReportBreakdownRow }) {
+const BREAKDOWN_STAGE_KEYS = BREAKDOWN_GROUPS.flatMap((group) => group.keys);
+
+/** Sel angka breakdown. `heatMax` terisi = sel stage diwarnai sebagai heatmap. */
+function BreakdownCells({
+  row,
+  heatMax,
+}: {
+  row: ReportBreakdownRow;
+  heatMax?: number;
+}) {
   return (
     <>
       <TableCell className="text-right tabular-nums">
         {row.projects_handled}
       </TableCell>
-      {BREAKDOWN_GROUPS.flatMap((group) => group.keys).map((key) => (
-        <TableCell key={key} className="text-right tabular-nums">
-          {row.stages[key]}
-        </TableCell>
-      ))}
+      {BREAKDOWN_STAGE_KEYS.map((key) =>
+        heatMax === undefined ? (
+          <TableCell key={key} className="text-right tabular-nums">
+            {row.stages[key]}
+          </TableCell>
+        ) : (
+          <TableCell key={key} className="p-px">
+            <div
+              className="rounded px-2 py-1 text-center tabular-nums"
+              style={heatStyle(row.stages[key], heatMax)}
+            >
+              {row.stages[key]}
+            </div>
+          </TableCell>
+        ),
+      )}
     </>
   );
 }
 
+/**
+ * Tabel breakdown per TPS. `heat` = sel stage diwarnai (heatmap stage).
+ * `showTotal` false di Dashboard Saya (isinya hanya satu TPS).
+ */
 function BreakdownTable({
   rows,
   total,
+  heat = false,
+  showTotal,
 }: {
   rows: ReportBreakdownRow[];
   total: ReportBreakdownRow;
+  heat?: boolean;
+  showTotal: boolean;
+}) {
+  const heatMax = heat
+    ? Math.max(
+        0,
+        ...rows.flatMap((row) =>
+          BREAKDOWN_STAGE_KEYS.map((key) => row.stages[key]),
+        ),
+      )
+    : undefined;
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="overflow-x-auto">
+        <BreakdownTableInner
+          rows={rows}
+          total={total}
+          heatMax={heatMax}
+          showTotal={showTotal}
+        />
+      </div>
+      {heatMax !== undefined ? (
+        <HeatScale
+          max={heatMax}
+          caption="Makin gelap = makin banyak project di stage itu"
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function BreakdownTableInner({
+  rows,
+  total,
+  heatMax,
+  showTotal,
+}: {
+  rows: ReportBreakdownRow[];
+  total: ReportBreakdownRow;
+  heatMax?: number;
+  showTotal: boolean;
 }) {
   return (
-    <div className="overflow-x-auto">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead rowSpan={2}>TPS</TableHead>
-            <TableHead rowSpan={2} className="text-right">
-              Projects Handled
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead rowSpan={2}>TPS</TableHead>
+          <TableHead rowSpan={2} className="text-right">
+            Projects Handled
+          </TableHead>
+          {BREAKDOWN_GROUPS.map((group) => (
+            <TableHead
+              key={group.label}
+              colSpan={group.keys.length}
+              className="text-center"
+            >
+              {group.label}
             </TableHead>
-            {BREAKDOWN_GROUPS.map((group) => (
-              <TableHead
-                key={group.label}
-                colSpan={group.keys.length}
-                className="text-center"
-              >
-                {group.label}
-              </TableHead>
-            ))}
-          </TableRow>
-          <TableRow>
-            {BREAKDOWN_GROUPS.flatMap((group) => group.keys).map((key) => (
-              <TableHead key={key} className="text-right whitespace-nowrap">
-                {STAGE_HEADERS[key]}
-              </TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((row) => (
-            <TableRow key={row.personnel.id}>
-              <TableCell className="whitespace-nowrap">
-                {row.personnel.short_name}
-                {!row.personnel.active ? (
-                  <span className="ml-1 text-muted-foreground text-xs">
-                    (nonaktif)
-                  </span>
-                ) : null}
-              </TableCell>
-              <BreakdownCells row={row} />
-            </TableRow>
           ))}
-        </TableBody>
+        </TableRow>
+        <TableRow>
+          {BREAKDOWN_STAGE_KEYS.map((key) => (
+            <TableHead
+              key={key}
+              className={cn(
+                "whitespace-nowrap",
+                heatMax === undefined ? "text-right" : "text-center",
+              )}
+            >
+              {STAGE_HEADERS[key]}
+            </TableHead>
+          ))}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((row) => (
+          <TableRow key={row.personnel.id}>
+            <TableCell className="whitespace-nowrap">
+              {row.personnel.short_name}
+              {!row.personnel.active ? (
+                <span className="ml-1 text-muted-foreground text-xs">
+                  (nonaktif)
+                </span>
+              ) : null}
+            </TableCell>
+            <BreakdownCells row={row} heatMax={heatMax} />
+          </TableRow>
+        ))}
+      </TableBody>
+      {showTotal ? (
         <TableFooter>
           <TableRow>
             <TableCell className="font-medium">TOTAL</TableCell>
             <BreakdownCells row={total} />
           </TableRow>
         </TableFooter>
-      </Table>
-    </div>
+      ) : null}
+    </Table>
+  );
+}
+
+type BreakdownView = "chart" | "heatmap" | "table";
+const BREAKDOWN_VIEWS: { value: BreakdownView; label: string }[] = [
+  { value: "chart", label: "Grafik" },
+  { value: "heatmap", label: "Heatmap stage" },
+  { value: "table", label: "Tabel" },
+];
+
+function BreakdownCard({
+  breakdown,
+  scoped,
+  subtitle,
+}: {
+  breakdown: ReportSummary["breakdown"];
+  scoped: boolean;
+  subtitle: string;
+}) {
+  const [view, setView] = useState<BreakdownView>("chart");
+  return (
+    <Card className="min-w-0">
+      <ReportCardHeader
+        title="Breakdown per TPS"
+        subtitle={subtitle}
+        actions={
+          <ViewToggle
+            value={view}
+            onChange={setView}
+            options={BREAKDOWN_VIEWS}
+            label="Tampilan Breakdown per TPS"
+          />
+        }
+      />
+      <CardContent>
+        {view === "chart" ? (
+          <BreakdownChart rows={breakdown.rows} />
+        ) : (
+          <BreakdownTable
+            rows={breakdown.rows}
+            total={breakdown.total}
+            heat={view === "heatmap"}
+            showTotal={!scoped}
+          />
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -370,6 +493,8 @@ export function ReportView({
   tps?: string;
   onMonthChange: (month: string) => void;
 }) {
+  // Dashboard Saya (tps terisi) vs Management View.
+  const scoped = tps !== undefined;
   const query = useQuery(reportQueryOptions(month, tps));
   const report = query.data;
 
@@ -429,17 +554,11 @@ export function ReportView({
             <AttentionCard attention={report.attention} tps={tps} />
           </div>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Breakdown per TPS</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <BreakdownTable
-                rows={report.breakdown.rows}
-                total={report.breakdown.total}
-              />
-            </CardContent>
-          </Card>
+          <BreakdownCard
+            breakdown={report.breakdown}
+            scoped={scoped}
+            subtitle="Project yang ditangani tiap TPS"
+          />
 
           <Card>
             <CardHeader>
