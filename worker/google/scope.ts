@@ -1,8 +1,10 @@
 // Aturan target Gmail/Calendar. Fungsi murni: target tidak valid ditolak
 // sebelum Google dipanggil.
 //
-// `team` berisi personnel aktif. Staff hanya boleh dirinya sendiri; manager
-// boleh dirinya sendiri dan personnel aktif (lewat `policy.ts`).
+// `team` adalah hasil `loadTeam`: Anggota aktif Tenant di Pilihan_Tenant.
+// Staff hanya boleh dirinya sendiri; manager boleh dirinya sendiri dan
+// Anggota aktif Tenant terpilih (lewat `policy.ts`). Target lain ditolak
+// sebelum Google dipanggil.
 import type { Actor, Role } from "../../shared/types";
 import { canFilterMailboxBy, canReadCalendarOf } from "../policy";
 
@@ -47,7 +49,7 @@ function resolveTarget(
       denied: {
         ok: false,
         code: "forbidden",
-        message: `Email ${personEmail?.trim()} bukan personnel aktif yang terdaftar.`,
+        message: `Email ${personEmail?.trim()} bukan anggota aktif tim yang dipilih.`,
       },
     };
   }

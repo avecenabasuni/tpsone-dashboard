@@ -162,7 +162,7 @@ describe("search_email", () => {
     )) as Failure;
 
     expect(result.ok).toBe(false);
-    expect(result.message).toContain("bukan personnel aktif");
+    expect(result.message).toContain("bukan anggota aktif tim yang dipilih");
     expect(spy).not.toHaveBeenCalled();
   });
 

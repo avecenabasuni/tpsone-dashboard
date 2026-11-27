@@ -7,7 +7,8 @@
 import { env } from "cloudflare:workers";
 import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import type { ChatRequest } from "../../shared/schemas/chat";
 import { FIRST_TENANT_ID, TENANT_HEADER } from "../../shared/tenant";
 import type {
   ActivityView,
@@ -23,18 +24,25 @@ import type {
   SuggestionView,
   TenantScope,
 } from "../../shared/types";
+import { TurnBudget } from "../../worker/ai/budget";
+import { handleChat } from "../../worker/ai/chat";
+import { createDbTools } from "../../worker/ai/tools/db";
+import { createGoogleTools } from "../../worker/ai/tools/google";
 import type { AppEnv } from "../../worker/app-env";
 import { getDb, schema } from "../../worker/db/client";
 import { onError } from "../../worker/middleware/error";
 import { requestId } from "../../worker/middleware/request-id";
 import { withSession } from "../../worker/middleware/session";
 import { listExpiringCertifications } from "../../worker/services/certifications";
+import type { ServiceCtx } from "../../worker/services/context";
 import { summarizeRecentChanges } from "../../worker/services/recent-changes";
 import { reportSummary } from "../../worker/services/reports";
 import { loadTeam } from "../../worker/services/team";
 import { api, type ErrorBody, ORIGIN, readJson } from "../helpers/api";
 import { createTestActor, type TestActor } from "../helpers/create-test-actor";
-import { jakartaOffset } from "../helpers/project-fixtures";
+import { seedGoogleAccount } from "../helpers/google-account";
+import { scriptedModel, textStep, toolCallStep } from "../helpers/mock-model";
+import { jakartaOffset, jakartaToday } from "../helpers/project-fixtures";
 import {
   allAuditRows,
   assignProducts,
@@ -1889,5 +1897,382 @@ describe("Anti bocor: recent-changes.ts", () => {
     const bothActors = new Set(both.map((row) => row.actorId));
     expect(bothActors).toContain(b.manager.actor.personnelId);
     expect(bothActors).toContain(b.staff2.actor.personnelId);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Asisten AI dan Google (task 15)
+// ---------------------------------------------------------------------------
+
+const execOptions = { toolCallId: "test", messages: [] } as never;
+
+/** TenantScope untuk ctx AI: actor Anggota semua Tenant di `memberOf`. */
+function aiScope(selected: string[], memberOf: string[] = selected) {
+  const scope: TenantScope = {
+    access: memberOf.map((id) => ({ id, name: id })),
+    selected,
+    memberships: memberOf.map((tenantId) => ({
+      tenantId,
+      isTenantAdmin: false,
+    })),
+  };
+  return scope;
+}
+
+function aiCtx(
+  actor: TestActor,
+  selected: string[],
+  memberOf?: string[],
+): ServiceCtx {
+  return createServiceCtxForTest(actor.actor, {
+    source: "ai",
+    tenants: aiScope(selected, memberOf),
+  });
+}
+
+async function setAiModel(actor: TestActor): Promise<void> {
+  await getDb(env)
+    .insert(schema.appSettings)
+    .values({
+      key: "ai_model",
+      valueJson: JSON.stringify("vendor/model-tes"),
+      updatedAt: Date.now(),
+      updatedBy: actor.actor.personnelId,
+    })
+    .onConflictDoUpdate({
+      target: schema.appSettings.key,
+      set: { valueJson: JSON.stringify("vendor/model-tes") },
+    });
+}
+
+function chatUserTurn(threadId: string, text: string): ChatRequest {
+  return {
+    thread_id: threadId,
+    message: {
+      id: crypto.randomUUID(),
+      role: "user",
+      parts: [{ type: "text", text }],
+    },
+  };
+}
+
+async function runChat(
+  ctx: ServiceCtx,
+  body: ChatRequest,
+  model: ReturnType<typeof scriptedModel>["model"],
+): Promise<void> {
+  const pending: Promise<unknown>[] = [];
+  const response = await handleChat({
+    ctx,
+    env,
+    body,
+    waitUntil: (p) => {
+      pending.push(p);
+    },
+    deps: { createModel: () => model },
+  });
+  await response.text();
+  await Promise.all(pending);
+}
+
+type StoredPart = Record<string, unknown>;
+
+async function lastAssistantParts(threadId: string): Promise<StoredPart[]> {
+  const rows = await getDb(env)
+    .select()
+    .from(schema.chatMessages)
+    .where(eq(schema.chatMessages.threadId, threadId));
+  const last = rows
+    .filter((row) => row.role === "assistant")
+    .sort((x, y) => x.createdAt - y.createdAt)
+    .at(-1);
+  if (!last) throw new Error("pesan assistant tidak ditemukan");
+  return JSON.parse(last.partsJson) as StoredPart[];
+}
+
+/** Giliran 1 (usulan add_stage di bawah `proposeCtx`), lalu giliran approval di bawah `approveCtx`. */
+async function proposeAndApprove(
+  proposeCtx: ServiceCtx,
+  approveCtx: ServiceCtx,
+  projectId: string,
+): Promise<StoredPart | undefined> {
+  const threadId = crypto.randomUUID();
+  await runChat(
+    proposeCtx,
+    chatUserTurn(threadId, "tambah stage"),
+    scriptedModel([
+      toolCallStep("add_stage", {
+        project_id: projectId,
+        stage: "sizing",
+        date: jakartaToday(),
+      }),
+    ]).model,
+  );
+  const part = (await lastAssistantParts(threadId)).find(
+    (p) => p.type === "tool-add_stage",
+  );
+  const approvalId = (part?.approval as { id: string } | undefined)?.id;
+  expect(approvalId).toBeDefined();
+  await runChat(
+    approveCtx,
+    {
+      thread_id: threadId,
+      approvals: [{ approval_id: approvalId ?? "", approved: true }],
+    },
+    scriptedModel([textStep("selesai")]).model,
+  );
+  return (await lastAssistantParts(threadId)).find(
+    (p) => p.type === "tool-add_stage",
+  );
+}
+
+async function stagesOf(projectId: string) {
+  return getDb(env)
+    .select()
+    .from(schema.projectStages)
+    .where(eq(schema.projectStages.projectId, projectId));
+}
+
+describe("Anti bocor: ai/tools/db.ts", () => {
+  it("search_projects dan get_project: tanpa data B, tps_email dan produk B tidak ditemukan", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const ctx = aiCtx(a.manager, [a.tenantId]);
+    const tools = createDbTools(ctx, await loadTeam(ctx));
+    const before = await snapshotSide(b);
+
+    const search = await tools.search_projects.execute?.(
+      { status: "all", limit: 20 },
+      execOptions,
+    );
+    expect(search).toMatchObject({ ok: true });
+    const text = JSON.stringify(search);
+    expect(text).toContain(a.projectId);
+    expect(text).not.toContain(b.projectId);
+
+    expect(
+      await tools.search_projects.execute?.(
+        { status: "all", limit: 20, tps_email: b.staff1.actor.email },
+        execOptions,
+      ),
+    ).toMatchObject({ ok: false, code: "not_found" });
+
+    const [productB] = await getDb(env)
+      .select({ name: schema.products.name })
+      .from(schema.products)
+      .where(eq(schema.products.id, b.productId));
+    expect(
+      await tools.search_projects.execute?.(
+        { status: "all", limit: 20, product: productB?.name },
+        execOptions,
+      ),
+    ).toMatchObject({ ok: false, code: "not_found" });
+
+    const own = await tools.get_project.execute?.(
+      { project_id: a.projectId },
+      execOptions,
+    );
+    expect(own).toMatchObject({ ok: true });
+    // Anggaran query D1 per giliran terbatas, jadi pakai giliran baru.
+    const freshTools = createDbTools(ctx, await loadTeam(ctx));
+    const foreign = await freshTools.get_project.execute?.(
+      { project_id: b.projectId },
+      execOptions,
+    );
+    expect(foreign).toMatchObject({ ok: false, code: "not_found" });
+    expect(JSON.stringify(foreign)).not.toContain(b.customerId);
+    expect(await snapshotSide(b)).toEqual(before);
+  });
+
+  it("funnel_summary dan cert_summary: sama dengan dashboard A, tps_email staff B tidak ditemukan", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const ctx = aiCtx(a.manager, [a.tenantId]);
+    const tools = createDbTools(ctx, await loadTeam(ctx));
+    const dashboard = await reportSummary(ctx, { month: "ALL" });
+
+    const funnel = (await tools.funnel_summary.execute?.(
+      { month: "all" },
+      execOptions,
+    )) as Record<string, unknown>;
+    expect(funnel).toMatchObject({ ok: true });
+    expect(funnel.kpi).toEqual(dashboard.kpi);
+    expect(funnel.breakdown).toEqual(dashboard.breakdown);
+    expect(JSON.stringify(funnel)).not.toContain(b.staff1.actor.shortName);
+
+    const certs = (await tools.cert_summary.execute?.(
+      { month: "all", expiring_within_days: 90 },
+      execOptions,
+    )) as Record<string, unknown>;
+    expect(certs).toMatchObject({ ok: true });
+    expect(certs.cert_recap).toEqual(dashboard.cert_recap);
+    expect(JSON.stringify(certs)).not.toContain(b.staff1.actor.shortName);
+
+    for (const result of [
+      await tools.funnel_summary.execute?.(
+        { month: "all", tps_email: b.staff1.actor.email },
+        execOptions,
+      ),
+      await tools.cert_summary.execute?.(
+        {
+          month: "all",
+          tps_email: b.staff1.actor.email,
+          expiring_within_days: 90,
+        },
+        execOptions,
+      ),
+    ]) {
+      expect(result).toMatchObject({ ok: false, code: "not_found" });
+    }
+  });
+
+  it("recent_changes: tanpa perubahan atau nama B, tps_email staff B tidak ditemukan", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const today = jakartaOffset(0);
+    const created = await api("POST", "/activities", {
+      ...scoped(b.manager, b.tenantId),
+      body: {
+        personnel_id: b.staff1.actor.personnelId,
+        type_id: "meeting",
+        date: today,
+        summary: "Perubahan B",
+      },
+    });
+    expect(created.status).toBe(201);
+
+    const ctx = aiCtx(a.manager, [a.tenantId]);
+    const tools = createDbTools(ctx, await loadTeam(ctx));
+    const result = await tools.recent_changes.execute?.({}, execOptions);
+    expect(result).toMatchObject({ ok: true });
+    const text = JSON.stringify(result);
+    expect(text).not.toContain(b.manager.actor.shortName);
+    expect(text).not.toContain(b.staff1.actor.shortName);
+
+    expect(
+      await tools.recent_changes.execute?.(
+        { tps_email: b.staff1.actor.email },
+        execOptions,
+      ),
+    ).toMatchObject({ ok: false, code: "not_found" });
+  });
+});
+
+describe("Anti bocor: ai/tools/write.ts", () => {
+  it("add_stage ke project B setelah approval: not_found dan stage tidak tertulis", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    await setAiModel(a.manager);
+    const before = await snapshotSide(b);
+    const ctx = aiCtx(a.manager, [a.tenantId]);
+
+    const part = await proposeAndApprove(ctx, ctx, b.projectId);
+
+    expect(part?.output).toMatchObject({ ok: false, code: "not_found" });
+    expect(await stagesOf(b.projectId)).toHaveLength(1);
+    expect(await snapshotSide(b)).toEqual(before);
+  });
+
+  it("approval memakai Pilihan_Tenant request approval (Req 4.9)", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const both = await createTestActor({
+      role: "manager",
+      memberships: [{ tenantId: a.tenantId }, { tenantId: b.tenantId }],
+    });
+    await setAiModel(both);
+    const wide = aiCtx(both, [a.tenantId, b.tenantId]);
+    const narrow = aiCtx(both, [a.tenantId], [a.tenantId, b.tenantId]);
+
+    // Diusulkan saat B terpilih, tetapi approval datang dengan pilihan [A].
+    const denied = await proposeAndApprove(wide, narrow, b.projectId);
+    expect(denied?.output).toMatchObject({ ok: false, code: "not_found" });
+    expect(await stagesOf(b.projectId)).toHaveLength(1);
+
+    // Diusulkan saat B tidak terpilih, tetapi approval datang dengan pilihan [A, B].
+    const allowed = await proposeAndApprove(narrow, wide, b.projectId);
+    expect(allowed?.output).toMatchObject({ ok: true });
+    const rows = await stagesOf(b.projectId);
+    expect(rows).toHaveLength(2);
+    expect(rows.every((row) => row.tenantId === b.tenantId)).toBe(true);
+    const audits = await auditRowsFor("project_stage", rows[1]?.id ?? "");
+    expect(audits).toHaveLength(1);
+    expect(audits[0]).toMatchObject({ tenantId: b.tenantId, source: "ai" });
+  });
+
+  it("thread dan pesan chat tanpa Tenant: terbuka di pilihan mana pun, hanya untuk pemilik (Req 12.5)", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const both = await createTestActor({
+      role: "manager",
+      memberships: [{ tenantId: a.tenantId }, { tenantId: b.tenantId }],
+    });
+    await setAiModel(both);
+    const threadId = crypto.randomUUID();
+    await runChat(
+      aiCtx(both, [a.tenantId], [a.tenantId, b.tenantId]),
+      chatUserTurn(threadId, "halo"),
+      scriptedModel([textStep("Halo.")]).model,
+    );
+
+    for (const tenantId of [a.tenantId, b.tenantId]) {
+      const list = await api("GET", "/chat/threads", scoped(both, tenantId));
+      expect(list.status).toBe(200);
+      const items = await readJson<{ id: string }[]>(list);
+      expect(items.map((t) => t.id)).toContain(threadId);
+      const detail = await api(
+        "GET",
+        `/chat/threads/${threadId}`,
+        scoped(both, tenantId),
+      );
+      expect(detail.status).toBe(200);
+    }
+
+    // Anggota Tenant yang sama tetap tidak bisa membukanya.
+    const other = await api(
+      "GET",
+      `/chat/threads/${threadId}`,
+      scoped(a.manager, a.tenantId),
+    );
+    expect([403, 404]).toContain(other.status);
+  });
+});
+
+describe("Anti bocor: ai/tools/google.ts", () => {
+  it("list_events dan search_email dengan person_email staff B ditolak tanpa fetch Google", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    await seedGoogleAccount(a.manager.actor.userId);
+    const ctx = aiCtx(a.manager, [a.tenantId]);
+    const budget = new TurnBudget();
+    const tools = createGoogleTools({
+      ctx,
+      env,
+      team: await loadTeam(ctx),
+      budget,
+    });
+    const spy = vi.spyOn(globalThis, "fetch");
+    try {
+      const events = await tools.list_events.execute?.(
+        {
+          person_email: b.staff1.actor.email,
+          from: "2026-06-01",
+          to: "2026-06-30",
+        },
+        execOptions,
+      );
+      const email = await tools.search_email.execute?.(
+        {
+          query: "POC",
+          person_email: b.staff1.actor.email,
+          newer_than_days: 90,
+          max: 8,
+        },
+        execOptions,
+      );
+      for (const result of [events, email]) {
+        expect(result).toMatchObject({ ok: false, code: "forbidden" });
+        expect(JSON.stringify(result)).toContain(
+          "bukan anggota aktif tim yang dipilih",
+        );
+      }
+      expect(spy).not.toHaveBeenCalled();
+      expect(budget.googleUsed).toBe(0);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

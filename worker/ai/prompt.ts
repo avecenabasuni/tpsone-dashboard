@@ -1,6 +1,6 @@
 // System prompt chat AI. Fungsi murni: tidak membaca DB atau waktu.
 import { STAGES } from "../../shared/stages";
-import type { Actor } from "../../shared/types";
+import type { Actor, TenantScope } from "../../shared/types";
 import type { TeamPerson } from "../services/team";
 
 const ROLE_LABEL = { staff: "staff", manager: "manager" } as const;
@@ -18,9 +18,22 @@ function describeTeam(team: TeamPerson[]): string {
         person.products.length > 0
           ? person.products.join(", ")
           : "tanpa produk";
-      return `- ${person.fullName} (panggilan: ${person.shortName}), ${person.email}, ${ROLE_LABEL[person.role]}, produk: ${productList}`;
+      const tenantList =
+        person.tenants.length > 0
+          ? person.tenants.map((tenant) => tenant.name).join(", ")
+          : "-";
+      return `- ${person.fullName} (panggilan: ${person.shortName}), ${person.email}, ${ROLE_LABEL[person.role]}, tim: ${tenantList}, produk: ${productList}`;
     })
     .join("\n");
+}
+
+/** Nama Tenant di Pilihan_Tenant, urut seperti `access`. */
+function selectedTenantNames(tenants: TenantScope): string {
+  const selected = new Set(tenants.selected);
+  const names = tenants.access
+    .filter((tenant) => selected.has(tenant.id))
+    .map((tenant) => tenant.name);
+  return names.length > 0 ? names.join(", ") : "(tidak ada)";
 }
 
 function describeStages(): string {
@@ -32,6 +45,8 @@ export function buildSystemPrompt(input: {
   /** Tanggal bisnis `YYYY-MM-DD` (Asia/Jakarta). */
   today: string;
   team: TeamPerson[];
+  /** Tenant_Akses dan Pilihan_Tenant giliran ini (`ctx.tenants`). */
+  tenants: TenantScope;
 }): string {
   return `Kamu adalah asisten untuk dashboard TPS One milik tim Technical Product Specialist (TPS) Berca. Kamu membantu menjawab pertanyaan tentang funnel project, aktivitas, dan training/sertifikasi.
 
@@ -41,7 +56,9 @@ ${describeActor(input.actor)}
 ## Tanggal hari ini
 ${input.today} (zona waktu Asia/Jakarta)
 
-## Tim TPS (personnel aktif)
+## Tim TPS (anggota aktif tim terpilih)
+Tim terpilih: ${selectedTenantNames(input.tenants)}
+Semua data yang kamu baca dan ubah hanya dari tim terpilih. Orang atau data di luar daftar ini tidak bisa diakses; katakan terus terang jika tidak ditemukan.
 Pakai daftar ini untuk memetakan nama panggilan seperti "Virgo" ke email.
 ${describeTeam(input.team)}
 

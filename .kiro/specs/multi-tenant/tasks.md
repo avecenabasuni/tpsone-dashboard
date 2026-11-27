@@ -269,30 +269,30 @@ Catatan eksekusi:
     - Lulus `npx vitest run test/property/audit-tenant.property.test.ts`.
     - **Validates: Requirements 13.3**
 
-- [ ] 15. Asisten AI dan Google per Tenant terpilih
+- [x] 15. Asisten AI dan Google per Tenant terpilih
   - **Objective:** AI hanya membaca dan menulis data Tenant terpilih, dan target kalender/mailbox manager terbatas pada Anggota aktif Tenant terpilih.
   - **Demo:** manager A bertanya soal staff B, dan AI menjawab data tidak ditemukan tanpa memanggil Google untuk email staff B.
-  - [ ] 15.1 Perbarui system prompt
+  - [x] 15.1 Perbarui system prompt
     - `worker/ai/prompt.ts`: baris "Tim terpilih: <nama Tenant>", daftar tim dari `loadTeam` dengan Tenant setiap orang.
     - _Requirements: 12.2_
-  - [ ] 15.2 Perbarui tools database dan tulis
+  - [x] 15.2 Perbarui tools database dan tulis
     - `worker/ai/tools/db.ts` dan `worker/ai/tools/write.ts`: tools memakai `ctx` giliran (`{ ...ctx, source: "ai" }`) sehingga Pilihan_Tenant sama dengan saat giliran dimulai. ID di luar pilihan → `{ ok: false, code: "not_found" }`. `add_stage` pada giliran approval memakai Pilihan_Tenant dari request approval. `worker/ai/chat.ts` meneruskan `ctx.tenants`.
     - _Requirements: 12.1, 12.3, 12.4, 4.9, 10.5_
-  - [ ] 15.3 Batasi target Google di `worker/google/scope.ts`
+  - [x] 15.3 Batasi target Google di `worker/google/scope.ts`
     - `resolveCalendarTarget` dan `resolveMailboxFilter` memakai tim hasil `loadTeam` dan `canReadCalendarOf`/`canFilterMailboxBy`. Pesan penolakan "Email ... bukan anggota aktif tim yang dipilih." Target ditolak sebelum Google dipanggil. Thread, `ai_usage`, dan token Google tidak berubah.
     - _Requirements: 12.5, 12.6, 12.7, 12.8, 11.3_
-  - [ ] 15.4 Tambahkan kasus anti bocor AI dan Google
+  - [x] 15.4 Tambahkan kasus anti bocor AI dan Google
     - Baris `worker/ai/tools/db.ts`, `write.ts`, dan `google.ts` di `test/integration/tenant-isolation.test.ts` memakai mock model `test/helpers/mock-model.ts`: `search_projects`, `get_project` (ID B), `funnel_summary`, `cert_summary`, `recent_changes` dengan `tps_email` staff B tanpa data B; `add_stage` ke project B setelah approval → `not_found` dan stage tidak tertulis; `list_events` dan `search_email` dengan `person_email` staff B ditolak tanpa fetch. Test approval memakai pilihan request approval (Req 4.9) dan thread tanpa Tenant (Req 12.5).
     - _Requirements: 3.9, 4.9, 12.3, 12.4, 12.5, 12.8_
-  - [ ] 15.5 Tulis property test rekap AI sama dengan dashboard
+  - [x] 15.5 Tulis property test rekap AI sama dengan dashboard
     - **Property 13: Jawaban rekap AI sama dengan dashboard**
     - `test/property/ai-tenant.property.test.ts`, `numRuns: d1Runs()`.
     - **Validates: Requirements 10.5**
-  - [ ] 15.6 Tulis property test system prompt
+  - [x] 15.6 Tulis property test system prompt
     - **Property 15: System prompt hanya memuat tim terpilih**
     - `test/unit/ai-prompt-tenant.test.ts`, `numRuns: 100`.
     - **Validates: Requirements 12.2**
-  - [ ] 15.7 Tulis property test target Google
+  - [x] 15.7 Tulis property test target Google
     - **Property 16: Target Google dibatasi Anggota aktif Tenant terpilih**
     - `test/unit/google-scope-tenant.test.ts`, `numRuns: 100`, dengan fetch Google tiruan yang mencatat panggilan.
     - Lulus `npx vitest run test/unit/ai-prompt-tenant.test.ts`, `npx vitest run test/unit/google-scope-tenant.test.ts`, dan `npx vitest run test/property/ai-tenant.property.test.ts`.

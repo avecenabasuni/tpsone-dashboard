@@ -33,6 +33,11 @@ describe("buildSystemPrompt", () => {
     actor,
     today: todayJakarta(now),
     team,
+    tenants: {
+      access: [{ id: "tnt_tps1", name: "TPS 1" }],
+      selected: ["tnt_tps1"],
+      memberships: [],
+    },
   });
 
   it("memuat tanggal Jakarta, actor, tim, dan semua label stage", () => {

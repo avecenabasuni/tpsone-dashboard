@@ -108,6 +108,9 @@ export async function handleChat(input: ChatInput): Promise<Response> {
   ]);
 
   // Tool membaca lewat service yang sama dengan dashboard, ditandai "ai".
+  // `ctx.tenants` ikut terbawa, jadi Pilihan_Tenant tool sama dengan saat
+  // giliran dimulai (pada giliran approval: pilihan request approval, Req 4.9).
+  // AI tidak pernah mengirim Tenant sebagai input tool.
   const toolCtx: ServiceCtx = { ...ctx, source: "ai" };
   // Anggaran Google dan query D1 per giliran (design.md, Anggaran per giliran).
   const budget = new TurnBudget();
@@ -129,6 +132,7 @@ export async function handleChat(input: ChatInput): Promise<Response> {
       actor: ctx.actor,
       today: todayJakarta(ctx.now),
       team,
+      tenants: ctx.tenants,
     }),
     messages: await convertToModelMessages(history as UIMessage[], {
       tools,

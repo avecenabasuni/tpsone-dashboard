@@ -90,7 +90,7 @@ describe("resolveCalendarTarget", () => {
     ).toEqual({
       ok: false,
       code: "forbidden",
-      message: "Email orang@gmail.com bukan personnel aktif yang terdaftar.",
+      message: "Email orang@gmail.com bukan anggota aktif tim yang dipilih.",
     });
   });
 });
