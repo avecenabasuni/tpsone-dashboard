@@ -67,7 +67,8 @@ Jawaban user atas pertanyaan terbuka di bawah, ditambah edge case yang dibahas b
 12. **Link ke data tenant lain.** Tidak ada kebutuhan berbagi link. Data dari tenant di luar pilihan topbar diperlakukan tidak ada (404), tanpa pindah tenant otomatis.
 13. **Tenant bubar: arsip dan hapus permanen, dua-duanya ada.**
     - Arsip: tenant hilang dari topbar dan tidak bisa diisi, data utuh, bisa diaktifkan lagi oleh admin global.
-    - Hapus permanen: hanya admin global, dengan **verifikasi berlapis**. Usulan Claude Code: hanya tenant yang sudah diarsip yang bisa dihapus, user mengetik ulang nama tenant, dialog menampilkan jumlah data yang akan terhapus (project, aktivitas, produk), lalu konfirmasi akhir. Tercatat di audit. Pemulihan hanya lewat D1 Time Travel (30 hari).
+    - Hapus permanen: hanya admin global, dengan **verifikasi berlapis**. Usulan Claude Code: hanya tenant yang sudah diarsip yang bisa dihapus, user mengetik ulang nama tenant, dialog menampilkan jumlah data yang akan terhapus (project, aktivitas, produk), lalu konfirmasi akhir. Tercatat di audit. Pemulihan hanya lewat point-in-time restore database. Saat ini D1 Time Travel paket Free = 7 hari (30 hari di Workers Paid).
+    - Catatan platform (user, 2026-11-27): aplikasi masih di Cloudflare, tapi ada rencana pindah platform. Requirement ditulis netral ("pemulihan lewat backup/point-in-time restore database selama masa retensi platform"), dan angka retensi Cloudflare hanya dicatat sebagai kondisi sekarang. Saat pindah platform, sesuaikan angka retensi dan prosedur pemulihannya.
 
 Default yang diambil Claude Code (belum ditanyakan, boleh dikoreksi user saat review requirements):
 - Produk dengan nama sama di dua tenant boleh. Indeks unik `lower(name)` menjadi per tenant.
