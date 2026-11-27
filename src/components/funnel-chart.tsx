@@ -1,51 +1,174 @@
+import type { StageKey } from "@shared/stages";
 import type { ReportSummary } from "@shared/types";
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  LabelList,
+  XAxis,
+  YAxis,
+} from "recharts";
 import {
   type ChartConfig,
   ChartContainer,
   ChartTooltip,
-  ChartTooltipContent,
 } from "@/components/ui/chart";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  LOST_STRIPE_BACKGROUND,
+  LOST_STRIPE_FILL,
+  LostStripeDefs,
+  VizLegend,
+} from "@/components/viz";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { STAGE_COLOR, STAGE_PHASE } from "@/lib/report-stages";
 
 const config = {
-  count: { label: "Project", color: "var(--chart-1)" },
+  count: { label: "Project" },
 } satisfies ChartConfig;
 
-/**
- * Jumlah project per stage untuk periode terpilih (requirements 9.5). Satu
- * series, jadi tanpa legend. Angka persisnya ada di tooltip dan tabel breakdown.
- */
-export function FunnelChart({ funnel }: { funnel: ReportSummary["funnel"] }) {
+type FunnelItem = ReportSummary["funnel"][number];
+
+const LEGEND = [
+  { label: "Above Funnel", style: { background: "var(--viz-above)" } },
+  { label: "In Funnel", style: { background: "var(--viz-in)" } },
+  { label: "Commit", style: { background: "var(--viz-commit)" } },
+  { label: "Close Won", style: { background: "var(--viz-won)" } },
+  { label: "Close Lost", style: { background: LOST_STRIPE_BACKGROUND } },
+];
+
+function stageFill(stage: StageKey): string {
+  return STAGE_COLOR[stage] ?? LOST_STRIPE_FILL;
+}
+
+function percentOfHandled(count: number, handled: number): string {
+  if (handled === 0) return "–";
+  return `${Math.round((count / handled) * 100)}%`;
+}
+
+function FunnelTooltip({
+  active,
+  payload,
+  handled,
+}: {
+  active?: boolean;
+  payload?: readonly { payload?: unknown }[];
+  handled: number;
+}) {
+  const item = payload?.[0]?.payload as FunnelItem | undefined;
+  if (!active || !item) return null;
   return (
-    <ChartContainer config={config} className="aspect-auto h-72 w-full">
-      <BarChart
-        accessibilityLayer
-        data={funnel}
-        layout="vertical"
-        margin={{ left: 0, right: 12 }}
-      >
-        <CartesianGrid horizontal={false} />
-        <YAxis
-          type="category"
-          dataKey="label"
-          width={110}
-          tickLine={false}
-          axisLine={false}
-        />
-        <XAxis
-          type="number"
-          allowDecimals={false}
-          tickLine={false}
-          axisLine={false}
-        />
-        <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
-        <Bar
-          dataKey="count"
-          fill="var(--color-count)"
-          radius={[0, 4, 4, 0]}
-          maxBarSize={20}
-        />
-      </BarChart>
-    </ChartContainer>
+    <div className="grid min-w-[10rem] gap-1 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl">
+      <div className="font-medium">{item.label}</div>
+      <div className="text-muted-foreground">{STAGE_PHASE[item.stage]}</div>
+      <div className="flex justify-between gap-4">
+        <span className="text-muted-foreground">Project</span>
+        <span className="font-mono tabular-nums">{item.count}</span>
+      </div>
+      <div className="flex justify-between gap-4">
+        <span className="text-muted-foreground">% dari handled</span>
+        <span className="font-mono tabular-nums">
+          {percentOfHandled(item.count, handled)}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Jumlah project per stage untuk periode terpilih (requirements 9.5), diwarnai
+ * per fase. Angka = jumlah project yang pernah sampai di stage itu.
+ */
+export function FunnelChart({
+  funnel,
+  handled,
+}: {
+  funnel: ReportSummary["funnel"];
+  handled: number;
+}) {
+  const isMobile = useIsMobile();
+  return (
+    <div className="flex flex-col gap-3">
+      <ChartContainer config={config} className="aspect-auto h-64 w-full">
+        <BarChart
+          accessibilityLayer
+          data={funnel}
+          layout="vertical"
+          margin={{ left: 0, right: 28 }}
+        >
+          <LostStripeDefs />
+          <CartesianGrid horizontal={false} />
+          <YAxis
+            type="category"
+            dataKey="label"
+            width={isMobile ? 92 : 110}
+            tickLine={false}
+            axisLine={false}
+          />
+          <XAxis
+            type="number"
+            allowDecimals={false}
+            tickLine={false}
+            axisLine={false}
+          />
+          <ChartTooltip
+            cursor={false}
+            content={(props) => <FunnelTooltip {...props} handled={handled} />}
+          />
+          <Bar dataKey="count" radius={[0, 4, 4, 0]} maxBarSize={20}>
+            {funnel.map((item) => (
+              <Cell key={item.stage} fill={stageFill(item.stage)} />
+            ))}
+            <LabelList
+              dataKey="count"
+              position="right"
+              className="fill-foreground text-xs"
+            />
+          </Bar>
+        </BarChart>
+      </ChartContainer>
+      <VizLegend items={LEGEND} />
+      <p className="text-muted-foreground text-xs">
+        Angka = jumlah project yang pernah sampai di stage itu.
+      </p>
+    </div>
+  );
+}
+
+/** Tampilan tabel Funnel: Stage, Fase, Project. */
+export function FunnelTable({ funnel }: { funnel: ReportSummary["funnel"] }) {
+  return (
+    <div className="overflow-x-auto">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Stage</TableHead>
+            <TableHead>Fase</TableHead>
+            <TableHead className="text-right">Project</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {funnel.map((item) => (
+            <TableRow key={item.stage}>
+              <TableCell>{item.label}</TableCell>
+              <TableCell className="text-muted-foreground">
+                {STAGE_PHASE[item.stage]}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {item.count}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
   );
 }

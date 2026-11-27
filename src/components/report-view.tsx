@@ -6,14 +6,15 @@ import type {
   ReportSummary,
 } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { ActivityTrendChart } from "@/components/activity-trend-chart";
 import { AttentionCard } from "@/components/attention-card";
 import { EmptyState } from "@/components/empty-state";
-import { FunnelChart } from "@/components/funnel-chart";
+import { FunnelChart, FunnelTable } from "@/components/funnel-chart";
 import { MonthPicker } from "@/components/month-picker";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
+import { ReportCardHeader, ViewToggle } from "@/components/report-card-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -25,6 +26,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { BREAKDOWN_GROUPS, STAGE_HEADERS } from "@/lib/report-stages";
 import { reportQueryOptions } from "@/lib/reports";
 import { cn } from "@/lib/utils";
 import { weekLabel } from "@/lib/week-label";
@@ -126,23 +128,46 @@ function KpiGrid({ kpi, delta }: { kpi: ReportKpi; delta: ReportKpi | null }) {
   );
 }
 
-const BREAKDOWN_GROUPS = [
-  { label: "Above Funnel", keys: ["presentation", "demo_solution"] },
-  { label: "In Funnel", keys: ["sizing", "assessment", "poc"] },
-  { label: "Commit", keys: ["tech_proposal"] },
-  { label: "Final", keys: ["close_won", "close_lost"] },
-] as const;
+type ChartOrTable = "chart" | "table";
+const CHART_OR_TABLE: { value: ChartOrTable; label: string }[] = [
+  { value: "chart", label: "Grafik" },
+  { value: "table", label: "Tabel" },
+];
 
-const STAGE_HEADERS: Record<string, string> = {
-  presentation: "Presentation",
-  demo_solution: "Demo Solution",
-  sizing: "Sizing",
-  assessment: "Assessment",
-  poc: "POC",
-  tech_proposal: "Tech Proposal",
-  close_won: "Close Won",
-  close_lost: "Close Lost",
-};
+function FunnelCard({
+  funnel,
+  handled,
+  subtitle,
+}: {
+  funnel: ReportSummary["funnel"];
+  handled: number;
+  subtitle: string;
+}) {
+  const [view, setView] = useState<ChartOrTable>("chart");
+  return (
+    <Card className="min-w-0 lg:h-[460px]">
+      <ReportCardHeader
+        title="Funnel"
+        subtitle={subtitle}
+        actions={
+          <ViewToggle
+            value={view}
+            onChange={setView}
+            options={CHART_OR_TABLE}
+            label="Tampilan Funnel"
+          />
+        }
+      />
+      <CardContent className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        {view === "chart" ? (
+          <FunnelChart funnel={funnel} handled={handled} />
+        ) : (
+          <FunnelTable funnel={funnel} />
+        )}
+      </CardContent>
+    </Card>
+  );
+}
 
 function BreakdownCells({ row }: { row: ReportBreakdownRow }) {
   return (
@@ -396,14 +421,11 @@ export function ReportView({
           <KpiGrid kpi={report.kpi} delta={report.kpi_delta} />
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <Card className="min-w-0 lg:h-[460px]">
-              <CardHeader>
-                <CardTitle className="text-base">Funnel</CardTitle>
-              </CardHeader>
-              <CardContent className="flex min-h-0 flex-1 flex-col">
-                <FunnelChart funnel={report.funnel} />
-              </CardContent>
-            </Card>
+            <FunnelCard
+              funnel={report.funnel}
+              handled={report.kpi.projects_handled}
+              subtitle="Project per stage"
+            />
             <AttentionCard attention={report.attention} tps={tps} />
           </div>
 
