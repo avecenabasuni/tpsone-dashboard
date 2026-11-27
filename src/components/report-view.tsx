@@ -17,7 +17,7 @@ import { MonthPicker } from "@/components/month-picker";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
 import { ReportCardHeader, ViewToggle } from "@/components/report-card-header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -596,7 +596,7 @@ export function ReportView({
             <FunnelCard
               funnel={report.funnel}
               handled={report.kpi.projects_handled}
-              subtitle="Project per stage"
+              subtitle={scoped ? "Project saya per stage" : "Project per stage"}
             />
             <AttentionCard attention={report.attention} tps={tps} />
           </div>
@@ -604,13 +604,22 @@ export function ReportView({
           <BreakdownCard
             breakdown={report.breakdown}
             scoped={scoped}
-            subtitle="Project yang ditangani tiap TPS"
+            subtitle={
+              scoped
+                ? "Project yang saya tangani"
+                : "Project yang ditangani tiap TPS"
+            }
           />
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Produktivitas</CardTitle>
-            </CardHeader>
+          <Card className="min-w-0">
+            <ReportCardHeader
+              title="Produktivitas"
+              subtitle={
+                scoped
+                  ? "Aktivitas saya per minggu"
+                  : "Aktivitas per minggu, total tim (atas) dan per TPS (bawah)"
+              }
+            />
             <CardContent className="flex flex-col gap-4">
               <ActivityTrendChart productivity={report.productivity} />
               <ProductivityHeatmap productivity={report.productivity} />
