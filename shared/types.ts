@@ -419,6 +419,11 @@ export type SuggestionView = {
   status: SuggestionStatus;
   implemented_version: string | null;
   author: { id: string; full_name: string; short_name: string };
+  /**
+   * Tenant pengirim saat saran dikirim (Req 14.2). Nama dari Tenant yang masih
+   * ada, fallback ke nama di snapshot jika Tenant sudah dihapus.
+   */
+  sender_tenants: TenantRef[];
   created_at: number;
   updated_at: number;
 };

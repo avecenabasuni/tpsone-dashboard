@@ -17,14 +17,16 @@ import type {
   Actor,
   ImplementedSuggestionView,
   SuggestionView,
+  TenantRef,
 } from "../../shared/types";
 import { type Db, schema } from "../db/client";
 import { AppError } from "../errors";
 import { canManageSuggestions } from "../policy";
 import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
+import { inTenants } from "./tenant-scope";
 
-const { personnel, suggestions } = schema;
+const { personnel, suggestions, tenants } = schema;
 
 const AUDIT_ENTITY = "suggestion";
 
@@ -50,11 +52,61 @@ function selectSuggestions(db: Db) {
 
 type SuggestionRow = Awaited<ReturnType<typeof selectSuggestions>>[number];
 
-function toView({
-  suggestion,
-  fullName,
-  shortName,
-}: SuggestionRow): SuggestionView {
+/** Snapshot `[{ id, name }]` dari kolom `sender_tenants_json`. Nilai rusak dianggap kosong. */
+function parseSnapshot(json: string | null): TenantRef[] {
+  if (json === null) return [];
+  try {
+    const parsed: unknown = JSON.parse(json);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((item): TenantRef[] => {
+      const { id, name } = (item ?? {}) as Record<string, unknown>;
+      return typeof id === "string" && typeof name === "string"
+        ? [{ id, name }]
+        : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** Nama Tenant yang masih ada, per id. Tenant yang sudah dihapus tidak muncul. */
+async function loadTenantNames(
+  db: Db,
+  snapshots: TenantRef[][],
+): Promise<Map<string, string>> {
+  const ids = [...new Set(snapshots.flat().map((tenant) => tenant.id))];
+  if (ids.length === 0) return new Map();
+  const rows = await db
+    .select({ id: tenants.id, name: tenants.name })
+    .from(tenants)
+    .where(inTenants(tenants.id, ids));
+  return new Map(rows.map((row) => [row.id, row.name]));
+}
+
+/** Tenant pengirim: nama dari Tenant yang masih ada, fallback ke nama di snapshot (Req 14.3). */
+async function toViews(
+  db: Db,
+  rows: SuggestionRow[],
+): Promise<SuggestionView[]> {
+  const snapshots = rows.map((row) =>
+    parseSnapshot(row.suggestion.senderTenantsJson),
+  );
+  const names = await loadTenantNames(db, snapshots);
+  return rows.map((row, index) =>
+    toView(
+      row,
+      (snapshots[index] ?? []).map((tenant) => ({
+        id: tenant.id,
+        name: names.get(tenant.id) ?? tenant.name,
+      })),
+    ),
+  );
+}
+
+function toView(
+  { suggestion, fullName, shortName }: SuggestionRow,
+  senderTenants: TenantRef[],
+): SuggestionView {
   return {
     id: suggestion.id,
     title: suggestion.title,
@@ -66,6 +118,7 @@ function toView({
       full_name: fullName,
       short_name: shortName,
     },
+    sender_tenants: senderTenants,
     created_at: suggestion.createdAt,
     updated_at: suggestion.updatedAt,
   };
@@ -78,7 +131,11 @@ async function loadView(db: Db, id: string): Promise<SuggestionView> {
   if (!row) {
     throw new AppError("not_found", "Saran tidak ditemukan.");
   }
-  return toView(row);
+  const [view] = await toViews(db, [row]);
+  if (!view) {
+    throw new AppError("not_found", "Saran tidak ditemukan.");
+  }
+  return view;
 }
 
 /** Mengirim saran. Pengirim = actor session, status awal `new`. */
@@ -87,6 +144,10 @@ export async function createSuggestion(
   input: SuggestionCreateInput,
 ): Promise<{ id: string }> {
   const id = crypto.randomUUID();
+  // Snapshot Pilihan_Tenant pengirim (Req 14.2). Nama dari Tenant_Akses, urut nama.
+  const senderTenants: TenantRef[] = ctx.tenants.access
+    .filter((tenant) => ctx.tenants.selected.includes(tenant.id))
+    .map((tenant) => ({ id: tenant.id, name: tenant.name }));
   await ctx.db.batch([
     ctx.db.insert(suggestions).values({
       id,
@@ -94,6 +155,7 @@ export async function createSuggestion(
       title: input.title,
       body: input.body,
       status: "new",
+      senderTenantsJson: JSON.stringify(senderTenants),
       createdAt: ctx.now,
       updatedAt: ctx.now,
     }),
@@ -120,7 +182,7 @@ export async function listSuggestions(
     .where(filters.length > 0 ? and(...filters) : undefined)
     .orderBy(desc(suggestions.createdAt), desc(suggestions.id))
     .limit(SUGGESTION_LIST_LIMIT);
-  return rows.map(toView);
+  return toViews(ctx.db, rows);
 }
 
 /** Mengubah status saran (admin). Status dan versi yang sama tidak ditulis ulang. */

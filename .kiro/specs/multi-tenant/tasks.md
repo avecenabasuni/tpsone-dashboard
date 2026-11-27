@@ -234,16 +234,16 @@ Catatan eksekusi:
     - Lulus `npx vitest run test/integration/migration-0018.test.ts`.
     - _Requirements: 8.11, 18.8, 18.9_
 
-- [ ] 13. Data_Bersama dan kotak saran
+- [x] 13. Data_Bersama dan kotak saran
   - **Objective:** customer dan sales tetap global, tetapi hitungan relasi hanya dari Tenant terpilih, dan saran mencatat Tenant pengirim.
   - **Demo:** jumlah project per customer di Master Data tidak memuat project Tenant B, dan saran baru menyimpan snapshot "TPS 1".
-  - [ ] 13.1 Batasi hitungan relasi di `customers.ts` dan `sales-people.ts`
+  - [x] 13.1 Batasi hitungan relasi di `customers.ts` dan `sales-people.ts`
     - Pencarian dan find-or-create tetap global. Hitungan yang ditampilkan ke pengguna (jumlah project per customer/sales, jumlah project yang akan dipindah di dialog merge) memakai `inSelectedTenants`. Merge memindahkan relasi semua Tenant dalam satu batch, `moved_projects` di audit tetap menghitung semua Tenant, audit `tenant_id` NULL. Rename/merge hanya Admin_Global.
     - _Requirements: 3.7, 5.1, 5.2, 5.3, 5.4, 13.2_
-  - [ ] 13.2 Simpan snapshot Tenant pengirim di `worker/services/suggestions.ts`
+  - [x] 13.2 Simpan snapshot Tenant pengirim di `worker/services/suggestions.ts`
     - `createSuggestion` menyimpan `sender_tenants_json` `[{id, name}]` dari Pilihan_Tenant. `POST /api/suggestions` memakai `requireTenantAccess`. `SuggestionView.sender_tenants` (nama dari Tenant yang masih ada, fallback snapshot). Kolom Tenant di UI saran baru ditambahkan di Tahap_2.
     - _Requirements: 14.1, 14.2, 14.3_
-  - [ ] 13.3 Tambahkan kasus anti bocor Data_Bersama dan saran
+  - [x] 13.3 Tambahkan kasus anti bocor Data_Bersama dan saran
     - Baris `customers.ts`, `sales-people.ts`, dan `suggestions.ts` di `test/integration/tenant-isolation.test.ts`: hitungan relasi tanpa project B; daftar dan ubah status saran oleh non admin 403. Test merge customer/sales dengan project di 2 Tenant (Req 5.4) dan test snapshot saran (Req 14.2).
     - _Requirements: 3.7, 3.9, 5.4, 14.2, 14.4_
 

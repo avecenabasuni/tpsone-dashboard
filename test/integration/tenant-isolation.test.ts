@@ -13,12 +13,14 @@ import type {
   ActivityView,
   CertificationListResponse,
   CertificationView,
+  CustomerView,
   FindOrCreateResult,
   PersonnelView,
   ProductView,
   ProjectListResponse,
   ReportSummary,
   SalesPersonView,
+  SuggestionView,
   TenantScope,
 } from "../../shared/types";
 import type { AppEnv } from "../../worker/app-env";
@@ -35,6 +37,7 @@ import { jakartaOffset } from "../helpers/project-fixtures";
 import {
   allAuditRows,
   assignProducts,
+  auditRowsFor,
   insertProduct,
   personnelProductIds,
 } from "../helpers/seed-data";
@@ -46,6 +49,7 @@ import {
   resignPersonnel,
   setTenantStatus,
   snapshotSide,
+  type TenantSide,
 } from "../helpers/tenant-fixtures";
 import { AUTH_WARMUP_TIMEOUT_MS, warmUpAuth } from "../helpers/warm-up-auth";
 
@@ -1462,5 +1466,343 @@ describe("Anti bocor: reports.ts", () => {
       { month: "ALL", tps: a.staff1.actor.personnelId },
     );
     expect(staffBothScope.kpi.projects_handled).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Data_Bersama (customers.ts, sales-people.ts) dan kotak saran (suggestions.ts)
+// ---------------------------------------------------------------------------
+
+/** Project langsung ke D1 untuk customer dan sales bersama, milik `side`. */
+async function insertSharedProject(
+  side: TenantSide,
+  customerId: string,
+  salesPersonId: string,
+): Promise<string> {
+  const now = Date.now();
+  const id = `prj_sh_${crypto.randomUUID().slice(0, 8)}`;
+  const owner = side.staff1.actor.personnelId;
+  await getDb(env).insert(schema.projects).values({
+    id,
+    customerId,
+    salesPersonId,
+    ownerId: owner,
+    currentStage: "presentation",
+    createdBy: owner,
+    createdAt: now,
+    updatedAt: now,
+    tenantId: side.tenantId,
+  });
+  return id;
+}
+
+async function createCustomerVia(actor: TestActor): Promise<CustomerView> {
+  const response = await api("POST", "/customers", {
+    cookie: actor.cookie,
+    body: { name: `Bersama ${crypto.randomUUID().slice(0, 8)}` },
+  });
+  return (await readJson<FindOrCreateResult<CustomerView>>(response)).item;
+}
+
+async function createSharedSales(actor: TestActor): Promise<SalesPersonView> {
+  const response = await api("POST", "/sales-people", {
+    cookie: actor.cookie,
+    body: {
+      name: `Sales Bersama ${crypto.randomUUID().slice(0, 8)}`,
+      division_id: "div_ci",
+    },
+  });
+  return (await readJson<FindOrCreateResult<SalesPersonView>>(response)).item;
+}
+
+describe("Anti bocor: customers.ts dan sales-people.ts", () => {
+  it("customer dan sales yang dipakai project A dan B: tampilan actor A tanpa project B", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+    const customer = await createCustomerVia(adminA);
+    const sales = await createSharedSales(adminA);
+    const projectA = await insertSharedProject(a, customer.id, sales.id);
+    const projectB = await insertSharedProject(b, customer.id, sales.id);
+    const before = await snapshotSide(b);
+
+    for (const actor of [a.staff1, a.manager, a.tenantAdmin, adminA]) {
+      const opts = scoped(actor, a.tenantId);
+
+      // Pencarian tetap global: customer dan sales terlihat, tanpa field hitungan.
+      const customers = await readJson<CustomerView[]>(
+        await api(
+          "GET",
+          `/customers?q=${encodeURIComponent(customer.name)}`,
+          opts,
+        ),
+      );
+      expect(customers.map((c) => c.id)).toEqual([customer.id]);
+      expect(Object.keys(customers[0] ?? {}).sort()).toEqual([
+        "created_at",
+        "id",
+        "name",
+        "normalized_name",
+        "updated_at",
+      ]);
+      const salesList = await readJson<SalesPersonView[]>(
+        await api(
+          "GET",
+          `/sales-people?q=${encodeURIComponent(sales.name)}`,
+          opts,
+        ),
+      );
+      expect(salesList.map((s) => s.id)).toEqual([sales.id]);
+      expect(Object.keys(salesList[0] ?? {}).sort()).toEqual([
+        "created_at",
+        "division",
+        "id",
+        "name",
+        "normalized_name",
+        "updated_at",
+      ]);
+
+      // Project yang memakai customer itu hanya milik A.
+      const projects = await readJson<ProjectListResponse>(
+        await api(
+          "GET",
+          `/projects?q=${encodeURIComponent(customer.name)}`,
+          opts,
+        ),
+      );
+      const ids = projects.items.map((item) => item.id);
+      expect(ids).toContain(projectA);
+      expect(ids).not.toContain(projectB);
+    }
+
+    expect(await snapshotSide(b)).toEqual(before);
+  });
+
+  it("merge customer dan sales dengan project di 2 Tenant memindahkan semua relasi, audit tenant_id NULL, moved_projects menghitung semua Tenant (Req 5.4)", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+    const sourceCustomer = await createCustomerVia(adminA);
+    const targetCustomer = await createCustomerVia(adminA);
+    const sourceSales = await createSharedSales(adminA);
+    const targetSales = await createSharedSales(adminA);
+    const projectA = await insertSharedProject(
+      a,
+      sourceCustomer.id,
+      sourceSales.id,
+    );
+    const projectB = await insertSharedProject(
+      b,
+      sourceCustomer.id,
+      sourceSales.id,
+    );
+
+    // Admin dengan Pilihan [A] saja tetap memindahkan relasi Tenant B.
+    const customerMerge = await api(
+      "POST",
+      `/customers/${sourceCustomer.id}/merge`,
+      { ...scoped(adminA, a.tenantId), body: { into_id: targetCustomer.id } },
+    );
+    expect(customerMerge.status).toBe(200);
+    const salesMerge = await api(
+      "POST",
+      `/sales-people/${sourceSales.id}/merge`,
+      { ...scoped(adminA, a.tenantId), body: { into_id: targetSales.id } },
+    );
+    expect(salesMerge.status).toBe(200);
+
+    const db = getDb(env);
+    const moved = await db
+      .select({
+        id: schema.projects.id,
+        customerId: schema.projects.customerId,
+        salesPersonId: schema.projects.salesPersonId,
+        tenantId: schema.projects.tenantId,
+      })
+      .from(schema.projects)
+      .where(inArray(schema.projects.id, [projectA, projectB]));
+    expect(moved).toHaveLength(2);
+    for (const row of moved) {
+      expect(row.customerId).toBe(targetCustomer.id);
+      expect(row.salesPersonId).toBe(targetSales.id);
+    }
+    // Tenant project tidak berubah.
+    expect(moved.find((r) => r.id === projectA)?.tenantId).toBe(a.tenantId);
+    expect(moved.find((r) => r.id === projectB)?.tenantId).toBe(b.tenantId);
+
+    const customerAudit = (
+      await auditRowsFor("customer", sourceCustomer.id)
+    ).find((row) => row.action === "merge");
+    expect(customerAudit?.tenantId).toBeNull();
+    expect(JSON.parse(customerAudit?.changesJson ?? "{}")).toMatchObject({
+      into_id: targetCustomer.id,
+      moved_projects: 2,
+    });
+    const salesAudit = (
+      await auditRowsFor("sales_person", sourceSales.id)
+    ).find((row) => row.action === "merge");
+    expect(salesAudit?.tenantId).toBeNull();
+    expect(JSON.parse(salesAudit?.changesJson ?? "{}")).toMatchObject({
+      into_id: targetSales.id,
+      moved_projects: 2,
+    });
+  });
+
+  it("rename dan merge oleh non Admin_Global dibalas 403 dan tidak mengubah apa pun", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+    const customer = await createCustomerVia(adminA);
+    const other = await createCustomerVia(adminA);
+    const sales = await createSharedSales(adminA);
+    const otherSales = await createSharedSales(adminA);
+    const projectB = await insertSharedProject(b, customer.id, sales.id);
+    const auditBefore = (await allAuditRows()).length;
+
+    for (const actor of [a.staff1, a.manager, a.tenantAdmin]) {
+      const opts = scoped(actor, a.tenantId);
+      const calls = [
+        api("PATCH", `/customers/${customer.id}`, {
+          ...opts,
+          body: { name: "Ganti Nama" },
+        }),
+        api("POST", `/customers/${customer.id}/merge`, {
+          ...opts,
+          body: { into_id: other.id },
+        }),
+        api("PATCH", `/sales-people/${sales.id}`, {
+          ...opts,
+          body: { name: "Ganti Nama" },
+        }),
+        api("POST", `/sales-people/${sales.id}/merge`, {
+          ...opts,
+          body: { into_id: otherSales.id },
+        }),
+      ];
+      for (const response of await Promise.all(calls)) {
+        expect(response.status).toBe(403);
+      }
+    }
+
+    const [row] = await getDb(env)
+      .select({ customerId: schema.projects.customerId })
+      .from(schema.projects)
+      .where(eq(schema.projects.id, projectB));
+    expect(row?.customerId).toBe(customer.id);
+    expect((await allAuditRows()).length).toBe(auditBefore);
+  });
+});
+
+async function suggestionsFor(actor: TestActor): Promise<SuggestionView[]> {
+  const response = await api("GET", "/suggestions", { cookie: actor.cookie });
+  expect(response.status).toBe(200);
+  return readJson<SuggestionView[]>(response);
+}
+
+describe("Anti bocor: suggestions.ts", () => {
+  it("daftar dan ubah status saran oleh non admin dibalas 403", async () => {
+    const { a } = await buildTwoTenantFixture();
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+    const created = await api("POST", "/suggestions", {
+      ...scoped(a.staff1, a.tenantId),
+      body: { title: "Saran uji", body: "Isi saran uji." },
+    });
+    expect(created.status).toBe(201);
+    const { id } = await readJson<{ id: string }>(created);
+
+    for (const actor of [a.staff1, a.manager, a.tenantAdmin]) {
+      const opts = scoped(actor, a.tenantId);
+      expect((await api("GET", "/suggestions", opts)).status).toBe(403);
+      const patch = await api("PATCH", `/suggestions/${id}`, {
+        ...opts,
+        body: { status: "rejected" },
+      });
+      expect(patch.status).toBe(403);
+    }
+    expect(
+      (await suggestionsFor(adminA)).find((s) => s.id === id)?.status,
+    ).toBe("new");
+  });
+
+  it("snapshot berisi Pilihan_Tenant pengirim, audit tenant_id NULL (Req 14.2)", async () => {
+    const tenantA = await insertTenant({ name: "Tim Alfa" });
+    const tenantB = await insertTenant({ name: "Tim Beta" });
+    const admin = await createTestActor({ role: "manager", isAdmin: true });
+    const memberA = await createTestActor({
+      role: "staff",
+      memberships: [{ tenantId: tenantA }],
+    });
+
+    const fromMember = await api("POST", "/suggestions", {
+      ...scoped(memberA, tenantA),
+      body: { title: "Dari anggota A", body: "Isi." },
+    });
+    expect(fromMember.status).toBe(201);
+    const memberId = (await readJson<{ id: string }>(fromMember)).id;
+
+    const fromAdmin = await api("POST", "/suggestions", {
+      cookie: admin.cookie,
+      headers: { [TENANT_HEADER]: `${tenantA},${tenantB}` },
+      body: { title: "Dari admin dua tim", body: "Isi." },
+    });
+    expect(fromAdmin.status).toBe(201);
+    const adminSuggestionId = (await readJson<{ id: string }>(fromAdmin)).id;
+
+    const rows = await getDb(env)
+      .select({
+        id: schema.suggestions.id,
+        json: schema.suggestions.senderTenantsJson,
+      })
+      .from(schema.suggestions)
+      .where(inArray(schema.suggestions.id, [memberId, adminSuggestionId]));
+    expect(
+      JSON.parse(rows.find((r) => r.id === memberId)?.json ?? "null"),
+    ).toEqual([{ id: tenantA, name: "Tim Alfa" }]);
+    expect(
+      JSON.parse(rows.find((r) => r.id === adminSuggestionId)?.json ?? "null"),
+    ).toEqual([
+      { id: tenantA, name: "Tim Alfa" },
+      { id: tenantB, name: "Tim Beta" },
+    ]);
+
+    const list = await suggestionsFor(admin);
+    expect(list.find((s) => s.id === memberId)?.sender_tenants).toEqual([
+      { id: tenantA, name: "Tim Alfa" },
+    ]);
+    expect(
+      list.find((s) => s.id === adminSuggestionId)?.sender_tenants,
+    ).toEqual([
+      { id: tenantA, name: "Tim Alfa" },
+      { id: tenantB, name: "Tim Beta" },
+    ]);
+    for (const id of [memberId, adminSuggestionId]) {
+      const create = (await auditRowsFor("suggestion", id)).find(
+        (row) => row.action === "create",
+      );
+      expect(create?.tenantId).toBeNull();
+    }
+  });
+
+  it("view memakai nama Tenant terbaru, dan fallback ke snapshot jika Tenant tidak ada (Req 14.3)", async () => {
+    const tenant = await insertTenant({ name: "Tim Lama" });
+    const admin = await createTestActor({ role: "manager", isAdmin: true });
+    const response = await api("POST", "/suggestions", {
+      cookie: admin.cookie,
+      headers: { [TENANT_HEADER]: tenant },
+      body: { title: "Saran rename", body: "Isi." },
+    });
+    expect(response.status).toBe(201);
+    const { id } = await readJson<{ id: string }>(response);
+
+    const db = getDb(env);
+    await db
+      .update(schema.tenants)
+      .set({ name: "Tim Baru" })
+      .where(eq(schema.tenants.id, tenant));
+    expect(
+      (await suggestionsFor(admin)).find((s) => s.id === id)?.sender_tenants,
+    ).toEqual([{ id: tenant, name: "Tim Baru" }]);
+
+    await db.delete(schema.tenants).where(eq(schema.tenants.id, tenant));
+    expect(
+      (await suggestionsFor(admin)).find((s) => s.id === id)?.sender_tenants,
+    ).toEqual([{ id: tenant, name: "Tim Lama" }]);
   });
 });
