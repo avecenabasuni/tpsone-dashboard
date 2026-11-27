@@ -146,7 +146,7 @@ Catatan eksekusi:
     - Tambahkan kasus di test `/api/me` yang sudah ada: `tenants.access` berisi TPS 1 untuk staff, manager, dan admin; flag per Tenant sama dengan hasil fungsi policy untuk peran actor; Admin_Global ber-role staff tetap Anggota satu Tenant; field lama sama dengan sebelumnya.
     - _Requirements: 4.8, 4.10, 19.6, 19.7_
 
-- [ ] 6. Checkpoint - Ensure all tests pass
+- [x] 6. Checkpoint - Ensure all tests pass
   - Jalankan `npm run typecheck`, `npm run lint`, dan `npm test -- --reporter=dot --silent`. Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 7. Filter Tenant di project dan stage
