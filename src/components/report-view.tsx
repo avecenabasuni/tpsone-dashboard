@@ -367,44 +367,64 @@ function BreakdownCard({
   );
 }
 
-/** Angka aktivitas per TPS per minggu, pelengkap grafik produktivitas. */
-function ProductivityTable({
+/** Heatmap aktivitas per TPS per minggu, pelengkap grafik produktivitas. */
+function ProductivityHeatmap({
   productivity,
 }: {
   productivity: ReportSummary["productivity"];
 }) {
+  const max = Math.max(
+    0,
+    ...productivity.series.flatMap((series) => series.counts),
+  );
+  // Kolom TPS tetap terlihat saat tabel di-scroll horizontal (mode "Semua").
+  const sticky = "sticky left-0 z-10 bg-card";
   return (
-    <div className="overflow-x-auto">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>TPS</TableHead>
-            {productivity.weeks.map((week) => (
-              <TableHead
-                key={week.start}
-                className="text-right whitespace-nowrap"
-              >
-                {weekLabel(week)}
-              </TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {productivity.series.map((series) => (
-            <TableRow key={series.personnel_id}>
-              <TableCell>{series.short_name}</TableCell>
-              {series.counts.map((count, index) => (
-                <TableCell
-                  key={productivity.weeks[index]?.start ?? index}
-                  className="text-right tabular-nums"
+    <div className="flex flex-col gap-3">
+      <div className="overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className={sticky}>TPS</TableHead>
+              {productivity.weeks.map((week) => (
+                <TableHead
+                  key={week.start}
+                  className="text-center whitespace-nowrap"
                 >
-                  {count}
-                </TableCell>
+                  {weekLabel(week)}
+                </TableHead>
               ))}
+              <TableHead className="text-right">Total</TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {productivity.series.map((series) => (
+              <TableRow key={series.personnel_id}>
+                <TableCell className={cn(sticky, "whitespace-nowrap")}>
+                  {series.short_name}
+                </TableCell>
+                {series.counts.map((count, index) => (
+                  <TableCell
+                    key={productivity.weeks[index]?.start ?? index}
+                    className="p-px"
+                  >
+                    <div
+                      className="rounded px-2 py-1 text-center tabular-nums"
+                      style={heatStyle(count, max)}
+                    >
+                      {count}
+                    </div>
+                  </TableCell>
+                ))}
+                <TableCell className="text-right font-semibold tabular-nums">
+                  {series.counts.reduce((sum, count) => sum + count, 0)}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <HeatScale max={max} caption="Aktivitas per minggu" />
     </div>
   );
 }
@@ -562,13 +582,11 @@ export function ReportView({
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">
-                Produktivitas (aktivitas per minggu)
-              </CardTitle>
+              <CardTitle className="text-base">Produktivitas</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
               <ActivityTrendChart productivity={report.productivity} />
-              <ProductivityTable productivity={report.productivity} />
+              <ProductivityHeatmap productivity={report.productivity} />
             </CardContent>
           </Card>
 
