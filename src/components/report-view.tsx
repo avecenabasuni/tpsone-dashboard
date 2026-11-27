@@ -1,6 +1,5 @@
-import { formatTanggal, formatUsd } from "@shared/format";
+import { formatUsd } from "@shared/format";
 import type {
-  ReportAttentionProject,
   ReportBreakdownRow,
   ReportCertRow,
   ReportKpi,
@@ -9,6 +8,7 @@ import type {
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { ActivityTrendChart } from "@/components/activity-trend-chart";
+import { AttentionCard } from "@/components/attention-card";
 import { EmptyState } from "@/components/empty-state";
 import { FunnelChart } from "@/components/funnel-chart";
 import { MonthPicker } from "@/components/month-picker";
@@ -328,40 +328,6 @@ function CertTable({
   );
 }
 
-function AttentionList({
-  title,
-  items,
-  unit,
-}: {
-  title: string;
-  items: ReportAttentionProject[];
-  unit: string;
-}) {
-  return (
-    <div className="flex flex-col gap-2">
-      <h3 className="font-medium text-sm">
-        {title} ({items.length})
-      </h3>
-      {items.length === 0 ? (
-        <p className="text-muted-foreground text-sm">Tidak ada.</p>
-      ) : (
-        <ul className="flex flex-col gap-1 text-sm">
-          {items.map((item) => (
-            <li key={item.id} className="flex justify-between gap-2">
-              <span className="truncate">
-                {item.customer_name} · {item.owner_short_name}
-              </span>
-              <span className="whitespace-nowrap tabular-nums text-muted-foreground">
-                {item.days} {unit}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
 /**
  * Management View (tanpa `tps`) dan Dashboard Saya (dengan `tps` = actor). Bulan
  * dipilih lewat `month` di URL. Angka dari `GET /api/reports/summary`.
@@ -430,56 +396,15 @@ export function ReportView({
           <KpiGrid kpi={report.kpi} delta={report.kpi_delta} />
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <Card>
+            <Card className="min-w-0 lg:h-[460px]">
               <CardHeader>
                 <CardTitle className="text-base">Funnel</CardTitle>
               </CardHeader>
-              <CardContent>
+              <CardContent className="flex min-h-0 flex-1 flex-col">
                 <FunnelChart funnel={report.funnel} />
               </CardContent>
             </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Perlu perhatian</CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-4">
-                <AttentionList
-                  title="Perlu diupdate"
-                  items={report.attention.stale}
-                  unit="hari"
-                />
-                <AttentionList
-                  title="POC terlalu lama"
-                  items={report.attention.poc_too_long}
-                  unit="hari"
-                />
-                <div className="flex flex-col gap-2">
-                  <h3 className="font-medium text-sm">
-                    Sertifikasi expired dalam 90 hari (
-                    {report.attention.expiring_certs.length})
-                  </h3>
-                  {report.attention.expiring_certs.length === 0 ? (
-                    <p className="text-muted-foreground text-sm">Tidak ada.</p>
-                  ) : (
-                    <ul className="flex flex-col gap-1 text-sm">
-                      {report.attention.expiring_certs.map((item) => (
-                        <li
-                          key={item.id}
-                          className="flex justify-between gap-2"
-                        >
-                          <span className="truncate">
-                            {item.name} · {item.personnel_short_name}
-                          </span>
-                          <span className="tabular-nums text-muted-foreground">
-                            {formatTanggal(item.expiry)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
+            <AttentionCard attention={report.attention} tps={tps} />
           </div>
 
           <Card>
