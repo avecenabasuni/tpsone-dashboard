@@ -8,13 +8,18 @@ import { env } from "cloudflare:workers";
 import { Hono } from "hono";
 import { beforeAll, describe, expect, it } from "vitest";
 import { FIRST_TENANT_ID, TENANT_HEADER } from "../../shared/tenant";
-import type { TenantScope } from "../../shared/types";
+import type {
+  FindOrCreateResult,
+  ProjectListResponse,
+  SalesPersonView,
+  TenantScope,
+} from "../../shared/types";
 import type { AppEnv } from "../../worker/app-env";
 import { onError } from "../../worker/middleware/error";
 import { requestId } from "../../worker/middleware/request-id";
 import { withSession } from "../../worker/middleware/session";
 import { api, type ErrorBody, ORIGIN, readJson } from "../helpers/api";
-import { createTestActor } from "../helpers/create-test-actor";
+import { createTestActor, type TestActor } from "../helpers/create-test-actor";
 import {
   buildTwoTenantFixture,
   insertTenant,
@@ -232,5 +237,233 @@ describe("Middleware", () => {
       const response = await api("GET", path, { cookie: admin.cookie });
       expect(response.status, path).toBe(200);
     }
+  });
+});
+
+/** Request dengan Pilihan_Tenant [tenantId] untuk satu actor. */
+function scoped(actor: TestActor, tenantId: string) {
+  return { cookie: actor.cookie, headers: { [TENANT_HEADER]: tenantId } };
+}
+
+/** Sales untuk body project. Sales bersifat global, jadi dibuat lewat find-or-create. */
+async function salesIdFor(actor: TestActor, tenantId: string): Promise<string> {
+  const response = await api("POST", "/sales-people", {
+    ...scoped(actor, tenantId),
+    body: { name: "Sales Anti Bocor", division_id: "div_eri" },
+  });
+  const result = await readJson<FindOrCreateResult<SalesPersonView>>(response);
+  return result.item.id;
+}
+
+describe("Anti bocor: projects.ts", () => {
+  it("daftar tanpa data B, termasuk filter tps dan product milik B", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const before = await snapshotSide(b);
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+
+    for (const actor of [a.staff1, a.manager, a.tenantAdmin, adminA]) {
+      const opts = scoped(actor, a.tenantId);
+      const list = await readJson<ProjectListResponse>(
+        await api("GET", "/projects", opts),
+      );
+      const ids = list.items.map((item) => item.id);
+      expect(ids).toContain(a.projectId);
+      expect(ids).not.toContain(b.projectId);
+
+      const byOwnerB = await readJson<ProjectListResponse>(
+        await api("GET", `/projects?tps=${b.staff1.actor.personnelId}`, opts),
+      );
+      expect(byOwnerB.total).toBe(0);
+
+      const byProductB = await readJson<ProjectListResponse>(
+        await api("GET", `/projects?product=${b.productId}`, opts),
+      );
+      expect(byProductB.total).toBe(0);
+    }
+
+    expect(await snapshotSide(b)).toEqual(before);
+  });
+
+  it("detail project B dibalas 404 untuk semua actor dengan Pilihan [A]", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const before = await snapshotSide(b);
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+
+    for (const actor of [a.staff1, a.manager, a.tenantAdmin, adminA]) {
+      const response = await api(
+        "GET",
+        `/projects/${b.projectId}`,
+        scoped(actor, a.tenantId),
+      );
+      expect(response.status).toBe(404);
+    }
+
+    expect(await snapshotSide(b)).toEqual(before);
+  });
+
+  it("create dengan tenant_id, owner, atau produk milik B dibalas 400", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const before = await snapshotSide(b);
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+
+    for (const actor of [a.manager, adminA]) {
+      const opts = scoped(actor, a.tenantId);
+      const base = {
+        customer_id: a.customerId,
+        sales_person_id: await salesIdFor(actor, a.tenantId),
+        owner_id: a.staff1.actor.personnelId,
+        product_ids: [a.productId],
+      };
+
+      const tenantB = await api("POST", "/projects", {
+        ...opts,
+        body: { ...base, tenant_id: b.tenantId },
+      });
+      expect(tenantB.status).toBe(400);
+      expect((await readJson<ErrorBody>(tenantB)).error.fields).toHaveProperty(
+        "tenant_id",
+      );
+
+      const ownerB = await api("POST", "/projects", {
+        ...opts,
+        body: { ...base, owner_id: b.staff1.actor.personnelId },
+      });
+      expect(ownerB.status).toBe(400);
+      expect((await readJson<ErrorBody>(ownerB)).error.fields).toHaveProperty(
+        "owner_id",
+      );
+
+      const productB = await api("POST", "/projects", {
+        ...opts,
+        body: { ...base, product_ids: [b.productId] },
+      });
+      expect(productB.status).toBe(400);
+      expect((await readJson<ErrorBody>(productB)).error.fields).toHaveProperty(
+        "product_ids",
+      );
+    }
+
+    // Staff A: produk B dan tenant_id B juga ditolak.
+    const staffOpts = scoped(a.staff1, a.tenantId);
+    const staffSales = await salesIdFor(a.staff1, a.tenantId);
+    const staffProductB = await api("POST", "/projects", {
+      ...staffOpts,
+      body: {
+        customer_id: a.customerId,
+        sales_person_id: staffSales,
+        product_ids: [b.productId],
+      },
+    });
+    expect(staffProductB.status).toBe(400);
+    const staffTenantB = await api("POST", "/projects", {
+      ...staffOpts,
+      body: {
+        customer_id: a.customerId,
+        sales_person_id: staffSales,
+        product_ids: [a.productId],
+        tenant_id: b.tenantId,
+      },
+    });
+    expect(staffTenantB.status).toBe(400);
+
+    expect(await snapshotSide(b)).toEqual(before);
+  });
+
+  it("update project A ke owner atau produk B dibalas 400, dan project B dibalas 404", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const before = await snapshotSide(b);
+
+    const ownerB = await api("PATCH", `/projects/${a.projectId}`, {
+      ...scoped(a.manager, a.tenantId),
+      body: { owner_id: b.staff1.actor.personnelId },
+    });
+    expect(ownerB.status).toBe(400);
+    expect((await readJson<ErrorBody>(ownerB)).error.fields).toHaveProperty(
+      "owner_id",
+    );
+
+    const productB = await api("PATCH", `/projects/${a.projectId}`, {
+      ...scoped(a.manager, a.tenantId),
+      body: { product_ids: [b.productId] },
+    });
+    expect(productB.status).toBe(400);
+    expect((await readJson<ErrorBody>(productB)).error.fields).toHaveProperty(
+      "product_ids",
+    );
+
+    for (const actor of [a.manager, a.tenantAdmin, a.staff1]) {
+      const opts = scoped(actor, a.tenantId);
+      const patch = await api("PATCH", `/projects/${b.projectId}`, {
+        ...opts,
+        body: { notes: "dari A" },
+      });
+      expect(patch.status).toBe(404);
+      const del = await api("DELETE", `/projects/${b.projectId}`, opts);
+      expect(del.status).toBe(404);
+    }
+
+    expect(await snapshotSide(b)).toEqual(before);
+  });
+
+  it("Admin_Global dengan Pilihan [A] tidak melihat data B, dan tanpa pilihan melihatnya", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+
+    const withA = await readJson<ProjectListResponse>(
+      await api("GET", "/projects", scoped(adminA, a.tenantId)),
+    );
+    expect(withA.items.map((item) => item.id)).not.toContain(b.projectId);
+
+    const allAccess = await readJson<ProjectListResponse>(
+      await api("GET", "/projects", { cookie: adminA.cookie }),
+    );
+    expect(allAccess.items.map((item) => item.id)).toContain(b.projectId);
+  });
+});
+
+describe("Anti bocor: stages.ts", () => {
+  it("stage project B dibalas 404, dan stage B tidak bisa dijangkau lewat project A", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const before = await snapshotSide(b);
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+
+    for (const actor of [a.manager, a.tenantAdmin, a.staff1, adminA]) {
+      const opts = scoped(actor, a.tenantId);
+      const add = await api("POST", `/projects/${b.projectId}/stages`, {
+        ...opts,
+        body: { stage: "poc" },
+      });
+      expect(add.status).toBe(404);
+
+      const edit = await api(
+        "PATCH",
+        `/projects/${b.projectId}/stages/${b.stageId}`,
+        { ...opts, body: { date: "2026-05-01" } },
+      );
+      expect(edit.status).toBe(404);
+
+      const del = await api(
+        "DELETE",
+        `/projects/${b.projectId}/stages/${b.stageId}`,
+        opts,
+      );
+      expect(del.status).toBe(404);
+    }
+
+    // Stage B lewat URL project A juga 404.
+    const crossEdit = await api(
+      "PATCH",
+      `/projects/${a.projectId}/stages/${b.stageId}`,
+      { ...scoped(a.manager, a.tenantId), body: { date: "2026-05-01" } },
+    );
+    expect(crossEdit.status).toBe(404);
+    const crossDelete = await api(
+      "DELETE",
+      `/projects/${a.projectId}/stages/${b.stageId}`,
+      scoped(a.manager, a.tenantId),
+    );
+    expect(crossDelete.status).toBe(404);
+
+    expect(await snapshotSide(b)).toEqual(before);
   });
 });

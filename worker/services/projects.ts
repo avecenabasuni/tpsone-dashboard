@@ -39,7 +39,6 @@ import {
   type ProjectUpdateInput,
 } from "../../shared/schemas/project";
 import { stageOf } from "../../shared/stages";
-import { FIRST_TENANT_ID } from "../../shared/tenant";
 import type {
   PersonnelProduct,
   ProjectDetailView,
@@ -55,6 +54,7 @@ import type { NewProject, Project } from "../db/schema";
 import { AppError } from "../errors";
 import {
   canAssignOwner,
+  canCreateInTenant,
   canEditProject,
   canManageTenantRecords,
 } from "../policy";
@@ -62,7 +62,14 @@ import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
 import { loadSettings } from "./settings";
 import { stageSyncStatements, toStageConflict } from "./stage-rules";
-import { roleIn } from "./tenant-scope";
+import {
+  assertActiveMember,
+  inSelectedTenants,
+  type NoTenantUpdate,
+  ofTenant,
+  resolveWriteTenant,
+  roleIn,
+} from "./tenant-scope";
 
 const {
   customers,
@@ -137,14 +144,14 @@ type ProjectProductRow = PersonnelProduct & { projectId: string };
 
 /** Produk untuk sekumpulan project. Satu query, tanpa N+1. */
 async function selectProjectProducts(
-  db: Db,
+  ctx: ServiceCtx,
   projectIds: string[],
 ): Promise<Map<string, PersonnelProduct[]>> {
   const grouped = new Map<string, PersonnelProduct[]>();
   // Satu parameter per id. Ukuran halaman maksimal 100, jadi tetap dipecah
   // supaya aman dari batas 100 bound parameter D1.
   for (const chunk of chunkRows(projectIds, 1)) {
-    const rows: ProjectProductRow[] = await db
+    const rows: ProjectProductRow[] = await ctx.db
       .select({
         projectId: projectProducts.projectId,
         id: products.id,
@@ -154,7 +161,12 @@ async function selectProjectProducts(
       })
       .from(projectProducts)
       .innerJoin(products, eq(products.id, projectProducts.productId))
-      .where(inArray(projectProducts.projectId, chunk))
+      .where(
+        and(
+          inArray(projectProducts.projectId, chunk),
+          inSelectedTenants(ctx, projectProducts.tenantId),
+        ),
+      )
       .orderBy(asc(products.name));
     for (const { projectId, ...product } of rows) {
       const bucket = grouped.get(projectId);
@@ -252,10 +264,20 @@ function toView(
   };
 }
 
-/** Project yang belum dihapus. Project terhapus dibalas 404. */
-export async function loadActiveProject(db: Db, id: string): Promise<Project> {
-  const row = await db.query.projects.findFirst({
-    where: and(eq(projects.id, id), isNull(projects.deletedAt)),
+/**
+ * Project yang belum dihapus dan ada di Pilihan_Tenant. Project terhapus, atau
+ * milik Tenant di luar pilihan, dibalas 404 (Req 3.3).
+ */
+export async function loadActiveProject(
+  ctx: ServiceCtx,
+  id: string,
+): Promise<Project> {
+  const row = await ctx.db.query.projects.findFirst({
+    where: and(
+      eq(projects.id, id),
+      isNull(projects.deletedAt),
+      inSelectedTenants(ctx, projects.tenantId),
+    ),
   });
   if (!row) {
     throw new AppError("not_found", "Project tidak ditemukan.");
@@ -292,12 +314,18 @@ export async function getProject(
   id: string,
 ): Promise<ProjectDetailView> {
   const [row] = await selectProjects(ctx.db)
-    .where(and(eq(projects.id, id), isNull(projects.deletedAt)))
+    .where(
+      and(
+        eq(projects.id, id),
+        isNull(projects.deletedAt),
+        inSelectedTenants(ctx, projects.tenantId),
+      ),
+    )
     .limit(1);
   if (!row) {
     throw new AppError("not_found", "Project tidak ditemukan.");
   }
-  const productMap = await selectProjectProducts(ctx.db, [id]);
+  const productMap = await selectProjectProducts(ctx, [id]);
   const aging = await loadAgingContext(ctx);
   return {
     ...toView(row, productMap.get(id) ?? [], ctx, aging),
@@ -355,6 +383,7 @@ export async function listProjects(
   const term = query.q ? normalizeName(query.q) : "";
   const where = and(
     isNull(projects.deletedAt),
+    inSelectedTenants(ctx, projects.tenantId),
     query.tps ? eq(projects.ownerId, query.tps) : undefined,
     query.division ? eq(projects.salesDivisionId, query.division) : undefined,
     statusCondition(query.status, aging),
@@ -388,7 +417,7 @@ export async function listProjects(
     .limit(query.page_size)
     .offset((query.page - 1) * query.page_size);
   const productMap = await selectProjectProducts(
-    ctx.db,
+    ctx,
     rows.map((row) => row.project.id),
   );
 
@@ -400,16 +429,6 @@ export async function listProjects(
     page: query.page,
     page_size: query.page_size,
   };
-}
-
-/** Pemilik project wajib personnel aktif ber-role `staff`. */
-async function assertOwnerEligible(db: Db, ownerId: string): Promise<void> {
-  const owner = await db.query.personnel.findFirst({
-    where: eq(personnel.id, ownerId),
-  });
-  if (!owner?.active || owner.role !== "staff") {
-    throw invalid("owner_id", "Pemilik project harus staff aktif.");
-  }
 }
 
 async function assertCustomerExists(db: Db, customerId: string) {
@@ -443,9 +462,13 @@ async function assertDivisionExists(db: Db, divisionId: string) {
   }
 }
 
-/** Semua produk wajib aktif dan sedang dipegang `ownerId`. */
+/**
+ * Semua produk wajib aktif, milik Tenant project, dan sedang dipegang `ownerId`
+ * di Tenant itu (Req 3.6, 6.6).
+ */
 async function assertProductsHeldByOwner(
   db: Db,
+  tenantId: string,
   ownerId: string,
   productIds: string[],
 ): Promise<void> {
@@ -459,6 +482,8 @@ async function assertProductsHeldByOwner(
     .where(
       and(
         eq(personnelProducts.personnelId, ownerId),
+        ofTenant(personnelProducts.tenantId, tenantId),
+        ofTenant(products.tenantId, tenantId),
         eq(products.active, true),
         inArray(products.id, productIds),
       ),
@@ -489,19 +514,29 @@ export async function createProject(
   ctx: ServiceCtx,
   input: ProjectCreateInput,
 ): Promise<ProjectView> {
+  const tenantId = resolveWriteTenant(ctx, input.tenant_id);
+  const role = roleIn(ctx, tenantId);
+  if (!canCreateInTenant(ctx.actor, role)) {
+    throw new AppError(
+      "forbidden",
+      "Anda tidak dapat menambah project di tim ini.",
+    );
+  }
+
   // Staff: pemilik selalu dirinya, apa pun nilai yang dikirim client.
-  // Sementara (multi-tenant task 5.1): Tenant project baru selalu TPS 1, diganti
-  // `resolveWriteTenant` di task 7.
   let ownerId = ctx.actor.personnelId;
-  if (canManageTenantRecords(ctx.actor, roleIn(ctx, FIRST_TENANT_ID))) {
+  if (canManageTenantRecords(ctx.actor, role)) {
     if (!input.owner_id) {
       throw invalid("owner_id", "Pemilik project wajib dipilih.");
     }
     ownerId = input.owner_id;
   }
-  await assertOwnerEligible(ctx.db, ownerId);
+  await assertActiveMember(ctx, tenantId, ownerId, {
+    field: "owner_id",
+    staffOnly: true,
+  });
   await assertCustomerExists(ctx.db, input.customer_id);
-  await assertProductsHeldByOwner(ctx.db, ownerId, input.product_ids);
+  await assertProductsHeldByOwner(ctx.db, tenantId, ownerId, input.product_ids);
 
   const salesPersonId = input.sales_person_id;
   let salesDivisionId: string | null = await loadSalesDivisionId(
@@ -537,15 +572,14 @@ export async function createProject(
     createdAt: ctx.now,
     updatedAt: ctx.now,
     deletedAt: null,
-    // Sementara (multi-tenant task 2.4), diganti resolveWriteTenant di task 7.
-    tenantId: FIRST_TENANT_ID,
+    tenantId,
   };
 
   const createStatements: Statements = [
     ctx.db.insert(projects).values(row),
-    ...insertProductLinks(ctx.db, id, row.tenantId, input.product_ids),
-    ...stageSyncStatements(ctx, id, row.tenantId, [], input.stage_keys),
-    auditStatement(ctx, row.tenantId, "project", id, "create", {
+    ...insertProductLinks(ctx.db, id, tenantId, input.product_ids),
+    ...stageSyncStatements(ctx, id, tenantId, [], input.stage_keys),
+    auditStatement(ctx, tenantId, "project", id, "create", {
       after: {
         customer_id: row.customerId,
         owner_id: row.ownerId,
@@ -594,7 +628,7 @@ export async function updateProject(
   id: string,
   patch: ProjectUpdateInput,
 ): Promise<ProjectView> {
-  const current = await loadActiveProject(ctx.db, id);
+  const current = await loadActiveProject(ctx, id);
   const role = roleIn(ctx, current.tenantId);
   if (!canEditProject(ctx.actor, role, current)) {
     throw new AppError(
@@ -603,7 +637,8 @@ export async function updateProject(
     );
   }
 
-  const next: Partial<NewProject> = {};
+  // Tenant project tidak pernah berubah setelah insert (Req 7.7).
+  const next: NoTenantUpdate<Partial<NewProject>> = {};
 
   if (patch.owner_id !== undefined && patch.owner_id !== current.ownerId) {
     if (!canAssignOwner(ctx.actor, role, patch.owner_id)) {
@@ -612,7 +647,10 @@ export async function updateProject(
         "Hanya manager atau admin yang dapat mengganti pemilik project.",
       );
     }
-    await assertOwnerEligible(ctx.db, patch.owner_id);
+    await assertActiveMember(ctx, current.tenantId, patch.owner_id, {
+      field: "owner_id",
+      staffOnly: true,
+    });
     next.ownerId = patch.owner_id;
   }
   const ownerId = next.ownerId ?? current.ownerId;
@@ -681,12 +719,17 @@ export async function updateProject(
     const existing = await ctx.db
       .select({ productId: projectProducts.productId })
       .from(projectProducts)
-      .where(eq(projectProducts.projectId, id));
+      .where(
+        and(
+          eq(projectProducts.projectId, id),
+          ofTenant(projectProducts.tenantId, current.tenantId),
+        ),
+      );
     const existingSet = new Set(existing.map((row) => row.productId));
     const requestedSet = new Set(patch.product_ids);
     added = patch.product_ids.filter((pid) => !existingSet.has(pid));
     removed = [...existingSet].filter((pid) => !requestedSet.has(pid));
-    await assertProductsHeldByOwner(ctx.db, ownerId, added);
+    await assertProductsHeldByOwner(ctx.db, current.tenantId, ownerId, added);
   }
 
   // Stage: daftar `stage_keys` disamakan di batch yang sama dengan project.
@@ -726,7 +769,12 @@ export async function updateProject(
       ctx.db
         .update(projects)
         .set({ ...next, updatedAt: ctx.now })
-        .where(eq(projects.id, id)),
+        .where(
+          and(
+            eq(projects.id, id),
+            ofTenant(projects.tenantId, current.tenantId),
+          ),
+        ),
       auditStatement(ctx, current.tenantId, "project", id, "update", changes),
     );
   }
@@ -738,6 +786,7 @@ export async function updateProject(
           and(
             eq(projectProducts.projectId, id),
             inArray(projectProducts.productId, chunk),
+            ofTenant(projectProducts.tenantId, current.tenantId),
           ),
         ),
     );
@@ -757,7 +806,7 @@ export async function deleteProject(
   ctx: ServiceCtx,
   id: string,
 ): Promise<{ id: string }> {
-  const current = await loadActiveProject(ctx.db, id);
+  const current = await loadActiveProject(ctx, id);
   if (!canEditProject(ctx.actor, roleIn(ctx, current.tenantId), current)) {
     throw new AppError(
       "forbidden",
@@ -769,7 +818,9 @@ export async function deleteProject(
     ctx.db
       .update(projects)
       .set({ deletedAt: ctx.now })
-      .where(eq(projects.id, id)),
+      .where(
+        and(eq(projects.id, id), ofTenant(projects.tenantId, current.tenantId)),
+      ),
     auditStatement(ctx, current.tenantId, "project", id, "delete", {
       snapshot,
     }),

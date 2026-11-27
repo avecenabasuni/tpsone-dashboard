@@ -31,6 +31,14 @@ export function inSelectedTenants(ctx: ServiceCtx, column: SQLiteColumn): SQL {
   return inTenants(column, ctx.tenants.selected);
 }
 
+/**
+ * `column = tenantId` untuk satu Tenant. Dipakai di update dan delete setelah
+ * pemuatan by-id dalam scope (`WHERE id = ? AND tenant_id = ?`).
+ */
+export function ofTenant(column: SQLiteColumn, tenantId: string): SQL {
+  return eq(column, tenantId);
+}
+
 /** Lempar `not_found` jika Tenant tidak ada di Pilihan_Tenant (Req 3.3). */
 export function assertTenantSelected(
   ctx: ServiceCtx,
@@ -153,7 +161,9 @@ export async function assertActiveMember(
     .limit(1);
   if (rows.length === 0) {
     throw new AppError("validation", "Input tidak valid", {
-      [options.field]: "Bukan anggota aktif tim ini.",
+      [options.field]: options.staffOnly
+        ? "Pemilik harus staff aktif tim ini."
+        : "Bukan anggota aktif tim ini.",
     });
   }
 }

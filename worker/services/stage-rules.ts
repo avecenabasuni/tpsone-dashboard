@@ -4,7 +4,7 @@
 //
 // Cache `current_stage` dan `is_closed` di `projects` dihitung di SQL dari baris
 // `project_stages` di dalam batch yang sama (lihat `projectCacheStatement`).
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { todayJakarta } from "../../shared/dates";
 import {
@@ -21,6 +21,7 @@ import { isUniqueConstraintError } from "../db/errors";
 import { AppError } from "../errors";
 import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
+import { ofTenant } from "./tenant-scope";
 
 const { projects, projectStages } = schema;
 
@@ -65,8 +66,15 @@ export const closeStageKeysSql = sql.join(
  * dijalankan di dalam batch, dengan aturan yang sama seperti
  * `deriveStageState` (tanggal terbaru, lalu `order` tertinggi; closed jika ada
  * stage penutup). Test `expectCacheConsistent` memastikan keduanya sama.
+ *
+ * `tenantId` adalah Tenant project yang sudah dimuat lewat scope, dan ikut di
+ * `WHERE` (`id = ? AND tenant_id = ?`).
  */
-export function projectCacheStatement(ctx: ServiceCtx, projectId: string) {
+export function projectCacheStatement(
+  ctx: ServiceCtx,
+  projectId: string,
+  tenantId: string,
+) {
   return ctx.db
     .update(projects)
     .set({
@@ -74,7 +82,9 @@ export function projectCacheStatement(ctx: ServiceCtx, projectId: string) {
       isClosed: sql`EXISTS (SELECT 1 FROM project_stages ps WHERE ps.project_id = ${projectId} AND ps.stage IN (${closeStageKeysSql}))`,
       updatedAt: ctx.now,
     })
-    .where(eq(projects.id, projectId));
+    .where(
+      and(eq(projects.id, projectId), ofTenant(projects.tenantId, tenantId)),
+    );
 }
 
 /**
@@ -134,7 +144,14 @@ export function stageSyncStatements(
     1,
   )) {
     statements.push(
-      ctx.db.delete(projectStages).where(inArray(projectStages.id, chunk)),
+      ctx.db
+        .delete(projectStages)
+        .where(
+          and(
+            inArray(projectStages.id, chunk),
+            ofTenant(projectStages.tenantId, tenantId),
+          ),
+        ),
     );
   }
   for (const { id, stage } of added) {
@@ -150,7 +167,7 @@ export function stageSyncStatements(
       }),
     );
   }
-  statements.push(projectCacheStatement(ctx, projectId));
+  statements.push(projectCacheStatement(ctx, projectId, tenantId));
   for (const { id, stage } of added) {
     statements.push(
       auditStatement(ctx, tenantId, AUDIT_ENTITY, id, "create", {

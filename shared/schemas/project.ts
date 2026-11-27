@@ -149,6 +149,11 @@ const projectFields = {
 /** Body `POST /api/projects`. */
 export const projectCreateSchema = z
   .object({
+    /**
+     * Tenant project baru. Wajib jika Pilihan_Tenant berisi lebih dari satu
+     * Tenant, dan harus salah satu Tenant itu (dicek di service).
+     */
+    tenant_id: idSchema("Tim tidak valid.").optional(),
     customer_id: projectFields.customer_id,
     owner_id: projectFields.owner_id.optional(),
     product_ids: projectFields.product_ids,

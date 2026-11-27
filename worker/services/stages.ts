@@ -11,7 +11,7 @@
 // - Cek aturan di service tetap berbasis query lalu tulis. Indeks unik
 //   (project_id, stage) dan indeks unik parsial stage penutup menjadi pengaman
 //   terakhir di database, dan pelanggarannya dipetakan ke 409.
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { todayJakarta } from "../../shared/dates";
 import type {
@@ -28,7 +28,7 @@ import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
 import { getProject, loadActiveProject, loadProjectStages } from "./projects";
 import { assertCloseIsLast, projectCacheStatement } from "./stage-rules";
-import { roleIn } from "./tenant-scope";
+import { ofTenant, roleIn } from "./tenant-scope";
 
 const { projectStages } = schema;
 
@@ -48,7 +48,7 @@ function assertNotFuture(date: string, now: number): void {
 
 /** Project yang boleh diubah stage-nya oleh actor. */
 async function loadEditableProject(ctx: ServiceCtx, projectId: string) {
-  const project = await loadActiveProject(ctx.db, projectId);
+  const project = await loadActiveProject(ctx, projectId);
   if (!canEditProject(ctx.actor, roleIn(ctx, project.tenantId), project)) {
     throw new AppError(
       "forbidden",
@@ -114,7 +114,7 @@ export async function addStage(
         createdAt: ctx.now,
         tenantId: project.tenantId,
       }),
-      projectCacheStatement(ctx, projectId),
+      projectCacheStatement(ctx, projectId, project.tenantId),
       auditStatement(ctx, project.tenantId, AUDIT_ENTITY, id, "create", {
         project_id: projectId,
         stage: input.stage,
@@ -164,8 +164,13 @@ export async function updateStageDate(
     ctx.db
       .update(projectStages)
       .set({ date: input.date })
-      .where(eq(projectStages.id, stageId)),
-    projectCacheStatement(ctx, projectId),
+      .where(
+        and(
+          eq(projectStages.id, stageId),
+          ofTenant(projectStages.tenantId, project.tenantId),
+        ),
+      ),
+    projectCacheStatement(ctx, projectId, project.tenantId),
     auditStatement(ctx, project.tenantId, AUDIT_ENTITY, stageId, "update", {
       before: { date: target.date },
       after: { date: input.date },
@@ -190,8 +195,15 @@ export async function deleteStage(
   const target = findStage(existing, stageId);
 
   const statements: Statements = [
-    ctx.db.delete(projectStages).where(eq(projectStages.id, stageId)),
-    projectCacheStatement(ctx, projectId),
+    ctx.db
+      .delete(projectStages)
+      .where(
+        and(
+          eq(projectStages.id, stageId),
+          ofTenant(projectStages.tenantId, project.tenantId),
+        ),
+      ),
+    projectCacheStatement(ctx, projectId, project.tenantId),
     auditStatement(ctx, project.tenantId, AUDIT_ENTITY, stageId, "delete", {
       snapshot: {
         project_id: projectId,

@@ -149,16 +149,16 @@ Catatan eksekusi:
 - [x] 6. Checkpoint - Ensure all tests pass
   - Jalankan `npm run typecheck`, `npm run lint`, dan `npm test -- --reporter=dot --silent`. Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 7. Filter Tenant di project dan stage
+- [x] 7. Filter Tenant di project dan stage
   - **Objective:** project, produk project, dan stage hanya terbaca dan tertulis di Tenant terpilih.
   - **Demo:** actor Tenant A mendapat 404 untuk project Tenant B, dan project baru tercatat di Tenant terpilih beserta produk dan stage-nya.
-  - [ ] 7.1 Terapkan scope di `worker/services/projects.ts`
+  - [x] 7.1 Terapkan scope di `worker/services/projects.ts`
     - `listProjects`, `getProject`, `loadActiveProject`, `selectProjectProducts`: `inSelectedTenants(projects.tenantId)`. `createProject`: `resolveWriteTenant` (field `tenant_id` opsional di schema `shared/schemas/project.ts`), `canCreateInTenant`, owner Anggota aktif ber-role staff Tenant itu lewat `assertActiveMember`, produk milik Tenant itu dan dipegang owner di Tenant itu. `project_products` dan `project_stages` memakai `tenant_id` project. `updateProject`: ganti owner hanya ke Anggota aktif staff Tenant project, update/delete memakai `WHERE id = ? AND tenant_id = ?`, patch bertipe `NoTenantUpdate`. Audit memakai Tenant project. Hapus `FIRST_TENANT_ID` sementara di file ini.
     - _Requirements: 3.2, 3.3, 3.5, 3.6, 2.10, 6.6, 7.1, 7.3, 7.5, 7.6, 7.7, 13.1_
-  - [ ] 7.2 Terapkan scope di `worker/services/stages.ts` dan `stage-rules.ts`
+  - [x] 7.2 Terapkan scope di `worker/services/stages.ts` dan `stage-rules.ts`
     - Stage dimuat lewat `loadActiveProject`. Insert stage memakai `project.tenantId`, policy memakai `roleIn(ctx, project.tenantId)`, `projectCacheStatement` memakai `WHERE id = ? AND tenant_id = ?`, audit memakai Tenant project.
     - _Requirements: 7.8, 3.3, 3.5, 13.1_
-  - [ ] 7.3 Tambahkan kasus anti bocor project dan stage
+  - [x] 7.3 Tambahkan kasus anti bocor project dan stage
     - Baris `projects.ts` dan `stages.ts` di `test/integration/tenant-isolation.test.ts`: daftar tanpa data B (termasuk filter `tps` dan `product` milik B), by-id 404, tautan produk/owner B 400, `tenant_id` B 400, stage project B 404, snapshot B tidak berubah. Kasus Admin_Global dengan pilihan [A] tetap 404 untuk data B.
     - Lulus `npx vitest run test/integration/tenant-isolation.test.ts` dan test project/stage yang sudah ada.
     - _Requirements: 3.2, 3.3, 3.6, 3.9, 7.5_
