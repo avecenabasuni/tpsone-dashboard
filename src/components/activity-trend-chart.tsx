@@ -19,6 +19,9 @@ const config = {
   total: { label: "Aktivitas", color: "var(--viz-seq)" },
 } satisfies ChartConfig;
 
+/** Satu bulan paling banyak 6 minggu (dipotong di batas bulan). */
+const MAX_LABELED_WEEKS = 6;
+
 /**
  * Jumlah aktivitas per minggu untuk TPS di laporan (requirements 9.7). Grafik
  * memakai satu series (total), karena satu warna per TPS tidak cukup untuk tim
@@ -36,6 +39,9 @@ export function ActivityTrendChart({
       0,
     ),
   }));
+  // Mode "Semua" bisa puluhan minggu; label angka di atas tiap batang jadi
+  // bertumpuk, jadi angka hanya lewat tooltip.
+  const showLabels = data.length <= MAX_LABELED_WEEKS;
 
   return (
     <ChartContainer config={config} className="aspect-auto h-60 w-full">
@@ -59,11 +65,13 @@ export function ActivityTrendChart({
           radius={[4, 4, 0, 0]}
           maxBarSize={32}
         >
-          <LabelList
-            dataKey="total"
-            position="top"
-            className="fill-foreground text-xs"
-          />
+          {showLabels ? (
+            <LabelList
+              dataKey="total"
+              position="top"
+              className="fill-foreground text-xs"
+            />
+          ) : null}
         </Bar>
       </BarChart>
     </ChartContainer>

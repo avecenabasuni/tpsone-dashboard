@@ -24,8 +24,8 @@ import {
 } from "@/components/ui/table";
 import {
   LOST_STRIPE_BACKGROUND,
-  LOST_STRIPE_FILL,
   LostStripeDefs,
+  useLostStripe,
   VizLegend,
 } from "@/components/viz";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -45,8 +45,8 @@ const LEGEND = [
   { label: "Close Lost", style: { background: LOST_STRIPE_BACKGROUND } },
 ];
 
-function stageFill(stage: StageKey): string {
-  return STAGE_COLOR[stage] ?? LOST_STRIPE_FILL;
+function stageFill(stage: StageKey, lostFill: string): string {
+  return STAGE_COLOR[stage] ?? lostFill;
 }
 
 function percentOfHandled(count: number, handled: number): string {
@@ -95,6 +95,7 @@ export function FunnelChart({
   handled: number;
 }) {
   const isMobile = useIsMobile();
+  const lostStripe = useLostStripe();
   return (
     <div className="flex flex-col gap-3">
       <ChartContainer config={config} className="aspect-auto h-64 w-full">
@@ -104,7 +105,7 @@ export function FunnelChart({
           layout="vertical"
           margin={{ left: 0, right: 28 }}
         >
-          <LostStripeDefs />
+          <LostStripeDefs id={lostStripe.id} />
           <CartesianGrid horizontal={false} />
           <YAxis
             type="category"
@@ -125,7 +126,10 @@ export function FunnelChart({
           />
           <Bar dataKey="count" radius={[0, 4, 4, 0]} maxBarSize={20}>
             {funnel.map((item) => (
-              <Cell key={item.stage} fill={stageFill(item.stage)} />
+              <Cell
+                key={item.stage}
+                fill={stageFill(item.stage, lostStripe.fill)}
+              />
             ))}
             <LabelList
               dataKey="count"

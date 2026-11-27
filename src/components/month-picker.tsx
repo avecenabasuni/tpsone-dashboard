@@ -49,7 +49,15 @@ export function MonthPicker({
   const isAll = value === ALL_MONTHS;
   const current = currentMonth();
   const oldest = oldestMonth();
-  const currentYear = Number(current.slice(0, 4));
+  // Semua tahun yang tersentuh rentang (24 bulan bisa mencakup tiga tahun kalender).
+  const years: number[] = [];
+  for (
+    let year = Number(current.slice(0, 4));
+    year >= Number(oldest.slice(0, 4));
+    year--
+  ) {
+    years.push(year);
+  }
 
   const pick = (month: string) => {
     onChange(month);
@@ -101,7 +109,7 @@ export function MonthPicker({
               collisionPadding={16}
               className="flex w-[268px] flex-col gap-3 p-3"
             >
-              {[currentYear, currentYear - 1].map((year) => (
+              {years.map((year) => (
                 <div key={year} className="flex flex-col gap-1.5">
                   <span className="font-medium text-sm">{year}</span>
                   <div className="grid grid-cols-4 gap-1">

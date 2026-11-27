@@ -430,7 +430,13 @@ function ProductivityHeatmap({
   );
 }
 
-function CertRecapCard({ recap }: { recap: ReportSummary["cert_recap"] }) {
+function CertRecapCard({
+  recap,
+  scoped,
+}: {
+  recap: ReportSummary["cert_recap"];
+  scoped: boolean;
+}) {
   const [view, setView] = useState<ChartOrTable>("chart");
   return (
     <Card className="min-w-0">
@@ -449,19 +455,26 @@ function CertRecapCard({ recap }: { recap: ReportSummary["cert_recap"] }) {
         {view === "chart" ? (
           <CertRecapChart rows={recap.rows} total={recap.total} />
         ) : (
-          <CertTable rows={recap.rows} total={recap.total} />
+          <CertTable
+            rows={recap.rows}
+            total={recap.total}
+            showTotal={!scoped}
+          />
         )}
       </CardContent>
     </Card>
   );
 }
 
+/** `showTotal` false di Dashboard Saya (isinya hanya satu TPS). */
 function CertTable({
   rows,
   total,
+  showTotal,
 }: {
   rows: ReportCertRow[];
   total: ReportCertRow;
+  showTotal: boolean;
 }) {
   const keys = [
     "training",
@@ -508,16 +521,18 @@ function CertTable({
             </TableRow>
           ))}
         </TableBody>
-        <TableFooter>
-          <TableRow>
-            <TableCell className="font-medium">TOTAL</TableCell>
-            {keys.map((key) => (
-              <TableCell key={key} className="text-right tabular-nums">
-                {total[key]}
-              </TableCell>
-            ))}
-          </TableRow>
-        </TableFooter>
+        {showTotal ? (
+          <TableFooter>
+            <TableRow>
+              <TableCell className="font-medium">TOTAL</TableCell>
+              {keys.map((key) => (
+                <TableCell key={key} className="text-right tabular-nums">
+                  {total[key]}
+                </TableCell>
+              ))}
+            </TableRow>
+          </TableFooter>
+        ) : null}
       </Table>
     </div>
   );
@@ -626,7 +641,7 @@ export function ReportView({
             </CardContent>
           </Card>
 
-          <CertRecapCard recap={report.cert_recap} />
+          <CertRecapCard recap={report.cert_recap} scoped={scoped} />
         </>
       ) : null}
     </div>

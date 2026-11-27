@@ -14,8 +14,8 @@ import {
 } from "@/components/ui/chart";
 import {
   LOST_STRIPE_BACKGROUND,
-  LOST_STRIPE_FILL,
   LostStripeDefs,
+  useLostStripe,
   VizLegend,
 } from "@/components/viz";
 
@@ -110,6 +110,7 @@ export function BreakdownChart({ rows }: { rows: ReportBreakdownRow[] }) {
         winRate: winRateText(won, lost),
       };
     });
+  const lostStripe = useLostStripe();
 
   return (
     <div className="flex flex-col gap-3">
@@ -127,7 +128,7 @@ export function BreakdownChart({ rows }: { rows: ReportBreakdownRow[] }) {
           layout="vertical"
           margin={{ left: 0, right: 12, top: 0, bottom: 0 }}
         >
-          <LostStripeDefs />
+          <LostStripeDefs id={lostStripe.id} />
           <CartesianGrid horizontal={false} />
           <YAxis
             yAxisId="name"
@@ -176,7 +177,7 @@ export function BreakdownChart({ rows }: { rows: ReportBreakdownRow[] }) {
             yAxisId="name"
             dataKey="lost"
             stackId="tps"
-            fill={LOST_STRIPE_FILL}
+            fill={lostStripe.fill}
             maxBarSize={20}
           >
             <LabelList

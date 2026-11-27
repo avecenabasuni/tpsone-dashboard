@@ -1,21 +1,27 @@
-import type { CSSProperties } from "react";
+import { type CSSProperties, useId } from "react";
 import { HEAT_SCALE_BACKGROUND } from "@/lib/heat";
 import { cn } from "@/lib/utils";
 
-/** Id pola bergaris untuk Close Lost / Cert failed di Recharts. */
-export const LOST_STRIPE_ID = "viz-lost-stripe";
-export const LOST_STRIPE_FILL = `url(#${LOST_STRIPE_ID})`;
+/**
+ * Pola bergaris Close Lost / Cert failed untuk satu chart Recharts. Id dibuat
+ * unik per chart supaya tidak ada dua `<pattern>` ber-id sama di halaman.
+ * Karakter selain huruf, angka, `_`, dan `-` dibuang karena dipakai di `url(#…)`.
+ */
+export function useLostStripe(): { id: string; fill: string } {
+  const id = `viz-lost-stripe-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  return { id, fill: `url(#${id})` };
+}
 
 /** Latar bergaris untuk bar berbasis div dan swatch legend (Close Lost / Cert failed). */
 export const LOST_STRIPE_BACKGROUND =
   "var(--viz-lost) repeating-linear-gradient(135deg, transparent 0 3px, rgb(255 255 255 / .45) 3px 5px)";
 
 /** Pola bergaris di dalam `<defs>` chart Recharts. */
-export function LostStripeDefs() {
+export function LostStripeDefs({ id }: { id: string }) {
   return (
     <defs>
       <pattern
-        id={LOST_STRIPE_ID}
+        id={id}
         patternUnits="userSpaceOnUse"
         width="6"
         height="6"
