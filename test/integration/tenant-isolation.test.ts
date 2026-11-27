@@ -11,6 +11,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { FIRST_TENANT_ID, TENANT_HEADER } from "../../shared/tenant";
 import type {
   ActivityView,
+  CertificationListResponse,
+  CertificationView,
   FindOrCreateResult,
   PersonnelView,
   ProductView,
@@ -23,9 +25,11 @@ import { getDb, schema } from "../../worker/db/client";
 import { onError } from "../../worker/middleware/error";
 import { requestId } from "../../worker/middleware/request-id";
 import { withSession } from "../../worker/middleware/session";
+import { listExpiringCertifications } from "../../worker/services/certifications";
 import { loadTeam } from "../../worker/services/team";
 import { api, type ErrorBody, ORIGIN, readJson } from "../helpers/api";
 import { createTestActor, type TestActor } from "../helpers/create-test-actor";
+import { jakartaOffset } from "../helpers/project-fixtures";
 import {
   allAuditRows,
   assignProducts,
@@ -36,6 +40,8 @@ import { createServiceCtxForTest } from "../helpers/service-ctx";
 import {
   buildTwoTenantFixture,
   insertTenant,
+  moveMembership,
+  resignPersonnel,
   setTenantStatus,
   snapshotSide,
 } from "../helpers/tenant-fixtures";
@@ -1056,5 +1062,255 @@ describe("Anti bocor: team.ts", () => {
     const bothIds = both.map((p) => p.id);
     expect(bothIds).toContain(a.staff1.actor.personnelId);
     expect(bothIds).toContain(b.staff1.actor.personnelId);
+  });
+});
+
+/** Sertifikasi langsung ke D1, dengan penerbit unik supaya mudah dicari. */
+async function insertCertification(
+  personnelId: string,
+  options: { productId?: string; expiry?: string | null } = {},
+): Promise<{ id: string; issuer: string }> {
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const id = `crt_iso_${suffix}`;
+  const issuer = `Penerbit Iso ${suffix}`;
+  const now = Date.now();
+  await getDb(env)
+    .insert(schema.certifications)
+    .values({
+      id,
+      personnelId,
+      issuer,
+      productId: options.productId ?? null,
+      name: `Sertifikasi Iso ${suffix}`,
+      kind: "certification",
+      status: "pass",
+      date: jakartaOffset(-30),
+      expiry: options.expiry ?? null,
+      createdAt: now,
+      updatedAt: now,
+    });
+  return { id, issuer };
+}
+
+/**
+ * Fixture sertifikasi tambahan (design "Suite anti bocor", baris
+ * certifications.ts): (a) personnel nonaktif dengan Keanggotaan_Terakhir di B,
+ * (b) staff pindah A ke B lalu resign, (c) staff pindah B ke A lalu resign.
+ * Semua sertifikasi punya expiry dalam 30 hari supaya ikut panel expiring.
+ */
+async function buildCertificationFixture() {
+  const { a, b } = await buildTwoTenantFixture();
+  const expiry = jakartaOffset(10);
+
+  const resignedB = await createTestActor({
+    role: "staff",
+    memberships: [{ tenantId: b.tenantId }],
+  });
+  await resignPersonnel(resignedB.actor.personnelId);
+
+  const movedToB = await createTestActor({
+    role: "staff",
+    memberships: [{ tenantId: a.tenantId }],
+  });
+  await moveMembership(movedToB.actor.personnelId, a.tenantId, b.tenantId);
+  await resignPersonnel(movedToB.actor.personnelId);
+
+  const movedToA = await createTestActor({
+    role: "staff",
+    memberships: [{ tenantId: b.tenantId }],
+  });
+  await moveMembership(movedToA.actor.personnelId, b.tenantId, a.tenantId);
+  await resignPersonnel(movedToA.actor.personnelId);
+
+  const certA = await insertCertification(a.staff1.actor.personnelId, {
+    expiry,
+  });
+  const certB = await insertCertification(b.staff1.actor.personnelId, {
+    expiry,
+  });
+  const certResignedB = await insertCertification(resignedB.actor.personnelId, {
+    expiry,
+  });
+  const certMovedToB = await insertCertification(movedToB.actor.personnelId, {
+    expiry,
+  });
+  const certMovedToA = await insertCertification(movedToA.actor.personnelId, {
+    expiry,
+  });
+  return {
+    a,
+    b,
+    certA,
+    certB,
+    certResignedB,
+    certMovedToB,
+    certMovedToA,
+    hidden: [certB, certResignedB, certMovedToB],
+  };
+}
+
+describe("Anti bocor: certifications.ts", () => {
+  it("daftar, expiring, dan penerbit tanpa sertifikasi B, (a), dan (b); (c) terlihat di A tepat sekali", async () => {
+    const fx = await buildCertificationFixture();
+    const before = await snapshotSide(fx.b);
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+    const hiddenIds = [fx.b.certificationId, ...fx.hidden.map((c) => c.id)];
+
+    for (const actor of [fx.a.staff1, fx.a.manager, fx.a.tenantAdmin, adminA]) {
+      const opts = scoped(actor, fx.a.tenantId);
+      const list = await readJson<CertificationListResponse>(
+        await api("GET", "/certifications", opts),
+      );
+      const ids = list.items.map((item) => item.id);
+      expect(ids).toContain(fx.a.certificationId);
+      expect(ids).toContain(fx.certA.id);
+      expect(ids.filter((id) => id === fx.certMovedToA.id)).toHaveLength(1);
+      for (const id of hiddenIds) expect(ids).not.toContain(id);
+      const movedToA = list.items.find(
+        (item) => item.id === fx.certMovedToA.id,
+      );
+      expect(movedToA?.tenants.map((t) => t.id)).toEqual([fx.a.tenantId]);
+
+      const byOwnerB = await readJson<CertificationListResponse>(
+        await api(
+          "GET",
+          `/certifications?tps=${fx.b.staff1.actor.personnelId}`,
+          opts,
+        ),
+      );
+      expect(byOwnerB.items).toHaveLength(0);
+
+      const expiring = await listExpiringCertifications(
+        createServiceCtxForTest(actor.actor),
+        { withinDays: 30, limit: 100 },
+      );
+      const expiringIds = expiring.map((item) => item.id);
+      expect(expiringIds).toContain(fx.certA.id);
+      expect(expiringIds).toContain(fx.certMovedToA.id);
+      for (const id of hiddenIds) expect(expiringIds).not.toContain(id);
+
+      const issuers = await readJson<string[]>(
+        await api("GET", "/certifications/issuers", opts),
+      );
+      expect(issuers).toContain(fx.certMovedToA.issuer);
+      for (const cert of fx.hidden) expect(issuers).not.toContain(cert.issuer);
+    }
+
+    expect(await snapshotSide(fx.b)).toEqual(before);
+  });
+
+  it("ubah dan hapus sertifikasi B, (a), dan (b) dibalas 404 tanpa perubahan", async () => {
+    const fx = await buildCertificationFixture();
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+    const targets = [fx.b.certificationId, ...fx.hidden.map((c) => c.id)];
+    const rowsBefore = await getDb(env)
+      .select()
+      .from(schema.certifications)
+      .where(inArray(schema.certifications.id, targets));
+
+    for (const actor of [fx.a.manager, fx.a.tenantAdmin, adminA]) {
+      const opts = scoped(actor, fx.a.tenantId);
+      for (const id of targets) {
+        const patched = await api("PATCH", `/certifications/${id}`, {
+          ...opts,
+          body: { name: "Diubah dari A" },
+        });
+        expect(patched.status).toBe(404);
+        const deleted = await api("DELETE", `/certifications/${id}`, opts);
+        expect(deleted.status).toBe(404);
+      }
+    }
+
+    const rowsAfter = await getDb(env)
+      .select()
+      .from(schema.certifications)
+      .where(inArray(schema.certifications.id, targets));
+    expect(rowsAfter).toEqual(rowsBefore);
+  });
+
+  it("create untuk staff B atau dengan produk B dibalas 400", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const before = await snapshotSide(b);
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+    const body = {
+      issuer: "PearsonVue",
+      name: "Sertifikasi Anti Bocor",
+      kind: "certification",
+      status: "planned",
+      date: jakartaOffset(0),
+    };
+
+    for (const actor of [a.manager, a.tenantAdmin, adminA]) {
+      const opts = scoped(actor, a.tenantId);
+      const forB = await api("POST", "/certifications", {
+        ...opts,
+        body: { ...body, personnel_id: b.staff1.actor.personnelId },
+      });
+      expect(forB.status).toBe(400);
+      expect((await readJson<ErrorBody>(forB)).error.fields).toHaveProperty(
+        "personnel_id",
+      );
+
+      const productB = await api("POST", "/certifications", {
+        ...opts,
+        body: {
+          ...body,
+          personnel_id: a.staff1.actor.personnelId,
+          product_id: b.productId,
+        },
+      });
+      expect(productB.status).toBe(400);
+      expect((await readJson<ErrorBody>(productB)).error.fields).toHaveProperty(
+        "product_id",
+      );
+    }
+
+    const ownProductB = await api("POST", "/certifications", {
+      ...scoped(a.staff1, a.tenantId),
+      body: { ...body, product_id: b.productId },
+    });
+    expect(ownProductB.status).toBe(400);
+
+    expect(await snapshotSide(b)).toEqual(before);
+  });
+
+  it("produk lama dari Tenant lain tetap tampil dan boleh dipertahankan (Req 8.6)", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    // Staff B punya sertifikasi dengan produk B, lalu pindah ke A.
+    const mover = b.staff2;
+    const cert = await insertCertification(mover.actor.personnelId, {
+      productId: b.productId,
+    });
+    await moveMembership(mover.actor.personnelId, b.tenantId, a.tenantId);
+    const otherProductB = await insertProduct({ tenantId: b.tenantId });
+    const opts = scoped(a.manager, a.tenantId);
+
+    const list = await readJson<CertificationListResponse>(
+      await api("GET", `/certifications?tps=${mover.actor.personnelId}`, opts),
+    );
+    const shown = list.items.find((item) => item.id === cert.id);
+    expect(shown?.product?.id).toBe(b.productId);
+    expect(shown?.product?.name).toBeTruthy();
+
+    const kept = await api("PATCH", `/certifications/${cert.id}`, {
+      ...opts,
+      body: { name: "Nama baru", product_id: b.productId },
+    });
+    expect(kept.status).toBe(200);
+    const keptView = await readJson<CertificationView>(kept);
+    expect(keptView.product?.id).toBe(b.productId);
+    expect(keptView.name).toBe("Nama baru");
+
+    const swapped = await api("PATCH", `/certifications/${cert.id}`, {
+      ...opts,
+      body: { product_id: otherProductB },
+    });
+    expect(swapped.status).toBe(400);
+
+    const toA = await api("PATCH", `/certifications/${cert.id}`, {
+      ...opts,
+      body: { product_id: a.productId },
+    });
+    expect(toA.status).toBe(200);
   });
 });

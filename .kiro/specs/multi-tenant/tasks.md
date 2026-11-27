@@ -204,17 +204,17 @@ Catatan eksekusi:
     - Baris `personnel.ts` dan `team.ts` di `test/integration/tenant-isolation.test.ts`: daftar tanpa Anggota B, `?tenant_id=B` 404, `setPersonnelProducts` dengan `tenant_id` B 404, produk B untuk staff A 400, `createPersonnel` dengan produk B 400, `loadTeam` tanpa Anggota B.
     - _Requirements: 3.9, 6.4, 9.8_
 
-- [ ] 11. Visibilitas sertifikasi per keanggotaan pemilik
+- [x] 11. Visibilitas sertifikasi per keanggotaan pemilik
   - **Objective:** sertifikasi tampil di Tenant tempat pemiliknya aktif, atau di Tenant Keanggotaan_Terakhir untuk pemilik nonaktif.
   - **Demo:** staff yang pindah dari A ke B lalu resign hanya terlihat sertifikasinya di B.
-  - [ ] 11.1 Terapkan visibilitas di `worker/services/certifications.ts`
+  - [x] 11.1 Terapkan visibilitas di `worker/services/certifications.ts`
     - Daftar, expiring, dan `listIssuers`: `inVisibleCertOwners`, dengan statement `visibleCertOwnerTenants` di `db.batch()` yang sama untuk `CertificationView.tenants` (satu panggilan D1). By-id dengan pemilik tidak terlihat: 404. Create/update: produk baru wajib produk aktif dari Tenant terpilih tempat pemilik Anggota aktif; produk lama dari Tenant lain boleh dipertahankan. `canEditCertification` dengan `ownerRoles`. Audit `tenant_id` NULL (MT-8).
     - `shared/types.ts`: `CertificationView.tenants: TenantRef[]`.
     - _Requirements: 8.1, 8.2, 8.4, 8.5, 8.6, 8.7, 8.8, 8.10, 13.2_
-  - [ ] 11.2 Tambahkan kasus anti bocor sertifikasi
+  - [x] 11.2 Tambahkan kasus anti bocor sertifikasi
     - Baris `certifications.ts` di `test/integration/tenant-isolation.test.ts` dengan fixture tambahan: (a) personnel nonaktif dengan Keanggotaan_Terakhir di B, (b) staff pindah A ke B lalu resign, (c) staff pindah B ke A lalu resign. Hasil: tanpa sertifikasi B, (a), dan (b); sertifikasi (c) terlihat di A tepat sekali; by-id (a) dan (b) 404; create untuk staff B dan produk B 400. Tambahkan test "produk lama dari Tenant lain tetap tampil dan boleh dipertahankan" (Req 8.6).
     - _Requirements: 3.9, 8.3, 8.4, 8.6, 8.9_
-  - [ ] 11.3 Tulis property test visibilitas sertifikasi
+  - [x] 11.3 Tulis property test visibilitas sertifikasi
     - **Property 14: Visibilitas sertifikasi mengikuti keanggotaan pemilik**
     - `test/property/certification-visibility.property.test.ts`, `numRuns: d1Runs()`. Operasi keanggotaan lewat helper `test/helpers/tenant-fixtures.ts` yang memakai `membershipStamp` (rute keanggotaan baru ada di Tahap_2). Model referensi menghitung Keanggotaan_Terakhir dari urutan operasi.
     - Lulus `npx vitest run test/property/certification-visibility.property.test.ts`.

@@ -316,6 +316,11 @@ export type CertificationView = {
   expiry_status: ExpiryStatus | null;
   /** Actor boleh mengubah dan menghapus data ini. */
   can_edit: boolean;
+  /**
+   * Tenant terpilih tempat sertifikasi ini terlihat: Tenant aktif pemilik,
+   * atau Tenant Keanggotaan_Terakhir untuk pemilik nonaktif. Urut nama.
+   */
+  tenants: TenantRef[];
   created_at: number;
   updated_at: number;
 };
