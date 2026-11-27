@@ -2,10 +2,9 @@
 // keanggotaan pemilik. Setiap iterasi membuat 3 Tenant dan beberapa personnel
 // baru (ID unik per iterasi), menjalankan urutan operasi keanggotaan acak lewat
 // helper `test/helpers/tenant-fixtures.ts` (rute keanggotaan baru ada di
-// Tahap_2), lalu membandingkan daftar sertifikasi, panel expiring, dan saran
-// penerbit untuk setiap Pilihan_Tenant dengan model referensi.
-//
-// Bagian Rekap_Training ditambahkan saat laporan memakai filter Tenant (task 12).
+// Tahap_2), lalu membandingkan daftar sertifikasi, panel expiring, saran
+// penerbit, dan Rekap_Training untuk setiap Pilihan_Tenant dengan model
+// referensi.
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import fc from "fast-check";
@@ -17,6 +16,7 @@ import {
   listExpiringCertifications,
   listIssuers,
 } from "../../worker/services/certifications";
+import { reportSummary } from "../../worker/services/reports";
 import { d1Runs } from "../helpers/fc-runs";
 import { jakartaOffset } from "../helpers/project-fixtures";
 import { createServiceCtxForTest } from "../helpers/service-ctx";
@@ -328,6 +328,33 @@ describe("visibilitas sertifikasi per keanggotaan pemilik", () => {
           expect([...issuers].sort()).toEqual(
             expected.map((c) => c.issuer).sort(),
           );
+
+          // Rekap_Training (periode ALL): setiap sertifikasi yang terlihat
+          // dihitung tepat sekali, juga untuk pemilik yang aktif di beberapa
+          // Tenant terpilih. Baris laporan hanya untuk staff aktif dan
+          // personnel yang punya data (Req 2.9), jadi sertifikasi manager aktif
+          // tidak masuk rekap (sama dengan perilaku sebelum multi-tenant).
+          const summary = await reportSummary(ctx, { month: "ALL" });
+          const recapIds = summary.cert_recap.rows.map((r) => r.personnel.id);
+          expect(new Set(recapIds).size).toBe(recapIds.length);
+          const counted = expected.filter((cert) => {
+            const owner = model[cert.owner] as ModelPerson;
+            return !(owner.active && owner.role === "manager");
+          });
+          for (const row of summary.cert_recap.rows) {
+            const mine = counted.filter(
+              (cert) =>
+                (model[cert.owner] as ModelPerson).id === row.personnel.id,
+            );
+            expect(row.certification).toBe(mine.length);
+            expect(row.certification_passed).toBe(mine.length);
+            expect(row.training).toBe(0);
+          }
+          expect(summary.cert_recap.total.certification).toBe(counted.length);
+          for (const cert of counted) {
+            const ownerId = (model[cert.owner] as ModelPerson).id;
+            expect(recapIds).toContain(ownerId);
+          }
         }
       }),
       { numRuns: d1Runs() },

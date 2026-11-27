@@ -220,16 +220,16 @@ Catatan eksekusi:
     - Lulus `npx vitest run test/property/certification-visibility.property.test.ts`.
     - **Validates: Requirements 8.2, 8.3, 8.7, 8.8, 8.9, 8.10**
 
-- [ ] 12. Laporan per Tenant terpilih
+- [x] 12. Laporan per Tenant terpilih
   - **Objective:** Management View, Dashboard Saya, dan Rekap_Training dihitung dari Tenant terpilih tanpa mengubah bentuk respons.
   - **Demo:** angka laporan TPS 1 sama dengan sebelum multi-tenant, dan data Tenant B tidak ikut terhitung.
-  - [ ] 12.1 Pisahkan agregasi dan terapkan filter di `worker/services/reports.ts`
+  - [x] 12.1 Pisahkan agregasi dan terapkan filter di `worker/services/reports.ts`
     - `worker/services/report-aggregate.ts` (baru): fungsi murni `aggregateReport(rows, period, options)` dipindah dari `reports.ts` tanpa `by_tenant`. Statement batch `projects`, `project_stages`, `activities` memakai `inSelectedTenants`; `certifications` memakai `inVisibleCertOwners`; statement baru `tenant_members` aktif Tenant terpilih untuk baris per TPS. Tetap 2 panggilan D1. Dashboard Saya memakai scope `selected ∩ memberships` (MT-11). Bentuk `ReportSummary` tidak berubah di Tahap_1.
     - _Requirements: 10.1, 10.6, 2.9, 19.7_
-  - [ ] 12.2 Tambahkan kasus anti bocor laporan
+  - [x] 12.2 Tambahkan kasus anti bocor laporan
     - Baris `reports.ts` di `test/integration/tenant-isolation.test.ts`: `reportSummary` ALL dan bulan (termasuk `tps` staff B) sama dengan dataset A saja. Test laporan yang sudah ada dan test jumlah query lulus tanpa perubahan nilai.
     - _Requirements: 3.9, 10.1, 19.7_
-  - [ ] 12.3 Lengkapi test migrasi dengan angka laporan
+  - [x] 12.3 Lengkapi test migrasi dengan angka laporan
     - `test/integration/migration-0018.test.ts` dan `test/fixtures/migration-0018.ts`: angka yang diharapkan (ALL dan dua bulan, termasuk Rekap_Training dengan sertifikasi personnel nonaktif, daftar sertifikasi, dan panel "Perlu perhatian") ditulis tangan dari Metric Definitions. Sesudah 0018, `reportSummary`, `listCertifications`, dan `listExpiringCertifications` dengan Pilihan_Tenant [TPS 1] sama dengan angka itu. Session personnel nonaktif tetap ditolak walaupun punya keanggotaan TPS 1.
     - Lulus `npx vitest run test/integration/migration-0018.test.ts`.
     - _Requirements: 8.11, 18.8, 18.9_

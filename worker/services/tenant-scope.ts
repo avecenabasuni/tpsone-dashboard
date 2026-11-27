@@ -98,6 +98,38 @@ export function activeMembersOf(tenantIds: string[]): SQL {
 }
 
 /**
+ * Pasangan (tenant_id, personnel_id) keanggotaan aktif di Tenant aktif dalam
+ * Pilihan_Tenant. Berupa query builder, supaya bisa dipakai sebagai statement
+ * di `db.batch()` (laporan: baris per TPS).
+ */
+export function activeMembershipsInSelection(ctx: ServiceCtx) {
+  return ctx.db
+    .select({
+      tenantId: tenantMembers.tenantId,
+      personnelId: tenantMembers.personnelId,
+    })
+    .from(tenantMembers)
+    .innerJoin(tenants, eq(tenants.id, tenantMembers.tenantId))
+    .where(
+      and(
+        eq(tenantMembers.active, true),
+        eq(tenants.status, "active"),
+        inSelectedTenants(ctx, tenantMembers.tenantId),
+      ),
+    );
+}
+
+/**
+ * Pilihan_Tenant untuk Dashboard Saya (MT-11): Tenant terpilih tempat actor
+ * menjadi Anggota aktif. Kosong jika tidak ada irisan (hanya mungkin untuk
+ * Admin_Global).
+ */
+export function selectedMemberTenantIds(ctx: ServiceCtx): string[] {
+  const memberOf = new Set(ctx.tenants.memberships.map((m) => m.tenantId));
+  return ctx.tenants.selected.filter((id) => memberOf.has(id));
+}
+
+/**
  * Subquery `(SELECT personnel_id ...)` berisi personnel yang punya keanggotaan
  * (aktif maupun nonaktif) di salah satu `tenantIds`. Dipakai supaya nama
  * Anggota nonaktif tetap tersedia untuk data lama (Req 2.9).

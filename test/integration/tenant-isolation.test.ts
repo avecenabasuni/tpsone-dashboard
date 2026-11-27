@@ -17,6 +17,7 @@ import type {
   PersonnelView,
   ProductView,
   ProjectListResponse,
+  ReportSummary,
   SalesPersonView,
   TenantScope,
 } from "../../shared/types";
@@ -26,6 +27,7 @@ import { onError } from "../../worker/middleware/error";
 import { requestId } from "../../worker/middleware/request-id";
 import { withSession } from "../../worker/middleware/session";
 import { listExpiringCertifications } from "../../worker/services/certifications";
+import { reportSummary } from "../../worker/services/reports";
 import { loadTeam } from "../../worker/services/team";
 import { api, type ErrorBody, ORIGIN, readJson } from "../helpers/api";
 import { createTestActor, type TestActor } from "../helpers/create-test-actor";
@@ -1312,5 +1314,153 @@ describe("Anti bocor: certifications.ts", () => {
       body: { product_id: a.productId },
     });
     expect(toA.status).toBe(200);
+  });
+});
+
+async function reportVia(
+  opts: ReturnType<typeof scoped> | { cookie: string },
+  query: string,
+): Promise<ReportSummary> {
+  const response = await api("GET", `/reports/summary?${query}`, opts);
+  expect(response.status).toBe(200);
+  return readJson<ReportSummary>(response);
+}
+
+describe("Anti bocor: reports.ts", () => {
+  it("ALL dan bulan sama dengan dataset A saja, termasuk tps staff B, dan B tidak berubah", async () => {
+    // A baru (bukan TPS 1), supaya data test lain tidak ikut terhitung.
+    const tenantA = await insertTenant();
+    const { a, b } = await buildTwoTenantFixture({ tenantAId: tenantA });
+    const before = await snapshotSide(b);
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+
+    // Dataset A saja (fixture: 1 project open presentation 2026-05-04, 1
+    // aktivitas 2026-05-05, 1 sertifikasi pass tanggal 2026-04-01), dihitung
+    // tangan. Data B berbentuk sama, jadi data B yang bocor menggandakan angka.
+    const kpiAll = {
+      projects_handled: 1,
+      close_won: 0,
+      close_lost: 0,
+      poc: 0,
+      bundle: 0,
+      pipeline_count: 1,
+      win_rate: null,
+    };
+    const staffIds = [
+      a.staff1.actor.personnelId,
+      a.staff2.actor.personnelId,
+      a.tenantAdmin.actor.personnelId,
+    ].sort();
+
+    for (const actor of [a.staff1, a.manager, a.tenantAdmin, adminA]) {
+      const opts = scoped(actor, a.tenantId);
+
+      const all = await reportVia(opts, "month=ALL");
+      expect(all.kpi).toMatchObject(kpiAll);
+      expect(all.funnel.find((f) => f.stage === "presentation")?.count).toBe(1);
+      expect(all.breakdown.total.projects_handled).toBe(1);
+      expect(all.breakdown.rows.map((r) => r.personnel.id).sort()).toEqual(
+        staffIds,
+      );
+      expect(all.cert_recap.total).toMatchObject({
+        certification: 1,
+        certification_passed: 1,
+        training: 0,
+      });
+      expect(all.attention.stale.map((p) => p.id)).toEqual([a.projectId]);
+      expect(all.productivity.series.map((s) => s.personnel_id).sort()).toEqual(
+        staffIds,
+      );
+      expect(
+        all.productivity.series.reduce(
+          (sum, s) => sum + s.counts.reduce((x, y) => x + y, 0),
+          0,
+        ),
+      ).toBe(0);
+
+      const may = await reportVia(opts, "month=2026-05");
+      expect(may.kpi.projects_handled).toBe(1);
+      expect(may.funnel.find((f) => f.stage === "presentation")?.count).toBe(1);
+      expect(may.cert_recap.total.certification).toBe(0);
+      const mayRow = may.breakdown.rows.find(
+        (r) => r.personnel.id === a.staff1.actor.personnelId,
+      );
+      expect(mayRow?.projects_handled).toBe(1);
+      expect(
+        may.productivity.series
+          .find((s) => s.personnel_id === a.staff1.actor.personnelId)
+          ?.counts.reduce((x, y) => x + y, 0),
+      ).toBe(1);
+
+      const april = await reportVia(opts, "month=2026-04");
+      expect(april.kpi.projects_handled).toBe(0);
+      expect(april.cert_recap.total.certification).toBe(1);
+
+      // tps = staff B: tidak ada baris dan tidak ada angka dari B.
+      const byStaffB = await reportVia(
+        opts,
+        `month=ALL&tps=${b.staff1.actor.personnelId}`,
+      );
+      expect(byStaffB.kpi.projects_handled).toBe(0);
+      expect(byStaffB.kpi.pipeline_count).toBe(0);
+      expect(byStaffB.breakdown.rows).toEqual([]);
+      expect(byStaffB.cert_recap.total.certification).toBe(0);
+      expect(byStaffB.attention.stale).toEqual([]);
+      const mayStaffB = await reportVia(
+        opts,
+        `month=2026-05&tps=${b.staff1.actor.personnelId}`,
+      );
+      expect(mayStaffB.kpi.projects_handled).toBe(0);
+      expect(mayStaffB.breakdown.rows).toEqual([]);
+    }
+
+    // Dengan kedua Tenant dipilih, angka B ikut terhitung (kontrol).
+    const both = await reportVia(
+      {
+        cookie: adminA.cookie,
+        headers: { [TENANT_HEADER]: `${a.tenantId},${b.tenantId}` },
+      },
+      "month=ALL",
+    );
+    expect(both.kpi.projects_handled).toBe(2);
+    expect(both.cert_recap.total.certification).toBe(2);
+
+    expect(await snapshotSide(b)).toEqual(before);
+  });
+
+  it("Dashboard Saya: staff hanya melihat Tenant sendiri, Admin_Global non-Anggota mendapat data kosong", async () => {
+    const tenantA = await insertTenant();
+    const { a, b } = await buildTwoTenantFixture({ tenantAId: tenantA });
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+
+    const mine = await reportVia(
+      scoped(a.staff1, a.tenantId),
+      `month=ALL&tps=${a.staff1.actor.personnelId}`,
+    );
+    expect(mine.kpi.projects_handled).toBe(1);
+    expect(mine.breakdown.rows.map((r) => r.personnel.id)).toEqual([
+      a.staff1.actor.personnelId,
+    ]);
+
+    // Admin_Global bukan Anggota A atau B: irisan kosong (MT-11).
+    const adminOwn = await reportVia(
+      scoped(adminA, a.tenantId),
+      `month=ALL&tps=${adminA.actor.personnelId}`,
+    );
+    expect(adminOwn.kpi.projects_handled).toBe(0);
+    expect(adminOwn.breakdown.rows).toEqual([]);
+
+    // Staff A dengan pilihan [A,B] tidak mendapat data B walau tps = diri sendiri.
+    const staffBothScope = await reportSummary(
+      createServiceCtxForTest(a.staff1.actor, {
+        tenants: {
+          access: [],
+          selected: [a.tenantId, b.tenantId],
+          memberships: [{ tenantId: a.tenantId, isTenantAdmin: false }],
+        },
+      }),
+      { month: "ALL", tps: a.staff1.actor.personnelId },
+    );
+    expect(staffBothScope.kpi.projects_handled).toBe(1);
   });
 });
