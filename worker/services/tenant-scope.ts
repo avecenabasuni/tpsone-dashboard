@@ -130,6 +130,28 @@ export function selectedMemberTenantIds(ctx: ServiceCtx): string[] {
 }
 
 /**
+ * Kondisi `audit_log` untuk `recent_changes` (Req 13.3, MT-8): entri
+ * Data_Per_Tenant (`tenantEntities`) dengan `tenant_id` di Pilihan_Tenant,
+ * ditambah entri sertifikasi (tanpa Tenant) yang actor-nya Anggota aktif Tenant
+ * terpilih.
+ */
+export function inSelectedTenantsAudit(
+  ctx: ServiceCtx,
+  columns: {
+    entity: SQLiteColumn;
+    tenantId: SQLiteColumn;
+    actorPersonnelId: SQLiteColumn;
+  },
+  tenantEntities: readonly string[],
+): SQL {
+  const entities = sql.join(
+    tenantEntities.map((entity) => sql`${entity}`),
+    sql`, `,
+  );
+  return sql`((${columns.entity} IN (${entities}) AND ${inSelectedTenants(ctx, columns.tenantId)}) OR (${columns.entity} = 'certification' AND ${columns.actorPersonnelId} IN ${activeMembersOf(ctx.tenants.selected)}))`;
+}
+
+/**
  * Subquery `(SELECT personnel_id ...)` berisi personnel yang punya keanggotaan
  * (aktif maupun nonaktif) di salah satu `tenantIds`. Dipakai supaya nama
  * Anggota nonaktif tetap tersedia untuk data lama (Req 2.9).

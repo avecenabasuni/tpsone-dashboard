@@ -8,6 +8,7 @@ import { and, count, eq, gte, inArray, lt, max } from "drizzle-orm";
 import { addDays, type IsoDate, jakartaDayStartMs } from "../../shared/dates";
 import { schema } from "../db/client";
 import type { ServiceCtx } from "./context";
+import { inSelectedTenantsAudit } from "./tenant-scope";
 
 const { auditLog } = schema;
 
@@ -20,6 +21,9 @@ export const RECENT_CHANGE_ENTITIES = [
 ] as const;
 
 export type RecentChangeEntity = (typeof RECENT_CHANGE_ENTITIES)[number];
+
+/** Entitas Data_Per_Tenant di `RECENT_CHANGE_ENTITIES` (dibatasi `tenant_id`). */
+const TENANT_ENTITIES = ["project", "project_stage", "activity"] as const;
 
 export type RecentChangeRow = {
   actorId: string;
@@ -45,6 +49,17 @@ export async function summarizeRecentChanges(
     gte(auditLog.at, start),
     lt(auditLog.at, end),
     inArray(auditLog.entity, [...RECENT_CHANGE_ENTITIES]),
+    // Hanya Tenant terpilih (Req 13.3). Sertifikasi tanpa Tenant dihitung
+    // jika actor-nya Anggota aktif Tenant terpilih (MT-8).
+    inSelectedTenantsAudit(
+      ctx,
+      {
+        entity: auditLog.entity,
+        tenantId: auditLog.tenantId,
+        actorPersonnelId: auditLog.actorPersonnelId,
+      },
+      TENANT_ENTITIES,
+    ),
   ];
   if (input.actorId) filters.push(eq(auditLog.actorPersonnelId, input.actorId));
 

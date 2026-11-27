@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
+import { FIRST_TENANT_ID } from "../../shared/tenant";
 import { TurnBudget } from "../../worker/ai/budget";
 import { createDbTools } from "../../worker/ai/tools/db";
 import { getDb, schema } from "../../worker/db/client";
@@ -242,6 +243,13 @@ describe("tool recent_changes", () => {
         action,
         changesJson: "{}",
         at: Date.parse(atIso),
+        // Sama dengan penulisan nyata dan backfill migrasi 0018: entitas
+        // Data_Per_Tenant ber-Tenant TPS 1, entitas lain tanpa Tenant.
+        tenantId: ["project", "project_stage", "activity", "product"].includes(
+          entity,
+        )
+          ? FIRST_TENANT_ID
+          : null,
       });
     };
     return { a, b, ctx, call, audit };

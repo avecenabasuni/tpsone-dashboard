@@ -247,23 +247,23 @@ Catatan eksekusi:
     - Baris `customers.ts`, `sales-people.ts`, dan `suggestions.ts` di `test/integration/tenant-isolation.test.ts`: hitungan relasi tanpa project B; daftar dan ubah status saran oleh non admin 403. Test merge customer/sales dengan project di 2 Tenant (Req 5.4) dan test snapshot saran (Req 14.2).
     - _Requirements: 3.7, 3.9, 5.4, 14.2, 14.4_
 
-- [ ] 14. Audit dan recent_changes per Tenant
+- [x] 14. Audit dan recent_changes per Tenant
   - **Objective:** setiap entri audit membawa Tenant yang benar, dan `recent_changes` hanya menghitung Tenant terpilih.
   - **Demo:** perubahan di Tenant B tidak muncul di ringkasan perubahan actor Tenant A.
-  - [ ] 14.1 Rapikan Tenant audit di semua pemanggil
+  - [x] 14.1 Rapikan Tenant audit di semua pemanggil
     - Periksa semua pemanggil `auditStatement` di `worker/services/`: Tenant per entitas sesuai tabel di design bagian "Audit dan recent_changes" (`tenant_member` = Tenant keanggotaan; `personnel` penugasan produk = Tenant produk; entitas global = NULL). Tidak ada `FIRST_TENANT_ID` tersisa di pemanggil audit, kecuali `tenant-members.ts`.
     - _Requirements: 13.1, 13.2_
-  - [ ] 14.2 Terapkan filter di `worker/services/recent-changes.ts`
+  - [x] 14.2 Terapkan filter di `worker/services/recent-changes.ts`
     - Kondisi `(entity IN ('project','project_stage','activity') AND tenant_id IN json_each(?)) OR (entity = 'certification' AND actor_personnel_id IN activeMembersOf(selected))` lewat helper `tenant-scope.ts`. Tetap satu query. `no_changes` = Anggota aktif Tenant terpilih tanpa perubahan.
     - _Requirements: 13.3_
-  - [ ] 14.3 Tulis test pemetaan Tenant audit
+  - [x] 14.3 Tulis test pemetaan Tenant audit
     - `test/integration/audit-tenant.test.ts`: satu kasus per baris tabel entitas di design (13.2), plus baris `recent-changes.ts` di `test/integration/tenant-isolation.test.ts` (tanpa entri B).
     - _Requirements: 13.1, 13.2, 13.3, 3.9_
-  - [ ] 14.4 Tulis property test audit Data_Per_Tenant
+  - [x] 14.4 Tulis property test audit Data_Per_Tenant
     - **Property 17: Audit Data_Per_Tenant mencatat Tenant data**
     - `test/property/audit-tenant.property.test.ts`, `numRuns: d1Runs()`.
     - **Validates: Requirements 13.1**
-  - [ ] 14.5 Tulis property test recent_changes
+  - [x] 14.5 Tulis property test recent_changes
     - **Property 18: recent_changes hanya menghitung Tenant terpilih**
     - Tambahkan ke `test/property/audit-tenant.property.test.ts`, `numRuns: d1Runs()`, dengan model referensi pengelompokan per actor, entitas, aksi, dan source.
     - Lulus `npx vitest run test/property/audit-tenant.property.test.ts`.

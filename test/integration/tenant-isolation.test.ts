@@ -29,6 +29,7 @@ import { onError } from "../../worker/middleware/error";
 import { requestId } from "../../worker/middleware/request-id";
 import { withSession } from "../../worker/middleware/session";
 import { listExpiringCertifications } from "../../worker/services/certifications";
+import { summarizeRecentChanges } from "../../worker/services/recent-changes";
 import { reportSummary } from "../../worker/services/reports";
 import { loadTeam } from "../../worker/services/team";
 import { api, type ErrorBody, ORIGIN, readJson } from "../helpers/api";
@@ -1804,5 +1805,89 @@ describe("Anti bocor: suggestions.ts", () => {
     expect(
       (await suggestionsFor(admin)).find((s) => s.id === id)?.sender_tenants,
     ).toEqual([{ id: tenant, name: "Tim Lama" }]);
+  });
+});
+
+describe("Anti bocor: recent-changes.ts", () => {
+  it("summarizeRecentChanges dengan pilihan [A] tanpa entri B", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const today = jakartaOffset(0);
+    const certBody = {
+      issuer: "PearsonVue",
+      name: "Sertifikasi Recent",
+      kind: "certification",
+      status: "planned",
+      date: today,
+    };
+    const activityBody = (personnelId: string) => ({
+      personnel_id: personnelId,
+      type_id: "meeting",
+      date: today,
+      summary: "Perubahan recent",
+    });
+
+    // Perubahan di B: aktivitas oleh manager B, sertifikasi oleh staff B.
+    expect(
+      (
+        await api("POST", "/activities", {
+          ...scoped(b.manager, b.tenantId),
+          body: activityBody(b.staff1.actor.personnelId),
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await api("POST", "/certifications", {
+          ...scoped(b.staff2, b.tenantId),
+          body: certBody,
+        })
+      ).status,
+    ).toBe(201);
+    // Perubahan di A sebagai pembanding.
+    expect(
+      (
+        await api("POST", "/activities", {
+          ...scoped(a.manager, a.tenantId),
+          body: activityBody(a.staff1.actor.personnelId),
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await api("POST", "/certifications", {
+          ...scoped(a.staff2, a.tenantId),
+          body: certBody,
+        })
+      ).status,
+    ).toBe(201);
+
+    const rows = await summarizeRecentChanges(
+      createServiceCtxForTest(a.manager.actor),
+      { from: today, to: today },
+    );
+    const actors = new Set(rows.map((row) => row.actorId));
+    expect(actors).toContain(a.manager.actor.personnelId);
+    expect(actors).toContain(a.staff2.actor.personnelId);
+    for (const idB of personIds(b)) expect(actors).not.toContain(idB);
+
+    const aRows = rows.filter(
+      (row) => row.actorId === a.manager.actor.personnelId,
+    );
+    expect(aRows.map((row) => row.entity)).toEqual(["activity"]);
+
+    // Pilihan [A, B]: entri B ikut dihitung.
+    const both = await summarizeRecentChanges(
+      createServiceCtxForTest(a.manager.actor, {
+        tenants: {
+          access: [],
+          selected: [a.tenantId, b.tenantId],
+          memberships: [],
+        },
+      }),
+      { from: today, to: today },
+    );
+    const bothActors = new Set(both.map((row) => row.actorId));
+    expect(bothActors).toContain(b.manager.actor.personnelId);
+    expect(bothActors).toContain(b.staff2.actor.personnelId);
   });
 });
