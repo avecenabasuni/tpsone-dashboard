@@ -20,9 +20,12 @@ import {
 
 export const personnelRoutes = new Hono<AppEnv>()
   .get("/", validate("query", personnelListQuerySchema), async (c) => {
-    const { include_inactive } = c.req.valid("query");
+    const { include_inactive, tenant_id, role, scope } = c.req.valid("query");
     const items = await listPersonnel(createServiceCtx(c), {
       includeInactive: include_inactive,
+      tenantId: tenant_id,
+      role,
+      scope,
     });
     return c.json(items);
   })

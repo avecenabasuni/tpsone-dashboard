@@ -41,6 +41,13 @@ export function membershipStampValue(
   return Math.max(now, (maxUpdatedAt ?? 0) + 1);
 }
 
+/**
+ * Tenant keanggotaan otomatis personnel baru dan yang diaktifkan kembali di
+ * Tahap_1 (MT-15). Dipakai `personnel.ts` untuk memvalidasi produk personnel
+ * baru. Dihapus bersama keanggotaan otomatis di Tahap_2 (task 22).
+ */
+export const AUTO_MEMBERSHIP_TENANT_ID = FIRST_TENANT_ID;
+
 /** `EXISTS` keanggotaan aktif personnel di Tenant_Pertama. */
 function activeFirstMembership(personnelId: string): SQL {
   return sql`EXISTS (SELECT 1 FROM ${tenantMembers} WHERE ${tenantMembers.tenantId} = ${FIRST_TENANT_ID} AND ${tenantMembers.personnelId} = ${personnelId} AND ${tenantMembers.active} = 1)`;

@@ -231,6 +231,13 @@ export type SettingsView = PublicSettingsView & {
 /** Hasil find-or-create: `created = false` jika entri lama dipakai. */
 export type FindOrCreateResult<T> = { item: T; created: boolean };
 
+/** Keanggotaan personnel di satu Tenant (Req 9.8). */
+export type PersonnelMembership = {
+  tenant: TenantRef;
+  active: boolean;
+  is_tenant_admin: boolean;
+};
+
 /** Profil personnel untuk daftar Tim dan respons create/update. */
 export type PersonnelView = {
   id: string;
@@ -243,6 +250,11 @@ export type PersonnelView = {
   active: boolean;
   /** `true` jika personnel sudah tertaut ke akun login (email tidak bisa diubah). */
   linked: boolean;
+  /**
+   * Keanggotaan di Tenant pada Pilihan_Tenant request (semua Tenant untuk
+   * `?scope=all`). `product_ids` dan `products` dibatasi Tenant yang sama.
+   */
+  memberships: PersonnelMembership[];
   product_ids: string[];
   products: PersonnelProduct[];
   created_at: number;

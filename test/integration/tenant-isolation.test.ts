@@ -5,13 +5,14 @@
 //
 // Setiap task service menambah baris kasusnya sendiri di file ini.
 import { env } from "cloudflare:workers";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { beforeAll, describe, expect, it } from "vitest";
 import { FIRST_TENANT_ID, TENANT_HEADER } from "../../shared/tenant";
 import type {
   ActivityView,
   FindOrCreateResult,
+  PersonnelView,
   ProductView,
   ProjectListResponse,
   SalesPersonView,
@@ -22,8 +23,16 @@ import { getDb, schema } from "../../worker/db/client";
 import { onError } from "../../worker/middleware/error";
 import { requestId } from "../../worker/middleware/request-id";
 import { withSession } from "../../worker/middleware/session";
+import { loadTeam } from "../../worker/services/team";
 import { api, type ErrorBody, ORIGIN, readJson } from "../helpers/api";
 import { createTestActor, type TestActor } from "../helpers/create-test-actor";
+import {
+  allAuditRows,
+  assignProducts,
+  insertProduct,
+  personnelProductIds,
+} from "../helpers/seed-data";
+import { createServiceCtxForTest } from "../helpers/service-ctx";
 import {
   buildTwoTenantFixture,
   insertTenant,
@@ -733,5 +742,319 @@ describe("Anti bocor: products.ts", () => {
     );
     expect(onlyB.length).toBeGreaterThan(0);
     expect(onlyB.every((p) => p.tenant.id === b.tenantId)).toBe(true);
+  });
+});
+
+/** Daftar personnel lewat API dengan query string opsional. */
+async function listPersonnelVia(
+  opts: ReturnType<typeof scoped> | { cookie: string },
+  query = "",
+): Promise<PersonnelView[]> {
+  const response = await api("GET", `/personnel${query}`, opts);
+  expect(response.status).toBe(200);
+  return readJson<PersonnelView[]>(response);
+}
+
+function personIds(side: {
+  manager: TestActor;
+  tenantAdmin: TestActor;
+  staff1: TestActor;
+  staff2: TestActor;
+}): string[] {
+  return [side.manager, side.tenantAdmin, side.staff1, side.staff2].map(
+    (person) => person.actor.personnelId,
+  );
+}
+
+describe("Anti bocor: personnel.ts", () => {
+  it("daftar default dan ?tenant_id=A tanpa Anggota B, ?tenant_id=B dibalas 404", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+    const inactiveB = await createTestActor({
+      role: "staff",
+      active: false,
+      memberships: [{ tenantId: b.tenantId }],
+    });
+    const before = await snapshotSide(b);
+
+    for (const actor of [a.staff1, a.manager, a.tenantAdmin, adminA]) {
+      const opts = scoped(actor, a.tenantId);
+      const queries = [
+        "",
+        `?tenant_id=${a.tenantId}`,
+        `?tenant_id=${a.tenantId}&role=staff`,
+      ];
+      for (const query of queries) {
+        const list = await listPersonnelVia(opts, query);
+        const ids = list.map((p) => p.id);
+        expect(ids).toContain(a.staff1.actor.personnelId);
+        for (const idB of personIds(b)) expect(ids).not.toContain(idB);
+        expect(ids).not.toContain(inactiveB.actor.personnelId);
+        for (const person of list) {
+          expect(person.memberships.map((m) => m.tenant.id)).toEqual([
+            a.tenantId,
+          ]);
+          expect(person.product_ids).not.toContain(b.productId);
+        }
+      }
+      const staffOnly = await listPersonnelVia(
+        opts,
+        `?tenant_id=${a.tenantId}&role=staff`,
+      );
+      expect(staffOnly.every((p) => p.role === "staff")).toBe(true);
+
+      const other = await api(
+        "GET",
+        `/personnel?tenant_id=${b.tenantId}`,
+        opts,
+      );
+      expect(other.status).toBe(404);
+    }
+
+    expect(await snapshotSide(b)).toEqual(before);
+  });
+
+  it("include_inactive oleh admin tidak memuat personnel B, dan scope=all hanya untuk Admin_Global", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+    const inactiveB = await createTestActor({
+      role: "staff",
+      active: false,
+      memberships: [{ tenantId: b.tenantId }],
+    });
+    const opts = scoped(adminA, a.tenantId);
+
+    const withInactive = await listPersonnelVia(opts, "?include_inactive=1");
+    const ids = withInactive.map((p) => p.id);
+    expect(ids).toContain(a.staff1.actor.personnelId);
+    for (const idB of [...personIds(b), inactiveB.actor.personnelId]) {
+      expect(ids).not.toContain(idB);
+    }
+
+    const all = await listPersonnelVia(opts, "?scope=all&include_inactive=1");
+    const allIds = all.map((p) => p.id);
+    for (const idB of [...personIds(b), inactiveB.actor.personnelId]) {
+      expect(allIds).toContain(idB);
+    }
+
+    for (const actor of [a.manager, a.tenantAdmin, a.staff1]) {
+      const denied = await api("GET", "/personnel?scope=all", {
+        ...scoped(actor, a.tenantId),
+      });
+      expect(denied.status).toBe(403);
+    }
+    const mixed = await api(
+      "GET",
+      `/personnel?scope=all&tenant_id=${a.tenantId}`,
+      opts,
+    );
+    expect(mixed.status).toBe(400);
+  });
+
+  it("setPersonnelProducts dengan tenant_id B dibalas 404, dan target B tanpa tenant_id dibalas 404", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const before = await snapshotSide(b);
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+    const heldA = await personnelProductIds(a.staff1.actor.personnelId);
+    const auditBefore = (await allAuditRows()).length;
+
+    for (const actor of [a.manager, a.tenantAdmin, adminA]) {
+      const opts = scoped(actor, a.tenantId);
+      for (const target of [a.staff1, b.staff1]) {
+        const response = await api(
+          "PUT",
+          `/personnel/${target.actor.personnelId}/products`,
+          {
+            ...opts,
+            body: { tenant_id: b.tenantId, product_ids: [b.productId] },
+          },
+        );
+        expect(response.status).toBe(404);
+      }
+      // Tanpa tenant_id: Tenant A, tetapi target Anggota B bukan Anggota A.
+      const nonMember = await api(
+        "PUT",
+        `/personnel/${b.staff1.actor.personnelId}/products`,
+        { ...opts, body: { product_ids: [a.productId] } },
+      );
+      expect(nonMember.status).toBe(404);
+    }
+
+    expect(await personnelProductIds(a.staff1.actor.personnelId)).toEqual(
+      heldA,
+    );
+    expect((await allAuditRows()).length).toBe(auditBefore);
+    expect(await snapshotSide(b)).toEqual(before);
+  });
+
+  it("produk B untuk staff A dibalas 400, sedangkan produk A tercatat di Tenant A dengan audit Tenant A", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const before = await snapshotSide(b);
+    const heldA = await personnelProductIds(a.staff1.actor.personnelId);
+
+    for (const productIds of [[b.productId], [a.productId, b.productId]]) {
+      for (const tenantField of [{}, { tenant_id: a.tenantId }]) {
+        const response = await api(
+          "PUT",
+          `/personnel/${a.staff1.actor.personnelId}/products`,
+          {
+            ...scoped(a.manager, a.tenantId),
+            body: { ...tenantField, product_ids: productIds },
+          },
+        );
+        expect(response.status).toBe(400);
+        expect(
+          (await readJson<ErrorBody>(response)).error.fields,
+        ).toHaveProperty("product_ids");
+      }
+    }
+    expect(await personnelProductIds(a.staff1.actor.personnelId)).toEqual(
+      heldA,
+    );
+
+    const extraA = await insertProduct({ tenantId: a.tenantId });
+    const ok = await api(
+      "PUT",
+      `/personnel/${a.staff1.actor.personnelId}/products`,
+      {
+        ...scoped(a.manager, a.tenantId),
+        body: { tenant_id: a.tenantId, product_ids: [a.productId, extraA] },
+      },
+    );
+    expect(ok.status).toBe(200);
+    const view = await readJson<PersonnelView>(ok);
+    expect([...view.product_ids].sort()).toEqual([a.productId, extraA].sort());
+
+    const [audit] = await getDb(env)
+      .select()
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.entityId, a.staff1.actor.personnelId));
+    expect(audit?.entity).toBe("personnel");
+    expect(audit?.tenantId).toBe(a.tenantId);
+
+    const rows = await getDb(env)
+      .select()
+      .from(schema.personnelProducts)
+      .where(
+        inArray(schema.personnelProducts.productId, [a.productId, extraA]),
+      );
+    expect(rows.every((row) => row.tenantId === a.tenantId)).toBe(true);
+    expect(await snapshotSide(b)).toEqual(before);
+  });
+
+  it("createPersonnel dengan produk B dibalas 400 tanpa membuat personnel, produk A diterima", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const before = await snapshotSide(b);
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+    const body = {
+      full_name: "Staff Lintas Tim",
+      short_name: "Lintas",
+      email: `lintas-${crypto.randomUUID().slice(0, 8)}@berca.co.id`,
+      role: "staff",
+    };
+
+    for (const productIds of [[b.productId], [a.productId, b.productId]]) {
+      const response = await api("POST", "/personnel", {
+        ...scoped(adminA, a.tenantId),
+        body: { ...body, product_ids: productIds },
+      });
+      expect(response.status).toBe(400);
+      expect((await readJson<ErrorBody>(response)).error.fields).toHaveProperty(
+        "product_ids",
+      );
+    }
+    const created = await getDb(env)
+      .select({ id: schema.personnel.id })
+      .from(schema.personnel)
+      .where(eq(schema.personnel.email, body.email));
+    expect(created).toHaveLength(0);
+
+    const ok = await api("POST", "/personnel", {
+      ...scoped(adminA, a.tenantId),
+      body: { ...body, product_ids: [a.productId] },
+    });
+    expect(ok.status).toBe(201);
+    const view = await readJson<PersonnelView>(ok);
+    expect(view.memberships.map((m) => m.tenant.id)).toEqual([a.tenantId]);
+    const links = await getDb(env)
+      .select()
+      .from(schema.personnelProducts)
+      .where(eq(schema.personnelProducts.personnelId, view.id));
+    expect(links.map((l) => l.tenantId)).toEqual([a.tenantId]);
+
+    expect(await snapshotSide(b)).toEqual(before);
+  });
+});
+
+describe("Anti bocor: team.ts", () => {
+  it("loadTeam dengan pilihan [A] tanpa Anggota B, produk, dan Tenant B", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const before = await snapshotSide(b);
+    const ctx = createServiceCtxForTest(a.manager.actor);
+    expect(ctx.tenants.selected).toEqual([a.tenantId]);
+
+    const team = await loadTeam(ctx);
+    const ids = team.map((person) => person.id);
+    expect(ids).toContain(a.staff1.actor.personnelId);
+    for (const idB of personIds(b)) expect(ids).not.toContain(idB);
+
+    const [productA] = await getDb(env)
+      .select({ name: schema.products.name })
+      .from(schema.products)
+      .where(eq(schema.products.id, a.productId));
+    const [productB] = await getDb(env)
+      .select({ name: schema.products.name })
+      .from(schema.products)
+      .where(eq(schema.products.id, b.productId));
+    const staff = team.find((p) => p.id === a.staff1.actor.personnelId);
+    expect(staff?.products).toEqual([productA?.name]);
+    for (const person of team) {
+      expect(person.tenants.map((t) => t.id)).toEqual([a.tenantId]);
+      expect(person.products).not.toContain(productB?.name);
+    }
+
+    expect(await snapshotSide(b)).toEqual(before);
+  });
+
+  it("loadTeam dengan pilihan [A,B] memuat Anggota kedua Tenant, manager dua Tenant memuat Tenant terpilih saja", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const shared = await createTestActor({
+      role: "manager",
+      memberships: [{ tenantId: a.tenantId }, { tenantId: b.tenantId }],
+    });
+    await assignProducts(shared.actor.personnelId, [a.productId], a.tenantId);
+    await assignProducts(shared.actor.personnelId, [b.productId], b.tenantId);
+    const rows = await getDb(env)
+      .select({ id: schema.tenants.id, name: schema.tenants.name })
+      .from(schema.tenants)
+      .where(inArray(schema.tenants.id, [a.tenantId, b.tenantId]));
+    const access = [...rows].sort((x, y) => x.name.localeCompare(y.name));
+    const scope = (selected: string[]) => ({
+      access,
+      selected,
+      memberships: [],
+    });
+
+    const only = await loadTeam(
+      createServiceCtxForTest(shared.actor, { tenants: scope([a.tenantId]) }),
+    );
+    const onlyShared = only.find((p) => p.id === shared.actor.personnelId);
+    expect(onlyShared?.tenants.map((t) => t.id)).toEqual([a.tenantId]);
+    expect(onlyShared?.products).toHaveLength(1);
+    expect(only.map((p) => p.id)).not.toContain(b.staff1.actor.personnelId);
+
+    const both = await loadTeam(
+      createServiceCtxForTest(shared.actor, {
+        tenants: scope([a.tenantId, b.tenantId]),
+      }),
+    );
+    const bothShared = both.find((p) => p.id === shared.actor.personnelId);
+    expect([...(bothShared?.tenants.map((t) => t.id) ?? [])].sort()).toEqual(
+      [a.tenantId, b.tenantId].sort(),
+    );
+    expect(bothShared?.products).toHaveLength(2);
+    const bothIds = both.map((p) => p.id);
+    expect(bothIds).toContain(a.staff1.actor.personnelId);
+    expect(bothIds).toContain(b.staff1.actor.personnelId);
   });
 });

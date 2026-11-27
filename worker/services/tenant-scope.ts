@@ -98,6 +98,15 @@ export function activeMembersOf(tenantIds: string[]): SQL {
 }
 
 /**
+ * Subquery `(SELECT personnel_id ...)` berisi personnel yang punya keanggotaan
+ * (aktif maupun nonaktif) di salah satu `tenantIds`. Dipakai supaya nama
+ * Anggota nonaktif tetap tersedia untuk data lama (Req 2.9).
+ */
+export function membersOf(tenantIds: string[]): SQL {
+  return sql`(SELECT tm.personnel_id FROM tenant_members AS tm WHERE tm.tenant_id IN (SELECT value FROM json_each(${JSON.stringify(tenantIds)})))`;
+}
+
+/**
  * Kondisi untuk baris `tenant_members` (tabel tanpa alias) yang membuat
  * sertifikasi pemiliknya terlihat dari Pilihan_Tenant (Req 8.2): personnel
  * aktif dengan keanggotaan aktif di Tenant terpilih, atau personnel nonaktif

@@ -189,18 +189,18 @@ Catatan eksekusi:
     - Lulus `npx vitest run test/property/tenant-names.property.test.ts`.
     - **Validates: Requirements 6.2, 6.3**
 
-- [ ] 10. Filter Tenant di personnel dan Tim
+- [x] 10. Filter Tenant di personnel dan Tim
   - **Objective:** daftar personnel, pilihan form, dan halaman Tim hanya berisi Anggota Tenant terpilih.
   - **Demo:** halaman Tim Tenant A tidak menampilkan Anggota Tenant B.
-  - [ ] 10.1 Terapkan scope di `worker/services/personnel.ts` dan `worker/routes/personnel.ts`
+  - [x] 10.1 Terapkan scope di `worker/services/personnel.ts` dan `worker/routes/personnel.ts`
     - `listPersonnel`: default Anggota aktif Tenant terpilih beserta keanggotaan dan produk Tenant terpilih. `?tenant_id=&role=staff` untuk pilihan pemilik/personnel form (Tenant di luar pilihan 404). `?scope=all` hanya Admin_Global. Nama Anggota nonaktif tetap tersedia untuk data lama dan filter TPS lewat endpoint yang sudah dipakai halaman tersebut.
     - `setPersonnelProducts` (`PUT /personnel/:id/products`): body `{ tenant_id, product_ids }` dengan `tenant_id` opsional (default `resolveWriteTenant`), hanya mengganti penugasan Tenant itu, target wajib Anggota aktif Tenant itu, produk milik Tenant itu. Audit `personnel` ber-Tenant produk. Hapus `FIRST_TENANT_ID` sementara di jalur ini.
     - Client yang ada (`src/components/personnel-dialogs.tsx`) tidak perlu mengirim `tenant_id` di Tahap_1.
     - _Requirements: 6.4, 6.5, 9.8, 2.9, 3.2, 13.1_
-  - [ ] 10.2 Terapkan scope di `worker/services/team.ts`
+  - [x] 10.2 Terapkan scope di `worker/services/team.ts`
     - `loadTeam(ctx)`: Anggota aktif Tenant terpilih dengan `tenants` per orang dan produk Tenant terpilih.
     - _Requirements: 9.8, 12.2, 12.7_
-  - [ ] 10.3 Tambahkan kasus anti bocor personnel dan Tim
+  - [x] 10.3 Tambahkan kasus anti bocor personnel dan Tim
     - Baris `personnel.ts` dan `team.ts` di `test/integration/tenant-isolation.test.ts`: daftar tanpa Anggota B, `?tenant_id=B` 404, `setPersonnelProducts` dengan `tenant_id` B 404, produk B untuk staff A 400, `createPersonnel` dengan produk B 400, `loadTeam` tanpa Anggota B.
     - _Requirements: 3.9, 6.4, 9.8_
 

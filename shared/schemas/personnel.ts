@@ -112,21 +112,45 @@ export const personnelUpdateSchema = z
     error: "Tidak ada perubahan yang dikirim.",
   });
 
-/** Query `GET /api/personnel`. `include_inactive=1` hanya berlaku untuk admin (dicek di service). */
-export const personnelListQuerySchema = z.object({
-  include_inactive: z
-    .enum(["0", "1"], { error: "include_inactive harus 0 atau 1." })
-    .default("0")
-    .transform((value) => value === "1"),
-});
+const tenantIdFieldSchema = z
+  .string({ error: "Tim tidak valid." })
+  .trim()
+  .min(1, { error: "Tim tidak valid." })
+  .max(64, { error: "Tim tidak valid." });
 
 /**
- * Body `PUT /api/personnel/:id/products`: daftar penuh produk yang dipegang
- * setelah perubahan (bukan delta). Daftar kosong diterima di sini. Aturan
+ * Query `GET /api/personnel`. `include_inactive=1` hanya berlaku untuk admin
+ * (dicek di service). `tenant_id` menyempit ke satu Tenant dan `role` ke satu
+ * role untuk pilihan form. `scope=all` (hanya Admin_Global, dicek di service)
+ * memuat semua personnel, termasuk yang tanpa keanggotaan.
+ */
+export const personnelListQuerySchema = z
+  .object({
+    tenant_id: tenantIdFieldSchema.optional(),
+    role: roleSchema.optional(),
+    scope: z.enum(["all"], { error: "scope harus all." }).optional(),
+    include_inactive: z
+      .enum(["0", "1"], { error: "include_inactive harus 0 atau 1." })
+      .default("0")
+      .transform((value) => value === "1"),
+  })
+  .refine((value) => !(value.scope === "all" && value.tenant_id), {
+    path: ["tenant_id"],
+    error: "tenant_id tidak dapat dipakai bersama scope=all.",
+  });
+
+/**
+ * Body `PUT /api/personnel/:id/products`: daftar penuh produk Tenant itu yang
+ * dipegang setelah perubahan (bukan delta). Daftar kosong diterima di sini. Aturan
  * minimal 1 produk aktif untuk staff dicek di service, karena bergantung pada
  * role target.
  */
 export const personnelProductsSchema = z.object({
+  /**
+   * Tenant penugasan. Tanpa nilai, dipakai Tenant tunggal di Pilihan_Tenant
+   * (dicek di service). Di luar Pilihan_Tenant dibalas 404.
+   */
+  tenant_id: tenantIdFieldSchema.optional(),
   product_ids: productIdsSchema,
 });
 

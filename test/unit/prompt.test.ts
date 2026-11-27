@@ -23,6 +23,7 @@ const team: TeamPerson[] = [
     shortName: "Virgo",
     role: "staff",
     products: ["Veeam", "Nutanix"],
+    tenants: [],
   },
 ];
 
