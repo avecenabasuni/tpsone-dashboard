@@ -11,7 +11,7 @@ import type {
   ProductUpdateInput,
 } from "../../shared/schemas/product";
 import { FIRST_TENANT_ID } from "../../shared/tenant";
-import type { Actor, ProductView } from "../../shared/types";
+import type { ProductView } from "../../shared/types";
 import { type Db, schema } from "../db/client";
 import { isForeignKeyError, isUniqueConstraintError } from "../db/errors";
 import type { Product } from "../db/schema";
@@ -19,6 +19,7 @@ import { AppError } from "../errors";
 import { canManageProducts } from "../policy";
 import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
+import { roleIn } from "./tenant-scope";
 
 const {
   certifications,
@@ -36,8 +37,12 @@ const MAX_NAMES_IN_MESSAGE = 3;
 
 type ProductUpdates = Partial<typeof products.$inferInsert>;
 
-function assertCanManageProducts(actor: Actor): void {
-  if (!canManageProducts(actor)) {
+/**
+ * Sementara (multi-tenant task 5.1): izin dicek terhadap peran actor di TPS 1.
+ * Diganti peran di Tenant produk di task 9.
+ */
+function assertCanManageProducts(ctx: ServiceCtx): void {
+  if (!canManageProducts(ctx.actor, roleIn(ctx, FIRST_TENANT_ID))) {
     throw new AppError(
       "forbidden",
       "Hanya manager atau admin yang dapat mengelola produk.",
@@ -204,7 +209,7 @@ export async function createProduct(
   ctx: ServiceCtx,
   input: ProductCreateInput,
 ): Promise<ProductView> {
-  assertCanManageProducts(ctx.actor);
+  assertCanManageProducts(ctx);
   await assertNameAvailable(ctx.db, input.name);
   const id = crypto.randomUUID();
   await writeProducts(ctx.db, [
@@ -234,7 +239,7 @@ export async function updateProduct(
   id: string,
   patch: ProductUpdateInput,
 ): Promise<ProductView> {
-  assertCanManageProducts(ctx.actor);
+  assertCanManageProducts(ctx);
   const current = await loadRow(ctx.db, id);
   if (patch.name !== undefined && patch.name !== current.name) {
     await assertNameAvailable(ctx.db, patch.name, id);
@@ -288,7 +293,7 @@ export async function deleteProduct(
   ctx: ServiceCtx,
   id: string,
 ): Promise<{ id: string }> {
-  assertCanManageProducts(ctx.actor);
+  assertCanManageProducts(ctx);
   const current = await loadRow(ctx.db, id);
   if (await isProductInUse(ctx.db, id)) {
     throw new AppError("conflict", IN_USE);

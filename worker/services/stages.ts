@@ -28,6 +28,7 @@ import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
 import { getProject, loadActiveProject, loadProjectStages } from "./projects";
 import { assertCloseIsLast, projectCacheStatement } from "./stage-rules";
+import { roleIn } from "./tenant-scope";
 
 const { projectStages } = schema;
 
@@ -48,7 +49,7 @@ function assertNotFuture(date: string, now: number): void {
 /** Project yang boleh diubah stage-nya oleh actor. */
 async function loadEditableProject(ctx: ServiceCtx, projectId: string) {
   const project = await loadActiveProject(ctx.db, projectId);
-  if (!canEditProject(ctx.actor, project)) {
+  if (!canEditProject(ctx.actor, roleIn(ctx, project.tenantId), project)) {
     throw new AppError(
       "forbidden",
       "Anda hanya dapat mengubah stage project milik sendiri.",

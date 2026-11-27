@@ -39,6 +39,7 @@ import {
   deactivateFirstTenantMembershipStatements,
   firstTenantMembershipStatement,
 } from "./tenant-members";
+import { roleIn } from "./tenant-scope";
 
 const { personnel, personnelProducts, products } = schema;
 
@@ -432,8 +433,12 @@ export async function updatePersonnel(
   return loadView(ctx.db, id);
 }
 
-function assertCanManageProducts(actor: Actor): void {
-  if (!canManageProducts(actor)) {
+/**
+ * Sementara (multi-tenant task 5.1): izin dicek terhadap peran actor di TPS 1.
+ * Diganti peran di Tenant penugasan di task 10.
+ */
+function assertCanManageProducts(ctx: ServiceCtx): void {
+  if (!canManageProducts(ctx.actor, roleIn(ctx, FIRST_TENANT_ID))) {
     throw new AppError(
       "forbidden",
       "Hanya manager atau admin yang dapat mengubah penugasan produk.",
@@ -470,7 +475,7 @@ export async function setPersonnelProducts(
   id: string,
   input: PersonnelProductsInput,
 ): Promise<PersonnelView> {
-  assertCanManageProducts(ctx.actor);
+  assertCanManageProducts(ctx);
   const current = await ctx.db.query.personnel.findFirst({
     where: eq(personnel.id, id),
   });

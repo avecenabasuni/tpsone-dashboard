@@ -2,14 +2,20 @@ import { env, exports } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { beforeAll, describe, expect, it } from "vitest";
-import type { MeResponse } from "../../shared/types";
+import { FIRST_TENANT_ID, FIRST_TENANT_NAME } from "../../shared/tenant";
+import type { MeResponse, TenantRole } from "../../shared/types";
 import type { AppEnv } from "../../worker/app-env";
 import { getDb, schema } from "../../worker/db/client";
 import { AppError } from "../../worker/errors";
 import { onError } from "../../worker/middleware/error";
 import { requestId } from "../../worker/middleware/request-id";
 import { withSession } from "../../worker/middleware/session";
-import { canManageUsers } from "../../worker/policy";
+import {
+  canCreateInTenant,
+  canManageProducts,
+  canManageTenantRecords,
+  canManageUsers,
+} from "../../worker/policy";
 import {
   createTestActor,
   setPersonnelActive,
@@ -59,6 +65,8 @@ describe("GET /api/me dengan session sah", () => {
       manageAllRecords: false,
       mergeMasterData: false,
       manageSuggestions: false,
+      // Field baru multi-tenant (Req 4.8). Field lama tidak berubah nilainya.
+      manageTenants: false,
     });
   });
 
@@ -80,6 +88,7 @@ describe("GET /api/me dengan session sah", () => {
       manageAllRecords: true,
       mergeMasterData: true,
       manageSuggestions: true,
+      manageTenants: true,
     });
     expect(managerBody.actor).toMatchObject({
       role: "manager",
@@ -93,7 +102,65 @@ describe("GET /api/me dengan session sah", () => {
       manageAllRecords: true,
       mergeMasterData: false,
       manageSuggestions: false,
+      manageTenants: false,
     });
+  });
+
+  it("mengembalikan Tenant_Akses TPS 1 dengan peran dan flag per Tenant (Req 4.8)", async () => {
+    const staff = await createTestActor({ role: "staff" });
+    const manager = await createTestActor({ role: "manager" });
+    const admin = await createTestActor({ role: "staff", isAdmin: true });
+    const tenantAdmin = await createTestActor({
+      role: "staff",
+      memberships: [{ tenantId: FIRST_TENANT_ID, isTenantAdmin: true }],
+    });
+
+    const cases = [
+      { actor: staff, role: "member", records: false, create: true },
+      { actor: manager, role: "member", records: true, create: true },
+      // Admin_Global ber-role staff tetap Anggota satu Tenant (Req 4.10).
+      { actor: admin, role: "member", records: true, create: true },
+      { actor: tenantAdmin, role: "tenant_admin", records: true, create: true },
+    ] as const;
+
+    for (const c of cases) {
+      const body = (await (await getMe(c.actor.cookie)).json()) as MeResponse;
+      const roleOf = c.role as TenantRole;
+      expect(body.tenants).toEqual({
+        access: [
+          {
+            id: FIRST_TENANT_ID,
+            name: FIRST_TENANT_NAME,
+            role: c.role,
+            manage_records: c.records,
+            manage_products: c.records,
+            can_create: c.create,
+          },
+        ],
+        selected: [FIRST_TENANT_ID],
+      });
+      // Flag per Tenant sama dengan fungsi policy untuk peran actor.
+      const [entry] = body.tenants.access;
+      expect(entry?.manage_records).toBe(
+        canManageTenantRecords(c.actor.actor, roleOf),
+      );
+      expect(entry?.manage_products).toBe(
+        canManageProducts(c.actor.actor, roleOf),
+      );
+      expect(entry?.can_create).toBe(canCreateInTenant(c.actor.actor, roleOf));
+    }
+  });
+
+  it("personnel tanpa Tenant_Akses: access dan selected kosong", async () => {
+    const lonely = await createTestActor({ role: "manager", memberships: [] });
+
+    const response = await getMe(lonely.cookie);
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as MeResponse;
+    expect(body.tenants).toEqual({ access: [], selected: [] });
+    expect(body.permissions.manageAllRecords).toBe(false);
+    expect(body.permissions.manageProducts).toBe(false);
   });
 
   it("tidak membocorkan user id internal atau token", async () => {

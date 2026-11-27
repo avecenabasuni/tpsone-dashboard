@@ -25,10 +25,11 @@ import type { ActivityView, EvidenceView } from "../../shared/types";
 import { chunkRows } from "../db/bulk";
 import { type Db, schema } from "../db/client";
 import { AppError } from "../errors";
-import { canEditActivity, canManageAllRecords } from "../policy";
+import { canEditActivity, canManageTenantRecords } from "../policy";
 import { assertActivityTypeExists } from "./activity-types";
 import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
+import { roleIn } from "./tenant-scope";
 
 const { activities, activityTypes, evidence, personnel } = schema;
 
@@ -129,7 +130,11 @@ async function toViews(
       summary: activity.summary,
       source: activity.source,
       evidence: evidenceMap.get(activity.id) ?? [],
-      can_edit: canEditActivity(ctx.actor, activity),
+      can_edit: canEditActivity(
+        ctx.actor,
+        roleIn(ctx, activity.tenantId),
+        activity,
+      ),
       created_at: activity.createdAt,
       updated_at: activity.updatedAt,
     }),
@@ -191,8 +196,10 @@ export async function createActivity(
   input: ActivityCreateInput,
 ): Promise<ActivityView> {
   // Staff: personnel selalu dirinya, apa pun nilai yang dikirim client.
+  // Sementara (multi-tenant task 5.1): Tenant aktivitas baru selalu TPS 1,
+  // diganti `resolveWriteTenant` di task 8.
   let personnelId = ctx.actor.personnelId;
-  if (canManageAllRecords(ctx.actor)) {
+  if (canManageTenantRecords(ctx.actor, roleIn(ctx, FIRST_TENANT_ID))) {
     if (!input.personnel_id) {
       throw invalid("personnel_id", "Personnel wajib dipilih.");
     }
@@ -252,7 +259,7 @@ export async function updateActivity(
   patch: ActivityUpdateInput,
 ): Promise<ActivityView> {
   const current = await loadActivity(ctx.db, id);
-  if (!canEditActivity(ctx.actor, current)) {
+  if (!canEditActivity(ctx.actor, roleIn(ctx, current.tenantId), current)) {
     throw new AppError(
       "forbidden",
       "Anda hanya dapat mengubah aktivitas milik sendiri.",
@@ -305,7 +312,7 @@ export async function deleteActivity(
   id: string,
 ): Promise<{ id: string }> {
   const current = await loadActivity(ctx.db, id);
-  if (!canEditActivity(ctx.actor, current)) {
+  if (!canEditActivity(ctx.actor, roleIn(ctx, current.tenantId), current)) {
     throw new AppError(
       "forbidden",
       "Anda hanya dapat menghapus aktivitas milik sendiri.",

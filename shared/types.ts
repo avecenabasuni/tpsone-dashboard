@@ -56,13 +56,38 @@ export type Permissions = {
   manageSuggestions: boolean;
 };
 
+/** Satu Tenant di Tenant_Akses beserta peran dan flag izin actor di Tenant itu. */
+export type TenantAccessView = TenantRef & {
+  /** Peran actor di Tenant itu. Admin_Global yang bukan Anggota: `none`. */
+  role: TenantRole;
+  /** `canManageTenantRecords`: kelola data milik siapa pun di Tenant itu. */
+  manage_records: boolean;
+  /** `canManageProducts`: kelola produk dan penugasan produk Tenant itu. */
+  manage_products: boolean;
+  /** `canCreateInTenant`: tambah data di Tenant itu. */
+  can_create: boolean;
+};
+
 /** Respons `GET /api/me`. */
 export type MeResponse = {
   actor: Pick<
     Actor,
     "personnelId" | "email" | "fullName" | "shortName" | "role" | "isAdmin"
   >;
-  permissions: Permissions;
+  /**
+   * `manageProducts` dan `manageAllRecords` bernilai true jika berlaku di
+   * minimal satu Tenant terpilih. Tombol per baris memakai `can_edit` dari
+   * server atau flag per Tenant di `tenants.access`.
+   */
+  permissions: Permissions & {
+    /** Kelola Tenant dan keanggotaan (Admin_Global). Dipakai UI di Tahap_2. */
+    manageTenants: boolean;
+  };
+  tenants: {
+    access: TenantAccessView[];
+    /** Pilihan tersimpan setelah dibersihkan (Req 9.4, 9.5). Kosong jika access kosong. */
+    selected: string[];
+  };
 };
 
 /** Produk ringkas yang ditampilkan di profil personnel. */

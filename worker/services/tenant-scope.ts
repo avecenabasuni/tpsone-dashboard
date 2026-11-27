@@ -14,7 +14,7 @@
 //   `WHERE id = ? AND tenant_id = ?`. Patch bertipe `NoTenantUpdate`.
 import { and, eq, type SQL, sql } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
-import type { TenantRole } from "../../shared/types";
+import type { TenantRole, TenantScope } from "../../shared/types";
 import { schema } from "../db/client";
 import { AppError } from "../errors";
 import type { ServiceCtx } from "./context";
@@ -68,13 +68,16 @@ export function resolveWriteTenant(
   return only;
 }
 
-/** Peran actor di satu Tenant, dari keanggotaan aktif di `ctx.tenants`. */
-export function roleIn(ctx: ServiceCtx, tenantId: string): TenantRole {
-  const membership = ctx.tenants.memberships.find(
-    (m) => m.tenantId === tenantId,
-  );
+/** Peran actor di satu Tenant, dari keanggotaan aktif di `TenantScope`. */
+export function roleInScope(scope: TenantScope, tenantId: string): TenantRole {
+  const membership = scope.memberships.find((m) => m.tenantId === tenantId);
   if (!membership) return "none";
   return membership.isTenantAdmin ? "tenant_admin" : "member";
+}
+
+/** Peran actor di satu Tenant, dari keanggotaan aktif di `ctx.tenants`. */
+export function roleIn(ctx: ServiceCtx, tenantId: string): TenantRole {
+  return roleInScope(ctx.tenants, tenantId);
 }
 
 /**

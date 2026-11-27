@@ -21,14 +21,25 @@ import {
   certificationCreateSchema,
   FINISHED_STATUSES,
 } from "../../shared/schemas/certification";
+import { FIRST_TENANT_ID } from "../../shared/tenant";
 import type { CertificationView } from "../../shared/types";
 import { type Db, schema } from "../db/client";
 import { AppError } from "../errors";
-import { canEditCertification, canManageAllRecords } from "../policy";
+import { canEditCertification, canManageTenantRecords } from "../policy";
 import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
+import { roleIn } from "./tenant-scope";
 
 const { certifications, personnel, products } = schema;
+
+/**
+ * Sementara (multi-tenant task 5.1): peran actor di Tenant pemilik sertifikasi
+ * dianggap peran di TPS 1. Diganti peran dari `visibleCertOwnerTenants` di
+ * task 11.
+ */
+function ownerRolesTemp(ctx: ServiceCtx) {
+  return [roleIn(ctx, FIRST_TENANT_ID)];
+}
 
 type Statements = [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]];
 
@@ -124,7 +135,7 @@ function toView(ctx: ServiceCtx, row: CertificationRow): CertificationView {
     date: cert.date,
     expiry: cert.expiry,
     expiry_status: expiryStatus(cert.expiry, todayJakarta(ctx.now)),
-    can_edit: canEditCertification(ctx.actor, cert),
+    can_edit: canEditCertification(ctx.actor, ownerRolesTemp(ctx), cert),
     created_at: cert.createdAt,
     updated_at: cert.updatedAt,
   };
@@ -238,7 +249,7 @@ export async function createCertification(
 ): Promise<CertificationView> {
   // Staff: personnel selalu dirinya, apa pun nilai yang dikirim client.
   let personnelId = ctx.actor.personnelId;
-  if (canManageAllRecords(ctx.actor)) {
+  if (canManageTenantRecords(ctx.actor, roleIn(ctx, FIRST_TENANT_ID))) {
     if (!input.personnel_id) {
       throw invalid("personnel_id", "Personnel wajib dipilih.");
     }
@@ -292,7 +303,7 @@ export async function updateCertification(
   patch: CertificationUpdateInput,
 ): Promise<CertificationView> {
   const current = await loadCertificationRow(ctx.db, id);
-  if (!canEditCertification(ctx.actor, current)) {
+  if (!canEditCertification(ctx.actor, ownerRolesTemp(ctx), current)) {
     throw new AppError(
       "forbidden",
       "Anda hanya dapat mengubah sertifikasi milik sendiri.",
@@ -366,7 +377,7 @@ export async function deleteCertification(
   id: string,
 ): Promise<{ id: string }> {
   const current = await loadCertificationRow(ctx.db, id);
-  if (!canEditCertification(ctx.actor, current)) {
+  if (!canEditCertification(ctx.actor, ownerRolesTemp(ctx), current)) {
     throw new AppError(
       "forbidden",
       "Anda hanya dapat menghapus sertifikasi milik sendiri.",

@@ -1,104 +1,146 @@
 // Aturan otorisasi (fungsi murni `can*`).
 //
 // Semua keputusan izin lewat file ini, dipanggil dari service (termasuk saat
-// tool AI dieksekusi). UI hanya menyembunyikan tombol. Fungsi lain di
-// Authorization Matrix (design.md) ditambahkan bertahap di task berikutnya.
-import type { Actor } from "../shared/types";
+// tool AI dieksekusi). UI hanya menyembunyikan tombol.
+//
+// Model per Tenant (design.md multi-tenant, "Policy dan Authorization Matrix"):
+// masukan fungsi data adalah actor, peran actor di Tenant pemilik data
+// (`TenantRole`, dari `roleIn` di `services/tenant-scope.ts`), dan data.
+// Admin_Global (`isAdmin`) punya semua hak manager dan Admin_Tenant di setiap
+// Tenant aktif, walaupun bukan Anggota (peran `none`).
+import type { Actor, TenantRole } from "../shared/types";
 
-/** Kelola user/personnel: hanya admin. */
+// --- Hak global (hanya Admin_Global) -------------------------------------
+
+/** Kelola Tenant, keanggotaan, dan peran Admin_Tenant. */
+export function canManageTenants(actor: Actor): boolean {
+  return actor.isAdmin;
+}
+
+/** Kelola user/personnel. */
 export function canManageUsers(actor: Actor): boolean {
   return actor.isAdmin;
 }
 
-/**
- * Kelola daftar produk dan penugasan produk ke personnel: manager atau admin.
- * Staff dengan `is_admin` ikut dihitung admin (role `staff` tidak mengurangi hak).
- */
-export function canManageProducts(actor: Actor): boolean {
-  return actor.role === "manager" || actor.isAdmin;
-}
-
-/** Ubah settings aplikasi dan AI: hanya admin. */
+/** Ubah settings aplikasi dan AI. */
 export function canManageSettings(actor: Actor): boolean {
   return actor.isAdmin;
 }
 
-/** Lihat daftar saran dan ubah statusnya: hanya admin. Kirim saran: semua login. */
+/** Lihat daftar saran dan ubah statusnya. Kirim saran: semua dengan Tenant_Akses. */
 export function canManageSuggestions(actor: Actor): boolean {
   return actor.isAdmin;
 }
 
-/**
- * Kelola data bisnis milik siapa pun (project, stage, aktivitas, sertifikasi):
- * manager atau admin.
- */
-export function canManageAllRecords(actor: Actor): boolean {
-  return actor.role === "manager" || actor.isAdmin;
-}
-
-/** Ubah atau hapus project: pemilik, manager, atau admin. */
-export function canEditProject(
-  actor: Actor,
-  project: { ownerId: string },
-): boolean {
-  return canManageAllRecords(actor) || project.ownerId === actor.personnelId;
-}
-
-/**
- * Ubah atau hapus aktivitas: manager, admin, atau personnel yang mencatatnya
- * (`personnelId` aktivitas). Aktivitas staff hanya milik staff itu.
- */
-export function canEditActivity(
-  actor: Actor,
-  activity: { personnelId: string },
-): boolean {
-  return (
-    canManageAllRecords(actor) || activity.personnelId === actor.personnelId
-  );
-}
-
-/** Tetapkan pemilik project. Staff non-admin hanya boleh dirinya sendiri. */
-export function canAssignOwner(actor: Actor, personnelId: string): boolean {
-  return canManageAllRecords(actor) || personnelId === actor.personnelId;
-}
-
-/** Rename dan merge customer/sales: hanya admin. */
+/** Rename dan merge customer/sales. */
 export function canRenameOrMergeMaster(actor: Actor): boolean {
   return actor.isAdmin;
 }
 
-/** Kelola divisi penjualan: hanya admin. */
+/** Kelola divisi penjualan. */
 export function canManageDivisions(actor: Actor): boolean {
   return actor.isAdmin;
 }
 
+// --- Hak per Tenant -------------------------------------------------------
+
 /**
- * Ubah atau hapus training/sertifikasi: manager, admin, atau personnel
- * pemiliknya. Data staff hanya milik staff itu (requirements 8.8).
+ * Kelola data bisnis milik siapa pun di Tenant itu (Req 4.3, 4.4, 4.6):
+ * Admin_Global, Admin_Tenant Tenant itu, atau manager yang Anggota aktifnya.
  */
-export function canEditCertification(
+export function canManageTenantRecords(
   actor: Actor,
-  certification: { personnelId: string },
+  role: TenantRole,
 ): boolean {
   return (
-    canManageAllRecords(actor) ||
-    certification.personnelId === actor.personnelId
+    actor.isAdmin ||
+    role === "tenant_admin" ||
+    (actor.role === "manager" && role !== "none")
   );
 }
 
-/** Aturan Google memakai `role`, bukan `isAdmin` (design.md, Authorization Matrix). */
+/** Produk dan penugasan produk Tenant itu. Sama dengan `canManageTenantRecords`. */
+export function canManageProducts(actor: Actor, role: TenantRole): boolean {
+  return canManageTenantRecords(actor, role);
+}
+
+/** Ubah atau hapus project: pengelola Tenant, atau pemilik yang Anggota aktif. */
+export function canEditProject(
+  actor: Actor,
+  role: TenantRole,
+  project: { ownerId: string },
+): boolean {
+  return (
+    canManageTenantRecords(actor, role) ||
+    (role !== "none" && project.ownerId === actor.personnelId)
+  );
+}
+
+/** Ubah atau hapus aktivitas: pengelola Tenant, atau pencatatnya yang Anggota aktif. */
+export function canEditActivity(
+  actor: Actor,
+  role: TenantRole,
+  activity: { personnelId: string },
+): boolean {
+  return (
+    canManageTenantRecords(actor, role) ||
+    (role !== "none" && activity.personnelId === actor.personnelId)
+  );
+}
+
+/** Tetapkan pemilik project. Staff non-pengelola hanya boleh dirinya sendiri. */
+export function canAssignOwner(
+  actor: Actor,
+  role: TenantRole,
+  personnelId: string,
+): boolean {
+  return (
+    canManageTenantRecords(actor, role) ||
+    (role !== "none" && personnelId === actor.personnelId)
+  );
+}
+
+/** Tambah data di Tenant itu (pilihan Field_Tenant, Req 7.2). */
+export function canCreateInTenant(actor: Actor, role: TenantRole): boolean {
+  return actor.isAdmin || role !== "none";
+}
+
+/**
+ * Ubah atau hapus training/sertifikasi. Sertifikasi tidak punya Tenant:
+ * `ownerRoles` = peran actor di setiap Tenant tempat sertifikasi pemilik itu
+ * terlihat (Tenant aktif pemilik di pilihan, atau Tenant Keanggotaan_Terakhir
+ * untuk pemilik nonaktif).
+ */
+export function canEditCertification(
+  actor: Actor,
+  ownerRoles: readonly TenantRole[],
+  certification: { personnelId: string },
+): boolean {
+  return (
+    certification.personnelId === actor.personnelId ||
+    actor.isAdmin ||
+    ownerRoles.some((role) => canManageTenantRecords(actor, role))
+  );
+}
+
+// --- Google dan chat ------------------------------------------------------
+
+/**
+ * Kalender: diri sendiri, atau manager untuk Anggota aktif Tenant terpilih
+ * (Req 12.7). Aturan Google memakai `role`, bukan `isAdmin` atau Admin_Tenant.
+ */
 export function canReadCalendarOf(
   actor: Actor,
-  target: { email: string; active: boolean },
+  target: { email: string; activeInSelection: boolean },
 ): boolean {
   if (target.email.toLowerCase() === actor.email.toLowerCase()) return true;
-  return actor.role === "manager" && target.active;
+  return actor.role === "manager" && target.activeInSelection;
 }
 
 /** Filter mailbox mengikuti aturan yang sama dengan kalender. */
 export function canFilterMailboxBy(
   actor: Actor,
-  target: { email: string; active: boolean },
+  target: { email: string; activeInSelection: boolean },
 ): boolean {
   return canReadCalendarOf(actor, target);
 }

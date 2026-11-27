@@ -41,7 +41,6 @@ import {
 import { stageOf } from "../../shared/stages";
 import { FIRST_TENANT_ID } from "../../shared/tenant";
 import type {
-  Actor,
   PersonnelProduct,
   ProjectDetailView,
   ProjectListResponse,
@@ -54,11 +53,16 @@ import { type Db, schema } from "../db/client";
 import { containsLike } from "../db/like";
 import type { NewProject, Project } from "../db/schema";
 import { AppError } from "../errors";
-import { canAssignOwner, canEditProject, canManageAllRecords } from "../policy";
+import {
+  canAssignOwner,
+  canEditProject,
+  canManageTenantRecords,
+} from "../policy";
 import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
 import { loadSettings } from "./settings";
 import { stageSyncStatements, toStageConflict } from "./stage-rules";
+import { roleIn } from "./tenant-scope";
 
 const {
   customers,
@@ -177,7 +181,7 @@ async function loadAgingContext(ctx: ServiceCtx): Promise<AgingContext> {
 function toView(
   row: ProjectRow,
   productList: PersonnelProduct[],
-  actor: Actor,
+  ctx: ServiceCtx,
   aging: AgingContext,
 ): ProjectView {
   const p = row.project;
@@ -242,7 +246,7 @@ function toView(
       },
       aging.thresholds.poc_warn_days,
     ),
-    can_edit: canEditProject(actor, p),
+    can_edit: canEditProject(ctx.actor, roleIn(ctx, p.tenantId), p),
     created_at: p.createdAt,
     updated_at: p.updatedAt,
   };
@@ -296,7 +300,7 @@ export async function getProject(
   const productMap = await selectProjectProducts(ctx.db, [id]);
   const aging = await loadAgingContext(ctx);
   return {
-    ...toView(row, productMap.get(id) ?? [], ctx.actor, aging),
+    ...toView(row, productMap.get(id) ?? [], ctx, aging),
     stages: await loadProjectStages(ctx.db, id),
   };
 }
@@ -390,7 +394,7 @@ export async function listProjects(
 
   return {
     items: rows.map((row) =>
-      toView(row, productMap.get(row.project.id) ?? [], ctx.actor, aging),
+      toView(row, productMap.get(row.project.id) ?? [], ctx, aging),
     ),
     total,
     page: query.page,
@@ -486,8 +490,10 @@ export async function createProject(
   input: ProjectCreateInput,
 ): Promise<ProjectView> {
   // Staff: pemilik selalu dirinya, apa pun nilai yang dikirim client.
+  // Sementara (multi-tenant task 5.1): Tenant project baru selalu TPS 1, diganti
+  // `resolveWriteTenant` di task 7.
   let ownerId = ctx.actor.personnelId;
-  if (canManageAllRecords(ctx.actor)) {
+  if (canManageTenantRecords(ctx.actor, roleIn(ctx, FIRST_TENANT_ID))) {
     if (!input.owner_id) {
       throw invalid("owner_id", "Pemilik project wajib dipilih.");
     }
@@ -589,7 +595,8 @@ export async function updateProject(
   patch: ProjectUpdateInput,
 ): Promise<ProjectView> {
   const current = await loadActiveProject(ctx.db, id);
-  if (!canEditProject(ctx.actor, current)) {
+  const role = roleIn(ctx, current.tenantId);
+  if (!canEditProject(ctx.actor, role, current)) {
     throw new AppError(
       "forbidden",
       "Anda hanya dapat mengubah project milik sendiri.",
@@ -599,7 +606,7 @@ export async function updateProject(
   const next: Partial<NewProject> = {};
 
   if (patch.owner_id !== undefined && patch.owner_id !== current.ownerId) {
-    if (!canAssignOwner(ctx.actor, patch.owner_id)) {
+    if (!canAssignOwner(ctx.actor, role, patch.owner_id)) {
       throw new AppError(
         "forbidden",
         "Hanya manager atau admin yang dapat mengganti pemilik project.",
@@ -751,7 +758,7 @@ export async function deleteProject(
   id: string,
 ): Promise<{ id: string }> {
   const current = await loadActiveProject(ctx.db, id);
-  if (!canEditProject(ctx.actor, current)) {
+  if (!canEditProject(ctx.actor, roleIn(ctx, current.tenantId), current)) {
     throw new AppError(
       "forbidden",
       "Anda hanya dapat menghapus project milik sendiri.",

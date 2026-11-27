@@ -127,22 +127,22 @@ Catatan eksekusi:
     - Lulus `npx vitest run test/property/tenant-first-membership.property.test.ts`.
     - **Validates: Requirements 18.3, 18.10, 19.8**
 
-- [ ] 5. Policy per Tenant dan `/api/me`
+- [x] 5. Policy per Tenant dan `/api/me`
   - **Objective:** semua keputusan izin menerima peran actor di Tenant pemilik data, dan UI menerima Tenant_Akses beserta flag per Tenant.
   - **Demo:** `GET /api/me` mengembalikan `tenants.access` berisi TPS 1 dengan peran dan flag, dan `tenants.selected = ["tnt_tps1"]`.
-  - [ ] 5.1 Ubah `worker/policy.ts` ke model per Tenant
+  - [x] 5.1 Ubah `worker/policy.ts` ke model per Tenant
     - Fungsi sesuai design bagian "Policy dan Authorization Matrix": `canManageTenantRecords`, `canManageProducts`, `canEditProject`, `canEditActivity`, `canAssignOwner`, `canCreateInTenant`, `canEditCertification` (dengan `ownerRoles`), `canReadCalendarOf`, `canFilterMailboxBy` (target `activeInSelection`), dan fungsi admin global. Pembatasan tambah tipe aktivitas (`canManageActivityTypes`) belum dibuat di Tahap_1.
     - Perbarui pemanggil di service supaya memakai `roleIn(ctx, tenantId)`. Untuk data yang tenant-nya belum dibaca service (sebelum task 7 sampai 11), pakai `roleIn(ctx, FIRST_TENANT_ID)` sementara.
     - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.10_
-  - [ ] 5.2 Kembalikan Tenant_Akses dan flag di `/api/me`
+  - [x] 5.2 Kembalikan Tenant_Akses dan flag di `/api/me`
     - `worker/services/me.ts`, `worker/routes/me.ts`, `shared/types.ts` (`MeResponse.tenants` dengan `role`, `manage_records`, `manage_products`, `can_create`, dan `selected`). `permissions.manageProducts` dan `permissions.manageAllRecords` menjadi "true jika berlaku di minimal satu Tenant terpilih". `permissions.manageTenants` ditambahkan (dipakai UI di Tahap_2). Field lama tidak berubah nilainya.
     - _Requirements: 4.8, 19.6, 19.7_
-  - [ ] 5.3 Tulis property test model policy
+  - [x] 5.3 Tulis property test model policy
     - **Property 3: Model policy per Tenant**
     - `test/unit/policy-tenant.test.ts`, `numRuns: 100`, dengan tabel referensi yang ditulis dari Authorization Matrix (tanpa baris tambah tipe aktivitas, yang ditambahkan di task 25.3).
     - Lulus `npx vitest run test/unit/policy-tenant.test.ts`.
     - **Validates: Requirements 1.4, 2.12, 4.2, 4.3, 4.4, 4.5, 4.6, 4.8, 5.3, 5.5, 11.2, 14.4**
-  - [ ] 5.4 Tulis test integrasi `/api/me`
+  - [x] 5.4 Tulis test integrasi `/api/me`
     - Tambahkan kasus di test `/api/me` yang sudah ada: `tenants.access` berisi TPS 1 untuk staff, manager, dan admin; flag per Tenant sama dengan hasil fungsi policy untuk peran actor; Admin_Global ber-role staff tetap Anggota satu Tenant; field lama sama dengan sebelumnya.
     - _Requirements: 4.8, 4.10, 19.6, 19.7_
 

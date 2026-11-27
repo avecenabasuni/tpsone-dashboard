@@ -1,20 +1,41 @@
-// Profil actor untuk UI: identitas + flag izin.
+// Profil actor untuk UI: identitas, flag izin, dan Tenant_Akses.
 //
 // Flag izin berasal dari `worker/policy.ts` (bukan pengecekan role ad hoc).
 // UI hanya memakainya untuk menyembunyikan menu atau tombol; penegakan tetap
 // di service.
-import type { Actor, MeResponse } from "../../shared/types";
+import type {
+  Actor,
+  MeResponse,
+  TenantAccessView,
+  TenantScope,
+} from "../../shared/types";
 import {
-  canManageAllRecords,
+  canCreateInTenant,
   canManageDivisions,
   canManageProducts,
   canManageSettings,
   canManageSuggestions,
+  canManageTenantRecords,
+  canManageTenants,
   canManageUsers,
   canRenameOrMergeMaster,
 } from "../policy";
+import { roleInScope } from "./tenant-scope";
 
-export function buildMe(actor: Actor): MeResponse {
+export function buildMe(actor: Actor, scope: TenantScope): MeResponse {
+  const access: TenantAccessView[] = scope.access.map((tenant) => {
+    const role = roleInScope(scope, tenant.id);
+    return {
+      id: tenant.id,
+      name: tenant.name,
+      role,
+      manage_records: canManageTenantRecords(actor, role),
+      manage_products: canManageProducts(actor, role),
+      can_create: canCreateInTenant(actor, role),
+    };
+  });
+  const selected = access.filter((t) => scope.selected.includes(t.id));
+
   return {
     actor: {
       personnelId: actor.personnelId,
@@ -27,11 +48,14 @@ export function buildMe(actor: Actor): MeResponse {
     permissions: {
       manageUsers: canManageUsers(actor),
       manageSettings: canManageSettings(actor),
-      manageProducts: canManageProducts(actor),
+      // Untuk menu: berlaku di minimal satu Tenant terpilih.
+      manageProducts: selected.some((t) => t.manage_products),
       manageDivisions: canManageDivisions(actor),
-      manageAllRecords: canManageAllRecords(actor),
+      manageAllRecords: selected.some((t) => t.manage_records),
       mergeMasterData: canRenameOrMergeMaster(actor),
       manageSuggestions: canManageSuggestions(actor),
+      manageTenants: canManageTenants(actor),
     },
+    tenants: { access, selected: scope.selected },
   };
 }

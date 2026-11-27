@@ -34,7 +34,7 @@ function resolveTarget(
   team: TeamMember[],
   allowed: (
     actor: Actor,
-    target: { email: string; active: boolean },
+    target: { email: string; activeInSelection: boolean },
   ) => boolean,
 ): Resolved {
   const email = personEmail?.trim().toLowerCase();
@@ -51,8 +51,9 @@ function resolveTarget(
       },
     };
   }
-  // `team` hanya berisi personnel aktif.
-  if (!allowed(actor, { email: member.email, active: true })) {
+  // `team` hanya berisi personnel aktif (Anggota aktif Tenant terpilih sejak
+  // `loadTeam` difilter per Tenant).
+  if (!allowed(actor, { email: member.email, activeInSelection: true })) {
     return {
       kind: "denied",
       denied: { ok: false, code: "forbidden", message: SELF_ONLY_MESSAGE },
