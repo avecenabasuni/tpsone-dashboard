@@ -107,21 +107,21 @@ Catatan eksekusi:
     - Lulus `npx vitest run test/integration/tenant-isolation.test.ts`.
     - _Requirements: 3.4, 9.6, 9.7, 16.2, 16.3, 19.7_
 
-- [ ] 4. Keanggotaan TPS 1 otomatis di Tahap_1
+- [x] 4. Keanggotaan TPS 1 otomatis di Tahap_1
   - **Objective:** personnel yang ditambah atau diaktifkan kembali langsung punya Tenant_Akses TPS 1, dan resign menonaktifkan keanggotaannya (MT-15).
   - **Demo:** admin menambah personnel baru, lalu personnel itu bisa membuka rute data tanpa 403.
   - Dikerjakan sebelum task service lain, karena sejak task 3 personnel tanpa keanggotaan dibalas 403 di rute data.
-  - [ ] 4.1 Buat `membershipStamp` dan `firstTenantMembershipStatement`
+  - [x] 4.1 Buat `membershipStamp` dan `firstTenantMembershipStatement`
     - `worker/services/tenant-members.ts` (baru, isi Tahap_1 saja): `membershipStamp(ctx, personnelId)` (versi SQL untuk satu baris, versi nilai `max(ctx.now, maxUpdatedAt + 1)` untuk UPDATE banyak baris) dan `firstTenantMembershipStatement(ctx, personnelId)` (insert `ON CONFLICT ... DO UPDATE SET active = 1`) plus audit `tenant_member` ber-`tenant_id = 'tnt_tps1'`. **[VERIFY]** perilaku subquery korelasi pada UPDATE banyak baris di SQLite D1 jika memilih versi SQL.
     - _Requirements: 19.8, 18.3_
-  - [ ] 4.2 Pakai keanggotaan TPS 1 di service personnel
+  - [x] 4.2 Pakai keanggotaan TPS 1 di service personnel
     - `worker/services/personnel.ts`: `createPersonnel` menaruh keanggotaan dan audit-nya di `db.batch()` yang sama dengan insert personnel, penugasan produk (`tenant_id = 'tnt_tps1'`), dan audit personnel. `updatePersonnel` dengan `active: true` pada personnel nonaktif menaruhnya di batch update. Resign (`active: false`) menonaktifkan keanggotaan TPS 1 dengan stamp dan audit di batch yang sama, tanpa melepas penugasan produk. Aturan produk tetap aturan lama tingkat personnel (Req induk 3.2).
     - _Requirements: 19.8, 15.5, 18.9_
-  - [ ] 4.3 Tulis test integrasi keanggotaan TPS 1
+  - [x] 4.3 Tulis test integrasi keanggotaan TPS 1
     - `test/integration/tenant-first-membership.test.ts`: `POST /api/personnel` membuat keanggotaan aktif TPS 1; batch yang gagal (contoh: produk tidak valid) tidak meninggalkan personnel maupun keanggotaan; resign menonaktifkan keanggotaan dan session lama dibalas 401; aktifkan kembali personnel mengaktifkan keanggotaan; produk yang dipegang tetap ada setelah resign.
     - Lulus `npx vitest run test/integration/tenant-first-membership.test.ts`.
     - _Requirements: 19.8, 18.9, 15.5_
-  - [ ] 4.4 Tulis property test keanggotaan TPS 1
+  - [x] 4.4 Tulis property test keanggotaan TPS 1
     - **Property 22: Keanggotaan TPS 1 mengikuti status personnel di Tahap_1**
     - `test/property/tenant-first-membership.property.test.ts`, `numRuns: d1Runs()`. Hanya membandingkan baris milik iterasi itu.
     - Lulus `npx vitest run test/property/tenant-first-membership.property.test.ts`.

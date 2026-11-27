@@ -150,6 +150,40 @@ export async function createTestActor(
   };
 }
 
+/**
+ * Buat user Better Auth dan session untuk personnel yang sudah ada (contoh:
+ * hasil `POST /api/personnel`), lalu tautkan `personnel.user_id`.
+ */
+export async function loginAsPersonnel(personnelId: string): Promise<{
+  cookie: string;
+}> {
+  const db = getDb(env);
+  const person = await db.query.personnel.findFirst({
+    where: eq(schema.personnel.id, personnelId),
+  });
+  if (!person) {
+    throw new Error(`personnel ${personnelId} tidak ada`);
+  }
+  const test = await getTestAuthContext();
+  const user = await test.saveUser(
+    test.createUser({
+      email: person.email,
+      name: person.fullName,
+      emailVerified: true,
+    }),
+  );
+  await db
+    .update(schema.personnel)
+    .set({ userId: user.id })
+    .where(eq(schema.personnel.id, personnelId));
+  const login = await test.login({ userId: user.id });
+  const cookie = login.headers.get("cookie");
+  if (!cookie) {
+    throw new Error("testUtils.login tidak menghasilkan header cookie");
+  }
+  return { cookie };
+}
+
 /** Ubah status aktif personnel milik actor (session lama tetap ada). */
 export async function setPersonnelActive(
   testActor: TestActor,

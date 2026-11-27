@@ -35,6 +35,10 @@ import { canManageProducts, canManageUsers } from "../policy";
 import { auditStatement, guardedAuditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
 import { findPersonnelByEmail } from "./personnel-auth";
+import {
+  deactivateFirstTenantMembershipStatements,
+  firstTenantMembershipStatement,
+} from "./tenant-members";
 
 const { personnel, personnelProducts, products } = schema;
 
@@ -239,6 +243,8 @@ export async function createPersonnel(
       ctx.db.insert(personnel).values(row),
       ...linkInserts,
       audit,
+      // Tahap_1: setiap personnel baru otomatis Anggota aktif TPS 1 (MT-15).
+      ...firstTenantMembershipStatement(ctx, id, { action: "create" }),
     ]);
   } catch (error) {
     if (isUniqueConstraintError(error)) {
@@ -342,6 +348,23 @@ export async function updatePersonnel(
   }
   updates.updatedAt = ctx.now;
 
+  // Tahap_1 (MT-15): keanggotaan TPS 1 mengikuti status aktif personnel.
+  // Resign menonaktifkannya tanpa melepas produk, aktifkan kembali
+  // mengaktifkannya. Ditaruh di batch yang sama dengan update personnel.
+  const resigned = patch.active === false && current.active;
+  const membershipWrites = (guard?: SQL) => {
+    if (reactivated) {
+      return firstTenantMembershipStatement(ctx, id, {
+        action: "update",
+        guard,
+      });
+    }
+    if (resigned) {
+      return deactivateFirstTenantMembershipStatements(ctx, id, guard);
+    }
+    return [];
+  };
+
   try {
     if (mayRemoveActiveAdmin) {
       // Guard dicek di dalam batch, saat statement dijalankan, supaya dua
@@ -375,6 +398,7 @@ export async function updatePersonnel(
           { before, after },
           guard,
         ),
+        ...membershipWrites(guard),
       ]);
       if (updated.length === 0) {
         throw new AppError(
@@ -389,6 +413,7 @@ export async function updatePersonnel(
           before,
           after,
         }),
+        ...membershipWrites(),
       ]);
     }
   } catch (error) {

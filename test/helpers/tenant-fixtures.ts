@@ -5,9 +5,13 @@
 // project dengan stage, aktivitas dengan evidence, dan sertifikasi. Semua ID
 // unik per pemanggilan, sehingga fixture bisa dibuat berulang dalam satu test.
 import { env } from "cloudflare:workers";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, max, sql } from "drizzle-orm";
 import { FIRST_TENANT_ID } from "../../shared/tenant";
 import { getDb, schema } from "../../worker/db/client";
+import {
+  membershipStamp,
+  membershipStampValue,
+} from "../../worker/services/tenant-members";
 import { createTestActor, type TestActor } from "./create-test-actor";
 import { assignProducts, insertProduct } from "./seed-data";
 
@@ -52,6 +56,116 @@ export async function setTenantStatus(
     .update(schema.tenants)
     .set({ status, archivedAt: status === "archived" ? Date.now() : null })
     .where(eq(schema.tenants.id, tenantId));
+}
+
+// Operasi keanggotaan untuk test Tahap_1 (rute keanggotaan baru ada di
+// Tahap_2). Semua penulisan `updated_at` memakai `membershipStamp`, supaya
+// Keanggotaan_Terakhir mengikuti urutan operasi seperti di service.
+
+/** Tambah atau aktifkan kembali keanggotaan. */
+export async function addMembership(
+  personnelId: string,
+  tenantId: string,
+  options: { isTenantAdmin?: boolean; now?: number } = {},
+): Promise<void> {
+  const now = options.now ?? Date.now();
+  const isTenantAdmin = options.isTenantAdmin ?? false;
+  await getDb(env)
+    .insert(schema.tenantMembers)
+    .values({
+      tenantId,
+      personnelId,
+      isTenantAdmin,
+      active: true,
+      createdAt: now,
+      updatedAt: membershipStamp({ now }, personnelId),
+    })
+    .onConflictDoUpdate({
+      target: [schema.tenantMembers.tenantId, schema.tenantMembers.personnelId],
+      set: {
+        active: true,
+        isTenantAdmin,
+        updatedAt: sql`excluded.updated_at`,
+      },
+    });
+}
+
+/** Nonaktifkan keanggotaan dan lepas penugasan produk di Tenant itu. */
+export async function deactivateMembership(
+  personnelId: string,
+  tenantId: string,
+  options: { now?: number } = {},
+): Promise<void> {
+  const now = options.now ?? Date.now();
+  const db = getDb(env);
+  await db.batch([
+    db
+      .update(schema.tenantMembers)
+      .set({
+        active: false,
+        isTenantAdmin: false,
+        updatedAt: membershipStamp({ now }, personnelId),
+      })
+      .where(
+        and(
+          eq(schema.tenantMembers.tenantId, tenantId),
+          eq(schema.tenantMembers.personnelId, personnelId),
+          eq(schema.tenantMembers.active, true),
+        ),
+      ),
+    db
+      .delete(schema.personnelProducts)
+      .where(
+        and(
+          eq(schema.personnelProducts.tenantId, tenantId),
+          eq(schema.personnelProducts.personnelId, personnelId),
+        ),
+      ),
+  ]);
+}
+
+/** Pindah tim dua langkah: nonaktifkan di Tenant lama, lalu tambah di Tenant baru. */
+export async function moveMembership(
+  personnelId: string,
+  fromTenantId: string,
+  toTenantId: string,
+  options: { now?: number } = {},
+): Promise<void> {
+  await deactivateMembership(personnelId, fromTenantId, options);
+  await addMembership(personnelId, toTenantId, options);
+}
+
+/**
+ * Resign: personnel nonaktif dan semua keanggotaan aktifnya dinonaktifkan
+ * dengan satu stamp (versi nilai `membershipStampValue`). Keanggotaan yang
+ * sudah nonaktif tidak disentuh.
+ */
+export async function resignPersonnel(
+  personnelId: string,
+  options: { now?: number } = {},
+): Promise<void> {
+  const now = options.now ?? Date.now();
+  const db = getDb(env);
+  const [latest] = await db
+    .select({ value: max(schema.tenantMembers.updatedAt) })
+    .from(schema.tenantMembers)
+    .where(eq(schema.tenantMembers.personnelId, personnelId));
+  const stamp = membershipStampValue(now, latest?.value ?? null);
+  await db.batch([
+    db
+      .update(schema.personnel)
+      .set({ active: false, updatedAt: now })
+      .where(eq(schema.personnel.id, personnelId)),
+    db
+      .update(schema.tenantMembers)
+      .set({ active: false, isTenantAdmin: false, updatedAt: stamp })
+      .where(
+        and(
+          eq(schema.tenantMembers.personnelId, personnelId),
+          eq(schema.tenantMembers.active, true),
+        ),
+      ),
+  ]);
 }
 
 export type TenantSide = {
