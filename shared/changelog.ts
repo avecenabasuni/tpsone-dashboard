@@ -15,6 +15,16 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.2.0",
+    date: "2026-11-26",
+    changes: [
+      "Management View dan Dashboard Saya dibuka di bulan berjalan, dengan pemilih bulan yang lebih ringkas (Per bulan / Semua).",
+      "Panel Perlu perhatian dibagi per tab, menampilkan 8 yang paling lama, dan bisa difilter per TPS.",
+      "Grafik baru untuk Funnel per fase, Breakdown per TPS (plus heatmap stage), Produktivitas (heatmap per TPS), dan Rekap training.",
+      "Halaman laporan lebih nyaman dibuka di HP.",
+    ],
+  },
+  {
     version: "1.1.2",
     date: "2026-11-26",
     changes: [
