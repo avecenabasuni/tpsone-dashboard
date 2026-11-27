@@ -19,9 +19,10 @@ import {
 
 export const productRoutes = new Hono<AppEnv>()
   .get("/", validate("query", productListQuerySchema), async (c) => {
-    const { active } = c.req.valid("query");
+    const { active, tenant_id: tenantId } = c.req.valid("query");
     const items = await listProducts(createServiceCtx(c), {
       activeOnly: active,
+      tenantId,
     });
     return c.json(items);
   })

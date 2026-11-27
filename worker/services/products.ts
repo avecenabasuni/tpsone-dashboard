@@ -10,16 +10,22 @@ import type {
   ProductCreateInput,
   ProductUpdateInput,
 } from "../../shared/schemas/product";
-import { FIRST_TENANT_ID } from "../../shared/tenant";
 import type { ProductView } from "../../shared/types";
 import { type Db, schema } from "../db/client";
 import { isForeignKeyError, isUniqueConstraintError } from "../db/errors";
-import type { Product } from "../db/schema";
 import { AppError } from "../errors";
 import { canManageProducts } from "../policy";
 import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
-import { roleIn } from "./tenant-scope";
+import {
+  activeMembersOf,
+  assertTenantSelected,
+  inSelectedTenants,
+  type NoTenantUpdate,
+  ofTenant,
+  resolveWriteTenant,
+  roleIn,
+} from "./tenant-scope";
 
 const {
   certifications,
@@ -27,22 +33,33 @@ const {
   personnelProducts,
   products,
   projectProducts,
+  tenants,
 } = schema;
 
-const NAME_TAKEN = "Nama produk sudah dipakai.";
+const NAME_TAKEN = "Nama produk sudah ada di tim ini.";
+const NOT_FOUND = "Produk tidak ditemukan.";
 const IN_USE =
   "Produk masih dipakai dan tidak dapat dihapus. Lepas penugasannya atau nonaktifkan produk.";
 /** Berapa nama staff yang disebut sebelum sisanya diringkas. */
 const MAX_NAMES_IN_MESSAGE = 3;
 
-type ProductUpdates = Partial<typeof products.$inferInsert>;
+type ProductUpdates = NoTenantUpdate<Partial<typeof products.$inferInsert>>;
 
-/**
- * Sementara (multi-tenant task 5.1): izin dicek terhadap peran actor di TPS 1.
- * Diganti peran di Tenant produk di task 9.
- */
-function assertCanManageProducts(ctx: ServiceCtx): void {
-  if (!canManageProducts(ctx.actor, roleIn(ctx, FIRST_TENANT_ID))) {
+/** Produk beserta Tenant pemiliknya. */
+function selectProducts(db: Db) {
+  return db
+    .select({
+      product: products,
+      tenantName: tenants.name,
+    })
+    .from(products)
+    .innerJoin(tenants, eq(tenants.id, products.tenantId));
+}
+
+type ProductRow = Awaited<ReturnType<typeof selectProducts>>[number];
+
+function assertCanManageProducts(ctx: ServiceCtx, tenantId: string): void {
+  if (!canManageProducts(ctx.actor, roleIn(ctx, tenantId))) {
     throw new AppError(
       "forbidden",
       "Hanya manager atau admin yang dapat mengelola produk.",
@@ -50,23 +67,26 @@ function assertCanManageProducts(ctx: ServiceCtx): void {
   }
 }
 
-function toView(row: Product): ProductView {
+function toView(row: ProductRow): ProductView {
+  const { product } = row;
   return {
-    id: row.id,
-    name: row.name,
-    color: row.color,
-    active: row.active,
-    created_at: row.createdAt,
-    updated_at: row.updatedAt,
+    id: product.id,
+    name: product.name,
+    color: product.color,
+    active: product.active,
+    tenant: { id: product.tenantId, name: row.tenantName },
+    created_at: product.createdAt,
+    updated_at: product.updatedAt,
   };
 }
 
-async function loadRow(db: Db, id: string): Promise<Product> {
-  const row = await db.query.products.findFirst({
-    where: eq(products.id, id),
-  });
+/** Muat produk by-id dalam Pilihan_Tenant. Di luar pilihan dibalas 404 (Req 3.3). */
+async function loadRow(ctx: ServiceCtx, id: string): Promise<ProductRow> {
+  const [row] = await selectProducts(ctx.db)
+    .where(and(eq(products.id, id), inSelectedTenants(ctx, products.tenantId)))
+    .limit(1);
   if (!row) {
-    throw new AppError("not_found", "Produk tidak ditemukan.");
+    throw new AppError("not_found", NOT_FOUND);
   }
   return row;
 }
@@ -102,12 +122,14 @@ export async function isProductInUse(
 }
 
 /**
- * Staff aktif yang memegang produk `productId` dan tidak punya produk aktif
- * lain. Satu query dengan `NOT EXISTS`, tanpa N+1.
+ * Staff aktif, Anggota aktif Tenant produk, yang memegang produk `productId`
+ * dan tidak punya produk aktif lain di Tenant itu (Req induk 4.12, Req 6.5).
+ * Satu query dengan `NOT EXISTS`, tanpa N+1.
  */
 async function findStrandedStaffNames(
   db: Db,
   productId: string,
+  tenantId: string,
 ): Promise<string[]> {
   const otherLink = alias(personnelProducts, "other_link");
   const otherProduct = alias(products, "other_product");
@@ -123,6 +145,8 @@ async function findStrandedStaffNames(
         eq(personnel.role, "staff"),
         eq(personnel.active, true),
         eq(personnelProducts.productId, productId),
+        ofTenant(personnelProducts.tenantId, tenantId),
+        sql`${personnel.id} IN ${activeMembersOf([tenantId])}`,
         notExists(
           db
             .select({ one: sql<number>`1` })
@@ -133,6 +157,7 @@ async function findStrandedStaffNames(
                 eq(otherLink.personnelId, personnel.id),
                 eq(otherProduct.active, true),
                 ne(otherProduct.id, productId),
+                ofTenant(otherProduct.tenantId, tenantId),
               ),
             ),
         ),
@@ -153,9 +178,14 @@ function joinNames(names: string[]): string {
   return shown.length > 0 ? `${shown.join(", ")} dan ${last}` : last;
 }
 
-/** Nama dianggap bentrok jika sama setelah dibandingkan tanpa huruf besar-kecil. */
+/**
+ * Nama dianggap bentrok jika sama dengan produk lain di Tenant yang sama
+ * setelah dibandingkan tanpa huruf besar-kecil (Req 6.2). Nama yang sama di
+ * Tenant lain diizinkan (Req 6.3).
+ */
 async function assertNameAvailable(
   db: Db,
+  tenantId: string,
   name: string,
   exceptId?: string,
 ): Promise<void> {
@@ -164,6 +194,7 @@ async function assertNameAvailable(
     .from(products)
     .where(
       and(
+        ofTenant(products.tenantId, tenantId),
         sql`lower(${products.name}) = lower(${name})`,
         exceptId ? ne(products.id, exceptId) : undefined,
       ),
@@ -192,15 +223,27 @@ async function writeProducts(
   }
 }
 
-/** Daftar produk, urut nama. `activeOnly` menyembunyikan produk nonaktif. */
+/**
+ * Daftar produk di Pilihan_Tenant, urut nama. `activeOnly` menyembunyikan
+ * produk nonaktif. `tenantId` menyempit ke satu Tenant untuk pilihan form dan
+ * wajib ada di Pilihan_Tenant, selain itu 404 (Req 3.3, 7.4).
+ */
 export async function listProducts(
   ctx: ServiceCtx,
-  options: { activeOnly: boolean },
+  options: { activeOnly: boolean; tenantId?: string },
 ): Promise<ProductView[]> {
-  const rows = await ctx.db
-    .select()
-    .from(products)
-    .where(options.activeOnly ? eq(products.active, true) : undefined)
+  if (options.tenantId !== undefined) {
+    assertTenantSelected(ctx, options.tenantId, "Tim tidak ditemukan.");
+  }
+  const rows = await selectProducts(ctx.db)
+    .where(
+      and(
+        options.tenantId !== undefined
+          ? ofTenant(products.tenantId, options.tenantId)
+          : inSelectedTenants(ctx, products.tenantId),
+        options.activeOnly ? eq(products.active, true) : undefined,
+      ),
+    )
     .orderBy(asc(products.name));
   return rows.map(toView);
 }
@@ -209,8 +252,9 @@ export async function createProduct(
   ctx: ServiceCtx,
   input: ProductCreateInput,
 ): Promise<ProductView> {
-  assertCanManageProducts(ctx);
-  await assertNameAvailable(ctx.db, input.name);
+  const tenantId = resolveWriteTenant(ctx, input.tenant_id);
+  assertCanManageProducts(ctx, tenantId);
+  await assertNameAvailable(ctx.db, tenantId, input.name);
   const id = crypto.randomUUID();
   await writeProducts(ctx.db, [
     ctx.db.insert(products).values({
@@ -220,14 +264,13 @@ export async function createProduct(
       active: true,
       createdAt: ctx.now,
       updatedAt: ctx.now,
-      // Sementara (multi-tenant task 2.4), diganti resolveWriteTenant di task 9.
-      tenantId: FIRST_TENANT_ID,
+      tenantId,
     }),
-    auditStatement(ctx, FIRST_TENANT_ID, "product", id, "create", {
+    auditStatement(ctx, tenantId, "product", id, "create", {
       after: { name: input.name, color: input.color, active: true },
     }),
   ]);
-  return toView(await loadRow(ctx.db, id));
+  return toView(await loadRow(ctx, id));
 }
 
 /**
@@ -239,13 +282,14 @@ export async function updateProduct(
   id: string,
   patch: ProductUpdateInput,
 ): Promise<ProductView> {
-  assertCanManageProducts(ctx);
-  const current = await loadRow(ctx.db, id);
+  const currentRow = await loadRow(ctx, id);
+  const current = currentRow.product;
+  assertCanManageProducts(ctx, current.tenantId);
   if (patch.name !== undefined && patch.name !== current.name) {
-    await assertNameAvailable(ctx.db, patch.name, id);
+    await assertNameAvailable(ctx.db, current.tenantId, patch.name, id);
   }
   if (patch.active === false && current.active) {
-    const stranded = await findStrandedStaffNames(ctx.db, id);
+    const stranded = await findStrandedStaffNames(ctx.db, id, current.tenantId);
     if (stranded.length > 0) {
       throw new AppError(
         "conflict",
@@ -259,7 +303,7 @@ export async function updateProduct(
   const after: Record<string, unknown> = {};
   const track = <K extends "name" | "color" | "active">(
     column: K,
-    to: Product[K] | undefined,
+    to: ProductUpdates[K] | undefined,
   ) => {
     if (to === undefined || to === current[column]) {
       return;
@@ -272,17 +316,22 @@ export async function updateProduct(
   track("color", patch.color);
   track("active", patch.active);
   if (Object.keys(updates).length === 0) {
-    return toView(current);
+    return toView(currentRow);
   }
   updates.updatedAt = ctx.now;
   await writeProducts(ctx.db, [
-    ctx.db.update(products).set(updates).where(eq(products.id, id)),
+    ctx.db
+      .update(products)
+      .set(updates)
+      .where(
+        and(eq(products.id, id), ofTenant(products.tenantId, current.tenantId)),
+      ),
     auditStatement(ctx, current.tenantId, "product", id, "update", {
       before,
       after,
     }),
   ]);
-  return toView(await loadRow(ctx.db, id));
+  return toView(await loadRow(ctx, id));
 }
 
 /**
@@ -293,16 +342,24 @@ export async function deleteProduct(
   ctx: ServiceCtx,
   id: string,
 ): Promise<{ id: string }> {
-  assertCanManageProducts(ctx);
-  const current = await loadRow(ctx.db, id);
+  const currentRow = await loadRow(ctx, id);
+  const current = currentRow.product;
+  assertCanManageProducts(ctx, current.tenantId);
   if (await isProductInUse(ctx.db, id)) {
     throw new AppError("conflict", IN_USE);
   }
   try {
     await ctx.db.batch([
-      ctx.db.delete(products).where(eq(products.id, id)),
+      ctx.db
+        .delete(products)
+        .where(
+          and(
+            eq(products.id, id),
+            ofTenant(products.tenantId, current.tenantId),
+          ),
+        ),
       auditStatement(ctx, current.tenantId, "product", id, "delete", {
-        snapshot: toView(current),
+        snapshot: toView(currentRow),
       }),
     ]);
   } catch (error) {

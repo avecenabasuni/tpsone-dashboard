@@ -104,6 +104,8 @@ export type ProductView = {
   name: string;
   color: string;
   active: boolean;
+  /** Tenant pemilik produk. */
+  tenant: TenantRef;
   created_at: number;
   updated_at: number;
 };

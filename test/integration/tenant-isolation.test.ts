@@ -12,6 +12,7 @@ import { FIRST_TENANT_ID, TENANT_HEADER } from "../../shared/tenant";
 import type {
   ActivityView,
   FindOrCreateResult,
+  ProductView,
   ProjectListResponse,
   SalesPersonView,
   TenantScope,
@@ -594,5 +595,143 @@ describe("Anti bocor: activities.ts", () => {
     expect(audit?.tenantId).toBe(a.tenantId);
 
     expect(await snapshotSide(b)).toEqual(before);
+  });
+});
+
+describe("Anti bocor: products.ts", () => {
+  it("daftar tanpa produk B, dan ?tenant_id=B dibalas 404", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const before = await snapshotSide(b);
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+
+    for (const actor of [a.staff1, a.manager, a.tenantAdmin, adminA]) {
+      const opts = scoped(actor, a.tenantId);
+      const list = await readJson<ProductView[]>(
+        await api("GET", "/products", opts),
+      );
+      expect(list.map((p) => p.id)).toContain(a.productId);
+      expect(list.map((p) => p.id)).not.toContain(b.productId);
+      expect(list.every((p) => p.tenant.id === a.tenantId)).toBe(true);
+
+      const own = await api("GET", `/products?tenant_id=${a.tenantId}`, opts);
+      expect(own.status).toBe(200);
+
+      const other = await api("GET", `/products?tenant_id=${b.tenantId}`, opts);
+      expect(other.status).toBe(404);
+    }
+
+    expect(await snapshotSide(b)).toEqual(before);
+  });
+
+  it("create dengan tenant_id B dibalas 400", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const before = await snapshotSide(b);
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+
+    for (const actor of [a.manager, a.tenantAdmin, a.staff1, adminA]) {
+      const response = await api("POST", "/products", {
+        ...scoped(actor, a.tenantId),
+        body: { name: "Produk Lintas Tim", tenant_id: b.tenantId },
+      });
+      expect(response.status).toBe(400);
+      expect((await readJson<ErrorBody>(response)).error.fields).toHaveProperty(
+        "tenant_id",
+      );
+    }
+
+    expect(await snapshotSide(b)).toEqual(before);
+  });
+
+  it("update dan delete produk B dibalas 404", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const before = await snapshotSide(b);
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+
+    for (const actor of [a.manager, a.tenantAdmin, a.staff1, adminA]) {
+      const opts = scoped(actor, a.tenantId);
+      const patch = await api("PATCH", `/products/${b.productId}`, {
+        ...opts,
+        body: { name: "Diubah dari A" },
+      });
+      expect(patch.status).toBe(404);
+      const deactivate = await api("PATCH", `/products/${b.productId}`, {
+        ...opts,
+        body: { active: false },
+      });
+      expect(deactivate.status).toBe(404);
+      const del = await api("DELETE", `/products/${b.productId}`, opts);
+      expect(del.status).toBe(404);
+    }
+
+    expect(await snapshotSide(b)).toEqual(before);
+  });
+
+  it("nama produk boleh sama di Tenant lain, dan bentrok hanya di Tenant yang sama", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const [rowB] = await getDb(env)
+      .select({ name: schema.products.name })
+      .from(schema.products)
+      .where(eq(schema.products.id, b.productId));
+    const nameB = rowB?.name ?? "";
+    expect(nameB).not.toBe("");
+
+    // Nama yang sama dengan produk B (huruf berbeda) boleh dibuat di A.
+    const created = await api("POST", "/products", {
+      ...scoped(a.manager, a.tenantId),
+      body: { name: nameB.toUpperCase() },
+    });
+    expect(created.status).toBe(201);
+    const view = await readJson<ProductView>(created);
+    expect(view.tenant.id).toBe(a.tenantId);
+
+    // Nama yang sama dengan produk A di A ditolak 409.
+    const duplicate = await api("POST", "/products", {
+      ...scoped(a.manager, a.tenantId),
+      body: { name: nameB.toLowerCase() },
+    });
+    expect(duplicate.status).toBe(409);
+    expect((await readJson<ErrorBody>(duplicate)).error.message).toBe(
+      "Nama produk sudah ada di tim ini.",
+    );
+  });
+
+  it("Admin_Global dengan dua Tenant wajib memilih tim saat membuat produk, audit memakai Tenant produk", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const adminAll = await createTestActor({ role: "manager", isAdmin: true });
+
+    const noTenant = await api("POST", "/products", {
+      cookie: adminAll.cookie,
+      body: { name: "Tanpa Tim" },
+    });
+    expect(noTenant.status).toBe(400);
+
+    const created = await api("POST", "/products", {
+      cookie: adminAll.cookie,
+      body: { name: "Di Tim B", tenant_id: b.tenantId },
+    });
+    expect(created.status).toBe(201);
+    const view = await readJson<ProductView>(created);
+    expect(view.tenant.id).toBe(b.tenantId);
+
+    const [audit] = await getDb(env)
+      .select()
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.entityId, view.id));
+    expect(audit?.tenantId).toBe(b.tenantId);
+
+    // Daftar tanpa pilihan memuat kedua Tenant, dan ?tenant_id= menyempit.
+    const all = await readJson<ProductView[]>(
+      await api("GET", "/products", { cookie: adminAll.cookie }),
+    );
+    const tenantIds = new Set(all.map((p) => p.tenant.id));
+    expect(tenantIds.has(a.tenantId)).toBe(true);
+    expect(tenantIds.has(b.tenantId)).toBe(true);
+    const onlyB = await readJson<ProductView[]>(
+      await api("GET", `/products?tenant_id=${b.tenantId}`, {
+        cookie: adminAll.cookie,
+      }),
+    );
+    expect(onlyB.length).toBeGreaterThan(0);
+    expect(onlyB.every((p) => p.tenant.id === b.tenantId)).toBe(true);
   });
 });

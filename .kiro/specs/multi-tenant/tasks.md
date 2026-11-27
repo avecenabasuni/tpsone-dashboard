@@ -174,16 +174,16 @@ Catatan eksekusi:
     - Lulus `npx vitest run test/integration/tenant-isolation.test.ts` dan test aktivitas yang sudah ada.
     - _Requirements: 3.2, 3.3, 3.9, 2.10_
 
-- [ ] 9. Filter Tenant di produk
+- [x] 9. Filter Tenant di produk
   - **Objective:** daftar produk per Tenant dengan nama unik per Tenant.
   - **Demo:** dua Tenant bisa punya produk bernama "Veeam", tetapi nama ganda di Tenant yang sama ditolak 409.
-  - [ ] 9.1 Terapkan scope di `worker/services/products.ts` dan `worker/routes/products.ts`
+  - [x] 9.1 Terapkan scope di `worker/services/products.ts` dan `worker/routes/products.ts`
     - `listProducts`: scope, dengan `?tenant_id=` (wajib di Pilihan_Tenant, selain itu 404) untuk pilihan form. View menambah `tenant`. `createProduct`: `resolveWriteTenant` + `canManageProducts(roleIn)`, unik per Tenant (409 "Nama produk sudah ada di tim ini."). Nonaktifkan produk: cek staff Anggota aktif Tenant produk (Req induk 4.12). `isProductInUse` tetap memeriksa penugasan, project, dan sertifikasi. Update/delete memakai scope. Hapus `FIRST_TENANT_ID` sementara di file ini.
     - _Requirements: 6.1, 6.2, 6.3, 6.5, 6.7, 3.2, 3.3, 7.4, 13.1_
-  - [ ] 9.2 Tambahkan kasus anti bocor produk
+  - [x] 9.2 Tambahkan kasus anti bocor produk
     - Baris `products.ts` di `test/integration/tenant-isolation.test.ts`: daftar tanpa B, `?tenant_id=B` 404, create `tenant_id` B 400, update/delete produk B 404. Tambahkan test hapus produk yang dipakai sertifikasi (Req 6.7) di test produk yang sudah ada.
     - _Requirements: 3.9, 6.7_
-  - [ ] 9.3 Tulis property test keunikan nama produk
+  - [x] 9.3 Tulis property test keunikan nama produk
     - **Property 8: Keunikan nama Tenant dan produk** (bagian produk; bagian Tenant ditambahkan di task 21.3)
     - `test/property/tenant-names.property.test.ts`, `numRuns: d1Runs()`, create dan rename produk dengan Tenant dan variasi huruf acak.
     - Lulus `npx vitest run test/property/tenant-names.property.test.ts`.

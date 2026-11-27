@@ -16,6 +16,12 @@ const productNameSchema = z
     error: `Nama produk maksimal ${PRODUCT_NAME_MAX} karakter.`,
   });
 
+const tenantIdFieldSchema = z
+  .string({ error: "Tim tidak valid." })
+  .trim()
+  .min(1, { error: "Tim tidak valid." })
+  .max(64, { error: "Tim tidak valid." });
+
 /** Warna hex `#rrggbb`. Disimpan dalam huruf kecil. */
 const productColorSchema = z
   .string({ error: "Warna harus berupa teks." })
@@ -25,6 +31,11 @@ const productColorSchema = z
 
 /** Body `POST /api/products`. Produk baru selalu aktif. */
 export const productCreateSchema = z.object({
+  /**
+   * Tenant produk baru. Wajib jika Pilihan_Tenant berisi lebih dari satu
+   * Tenant, dan harus salah satu Tenant itu (dicek di service).
+   */
+  tenant_id: tenantIdFieldSchema.optional(),
   name: productNameSchema,
   color: productColorSchema.default(DEFAULT_PRODUCT_COLOR),
 });
@@ -40,8 +51,12 @@ export const productUpdateSchema = z
     error: "Tidak ada perubahan yang dikirim.",
   });
 
-/** Query `GET /api/products`. `active=1` hanya mengembalikan produk aktif. */
+/**
+ * Query `GET /api/products`. `active=1` hanya mengembalikan produk aktif.
+ * `tenant_id` menyempit ke satu Tenant untuk pilihan form (dicek di service).
+ */
 export const productListQuerySchema = z.object({
+  tenant_id: tenantIdFieldSchema.optional(),
   active: z
     .enum(["0", "1"], { error: "active harus 0 atau 1." })
     .default("0")

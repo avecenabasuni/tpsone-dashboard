@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ProductView } from "../../shared/types";
+import { getDb, schema } from "../../worker/db/client";
 import { api, type ErrorBody, readJson } from "../helpers/api";
 import { createTestActor } from "../helpers/create-test-actor";
 import {
@@ -406,6 +407,39 @@ describe("DELETE /api/products/:id", () => {
     const staff = await createTestActor({ role: "staff" });
     const product = await insertProduct({ name: "Veeam" });
     await assignProducts(staff.actor.personnelId, [product]);
+
+    const response = await api("DELETE", `/products/${product}`, {
+      cookie: manager.cookie,
+    });
+
+    expect(response.status).toBe(409);
+    expect((await readJson<ErrorBody>(response)).error.code).toBe("conflict");
+    const list = await readJson<ProductView[]>(
+      await api("GET", "/products", { cookie: manager.cookie }),
+    );
+    expect(list.map((p) => p.id)).toContain(product);
+  });
+
+  it("produk yang dipakai sertifikasi dibalas 409 dan tidak dihapus (Req 6.7)", async () => {
+    const manager = await createTestActor({ role: "manager" });
+    const owner = await createTestActor({ role: "staff" });
+    const product = await insertProduct({ name: "Veeam" });
+    const now = Date.now();
+    await getDb(env)
+      .insert(schema.certifications)
+      .values({
+        id: `crt_${crypto.randomUUID()}`,
+        personnelId: owner.actor.personnelId,
+        issuer: "PearsonVue",
+        productId: product,
+        name: "VMCE",
+        kind: "certification",
+        status: "pass",
+        date: "2026-04-01",
+        expiry: null,
+        createdAt: now,
+        updatedAt: now,
+      });
 
     const response = await api("DELETE", `/products/${product}`, {
       cookie: manager.cookie,
