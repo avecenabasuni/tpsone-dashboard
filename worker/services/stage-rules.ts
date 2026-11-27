@@ -88,11 +88,14 @@ export function projectCacheStatement(ctx: ServiceCtx, projectId: string) {
  * tidak ada perubahan. Melempar 409 jika project sudah ditutup dan stage
  * penutup tetap dicentang, lalu stage non-final ikut ditambah.
  *
+ * @param tenantId Tenant pemilik project. Stage baru dan audit-nya memakai
+ *   Tenant ini (Req 7.8).
  * @param existing stage yang sudah tersimpan (kosong untuk project baru).
  */
 export function stageSyncStatements(
   ctx: ServiceCtx,
   projectId: string,
+  tenantId: string,
   existing: ProjectStageView[],
   stageKeys: StageKey[],
 ): BatchItem<"sqlite">[] {
@@ -143,13 +146,14 @@ export function stageSyncStatements(
         date: today,
         createdBy: ctx.actor.personnelId,
         createdAt: ctx.now,
+        tenantId,
       }),
     );
   }
   statements.push(projectCacheStatement(ctx, projectId));
   for (const { id, stage } of added) {
     statements.push(
-      auditStatement(ctx, AUDIT_ENTITY, id, "create", {
+      auditStatement(ctx, tenantId, AUDIT_ENTITY, id, "create", {
         project_id: projectId,
         stage,
         date: today,
@@ -158,7 +162,7 @@ export function stageSyncStatements(
   }
   for (const row of toDelete) {
     statements.push(
-      auditStatement(ctx, AUDIT_ENTITY, row.id, "delete", {
+      auditStatement(ctx, tenantId, AUDIT_ENTITY, row.id, "delete", {
         snapshot: {
           project_id: projectId,
           stage: row.stage,

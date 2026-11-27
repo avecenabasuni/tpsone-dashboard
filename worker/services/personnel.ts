@@ -24,6 +24,7 @@ import {
   type PersonnelUpdateInput,
   STAFF_PRODUCT_MESSAGE,
 } from "../../shared/schemas/personnel";
+import { FIRST_TENANT_ID } from "../../shared/tenant";
 import type { Actor, PersonnelView } from "../../shared/types";
 import { chunkRows } from "../db/bulk";
 import { type Db, schema } from "../db/client";
@@ -214,12 +215,13 @@ export async function createPersonnel(
     personnelId: id,
     productId,
     assignedAt: now,
+    tenantId: FIRST_TENANT_ID,
   }));
-  // Tiga kolom per baris. Dipecah supaya tiap query di bawah 100 parameter.
-  const linkInserts = chunkRows(links, 3).map((chunk) =>
+  // Empat kolom per baris. Dipecah supaya tiap query di bawah 100 parameter.
+  const linkInserts = chunkRows(links, 4).map((chunk) =>
     ctx.db.insert(personnelProducts).values(chunk),
   );
-  const audit = auditStatement(ctx, "personnel", id, "create", {
+  const audit = auditStatement(ctx, null, "personnel", id, "create", {
     after: {
       email: input.email,
       full_name: input.full_name,
@@ -366,6 +368,7 @@ export async function updatePersonnel(
           .returning({ id: personnel.id }),
         guardedAuditStatement(
           ctx,
+          null,
           "personnel",
           id,
           "update",
@@ -382,7 +385,10 @@ export async function updatePersonnel(
     } else {
       await ctx.db.batch([
         ctx.db.update(personnel).set(updates).where(eq(personnel.id, id)),
-        auditStatement(ctx, "personnel", id, "update", { before, after }),
+        auditStatement(ctx, null, "personnel", id, "update", {
+          before,
+          after,
+        }),
       ]);
     }
   } catch (error) {
@@ -487,7 +493,8 @@ export async function setPersonnelProducts(
       .update(personnel)
       .set({ updatedAt: ctx.now })
       .where(eq(personnel.id, id)),
-    auditStatement(ctx, "personnel", id, "update", {
+    // Sementara (multi-tenant task 2.4), diganti Tenant produk di task 10.
+    auditStatement(ctx, FIRST_TENANT_ID, "personnel", id, "update", {
       product_ids: { added, removed },
     }),
   ];
@@ -510,8 +517,9 @@ export async function setPersonnelProducts(
     personnelId: id,
     productId,
     assignedAt: ctx.now,
+    tenantId: FIRST_TENANT_ID,
   }));
-  for (const chunk of chunkRows(links, 3)) {
+  for (const chunk of chunkRows(links, 4)) {
     writes.push(ctx.db.insert(personnelProducts).values(chunk));
   }
   await ctx.db.batch(writes);

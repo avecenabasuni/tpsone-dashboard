@@ -90,7 +90,7 @@ export async function findOrCreateActivityType(
         createdBy: ctx.actor.personnelId,
         createdAt: ctx.now,
       }),
-      auditStatement(ctx, "activity_type", id, "create", {
+      auditStatement(ctx, null, "activity_type", id, "create", {
         after: { name: input.name, normalized_name: normalizedName },
       }),
     ]);

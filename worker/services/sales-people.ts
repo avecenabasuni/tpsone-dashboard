@@ -139,7 +139,7 @@ export async function findOrCreateSalesPerson(
         createdAt: ctx.now,
         updatedAt: ctx.now,
       }),
-      auditStatement(ctx, "sales_person", id, "create", {
+      auditStatement(ctx, null, "sales_person", id, "create", {
         after: {
           name: input.name,
           normalized_name: normalizedName,
@@ -208,7 +208,7 @@ export async function renameSalesPerson(
         .update(salesPeople)
         .set({ name: input.name, normalizedName, updatedAt: ctx.now })
         .where(eq(salesPeople.id, id)),
-      auditStatement(ctx, "sales_person", id, "update", {
+      auditStatement(ctx, null, "sales_person", id, "update", {
         before: {
           name: current.name,
           normalized_name: current.normalized_name,
@@ -259,6 +259,7 @@ export async function mergeSalesPerson(
   await ctx.db.batch([
     auditStatement(
       ctx,
+      null,
       "sales_person",
       id,
       "merge",

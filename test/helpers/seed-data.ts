@@ -3,12 +3,15 @@
 // database yang sudah dimigrasi ulang (lihat `test/setup/apply-migrations.ts`).
 import { env } from "cloudflare:workers";
 import { and, eq } from "drizzle-orm";
+import { FIRST_TENANT_ID } from "../../shared/tenant";
 import { getDb, schema } from "../../worker/db/client";
 
 export type ProductSeed = {
   name?: string;
   color?: string;
   active?: boolean;
+  /** Default Tenant_Pertama `tnt_tps1`. */
+  tenantId?: string;
 };
 
 /** Tambah produk langsung ke D1. Mengembalikan id produk. */
@@ -24,14 +27,16 @@ export async function insertProduct(seed: ProductSeed = {}): Promise<string> {
       active: seed.active ?? true,
       createdAt: now,
       updatedAt: now,
+      tenantId: seed.tenantId ?? FIRST_TENANT_ID,
     });
   return id;
 }
 
-/** Tugaskan produk ke personnel langsung ke D1. */
+/** Tugaskan produk ke personnel langsung ke D1 (default di Tenant_Pertama). */
 export async function assignProducts(
   personnelId: string,
   productIds: string[],
+  tenantId: string = FIRST_TENANT_ID,
 ): Promise<void> {
   if (productIds.length === 0) {
     return;
@@ -43,6 +48,7 @@ export async function assignProducts(
         personnelId,
         productId,
         assignedAt: Date.now(),
+        tenantId,
       })),
     );
 }

@@ -35,33 +35,33 @@ Catatan eksekusi:
     - Test: `test/property/fc-runs.test.ts` (default 20, satu `fc.assert` contoh berjalan). Lulus `npx vitest run test/property/fc-runs.test.ts`.
     - _Requirements: 19.3_
 
-- [ ] 2. Schema dan migrasi 0018
+- [x] 2. Schema dan migrasi 0018
   - **Objective:** tabel Tenant, keanggotaan, pilihan tersimpan, dan kolom `tenant_id` ada di schema dan migrasi, dengan semua data lama masuk ke "TPS 1".
   - **Demo:** test migrasi membuktikan jumlah baris tetap, semua baris ber-`tenant_id = 'tnt_tps1'`, dan jumlah keanggotaan sama dengan jumlah personnel.
-  - [ ] 2.1 Tambahkan konstanta dan tipe Tenant bersama
+  - [x] 2.1 Tambahkan konstanta dan tipe Tenant bersama
     - `shared/tenant.ts`: `FIRST_TENANT_ID = "tnt_tps1"`, `FIRST_TENANT_NAME = "TPS 1"`, batas nama Tenant (1..60), batas header (1..100 ID, ID ≤ 64 karakter), dan teks retensi Time Travel ("Pemulihan hanya lewat D1 Time Travel: 7 hari di paket Free, 30 hari di Workers Paid.").
     - `shared/types.ts`: `TenantRef`, `TenantRole`, `TenantScope` sesuai design bagian "ServiceCtx dan TenantScope".
     - _Requirements: 18.1, 17.2_
-  - [ ] 2.2 Ubah schema Drizzle
+  - [x] 2.2 Ubah schema Drizzle
     - `worker/db/schema.ts`: tabel `tenants`, `tenantMembers`, `personnelTenantSelections`; kolom `tenantId` `.notNull().references(() => tenants.id)` di `products`, `personnelProducts`, `projects`, `projectProducts`, `projectStages`, `activities`, `evidence`; `auditLog.tenantId` nullable tanpa FK; `suggestions.senderTenantsJson` nullable; semua index di tabel Index design; hapus `.unique()` di `products.name` dan ganti `products_name_lower_uq` dengan `products_tenant_name_lower_uq`.
     - Jangan rename kolom atau tabel lewat schema.
     - _Requirements: 3.1, 6.1, 6.2, 6.3, 13.1, 14.2_
-  - [ ] 2.3 Buat migrasi custom 0018
+  - [x] 2.3 Buat migrasi custom 0018
     - `npx drizzle-kit generate --custom --name=multi_tenant` (bukan `npm run db:generate`, supaya tidak ada pertanyaan "created or renamed"). Isi `migrations/0018_multi_tenant.sql` dengan SQL di design bagian "Migrasi 0018". Nama index harus sama dengan snapshot di `migrations/meta/`.
     - Jangan mengubah migrasi 0000 sampai 0017.
     - _Requirements: 18.1, 18.2, 18.3, 18.4, 18.5, 18.7, 18.10_
-  - [ ] 2.4 Isi `tenantId` sementara di semua insert dan wajibkan Tenant di audit
+  - [x] 2.4 Isi `tenantId` sementara di semua insert dan wajibkan Tenant di audit
     - Karena kolom `.notNull()` di Drizzle, setiap insert Data_Per_Tenant di `worker/services/*.ts` dan test helper (`test/helpers/project-fixtures.ts`, `seed-data.ts`, `report-fixture.ts`) diisi `FIRST_TENANT_ID` supaya typecheck dan test lama tetap hijau. Nilai sementara ini diganti di task 7 sampai 13, dan test arsitektur di task 16.6 memastikan tidak ada sisa.
     - `worker/services/audit.ts`: `auditStatement` (dan `guardedAuditStatement`) mendapat parameter wajib `tenantId: string | null` (MT-7). Semua pemanggil sementara memakai `FIRST_TENANT_ID` untuk entitas `project`, `project_stage`, `activity`, `product`, dan `null` untuk entitas lain.
     - Test: suite penuh `npm test -- --reporter=dot --silent` lulus tanpa mengubah nilai yang diharapkan.
     - _Requirements: 13.1, 13.2, 19.7_
-  - [ ] 2.5 Tulis test migrasi 0018 (struktur dan jumlah baris)
+  - [x] 2.5 Tulis test migrasi 0018 (struktur dan jumlah baris)
     - Binding D1 kedua khusus test `MIGRATION_TEST_DB` di konfigurasi `cloudflareTest` yang tidak diisi setup global. **[VERIFY]** cara menambah binding D1 tambahan (`miniflare.d1Databases`).
     - `test/fixtures/migration-0018.ts`: fixture kaya (personnel aktif dan nonaktif termasuk admin ber-role staff, produk aktif/nonaktif, project open/closed/soft delete dengan stage dan bundle, aktivitas dengan evidence, sertifikasi milik personnel aktif dan nonaktif, audit berbagai entitas, saran).
     - `test/integration/migration-0018.test.ts`: terapkan 0000 sampai 0017, isi fixture, catat jumlah baris, terapkan 0018, lalu periksa Tenant `tnt_tps1` aktif bernama "TPS 1", semua baris 7 tabel ber-`tenant_id = 'tnt_tps1'` dengan jumlah sama, `count(tenant_members) = count(personnel)`, `active` keanggotaan sama dengan `personnel.active`, semua `is_tenant_admin = 0`, `is_admin` tidak berubah, audit project/project_stage/activity/product ber-Tenant TPS 1 dan entitas lain NULL, `sender_tenants_json` terisi, index lama hilang dan index baru ada. Bagian angka laporan ditambahkan di task 12.3.
     - Lulus `npx vitest run test/integration/migration-0018.test.ts`.
     - _Requirements: 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.10_
-  - [ ] 2.6 Tulis test migrasi immutable
+  - [x] 2.6 Tulis test migrasi immutable
     - `test/unit/migrations-immutable.test.ts`: hash SHA-256 file migrasi 0000 sampai 0017 ditulis tetap di test dan dibandingkan dengan isi file. Gagal jika ada yang berubah.
     - Lulus `npx vitest run test/unit/migrations-immutable.test.ts`.
     - _Requirements: 18.7_

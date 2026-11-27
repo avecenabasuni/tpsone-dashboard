@@ -144,7 +144,7 @@ export async function updateSettings(
             updatedBy: ctx.actor.personnelId,
           },
         }),
-      auditStatement(ctx, "app_settings", key, "update", {
+      auditStatement(ctx, null, "app_settings", key, "update", {
         before: { value: current[key] },
         after: { value },
       }),

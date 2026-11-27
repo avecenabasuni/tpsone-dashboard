@@ -26,6 +26,22 @@ export type Actor = {
   isAdmin: boolean;
 };
 
+/** Identitas ringkas satu Tenant (tim). */
+export type TenantRef = { id: string; name: string };
+
+/** Peran actor di satu Tenant. `none` = bukan Anggota aktif. */
+export type TenantRole = "none" | "member" | "tenant_admin";
+
+/** Scope Tenant actor untuk satu request, disusun `withSession`. */
+export type TenantScope = {
+  /** Tenant_Akses: Tenant aktif yang boleh dipilih actor, urut nama. */
+  access: TenantRef[];
+  /** Pilihan_Tenant request ini. Subset `access`. Kosong hanya jika `access` kosong. */
+  selected: string[];
+  /** Keanggotaan aktif actor di Tenant aktif (tanpa Tenant diarsip). */
+  memberships: { tenantId: string; isTenantAdmin: boolean }[];
+};
+
 /** Flag izin untuk UI, dihitung server dari `worker/policy.ts`. */
 export type Permissions = {
   manageUsers: boolean;

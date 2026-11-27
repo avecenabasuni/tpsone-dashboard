@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
+import { FIRST_TENANT_ID } from "../../shared/tenant";
 import { getDb, schema } from "../../worker/db/client";
 import { api, type ErrorBody, readJson } from "../helpers/api";
 import { createTestActor, type TestActor } from "../helpers/create-test-actor";
@@ -182,6 +183,7 @@ describe("PATCH /api/projects/:id dengan stage_keys", () => {
         date: jakartaOffset(-10),
         createdBy: staff.actor.personnelId,
         createdAt: Date.now(),
+        tenantId: FIRST_TENANT_ID,
       });
 
     const response = await patchProject(staff, project.id, {

@@ -127,6 +127,13 @@
       "when": 1795686436434,
       "tag": "0017_living_scrambler",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1795779974305,
+      "tag": "0018_multi_tenant",
+      "breakpoints": true
     }
   ]
 }

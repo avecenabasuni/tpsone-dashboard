@@ -80,7 +80,7 @@ export async function createDivision(
       name: input.name,
       active: true,
     }),
-    auditStatement(ctx, "division", id, "create", {
+    auditStatement(ctx, null, "division", id, "create", {
       after: { code: input.code, name: input.name, active: true },
     }),
   ]);
@@ -117,7 +117,7 @@ export async function updateDivision(
   }
   await writeDivision(ctx.db, [
     ctx.db.update(salesDivisions).set(updates).where(eq(salesDivisions.id, id)),
-    auditStatement(ctx, "division", id, "update", { before, after }),
+    auditStatement(ctx, null, "division", id, "update", { before, after }),
   ]);
   return toView(await loadRow(ctx.db, id));
 }

@@ -14,6 +14,8 @@ declare global {
       GOOGLE_CLIENT_ID: string;
       GOOGLE_CLIENT_SECRET: string;
       OPENROUTER_API_KEY: string;
+      /** D1 kosong khusus test migrasi (tidak dimigrasi setup global). */
+      MIGRATION_TEST_DB: D1Database;
       /** Jumlah iterasi property test D1 dari `process.env.FC_RUNS`, boleh kosong. */
       FC_RUNS: string;
     }

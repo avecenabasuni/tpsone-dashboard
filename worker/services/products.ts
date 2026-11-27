@@ -10,6 +10,7 @@ import type {
   ProductCreateInput,
   ProductUpdateInput,
 } from "../../shared/schemas/product";
+import { FIRST_TENANT_ID } from "../../shared/tenant";
 import type { Actor, ProductView } from "../../shared/types";
 import { type Db, schema } from "../db/client";
 import { isForeignKeyError, isUniqueConstraintError } from "../db/errors";
@@ -214,8 +215,10 @@ export async function createProduct(
       active: true,
       createdAt: ctx.now,
       updatedAt: ctx.now,
+      // Sementara (multi-tenant task 2.4), diganti resolveWriteTenant di task 9.
+      tenantId: FIRST_TENANT_ID,
     }),
-    auditStatement(ctx, "product", id, "create", {
+    auditStatement(ctx, FIRST_TENANT_ID, "product", id, "create", {
       after: { name: input.name, color: input.color, active: true },
     }),
   ]);
@@ -269,7 +272,10 @@ export async function updateProduct(
   updates.updatedAt = ctx.now;
   await writeProducts(ctx.db, [
     ctx.db.update(products).set(updates).where(eq(products.id, id)),
-    auditStatement(ctx, "product", id, "update", { before, after }),
+    auditStatement(ctx, current.tenantId, "product", id, "update", {
+      before,
+      after,
+    }),
   ]);
   return toView(await loadRow(ctx.db, id));
 }
@@ -290,7 +296,7 @@ export async function deleteProduct(
   try {
     await ctx.db.batch([
       ctx.db.delete(products).where(eq(products.id, id)),
-      auditStatement(ctx, "product", id, "delete", {
+      auditStatement(ctx, current.tenantId, "product", id, "delete", {
         snapshot: toView(current),
       }),
     ]);

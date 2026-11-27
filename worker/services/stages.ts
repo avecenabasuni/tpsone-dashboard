@@ -71,7 +71,7 @@ export async function addStage(
   projectId: string,
   input: StageCreateInput,
 ): Promise<ProjectDetailView> {
-  await loadEditableProject(ctx, projectId);
+  const project = await loadEditableProject(ctx, projectId);
 
   const date = input.date ?? todayJakarta(ctx.now);
   assertNotFuture(date, ctx.now);
@@ -111,9 +111,10 @@ export async function addStage(
         date,
         createdBy: ctx.actor.personnelId,
         createdAt: ctx.now,
+        tenantId: project.tenantId,
       }),
       projectCacheStatement(ctx, projectId),
-      auditStatement(ctx, AUDIT_ENTITY, id, "create", {
+      auditStatement(ctx, project.tenantId, AUDIT_ENTITY, id, "create", {
         project_id: projectId,
         stage: input.stage,
         date,
@@ -142,7 +143,7 @@ export async function updateStageDate(
   stageId: string,
   input: StageDateUpdateInput,
 ): Promise<ProjectDetailView> {
-  await loadEditableProject(ctx, projectId);
+  const project = await loadEditableProject(ctx, projectId);
 
   const existing = await loadProjectStages(ctx.db, projectId);
   const target = findStage(existing, stageId);
@@ -164,7 +165,7 @@ export async function updateStageDate(
       .set({ date: input.date })
       .where(eq(projectStages.id, stageId)),
     projectCacheStatement(ctx, projectId),
-    auditStatement(ctx, AUDIT_ENTITY, stageId, "update", {
+    auditStatement(ctx, project.tenantId, AUDIT_ENTITY, stageId, "update", {
       before: { date: target.date },
       after: { date: input.date },
     }),
@@ -182,7 +183,7 @@ export async function deleteStage(
   projectId: string,
   stageId: string,
 ): Promise<ProjectDetailView> {
-  await loadEditableProject(ctx, projectId);
+  const project = await loadEditableProject(ctx, projectId);
 
   const existing = await loadProjectStages(ctx.db, projectId);
   const target = findStage(existing, stageId);
@@ -190,7 +191,7 @@ export async function deleteStage(
   const statements: Statements = [
     ctx.db.delete(projectStages).where(eq(projectStages.id, stageId)),
     projectCacheStatement(ctx, projectId),
-    auditStatement(ctx, AUDIT_ENTITY, stageId, "delete", {
+    auditStatement(ctx, project.tenantId, AUDIT_ENTITY, stageId, "delete", {
       snapshot: {
         project_id: projectId,
         stage: target.stage,

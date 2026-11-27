@@ -39,6 +39,7 @@ import {
   type ProjectUpdateInput,
 } from "../../shared/schemas/project";
 import { stageOf } from "../../shared/stages";
+import { FIRST_TENANT_ID } from "../../shared/tenant";
 import type {
   Actor,
   PersonnelProduct,
@@ -464,9 +465,18 @@ async function assertProductsHeldByOwner(
 }
 
 /** Insert relasi produk, dipecah supaya tiap query di bawah 100 parameter. */
-function insertProductLinks(db: Db, projectId: string, productIds: string[]) {
-  const rows = productIds.map((productId) => ({ projectId, productId }));
-  return chunkRows(rows, 2).map((chunk) =>
+function insertProductLinks(
+  db: Db,
+  projectId: string,
+  tenantId: string,
+  productIds: string[],
+) {
+  const rows = productIds.map((productId) => ({
+    projectId,
+    productId,
+    tenantId,
+  }));
+  return chunkRows(rows, 3).map((chunk) =>
     db.insert(projectProducts).values(chunk),
   );
 }
@@ -521,13 +531,15 @@ export async function createProject(
     createdAt: ctx.now,
     updatedAt: ctx.now,
     deletedAt: null,
+    // Sementara (multi-tenant task 2.4), diganti resolveWriteTenant di task 7.
+    tenantId: FIRST_TENANT_ID,
   };
 
   const createStatements: Statements = [
     ctx.db.insert(projects).values(row),
-    ...insertProductLinks(ctx.db, id, input.product_ids),
-    ...stageSyncStatements(ctx, id, [], input.stage_keys),
-    auditStatement(ctx, "project", id, "create", {
+    ...insertProductLinks(ctx.db, id, row.tenantId, input.product_ids),
+    ...stageSyncStatements(ctx, id, row.tenantId, [], input.stage_keys),
+    auditStatement(ctx, row.tenantId, "project", id, "create", {
       after: {
         customer_id: row.customerId,
         owner_id: row.ownerId,
@@ -677,6 +689,7 @@ export async function updateProject(
     stageStatements = stageSyncStatements(
       ctx,
       id,
+      current.tenantId,
       existingStages,
       patch.stage_keys,
     );
@@ -707,7 +720,7 @@ export async function updateProject(
         .update(projects)
         .set({ ...next, updatedAt: ctx.now })
         .where(eq(projects.id, id)),
-      auditStatement(ctx, "project", id, "update", changes),
+      auditStatement(ctx, current.tenantId, "project", id, "update", changes),
     );
   }
   for (const chunk of chunkRows(removed, 2)) {
@@ -722,7 +735,7 @@ export async function updateProject(
         ),
     );
   }
-  statements.push(...insertProductLinks(ctx.db, id, added));
+  statements.push(...insertProductLinks(ctx.db, id, current.tenantId, added));
   statements.push(...stageStatements);
   try {
     await ctx.db.batch(statements as Statements);
@@ -750,7 +763,9 @@ export async function deleteProject(
       .update(projects)
       .set({ deletedAt: ctx.now })
       .where(eq(projects.id, id)),
-    auditStatement(ctx, "project", id, "delete", { snapshot }),
+    auditStatement(ctx, current.tenantId, "project", id, "delete", {
+      snapshot,
+    }),
   ]);
   return { id };
 }

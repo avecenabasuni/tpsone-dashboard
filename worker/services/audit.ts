@@ -12,6 +12,9 @@ import type { ServiceCtx } from "./context";
 export type AuditAction = "create" | "update" | "delete" | "merge";
 
 /**
+ * @param tenantId Tenant terkait entri ini (Tenant data untuk Data_Per_Tenant),
+ *   atau `null` untuk perubahan global. Wajib diisi supaya setiap pemanggil
+ *   memutuskan Tenant audit-nya (MT-7).
  * @param entity nama entitas, misalnya `personnel` atau `product`.
  * @param entityId id entitas yang berubah.
  * @param changes ringkasan perubahan (snapshot atau diff before/after). Jangan
@@ -23,6 +26,7 @@ export type AuditAction = "create" | "update" | "delete" | "merge";
  */
 export function auditStatement(
   ctx: ServiceCtx,
+  tenantId: string | null,
   entity: string,
   entityId: string,
   action: AuditAction,
@@ -31,7 +35,9 @@ export function auditStatement(
 ) {
   return ctx.db
     .insert(schema.auditLog)
-    .values(auditValues(ctx, entity, entityId, action, changes, computed));
+    .values(
+      auditValues(ctx, tenantId, entity, entityId, action, changes, computed),
+    );
 }
 
 /**
@@ -42,13 +48,14 @@ export function auditStatement(
  */
 export function guardedAuditStatement(
   ctx: ServiceCtx,
+  tenantId: string | null,
   entity: string,
   entityId: string,
   action: AuditAction,
   changes: Record<string, unknown>,
   guard: SQL,
 ) {
-  const values = auditValues(ctx, entity, entityId, action, changes);
+  const values = auditValues(ctx, tenantId, entity, entityId, action, changes);
   // Insert-select mengirim semua kolom tabel sesuai urutan definisinya, jadi
   // nilai di SELECT disusun dari `getTableColumns`, bukan urutan tulisan tangan.
   const columns = Object.keys(getTableColumns(schema.auditLog)) as Array<
@@ -64,6 +71,7 @@ export function guardedAuditStatement(
 
 function auditValues(
   ctx: ServiceCtx,
+  tenantId: string | null,
   entity: string,
   entityId: string,
   action: AuditAction,
@@ -88,5 +96,6 @@ function auditValues(
     action,
     changesJson,
     at: ctx.now,
+    tenantId,
   };
 }

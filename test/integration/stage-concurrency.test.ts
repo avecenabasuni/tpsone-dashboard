@@ -13,6 +13,7 @@ import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { StageCreateInput } from "../../shared/schemas/stage";
+import { FIRST_TENANT_ID } from "../../shared/tenant";
 import { getDb, schema } from "../../worker/db/client";
 import { isUniqueConstraintError } from "../../worker/db/errors";
 import { AppError } from "../../worker/errors";
@@ -104,6 +105,7 @@ describe("stage yang ditulis bersamaan", () => {
         date: jakartaOffset(0),
         createdBy: staff.actor.personnelId,
         createdAt: Date.now(),
+        tenantId: FIRST_TENANT_ID,
       })
       .then(
         () => null,

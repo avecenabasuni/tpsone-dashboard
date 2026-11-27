@@ -51,6 +51,76 @@ export const personnel = sqliteTable("personnel", {
 export type Personnel = typeof personnel.$inferSelect;
 export type NewPersonnel = typeof personnel.$inferInsert;
 
+/**
+ * Tenant (tim) pemilik Data_Per_Tenant. Tenant_Pertama `tnt_tps1` ("TPS 1")
+ * dibuat migrasi 0018 dan menampung semua data sebelum multi-tenant.
+ */
+export const tenants = sqliteTable(
+  "tenants",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    status: text("status", { enum: ["active", "archived"] })
+      .notNull()
+      .default("active"),
+    archivedAt: integer("archived_at"),
+    /** Kosong untuk Tenant hasil migrasi. */
+    createdBy: text("created_by").references(() => personnel.id),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("tenants_name_lower_uq").on(sql`lower(${table.name})`),
+  ],
+);
+
+export type Tenant = typeof tenants.$inferSelect;
+
+/**
+ * Keanggotaan personnel di Tenant. Tidak pernah dihapus, kecuali saat Tenant
+ * dihapus permanen. `isTenantAdmin` selalu false jika `active` false.
+ * `updatedAt` naik monoton per personnel (`membershipStamp`), dipakai untuk
+ * menentukan Keanggotaan_Terakhir.
+ */
+export const tenantMembers = sqliteTable(
+  "tenant_members",
+  {
+    tenantId: text("tenant_id")
+      .notNull()
+      .references(() => tenants.id),
+    personnelId: text("personnel_id")
+      .notNull()
+      .references(() => personnel.id),
+    isTenantAdmin: integer("is_tenant_admin", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    active: integer("active", { mode: "boolean" }).notNull().default(true),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.tenantId, table.personnelId] }),
+    index("tenant_members_personnel_idx").on(table.personnelId, table.active),
+    index("tenant_members_tenant_active_idx").on(table.tenantId, table.active),
+  ],
+);
+
+export type TenantMember = typeof tenantMembers.$inferSelect;
+
+/** Pilihan_Tenant terakhir per personnel. Preferensi tampilan, tanpa audit. */
+export const personnelTenantSelections = sqliteTable(
+  "personnel_tenant_selections",
+  {
+    personnelId: text("personnel_id")
+      .notNull()
+      .references(() => personnel.id),
+    tenantId: text("tenant_id")
+      .notNull()
+      .references(() => tenants.id),
+  },
+  (table) => [primaryKey({ columns: [table.personnelId, table.tenantId] })],
+);
+
 /** Divisi penjualan (ERI, CI, FSI, ISD, CME). `name` sama dengan `code` di seed. */
 export const salesDivisions = sqliteTable("sales_divisions", {
   id: text("id").primaryKey(),
@@ -64,7 +134,7 @@ export const products = sqliteTable(
   "products",
   {
     id: text("id").primaryKey(),
-    name: text("name").notNull().unique(),
+    name: text("name").notNull(),
     color: text("color").notNull().default("#64748b"),
     active: integer("active", { mode: "boolean" }).notNull().default(true),
     createdAt: integer("created_at")
@@ -73,9 +143,17 @@ export const products = sqliteTable(
     updatedAt: integer("updated_at")
       .notNull()
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
+    /** Lihat catatan `tenant_id` di migrasi 0018 (nullable di DB, wajib di Drizzle). */
+    tenantId: text("tenant_id")
+      .notNull()
+      .references(() => tenants.id),
   },
   (table) => [
-    uniqueIndex("products_name_lower_uq").on(sql`lower(${table.name})`),
+    // Nama produk unik per Tenant tanpa beda huruf besar/kecil (Req 6.2, 6.3).
+    uniqueIndex("products_tenant_name_lower_uq").on(
+      table.tenantId,
+      sql`lower(${table.name})`,
+    ),
   ],
 );
 
@@ -92,8 +170,17 @@ export const personnelProducts = sqliteTable(
     assignedAt: integer("assigned_at")
       .notNull()
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
+    tenantId: text("tenant_id")
+      .notNull()
+      .references(() => tenants.id),
   },
-  (table) => [primaryKey({ columns: [table.personnelId, table.productId] })],
+  (table) => [
+    primaryKey({ columns: [table.personnelId, table.productId] }),
+    index("personnel_products_tenant_idx").on(
+      table.tenantId,
+      table.personnelId,
+    ),
+  ],
 );
 
 /**
@@ -115,8 +202,16 @@ export const auditLog = sqliteTable(
     }).notNull(),
     changesJson: text("changes_json").notNull(),
     at: integer("at").notNull(),
+    /**
+     * Tenant terkait entri ini, NULL untuk perubahan global. Sengaja tanpa FK
+     * supaya entri penghapusan Tenant tetap bisa menyebut ID yang sudah hilang.
+     */
+    tenantId: text("tenant_id"),
   },
-  (table) => [index("audit_log_entity_idx").on(table.entity, table.entityId)],
+  (table) => [
+    index("audit_log_entity_idx").on(table.entity, table.entityId),
+    index("audit_log_tenant_at_idx").on(table.tenantId, table.at),
+  ],
 );
 
 /**
@@ -215,11 +310,19 @@ export const projects = sqliteTable(
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
     deletedAt: integer("deleted_at"),
+    tenantId: text("tenant_id")
+      .notNull()
+      .references(() => tenants.id),
   },
   (table) => [
     index("projects_owner_idx").on(table.ownerId),
     index("projects_customer_idx").on(table.customerId),
     index("projects_closed_deleted_idx").on(table.isClosed, table.deletedAt),
+    index("projects_tenant_idx").on(
+      table.tenantId,
+      table.isClosed,
+      table.deletedAt,
+    ),
   ],
 );
 
@@ -233,11 +336,15 @@ export const projectProducts = sqliteTable(
     productId: text("product_id")
       .notNull()
       .references(() => products.id),
+    tenantId: text("tenant_id")
+      .notNull()
+      .references(() => tenants.id),
   },
   (table) => [
     primaryKey({ columns: [table.projectId, table.productId] }),
     // Dipakai filter produk di Funnel dan pengecekan produk terpakai.
     index("project_products_product_idx").on(table.productId),
+    index("project_products_tenant_idx").on(table.tenantId),
   ],
 );
 
@@ -262,6 +369,9 @@ export const projectStages = sqliteTable(
       .notNull()
       .references(() => personnel.id),
     createdAt: integer("created_at").notNull(),
+    tenantId: text("tenant_id")
+      .notNull()
+      .references(() => tenants.id),
   },
   (table) => [
     uniqueIndex("project_stages_project_stage_uq").on(
@@ -275,6 +385,11 @@ export const projectStages = sqliteTable(
       .where(sql`stage IN ('close_won', 'close_lost')`),
     index("project_stages_project_idx").on(table.projectId),
     index("project_stages_stage_date_idx").on(table.stage, table.date),
+    index("project_stages_tenant_idx").on(
+      table.tenantId,
+      table.stage,
+      table.date,
+    ),
   ],
 );
 
@@ -325,10 +440,14 @@ export const activities = sqliteTable(
       .references(() => personnel.id),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
+    tenantId: text("tenant_id")
+      .notNull()
+      .references(() => tenants.id),
   },
   (table) => [
     index("activities_personnel_date_idx").on(table.personnelId, table.date),
     index("activities_project_date_idx").on(table.projectId, table.date),
+    index("activities_tenant_date_idx").on(table.tenantId, table.date),
   ],
 );
 
@@ -362,10 +481,14 @@ export const evidence = sqliteTable(
       .notNull()
       .references(() => personnel.id),
     createdAt: integer("created_at").notNull(),
+    tenantId: text("tenant_id")
+      .notNull()
+      .references(() => tenants.id),
   },
   (table) => [
     index("evidence_activity_idx").on(table.activityId),
     index("evidence_project_idx").on(table.projectId),
+    index("evidence_tenant_idx").on(table.tenantId),
   ],
 );
 
@@ -499,6 +622,8 @@ export const suggestions = sqliteTable(
     statusUpdatedBy: text("status_updated_by").references(() => personnel.id),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
+    /** Snapshot JSON `[{ id, name }]` Pilihan_Tenant pengirim saat mengirim. */
+    senderTenantsJson: text("sender_tenants_json"),
   },
   (table) => [
     index("suggestions_status_created_idx").on(table.status, table.createdAt),

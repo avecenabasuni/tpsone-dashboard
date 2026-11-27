@@ -265,7 +265,7 @@ export async function createCertification(
       createdAt: ctx.now,
       updatedAt: ctx.now,
     }),
-    auditStatement(ctx, AUDIT_ENTITY, id, "create", {
+    auditStatement(ctx, null, AUDIT_ENTITY, id, "create", {
       after: {
         personnel_id: personnelId,
         issuer: input.issuer,
@@ -355,7 +355,7 @@ export async function updateCertification(
       .update(certifications)
       .set({ ...values, updatedAt: ctx.now })
       .where(eq(certifications.id, id)),
-    auditStatement(ctx, AUDIT_ENTITY, id, "update", { before, after }),
+    auditStatement(ctx, null, AUDIT_ENTITY, id, "update", { before, after }),
   ]);
   return getCertificationView(ctx, id);
 }
@@ -375,7 +375,7 @@ export async function deleteCertification(
   const snapshot = await getCertificationView(ctx, id);
   await ctx.db.batch([
     ctx.db.delete(certifications).where(eq(certifications.id, id)),
-    auditStatement(ctx, AUDIT_ENTITY, id, "delete", { snapshot }),
+    auditStatement(ctx, null, AUDIT_ENTITY, id, "delete", { snapshot }),
   ]);
   return { id };
 }

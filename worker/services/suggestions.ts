@@ -97,7 +97,7 @@ export async function createSuggestion(
       createdAt: ctx.now,
       updatedAt: ctx.now,
     }),
-    auditStatement(ctx, AUDIT_ENTITY, id, "create", {
+    auditStatement(ctx, null, AUDIT_ENTITY, id, "create", {
       after: { title: input.title, status: "new" },
     }),
   ]);
@@ -152,7 +152,7 @@ export async function updateSuggestionStatus(
           updatedAt: ctx.now,
         })
         .where(eq(suggestions.id, id)),
-      auditStatement(ctx, AUDIT_ENTITY, id, "update", {
+      auditStatement(ctx, null, AUDIT_ENTITY, id, "update", {
         before: {
           status: current.status,
           implemented_version: current.implementedVersion,

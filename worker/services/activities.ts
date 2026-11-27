@@ -20,6 +20,7 @@ import {
   type ActivityListQuery,
   type ActivityUpdateInput,
 } from "../../shared/schemas/activity";
+import { FIRST_TENANT_ID } from "../../shared/tenant";
 import type { ActivityView, EvidenceView } from "../../shared/types";
 import { chunkRows } from "../db/bulk";
 import { type Db, schema } from "../db/client";
@@ -215,6 +216,8 @@ export async function createActivity(
       createdBy: ctx.actor.personnelId,
       createdAt: ctx.now,
       updatedAt: ctx.now,
+      // Sementara (multi-tenant task 2.4), diganti resolveWriteTenant di task 8.
+      tenantId: FIRST_TENANT_ID,
     }),
     ...links.map((url) =>
       ctx.db.insert(evidence).values({
@@ -224,9 +227,10 @@ export async function createActivity(
         url,
         createdBy: ctx.actor.personnelId,
         createdAt: ctx.now,
+        tenantId: FIRST_TENANT_ID,
       }),
     ),
-    auditStatement(ctx, AUDIT_ENTITY, id, "create", {
+    auditStatement(ctx, FIRST_TENANT_ID, AUDIT_ENTITY, id, "create", {
       after: {
         personnel_id: personnelId,
         type_id: input.type_id,
@@ -286,7 +290,10 @@ export async function updateActivity(
       .update(activities)
       .set({ ...next, updatedAt: ctx.now })
       .where(eq(activities.id, id)),
-    auditStatement(ctx, AUDIT_ENTITY, id, "update", { before, after }),
+    auditStatement(ctx, current.tenantId, AUDIT_ENTITY, id, "update", {
+      before,
+      after,
+    }),
   ];
   await ctx.db.batch(statements);
   return getActivityView(ctx, id);
@@ -308,7 +315,9 @@ export async function deleteActivity(
   await ctx.db.batch([
     ctx.db.delete(evidence).where(eq(evidence.activityId, id)),
     ctx.db.delete(activities).where(eq(activities.id, id)),
-    auditStatement(ctx, AUDIT_ENTITY, id, "delete", { snapshot }),
+    auditStatement(ctx, current.tenantId, AUDIT_ENTITY, id, "delete", {
+      snapshot,
+    }),
   ]);
   return { id };
 }

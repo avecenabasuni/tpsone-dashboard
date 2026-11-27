@@ -15,6 +15,10 @@ export default defineConfig({
       return {
         wrangler: { configPath: "./wrangler.jsonc" },
         miniflare: {
+          // D1 kedua khusus test migrasi 0018 (`test/integration/migration-0018.test.ts`).
+          // Setup global hanya memigrasi `DB`, jadi database ini mulai kosong.
+          // Binding `DB` dari wrangler.jsonc tetap ada (opsi digabung).
+          d1Databases: { MIGRATION_TEST_DB: "migration-test-db" },
           // Binding di sini menimpa `vars` wrangler dan `.dev.vars`, jadi test
           // tidak pernah membaca secret asli. Semua nilai di bawah adalah
           // string dummy khusus test.

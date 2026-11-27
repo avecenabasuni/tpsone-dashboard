@@ -124,12 +124,17 @@ describe("POST /api/products", () => {
   });
 
   it("indeks unik lower(name) di DB menolak nama yang hanya beda huruf besar-kecil", async () => {
-    await env.DB.prepare("INSERT INTO products (id, name) VALUES (?, ?)")
+    // Sejak multi-tenant, indeks unik per Tenant (`tenant_id`, lower(name)).
+    await env.DB.prepare(
+      "INSERT INTO products (id, name, tenant_id) VALUES (?, ?, 'tnt_tps1')",
+    )
       .bind("prd_fortinet_a", "Fortinet")
       .run();
 
     await expect(
-      env.DB.prepare("INSERT INTO products (id, name) VALUES (?, ?)")
+      env.DB.prepare(
+        "INSERT INTO products (id, name, tenant_id) VALUES (?, ?, 'tnt_tps1')",
+      )
         .bind("prd_fortinet_b", "fortinet")
         .run(),
     ).rejects.toThrow(/UNIQUE constraint failed/);
