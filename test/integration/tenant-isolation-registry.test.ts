@@ -1,0 +1,367 @@
+// Penjaga kelengkapan suite anti bocor (Req 3.9, design.md multi-tenant
+// "Suite anti bocor"). Setiap fungsi yang di-export modul per Tenant wajib
+// punya kasus isolasi di `tenant-isolation.test.ts`, atau masuk daftar
+// pengecualian bertulis alasan. Fungsi baru yang lupa diuji membuat test ini
+// gagal.
+/// <reference types="vite/client" />
+import { describe, expect, it } from "vitest";
+import * as aiDbTools from "../../worker/ai/tools/db";
+import * as aiGoogleTools from "../../worker/ai/tools/google";
+import * as aiWriteTools from "../../worker/ai/tools/write";
+import * as activities from "../../worker/services/activities";
+import * as certifications from "../../worker/services/certifications";
+import * as customers from "../../worker/services/customers";
+import * as personnel from "../../worker/services/personnel";
+import * as products from "../../worker/services/products";
+import * as projects from "../../worker/services/projects";
+import * as recentChanges from "../../worker/services/recent-changes";
+import * as reportAggregate from "../../worker/services/report-aggregate";
+import * as reports from "../../worker/services/reports";
+import * as salesPeople from "../../worker/services/sales-people";
+import * as stageRules from "../../worker/services/stage-rules";
+import * as stages from "../../worker/services/stages";
+import * as suggestions from "../../worker/services/suggestions";
+import * as team from "../../worker/services/team";
+
+const isolationSource = Object.values(
+  import.meta.glob<string>("./tenant-isolation.test.ts", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }),
+)[0];
+
+/**
+ * `case`: judul `describe` di tenant-isolation.test.ts yang memuat kasusnya,
+ * ditambah penanda (rute, nama fungsi, atau nama tool) yang harus muncul di
+ * file itu. `except`: alasan fungsi tidak butuh kasus isolasi sendiri.
+ */
+type Entry = { case: string; marker: string } | { except: string };
+
+const REGISTRY: Record<
+  string,
+  { module: Record<string, unknown>; entries: Record<string, Entry> }
+> = {
+  "services/projects.ts": {
+    module: projects,
+    entries: {
+      listProjects: { case: "Anti bocor: projects.ts", marker: '"/projects"' },
+      getProject: {
+        case: "Anti bocor: projects.ts",
+        marker: "detail project B dibalas 404",
+      },
+      createProject: {
+        case: "Anti bocor: projects.ts",
+        marker: 'api("POST", "/projects"',
+      },
+      updateProject: {
+        case: "Anti bocor: projects.ts",
+        marker: "update project A ke owner atau produk B",
+      },
+      deleteProject: {
+        case: "Anti bocor: projects.ts",
+        marker: "dan project B dibalas 404",
+      },
+      loadActiveProject: {
+        except:
+          "Helper by-id dalam scope; dipakai updateProject, deleteProject, dan stages.ts yang diuji 404 untuk project B.",
+      },
+      loadProjectStages: {
+        except:
+          "Hanya dipanggil sesudah project dimuat lewat scope (getProject, updateProject, stages.ts).",
+      },
+    },
+  },
+  "services/stages.ts": {
+    module: stages,
+    entries: {
+      // Satu kasus memanggil POST, PATCH, dan DELETE stage project B, lalu
+      // PATCH dan DELETE stage B lewat URL project A (crossEdit, crossDelete).
+      addStage: {
+        case: "Anti bocor: stages.ts",
+        marker: "stage project B dibalas 404",
+      },
+      updateStageDate: {
+        case: "Anti bocor: stages.ts",
+        marker: "const crossEdit",
+      },
+      deleteStage: {
+        case: "Anti bocor: stages.ts",
+        marker: "const crossDelete",
+      },
+    },
+  },
+  "services/stage-rules.ts": {
+    module: stageRules,
+    entries: {
+      assertCloseIsLast: { except: "Fungsi murni aturan stage, tanpa DB." },
+      toStageConflict: { except: "Pemetaan error, tanpa DB." },
+      projectCacheStatement: {
+        except:
+          "Pembuat statement dengan tenantId dari project yang sudah dimuat lewat scope (dipakai stages.ts dan projects.ts).",
+      },
+      stageSyncStatements: {
+        except:
+          "Pembuat statement dengan tenantId dari project yang sudah dimuat lewat scope (dipakai createProject dan updateProject).",
+      },
+    },
+  },
+  "services/activities.ts": {
+    module: activities,
+    entries: {
+      listActivities: {
+        case: "Anti bocor: activities.ts",
+        marker: '"/activities"',
+      },
+      createActivity: {
+        case: "Anti bocor: activities.ts",
+        marker: "create dengan tenant_id atau personnel milik B",
+      },
+      updateActivity: {
+        case: "Anti bocor: activities.ts",
+        marker: "update dan delete aktivitas B",
+      },
+      deleteActivity: {
+        case: "Anti bocor: activities.ts",
+        marker: "update dan delete aktivitas B",
+      },
+    },
+  },
+  "services/products.ts": {
+    module: products,
+    entries: {
+      listProducts: {
+        case: "Anti bocor: products.ts",
+        marker: "?tenant_id=B dibalas 404",
+      },
+      createProduct: {
+        case: "Anti bocor: products.ts",
+        marker: "create dengan tenant_id B",
+      },
+      updateProduct: {
+        case: "Anti bocor: products.ts",
+        marker: "update dan delete produk B",
+      },
+      deleteProduct: {
+        case: "Anti bocor: products.ts",
+        marker: "update dan delete produk B",
+      },
+      isProductInUse: {
+        except:
+          "Cek pemakaian global (penugasan, project, sertifikasi; Req 6.7), hanya dipanggil sesudah produk dimuat lewat scope.",
+      },
+    },
+  },
+  "services/personnel.ts": {
+    module: personnel,
+    entries: {
+      listPersonnel: {
+        case: "Anti bocor: personnel.ts",
+        marker: "?tenant_id=B dibalas 404",
+      },
+      setPersonnelProducts: {
+        case: "Anti bocor: personnel.ts",
+        marker: "setPersonnelProducts dengan tenant_id B",
+      },
+      createPersonnel: {
+        case: "Anti bocor: personnel.ts",
+        marker: "createPersonnel dengan produk B",
+      },
+      updatePersonnel: {
+        except:
+          "Personnel bersifat global dan hanya diubah Admin_Global (profil, role, resign); keanggotaan TPS 1 otomatis diuji di tenant-first-membership.test.ts.",
+      },
+    },
+  },
+  "services/team.ts": {
+    module: team,
+    entries: {
+      loadTeam: { case: "Anti bocor: team.ts", marker: "loadTeam(" },
+    },
+  },
+  "services/certifications.ts": {
+    module: certifications,
+    entries: {
+      listCertifications: {
+        case: "Anti bocor: certifications.ts",
+        marker: '"/certifications"',
+      },
+      listExpiringCertifications: {
+        case: "Anti bocor: certifications.ts",
+        marker: "listExpiringCertifications(",
+      },
+      listIssuers: {
+        case: "Anti bocor: certifications.ts",
+        marker: '"/certifications/issuers"',
+      },
+      createCertification: {
+        case: "Anti bocor: certifications.ts",
+        marker: "create untuk staff B atau dengan produk B",
+      },
+      updateCertification: {
+        case: "Anti bocor: certifications.ts",
+        marker: "ubah dan hapus sertifikasi B",
+      },
+      deleteCertification: {
+        case: "Anti bocor: certifications.ts",
+        marker: "ubah dan hapus sertifikasi B",
+      },
+    },
+  },
+  "services/reports.ts": {
+    module: reports,
+    entries: {
+      reportSummary: {
+        case: "Anti bocor: reports.ts",
+        marker: "ALL dan bulan sama dengan dataset A saja",
+      },
+    },
+  },
+  "services/report-aggregate.ts": {
+    module: reportAggregate,
+    entries: {
+      aggregateReport: {
+        except:
+          "Fungsi murni tanpa DB; datanya sudah difilter reportSummary yang diuji di reports.ts.",
+      },
+    },
+  },
+  "services/recent-changes.ts": {
+    module: recentChanges,
+    entries: {
+      summarizeRecentChanges: {
+        case: "Anti bocor: recent-changes.ts",
+        marker: "summarizeRecentChanges(",
+      },
+    },
+  },
+  "services/customers.ts": {
+    module: customers,
+    entries: {
+      searchCustomers: {
+        except:
+          "Data_Bersama: pencarian global di semua Tenant (Req 5.1, 5.2), tanpa hitungan relasi.",
+      },
+      findOrCreateCustomer: {
+        except: "Data_Bersama: find-or-create global (Req 5.2).",
+      },
+      loadCustomer: {
+        except: "Data_Bersama: muat customer global by-id.",
+      },
+      toCustomerView: { except: "Pemetaan view murni, tanpa DB." },
+      renameCustomer: {
+        case: "Anti bocor: customers.ts dan sales-people.ts",
+        marker: "rename dan merge oleh non Admin_Global",
+      },
+      mergeCustomer: {
+        case: "Anti bocor: customers.ts dan sales-people.ts",
+        marker: "merge customer dan sales dengan project di 2 Tenant",
+      },
+    },
+  },
+  "services/sales-people.ts": {
+    module: salesPeople,
+    entries: {
+      searchSalesPeople: {
+        except:
+          "Data_Bersama: pencarian global di semua Tenant (Req 5.1, 5.2), tanpa hitungan relasi.",
+      },
+      findOrCreateSalesPerson: {
+        except: "Data_Bersama: find-or-create global (Req 5.2).",
+      },
+      loadSalesPerson: {
+        except: "Data_Bersama: muat sales global by-id.",
+      },
+      renameSalesPerson: {
+        case: "Anti bocor: customers.ts dan sales-people.ts",
+        marker: "rename dan merge oleh non Admin_Global",
+      },
+      mergeSalesPerson: {
+        case: "Anti bocor: customers.ts dan sales-people.ts",
+        marker: "merge customer dan sales dengan project di 2 Tenant",
+      },
+    },
+  },
+  "services/suggestions.ts": {
+    module: suggestions,
+    entries: {
+      listSuggestions: {
+        case: "Anti bocor: suggestions.ts",
+        marker: "daftar dan ubah status saran oleh non admin",
+      },
+      updateSuggestionStatus: {
+        case: "Anti bocor: suggestions.ts",
+        marker: "daftar dan ubah status saran oleh non admin",
+      },
+      createSuggestion: {
+        case: "Anti bocor: suggestions.ts",
+        marker: "snapshot berisi Pilihan_Tenant pengirim",
+      },
+      listImplementedSuggestions: {
+        except:
+          "Daftar saran yang sudah diterapkan untuk changelog, global untuk semua user dan tanpa Data_Per_Tenant.",
+      },
+    },
+  },
+  "ai/tools/db.ts": {
+    module: aiDbTools,
+    entries: {
+      createDbTools: {
+        case: "Anti bocor: ai/tools/db.ts",
+        marker: "search_projects",
+      },
+    },
+  },
+  "ai/tools/write.ts": {
+    module: aiWriteTools,
+    entries: {
+      createWriteTools: {
+        case: "Anti bocor: ai/tools/write.ts",
+        marker: "add_stage ke project B setelah approval",
+      },
+    },
+  },
+  "ai/tools/google.ts": {
+    module: aiGoogleTools,
+    entries: {
+      createGoogleTools: {
+        case: "Anti bocor: ai/tools/google.ts",
+        marker: "list_events dan search_email dengan person_email staff B",
+      },
+    },
+  },
+};
+
+describe("registry isolasi", () => {
+  it("membaca isi tenant-isolation.test.ts", () => {
+    expect(isolationSource).toBeTypeOf("string");
+    expect(isolationSource?.length ?? 0).toBeGreaterThan(1000);
+  });
+
+  for (const [name, { module, entries }] of Object.entries(REGISTRY)) {
+    it(`${name}: setiap fungsi yang di-export punya kasus isolasi atau pengecualian`, () => {
+      const exported = Object.entries(module)
+        .filter(([, value]) => typeof value === "function")
+        .map(([key]) => key)
+        .sort();
+      expect(exported.length).toBeGreaterThan(0);
+      const missing = exported.filter((fn) => !(fn in entries));
+      expect(missing, `${name} belum terdaftar`).toEqual([]);
+      const stale = Object.keys(entries).filter((fn) => !exported.includes(fn));
+      expect(stale, `${name} terdaftar tapi tidak di-export`).toEqual([]);
+
+      for (const [fn, entry] of Object.entries(entries)) {
+        if ("except" in entry) {
+          expect(entry.except.length, `${name} ${fn}`).toBeGreaterThan(10);
+          continue;
+        }
+        expect(isolationSource, `${name} ${fn}: describe`).toContain(
+          `describe("${entry.case}"`,
+        );
+        expect(isolationSource, `${name} ${fn}: penanda`).toContain(
+          entry.marker,
+        );
+      }
+    });
+  }
+});

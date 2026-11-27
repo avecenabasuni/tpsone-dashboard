@@ -298,31 +298,31 @@ Catatan eksekusi:
     - Lulus `npx vitest run test/unit/ai-prompt-tenant.test.ts`, `npx vitest run test/unit/google-scope-tenant.test.ts`, dan `npx vitest run test/property/ai-tenant.property.test.ts`.
     - **Validates: Requirements 12.7, 12.8**
 
-- [ ] 16. Properti isolasi lintas service dan penjaga kelengkapan
+- [x] 16. Properti isolasi lintas service dan penjaga kelengkapan
   - **Objective:** isolasi dan konsistensi Tenant terbukti dengan dataset acak, dan service baru yang lupa diuji membuat test gagal.
   - **Demo:** suite properti isolasi lulus dengan 20 iterasi.
-  - [ ] 16.1 Tulis property test baca hanya Tenant terpilih
+  - [x] 16.1 Tulis property test baca hanya Tenant terpilih
     - **Property 4: Baca hanya mengembalikan Tenant terpilih**
     - `test/property/tenant-isolation.property.test.ts`, `numRuns: d1Runs()`, dataset 2 sampai 3 Tenant dengan ID unik per iterasi.
     - **Validates: Requirements 3.2, 3.7, 4.1, 7.4, 9.8, 10.1, 12.1**
-  - [ ] 16.2 Tulis property test akses by-id di luar pilihan
+  - [x] 16.2 Tulis property test akses by-id di luar pilihan
     - **Property 5: Akses by-id di luar pilihan adalah 404 tanpa perubahan**
     - Tambahkan ke `test/property/tenant-isolation.property.test.ts`.
     - **Validates: Requirements 3.3, 8.4, 12.3, 16.3**
-  - [ ] 16.3 Tulis property test konsistensi Tenant data dan relasi
+  - [x] 16.3 Tulis property test konsistensi Tenant data dan relasi
     - **Property 6: Konsistensi Tenant pada data dan relasinya**
     - Tambahkan ke `test/property/tenant-isolation.property.test.ts`.
     - **Validates: Requirements 3.1, 3.5, 6.1, 7.7, 7.8**
-  - [ ] 16.4 Tulis property test tautan dan pemilik dari Tenant yang sama
+  - [x] 16.4 Tulis property test tautan dan pemilik dari Tenant yang sama
     - **Property 7: Tautan dan pemilik harus dari Tenant yang sama dan aktif**
     - Tambahkan ke `test/property/tenant-isolation.property.test.ts`. Status keanggotaan diatur lewat helper `test/helpers/tenant-fixtures.ts`.
     - Lulus `npx vitest run test/property/tenant-isolation.property.test.ts`.
     - **Validates: Requirements 2.10, 3.6, 6.4, 6.6, 7.6, 8.5**
-  - [ ] 16.5 Tulis registry isolasi
+  - [x] 16.5 Tulis registry isolasi
     - `test/integration/tenant-isolation-registry.test.ts`: impor setiap modul service per Tenant di tabel anti bocor design, lalu pastikan setiap fungsi yang di-export ada di registry kasus isolasi atau di daftar pengecualian bertulis alasan.
     - Lulus `npx vitest run test/integration/tenant-isolation-registry.test.ts`.
     - _Requirements: 3.9_
-  - [ ] 16.6 Perluas test arsitektur untuk sisa Tenant sementara
+  - [x] 16.6 Perluas test arsitektur untuk sisa Tenant sementara
     - `test/unit/tenant-architecture.test.ts`: `FIRST_TENANT_ID` hanya boleh muncul di `shared/tenant.ts`, `worker/services/tenant-members.ts`, dan `worker/tenant-selection.ts` (jika dipakai). Hapus sisa nilai sementara dari task 2.4 dan 5.1 yang masih ada.
     - Lulus `npx vitest run test/unit/tenant-architecture.test.ts`.
     - _Requirements: 3.5, 4.7_

@@ -16,6 +16,44 @@ const routeFiles = import.meta.glob<string>("../../worker/routes/*.ts", {
   import: "default",
   eager: true,
 });
+// Semua kode aplikasi (Worker, shared, SPA), untuk penjaga Tenant sementara.
+const appFiles = import.meta.glob<string>(
+  [
+    "../../worker/**/*.ts",
+    "../../shared/**/*.ts",
+    "../../src/**/*.ts",
+    "../../src/**/*.tsx",
+    "!../../src/routeTree.gen.ts",
+  ],
+  { query: "?raw", import: "default", eager: true },
+);
+
+/** Path relatif dari root repo, contoh `worker/services/personnel.ts`. */
+function repoPath(path: string): string {
+  return path.replace(/^(\.\.\/)+/, "");
+}
+
+/**
+ * File yang boleh memuat `FIRST_TENANT_ID` atau literal `"tnt_tps1"`. Setiap
+ * pengecualian ditulis per file dengan alasannya. Nilai sementara dari task 2.4
+ * dan 5.1 sudah diganti Tenant dari `resolveWriteTenant` atau baris yang dimuat
+ * lewat scope, jadi file lain tidak boleh memakainya lagi.
+ */
+const FIRST_TENANT_ALLOWED: Record<string, string> = {
+  "shared/tenant.ts": "Definisi konstanta FIRST_TENANT_ID.",
+  "worker/services/tenant-members.ts":
+    "Keanggotaan TPS 1 otomatis Tahap_1 (MT-15, Req 19.8): sah sampai Tahap_2 task 22 menggantinya.",
+};
+
+/**
+ * File yang boleh memakai alias `AUTO_MEMBERSHIP_TENANT_ID` (= Tenant
+ * keanggotaan otomatis Tahap_1, didefinisikan di tenant-members.ts).
+ */
+const AUTO_MEMBERSHIP_ALLOWED: Record<string, string> = {
+  "worker/services/tenant-members.ts": "Definisi alias.",
+  "worker/services/personnel.ts":
+    "Tahap_1 (MT-15): produk personnel baru dan syarat produk saat diaktifkan kembali memakai Tenant keanggotaan otomatis. Dihapus di task 22.2.",
+};
 
 function fileName(path: string): string {
   return path.split("/").pop() ?? path;
@@ -44,6 +82,31 @@ describe("arsitektur multi-tenant", () => {
       .filter(([, source]) => source.includes("json_each("))
       .map(([path]) => fileName(path));
     expect(offenders).toEqual([]);
+  });
+
+  it("tidak ada FIRST_TENANT_ID atau 'tnt_tps1' sementara di luar pengecualian", () => {
+    const paths = Object.keys(appFiles).map(repoPath);
+    expect(paths).toContain("shared/tenant.ts");
+    expect(paths).toContain("worker/services/projects.ts");
+    expect(paths.some((p) => p.startsWith("src/"))).toBe(true);
+    expect(paths).not.toContain("src/routeTree.gen.ts");
+
+    const offenders = Object.entries(appFiles)
+      .map(([path, source]) => [repoPath(path), source] as const)
+      .filter(([path]) => !(path in FIRST_TENANT_ALLOWED))
+      .filter(
+        ([, source]) =>
+          /\bFIRST_TENANT_ID\b/.test(source) || /["']tnt_tps1["']/.test(source),
+      )
+      .map(([path]) => path);
+    expect(offenders).toEqual([]);
+
+    const aliasOffenders = Object.entries(appFiles)
+      .map(([path, source]) => [repoPath(path), source] as const)
+      .filter(([path]) => !(path in AUTO_MEMBERSHIP_ALLOWED))
+      .filter(([, source]) => /\bAUTO_MEMBERSHIP_TENANT_ID\b/.test(source))
+      .map(([path]) => path);
+    expect(aliasOffenders).toEqual([]);
   });
 
   it("route tidak memanggil fungsi can* dari policy.ts", () => {
