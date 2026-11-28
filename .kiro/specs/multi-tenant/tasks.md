@@ -327,10 +327,10 @@ Catatan eksekusi:
     - Lulus `npx vitest run test/unit/tenant-architecture.test.ts`.
     - _Requirements: 3.5, 4.7_
 
-- [ ] 17. Label nama Tenant di topbar
+- [x] 17. Label nama Tenant di topbar
   - **Objective:** pengguna melihat nama tim di topbar tanpa picker (Req 19.6).
   - **Demo:** topbar menampilkan teks kecil "TPS 1".
-  - [ ] 17.1 Tampilkan label Tenant
+  - [x] 17.1 Tampilkan label Tenant
     - `src/components/topbar.tsx`: teks kecil dari `me.tenants.access[0].name`, tanpa popover. Tidak ada perubahan UI lain di Tahap_1.
     - Cek dengan `npm run typecheck` dan `npx biome check --write src/components/topbar.tsx`.
     - _Requirements: 19.6, 9.2_
