@@ -33,14 +33,20 @@ Rekap training mencakup sertifikasi personnel nonaktif, jadi simpan respons apa 
 Jumlah baris per tabel:
 
 ```
-npx wrangler d1 execute tpsone-db --remote --command "SELECT 'products' AS t, count(*) AS n FROM products UNION ALL SELECT 'personnel_products', count(*) FROM personnel_products UNION ALL SELECT 'projects', count(*) FROM projects UNION ALL SELECT 'project_products', count(*) FROM project_products UNION ALL SELECT 'project_stages', count(*) FROM project_stages UNION ALL SELECT 'activities', count(*) FROM activities UNION ALL SELECT 'evidence', count(*) FROM evidence UNION ALL SELECT 'audit_log', count(*) FROM audit_log UNION ALL SELECT 'suggestions', count(*) FROM suggestions"
+npx wrangler d1 execute tpsone-db --remote --command "SELECT (SELECT count(*) FROM products) AS products, (SELECT count(*) FROM personnel_products) AS personnel_products, (SELECT count(*) FROM projects) AS projects, (SELECT count(*) FROM project_products) AS project_products, (SELECT count(*) FROM project_stages) AS project_stages, (SELECT count(*) FROM activities) AS activities, (SELECT count(*) FROM evidence) AS evidence, (SELECT count(*) FROM audit_log) AS audit_log, (SELECT count(*) FROM suggestions) AS suggestions"
 ```
+
+Memakai subquery, bukan `UNION ALL`: D1 menolak `UNION ALL` 9 bagian dengan "too many terms in compound SELECT".
+
+Hasil sebelum migrasi (2026-11-28): products 16, personnel_products 22, projects 191, project_products 192, project_stages 403, activities 3, evidence 0, audit_log 1065, suggestions 4.
 
 Jumlah personnel seluruhnya dan yang aktif:
 
 ```
 npx wrangler d1 execute tpsone-db --remote --command "SELECT count(*) AS total, sum(active) AS aktif FROM personnel"
 ```
+
+Hasil sebelum migrasi: total 10, aktif 10. Duplikat nama produk: kosong. Yatim: 0 dan 0.
 
 Nama produk duplikat (harus kosong):
 
@@ -66,7 +72,7 @@ Jika duplikat tidak kosong atau yatim bukan 0, berhenti dan laporkan. Jangan lan
 npx wrangler d1 time-travel info tpsone-db
 ```
 
-`Bookmark sebelum migrasi: ____`
+`Bookmark sebelum migrasi: 000001ef-00000000-00005131-7a5324303f5ffe7cd4ed041f538d4c5b`
 
 ## 5. Terapkan migrasi dan cek sesudahnya
 
