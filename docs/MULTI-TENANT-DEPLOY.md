@@ -10,6 +10,7 @@ Catat hasil setiap cek di sebelah perintahnya. Jalankan langkah 3 dan 5 sebelum 
 
 ## 0. Prasyarat
 
+- [ ] `git push` supaya CI berjalan di commit yang akan di-deploy.
 - [ ] CI hijau (typecheck, lint, seluruh test).
 - [ ] `package.json` = `1.3.0` dan entri teratas `shared/changelog.ts` = `1.3.0` (tanggal dibetulkan ke tanggal deploy bila berbeda).
 
@@ -133,7 +134,7 @@ npx wrangler d1 execute tpsone-db --remote --command "SELECT * FROM tenants"
 npm run deploy
 ```
 
-Ulangi cek NULL (7 perintah) dan cek keanggotaan (langkah 5 butir 3 dan 4). Jika Worker lama sempat menulis selama jeda, jalankan backfill berikut. Jalankan hanya yang cek NULL-nya bukan 0.
+Ulangi cek NULL (7 perintah) dan cek keanggotaan (langkah 5 butir 3 dan 4). Jika Worker lama sempat menulis selama jeda, jalankan backfill berikut. Jalankan hanya yang cek NULL-nya bukan 0. Backfill audit_log dan suggestions aman dijalankan selalu, karena hanya menyentuh baris NULL.
 
 Backfill `tenant_id` (satu perintah per tabel):
 
@@ -171,8 +172,10 @@ Backfill audit lama (hanya entitas Data_Per_Tenant) dan snapshot saran:
 npx wrangler d1 execute tpsone-db --remote --command "UPDATE audit_log SET tenant_id = 'tnt_tps1' WHERE tenant_id IS NULL AND entity IN ('project', 'project_stage', 'activity', 'product')"
 ```
 
+Memakai json_array/json_object supaya tidak ada kutip ganda di dalam argumen (PowerShell memecah \" jadi beberapa argumen). Hasilnya sama persis dengan string di migrasi 0018.
+
 ```
-npx wrangler d1 execute tpsone-db --remote --command "UPDATE suggestions SET sender_tenants_json = '[{\"id\":\"tnt_tps1\",\"name\":\"TPS 1\"}]' WHERE sender_tenants_json IS NULL"
+npx wrangler d1 execute tpsone-db --remote --command "UPDATE suggestions SET sender_tenants_json = json_array(json_object('id', 'tnt_tps1', 'name', 'TPS 1')) WHERE sender_tenants_json IS NULL"
 ```
 
 Jika Worker lama menambah atau menonaktifkan personnel selama jeda, buat ulang keanggotaan yang hilang, lalu samakan `active`. Ini hanya benar selama TPS 1 adalah satu-satunya Tenant.
