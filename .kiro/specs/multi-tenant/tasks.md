@@ -349,19 +349,19 @@ Catatan eksekusi:
     - `docs/MULTI-TENANT-DEPLOY.md`: langkah "Rencana deploy" Tahap_1 dari design (jeda input, angka pembanding, SQL cek sebelum dan sesudah migrasi termasuk `count(tenant_members) = count(personnel)`, tempat mencatat bookmark, backfill pasca-deploy, verifikasi, dan tabel rollback).
     - _Requirements: 19.1, 19.2_
 
-- [ ] 19. **[USER]** Deploy Tahap_1
+- [x] 19. **[USER]** Deploy Tahap_1
   - **Objective:** v1.3.0 berjalan di produksi dengan data lama utuh di "TPS 1".
   - **Demo:** `GET /api/health` produksi menampilkan `1.3.0`, topbar menampilkan "TPS 1", dan angka Management View sama dengan sebelum deploy.
   - Semua langkah di task ini dijalankan user sendiri, atau oleh agent hanya jika user memintanya secara eksplisit dan menyetujui setiap perintah `--remote`, deploy, dan push.
-  - [ ] 19.1 Siapkan pembanding dan bookmark
+  - [x] 19.1 Siapkan pembanding dan bookmark
     - CI hijau. Umumkan jeda input sekitar 15 menit. Simpan respons `GET /api/reports/summary` (ALL, bulan berjalan, bulan lalu), `GET /api/certifications`, dan daftar "Perlu perhatian".
     - Cek data sebelum migrasi dengan `npx wrangler d1 execute tpsone-db --remote --command "<SQL>"`: jumlah baris per tabel, jumlah seluruh dan aktif personnel, nama produk duplikat (harus kosong), relasi produk yatim (harus 0).
     - `npx wrangler d1 time-travel info tpsone-db`, lalu catat bookmark di `docs/MULTI-TENANT-DEPLOY.md`.
     - _Requirements: 19.1_
-  - [ ] 19.2 Terapkan migrasi remote dan cek sesudahnya
+  - [x] 19.2 Terapkan migrasi remote dan cek sesudahnya
     - `npm run db:migrate:remote`. Cek: jumlah baris sama, `tenant_id IS NULL` = 0 di 7 tabel, `SELECT (SELECT count(*) FROM tenant_members) = (SELECT count(*) FROM personnel)` = 1, `active` keanggotaan sama dengan `personnel.active`, dan `tenants` berisi satu baris `tnt_tps1`.
     - _Requirements: 19.1, 18.6, 18.10_
-  - [ ] 19.3 Deploy dan verifikasi
+  - [x] 19.3 Deploy dan verifikasi
     - `npm run deploy`. Ulangi cek NULL dan cek keanggotaan; jalankan backfill dari `docs/MULTI-TENANT-DEPLOY.md` jika Worker lama menulis selama jeda. Verifikasi `/api/health` = `1.3.0`, login berhasil, label "TPS 1", angka sama dengan 19.1. Buat tag git `v1.3.0`.
     - _Requirements: 18.8, 19.1, 19.6, 19.7_
   - [ ] 19.4 Rollback jika diperlukan

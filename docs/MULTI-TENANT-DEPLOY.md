@@ -204,6 +204,16 @@ Setelah backfill, ulangi cek NULL dan cek keanggotaan sampai hasilnya sesuai.
 - [ ] Angka Management View dan Sertifikasi sama dengan langkah 2.
 - [ ] Buat tag git `v1.3.0` (dan push tag atas keputusan user).
 
+## Hasil deploy 2026-11-28
+
+- Jeda input tidak diumumkan dan angka pembanding langkah 2 tidak disimpan (hari Sabtu, tidak ada input). Cek angka diganti cek visual user.
+- Migrasi `0018_multi_tenant.sql` diterapkan user: "Executed 37 commands".
+- Sesudah migrasi: jumlah baris sama dengan sebelum migrasi, `tenant_id IS NULL` = 0 di 7 tabel, keanggotaan = 1, beda `active` = 0, `tenants` = satu baris `tnt_tps1` "TPS 1" `active`.
+- Deploy Version ID: `d4e4c5c9-6c8e-4c86-b4f4-ecea1f07de6c`.
+- Sesudah deploy: cek NULL 7 tabel = 0, keanggotaan = 1, beda `active` = 0. Backfill tidak dijalankan.
+- `GET /api/health`: `{"status":"ok","version":"1.3.0"}`.
+- Cek visual user: label "TPS 1" tampil di topbar.
+
 ## 8. Rollback (hanya jika verifikasi gagal)
 
 | Kapan                          | Langkah                                                                                                                                                               |
