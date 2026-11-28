@@ -15,6 +15,14 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.3.0",
+    date: "2026-11-28",
+    changes: [
+      "Nama tim tampil di topbar.",
+      "Data dashboard kini tercatat per tim, sebagai persiapan dukungan banyak tim. Untuk TPS 1 tidak ada yang berubah.",
+    ],
+  },
+  {
     version: "1.2.0",
     date: "2026-11-27",
     changes: [

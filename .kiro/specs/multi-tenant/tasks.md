@@ -335,17 +335,17 @@ Catatan eksekusi:
     - Cek dengan `npm run typecheck` dan `npx biome check --write src/components/topbar.tsx`.
     - _Requirements: 19.6, 9.2_
 
-- [ ] 18. Pemeriksaan akhir dan versi 1.3.0
+- [x] 18. Pemeriksaan akhir dan versi 1.3.0
   - **Objective:** Tahap_1 siap di-deploy sendiri dengan semua pemeriksaan hijau.
   - **Demo:** `GET /api/health` di test menampilkan `1.3.0`.
-  - [ ] 18.1 Jalankan pemeriksaan penuh
+  - [x] 18.1 Jalankan pemeriksaan penuh
     - `npm run typecheck`, `npm run lint`, lalu `npm test -- --reporter=dot --silent` (timeout ≥ 1.500.000 ms). Semua test lama lulus tanpa mengubah nilai yang diharapkan, termasuk suite anti bocor, registry, test arsitektur, dan test migrasi.
     - _Requirements: 19.3, 19.5, 19.7, 19.10_
-  - [ ] 18.2 Naikkan versi ke 1.3.0 dan tambah changelog
+  - [x] 18.2 Naikkan versi ke 1.3.0 dan tambah changelog
     - `npm version 1.3.0 --no-git-tag-version`. Tambahkan entri baru di paling atas `shared/changelog.ts` (versi `1.3.0`, tanggal rilis, poin perubahan untuk pengguna: nama tim tampil di topbar dan data siap dipisah per tim, serta `feedback`) di commit yang sama.
     - Lulus `npx vitest run test/unit/changelog.test.ts`.
     - _Requirements: 19.4_
-  - [ ] 18.3 Tulis langkah deploy Tahap_1
+  - [x] 18.3 Tulis langkah deploy Tahap_1
     - `docs/MULTI-TENANT-DEPLOY.md`: langkah "Rencana deploy" Tahap_1 dari design (jeda input, angka pembanding, SQL cek sebelum dan sesudah migrasi termasuk `count(tenant_members) = count(personnel)`, tempat mencatat bookmark, backfill pasca-deploy, verifikasi, dan tabel rollback).
     - _Requirements: 19.1, 19.2_
 
