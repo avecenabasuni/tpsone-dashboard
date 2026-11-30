@@ -88,7 +88,7 @@ function ActivitiesPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Aktivitas"
-        description="Catatan kerja TPS di luar funnel, seperti extra miles dan pekerjaan out of scope, beserta buktinya."
+        description="Catatan kerja TPS di luar funnel, seperti extra miles dan pekerjaan out of scope."
         actions={
           creatableTenants(me, "can_create").length > 0 ? (
             <Button size="sm" onClick={() => setQuickAddOpen(true)}>
@@ -174,7 +174,6 @@ function ActivitiesPage() {
               <TableHead>TPS</TableHead>
               <TableHead>Tipe</TableHead>
               <TableHead>Ringkasan</TableHead>
-              <TableHead>Bukti</TableHead>
               <TableHead className="w-24" />
             </TableRow>
           </TableHeader>
@@ -198,21 +197,6 @@ function ActivitiesPage() {
                 <TableCell>{activity.type.name}</TableCell>
                 <TableCell className="max-w-md whitespace-pre-wrap">
                   {activity.summary}
-                </TableCell>
-                <TableCell>
-                  {activity.evidence.map((item) =>
-                    item.url ? (
-                      <a
-                        key={item.id}
-                        href={item.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="mr-2 text-primary underline underline-offset-2"
-                      >
-                        Buka
-                      </a>
-                    ) : null,
-                  )}
                 </TableCell>
                 <TableCell>
                   {activity.can_edit ? (

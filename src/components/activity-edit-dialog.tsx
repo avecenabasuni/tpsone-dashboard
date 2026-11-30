@@ -197,7 +197,7 @@ export function ActivityDeleteDialog({
         if (!open) onClose();
       }}
       title="Hapus aktivitas ini?"
-      description="Aktivitas dan link buktinya dihapus permanen."
+      description="Aktivitas ini dihapus permanen."
       confirmLabel="Hapus"
       destructive
       pending={remove.isPending}

@@ -40,10 +40,6 @@ const formSchema = z.object({
     .trim()
     .min(1, { error: "Ringkasan wajib diisi." })
     .max(2000, { error: "Ringkasan maks 2.000 karakter." }),
-  evidence_link: z
-    .string()
-    .trim()
-    .max(2000, { error: "Link maks 2.000 karakter." }),
 });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -78,7 +74,6 @@ export function ActivityQuickAdd({
       type_id: "",
       date: today,
       summary: "",
-      evidence_link: "",
     },
   });
   const {
@@ -99,7 +94,7 @@ export function ActivityQuickAdd({
       unwrap(api.api.activities.$post({ json: payload })),
     onSuccess: async () => {
       toast.success("Aktivitas dicatat.");
-      reset({ ...form.getValues(), summary: "", evidence_link: "" });
+      reset({ ...form.getValues(), summary: "" });
       await queryClient.invalidateQueries({
         queryKey: queryKeys.activities.all,
       });
@@ -109,14 +104,12 @@ export function ActivityQuickAdd({
   });
 
   const onSubmit = (values: FormValues) => {
-    const link = values.evidence_link.trim();
     create.mutate({
       tenant_id: tenantField.tenantId ?? undefined,
       personnel_id: values.personnel_id || undefined,
       type_id: values.type_id,
       date: values.date,
       summary: values.summary,
-      evidence_links: link ? [link] : undefined,
     });
   };
 
@@ -228,26 +221,6 @@ export function ActivityQuickAdd({
           />
           {errors.summary ? (
             <p className="text-destructive text-xs">{errors.summary.message}</p>
-          ) : null}
-        </div>
-
-        <div className="col-span-2 flex flex-col gap-1">
-          <label
-            className="text-muted-foreground text-xs"
-            htmlFor="activity-link"
-          >
-            Link bukti (opsional, https://)
-          </label>
-          <Input
-            id="activity-link"
-            type="url"
-            placeholder="https://"
-            {...register("evidence_link")}
-          />
-          {errors.evidence_link ? (
-            <p className="text-destructive text-xs">
-              {errors.evidence_link.message}
-            </p>
           ) : null}
         </div>
       </div>
