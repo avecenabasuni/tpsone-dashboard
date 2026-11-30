@@ -2317,3 +2317,43 @@ describe("Anti bocor: tenant-selection-store.ts", () => {
     expect(await stored(b.manager)).toEqual([]);
   });
 });
+
+describe("Anti bocor: tenants.ts", () => {
+  it("actor non Admin_Global dibalas 403 untuk daftar, buat, rename, dan arsip Tenant tanpa mengubah data", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const tenantRows = async () =>
+      getDb(env).select().from(schema.tenants).orderBy(schema.tenants.id);
+    const auditCount = async () =>
+      (await getDb(env).select().from(schema.auditLog)).length;
+    const beforeTenants = await tenantRows();
+    const beforeAudit = await auditCount();
+    const beforeA = await snapshotSide(a);
+    const beforeB = await snapshotSide(b);
+
+    for (const actor of [a.staff1, a.manager, a.tenantAdmin, b.manager]) {
+      const attempts: Array<[string, string, unknown]> = [
+        ["GET", "/tenants", undefined],
+        ["POST", "/tenants", { name: "Tim Selundupan" }],
+        ["PATCH", `/tenants/${b.tenantId}`, { name: "Diganti Paksa" }],
+        ["PATCH", `/tenants/${a.tenantId}`, { name: "Diganti Paksa" }],
+        ["POST", `/tenants/${b.tenantId}/archive`, undefined],
+        ["POST", `/tenants/${a.tenantId}/archive`, undefined],
+      ];
+      for (const [method, path, body] of attempts) {
+        const response = await api(method, path, {
+          cookie: actor.cookie,
+          body,
+        });
+        expect(response.status, `${method} ${path}`).toBe(403);
+        expect((await readJson<ErrorBody>(response)).error.code).toBe(
+          "forbidden",
+        );
+      }
+    }
+
+    expect(await tenantRows()).toEqual(beforeTenants);
+    expect(await auditCount()).toBe(beforeAudit);
+    expect(await snapshotSide(a)).toEqual(beforeA);
+    expect(await snapshotSide(b)).toEqual(beforeB);
+  });
+});

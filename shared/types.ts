@@ -29,6 +29,15 @@ export type Actor = {
 /** Identitas ringkas satu Tenant (tim). */
 export type TenantRef = { id: string; name: string };
 
+/** Satu Tenant di halaman pengelolaan Tenant (Admin_Global, Req 1.5). */
+export type TenantView = TenantRef & {
+  status: "active" | "archived";
+  /** Epoch ms, `null` jika Tenant aktif. */
+  archived_at: number | null;
+  /** Jumlah keanggotaan aktif. */
+  active_member_count: number;
+};
+
 /** Peran actor di satu Tenant. `none` = bukan Anggota aktif. */
 export type TenantRole = "none" | "member" | "tenant_admin";
 

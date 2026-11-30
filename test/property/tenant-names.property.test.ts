@@ -1,11 +1,12 @@
 import { env } from "cloudflare:workers";
-import { eq } from "drizzle-orm";
+import { eq, like } from "drizzle-orm";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { Actor, TenantScope } from "../../shared/types";
 import { getDb, schema } from "../../worker/db/client";
 import { AppError } from "../../worker/errors";
 import { createProduct, updateProduct } from "../../worker/services/products";
+import { createTenant, renameTenant } from "../../worker/services/tenants";
 import { d1Runs } from "../helpers/fc-runs";
 import { createServiceCtxForTest } from "../helpers/service-ctx";
 import { insertTenant } from "../helpers/tenant-fixtures";
@@ -65,6 +66,83 @@ async function expectConflict(promise: Promise<unknown>): Promise<void> {
   expect((error as AppError).code).toBe("conflict");
   expect((error as AppError).status).toBe(409);
 }
+
+type TenantOp =
+  | { kind: "create"; name: string }
+  | { kind: "rename"; target: number; name: string };
+
+const tenantOpArb: fc.Arbitrary<TenantOp> = fc.oneof(
+  fc.record({ kind: fc.constant("create" as const), name: nameArb }),
+  fc.record({
+    kind: fc.constant("rename" as const),
+    target: fc.nat(),
+    name: nameArb,
+  }),
+);
+
+describe("keunikan nama Tenant", () => {
+  // Feature: multi-tenant, Property 8: Keunikan nama Tenant dan produk
+  it("create dan rename ditolak 409 jika dan hanya jika lower(nama) sama dengan Tenant lain", async () => {
+    const db = getDb(env);
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(tenantOpArb, { minLength: 1, maxLength: 8 }),
+        async (ops) => {
+          // Awalan unik per iterasi: nama Tenant unik global, jadi iterasi
+          // dan test lain tidak saling bentrok.
+          const prefix = `p${crypto.randomUUID().slice(0, 8)} `;
+          let now = Date.now();
+          const tracked: Array<{ id: string; name: string }> = [];
+
+          for (const op of ops) {
+            now += 1;
+            const ctx = createServiceCtxForTest(seedAdmin, { now });
+            const name = `${prefix}${op.name}`;
+            if (op.kind === "create") {
+              const clash = tracked.some(
+                (t) => t.name.toLowerCase() === name.toLowerCase(),
+              );
+              const attempt = createTenant(ctx, { name });
+              if (clash) {
+                await expectConflict(attempt);
+              } else {
+                const view = await attempt;
+                expect(view.name).toBe(name);
+                tracked.push({ id: view.id, name });
+              }
+            } else {
+              const target = tracked[op.target % Math.max(tracked.length, 1)];
+              if (target === undefined) continue;
+              const clash = tracked.some(
+                (t) =>
+                  t.id !== target.id &&
+                  t.name.toLowerCase() === name.toLowerCase(),
+              );
+              const attempt = renameTenant(ctx, target.id, { name });
+              if (clash) {
+                await expectConflict(attempt);
+              } else {
+                const view = await attempt;
+                expect(view.name).toBe(name);
+                target.name = name;
+              }
+            }
+
+            // Hanya membandingkan baris milik iterasi ini.
+            const rows = await db
+              .select({ id: schema.tenants.id, name: schema.tenants.name })
+              .from(schema.tenants)
+              .where(like(schema.tenants.name, `${prefix}%`));
+            expect(rows.map((r) => `${r.id}:${r.name}`).sort()).toEqual(
+              tracked.map((t) => `${t.id}:${t.name}`).sort(),
+            );
+          }
+        },
+      ),
+      { numRuns: d1Runs() },
+    );
+  }, 600_000);
+});
 
 describe("keunikan nama produk per Tenant", () => {
   // Feature: multi-tenant, Property 8: Keunikan nama Tenant dan produk

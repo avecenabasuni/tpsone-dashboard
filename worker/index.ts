@@ -25,6 +25,7 @@ import { reportRoutes } from "./routes/reports";
 import { salesPeopleRoutes } from "./routes/sales-people";
 import { settingsRoutes } from "./routes/settings";
 import { suggestionRoutes } from "./routes/suggestions";
+import { tenantRoutes } from "./routes/tenants";
 
 const app = new Hono<AppEnv>().basePath("/api");
 
@@ -66,7 +67,9 @@ const routes = app
   // Tenant_Akses (Req 9.6): `/me` dan `/google/*` terbuka untuk personnel aktif
   // tanpa Tenant_Akses. Rute admin terbuka untuk Admin_Global tanpa Tenant
   // aktif. Rute data lain wajib Tenant_Akses. Rute baru wajib didaftarkan di
-  // salah satu baris di bawah.
+  // salah satu baris di bawah. `/tenants/*` sengaja tanpa middleware: service
+  // menolak non Admin_Global (403) dan Admin_Global tanpa Tenant aktif tetap
+  // boleh membukanya.
   .use("/personnel/*", requireTenantAccessOrAdmin)
   .use("/divisions/*", requireTenantAccessOrAdmin)
   .use("/settings/*", requireTenantAccessOrAdmin)
@@ -92,6 +95,7 @@ const routes = app
   .route("/certifications", certificationRoutes)
   .route("/reports", reportRoutes)
   .route("/settings", settingsRoutes)
+  .route("/tenants", tenantRoutes)
   .route("/google", googleRoutes)
   .route("/chat", chatRoutes)
   .route("/suggestions", suggestionRoutes);

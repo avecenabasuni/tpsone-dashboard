@@ -57,3 +57,7 @@ export const tenantNameSchema = z
   .max(TENANT_NAME_MAX, {
     error: `Nama tim maksimal ${TENANT_NAME_MAX} karakter.`,
   });
+
+/** Body `POST /api/tenants` dan `PATCH /api/tenants/:id`. */
+export const tenantNameBodySchema = z.object({ name: tenantNameSchema });
+export type TenantNameBody = z.infer<typeof tenantNameBodySchema>;

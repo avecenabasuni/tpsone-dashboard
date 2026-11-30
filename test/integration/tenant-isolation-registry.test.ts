@@ -23,6 +23,7 @@ import * as stages from "../../worker/services/stages";
 import * as suggestions from "../../worker/services/suggestions";
 import * as team from "../../worker/services/team";
 import * as tenantSelectionStore from "../../worker/services/tenant-selection-store";
+import * as tenants from "../../worker/services/tenants";
 
 const isolationSource = Object.values(
   import.meta.glob<string>("./tenant-isolation.test.ts", {
@@ -310,6 +311,27 @@ const REGISTRY: Record<
       replaceTenantSelection: {
         case: "Anti bocor: tenant-selection-store.ts",
         marker: "PUT tenant-selection berisi Tenant B",
+      },
+    },
+  },
+  "services/tenants.ts": {
+    module: tenants,
+    entries: {
+      listTenants: {
+        case: "Anti bocor: tenants.ts",
+        marker: "actor non Admin_Global dibalas 403 untuk daftar, buat, rename",
+      },
+      createTenant: {
+        case: "Anti bocor: tenants.ts",
+        marker: "actor non Admin_Global dibalas 403 untuk daftar, buat, rename",
+      },
+      renameTenant: {
+        case: "Anti bocor: tenants.ts",
+        marker: "actor non Admin_Global dibalas 403 untuk daftar, buat, rename",
+      },
+      archiveTenant: {
+        case: "Anti bocor: tenants.ts",
+        marker: "actor non Admin_Global dibalas 403 untuk daftar, buat, rename",
       },
     },
   },

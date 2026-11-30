@@ -386,16 +386,16 @@ Catatan eksekusi:
     - `test/integration/tenant-selection-store.test.ts`: simpan lalu `GET /api/me` mengembalikan pilihan; Tenant yang dikeluarkan dari akses dibuang; pilihan kosong setelah dibersihkan → semua akses. Baris `tenant-selection-store.ts` di `test/integration/tenant-isolation.test.ts`: `PUT` berisi Tenant B → 403.
     - _Requirements: 9.3, 9.4, 9.5, 3.4, 3.9_
 
-- [ ] 21. Pengelolaan Tenant di server
+- [x] 21. Pengelolaan Tenant di server
   - **Objective:** Admin_Global bisa membuat, mengganti nama, melihat, dan mengarsip Tenant lewat API.
   - **Demo:** `POST /api/tenants { name: "TPS 2" }` membuat Tenant aktif, dan nama "tps 2" kedua ditolak 409.
-  - [ ] 21.1 Buat `worker/services/tenants.ts` (CRUD dan arsip)
+  - [x] 21.1 Buat `worker/services/tenants.ts` (CRUD dan arsip)
     - `listTenants` (status, `archived_at`, jumlah Anggota aktif), `createTenant` (1..60 karakter, unik `lower(name)` 409), `renameTenant` (audit nama lama dan baru), `archiveTenant` (sudah diarsip: 200 tanpa tulisan; keanggotaan, peran, penugasan, dan data tidak diubah). Semua lewat `canManageTenants`, audit ber-`tenant_id` Tenant itu. Schema di `shared/schemas/tenant.ts`.
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 16.1, 16.2, 16.3, 16.4, 16.5_
-  - [ ] 21.2 Buat rute `worker/routes/tenants.ts`
+  - [x] 21.2 Buat rute `worker/routes/tenants.ts`
     - `GET/POST /api/tenants`, `PATCH /api/tenants/:id`, `POST /api/tenants/:id/archive`, dengan validator zod. Mount di `worker/index.ts` tanpa `requireTenantAccess` (Admin_Global tanpa Tenant aktif tetap bisa membuka).
     - _Requirements: 1.4, 1.5_
-  - [ ] 21.3 Tulis test pengelolaan Tenant
+  - [x] 21.3 Tulis test pengelolaan Tenant
     - `test/integration/tenants.test.ts`: buat, rename, batas nama 1/60/61 karakter, 409 duplikat, daftar dengan jumlah Anggota aktif, audit, arsip mengeluarkan Tenant dari akses semua actor dan datanya 404, Anggota tanpa Tenant aktif lain mendapat `access` kosong. Baris `tenants.ts` di `test/integration/tenant-isolation.test.ts`: actor non Admin_Global → 403. Tambahkan bagian Tenant ke **Property 8: Keunikan nama Tenant dan produk** di `test/property/tenant-names.property.test.ts`.
     - Lulus `npx vitest run test/integration/tenants.test.ts` dan `npx vitest run test/property/tenant-names.property.test.ts`.
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 16.1, 16.2, 16.3, 16.4_
