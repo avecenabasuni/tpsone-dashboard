@@ -35,6 +35,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { useMultiTenant } from "@/hooks/use-multi-tenant";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import { personnelQueryOptions, productsQueryOptions } from "@/lib/master-data";
@@ -99,6 +100,16 @@ function TeamPage() {
   });
 
   const hasActions = canManageUsers || canManageProducts;
+  const multiTenant = useMultiTenant();
+
+  // Tenant tempat personnel Anggota aktif dan actor boleh mengatur produk.
+  const manageableTenantIds = new Set(
+    me.tenants.access.filter((t) => t.manage_products).map((t) => t.id),
+  );
+  const productTenantsOf = (person: PersonnelView | null) =>
+    (person?.memberships ?? [])
+      .filter((m) => m.active && manageableTenantIds.has(m.tenant.id))
+      .map((m) => m.tenant);
 
   return (
     <div className="flex flex-col gap-6">
@@ -179,7 +190,8 @@ function TeamPage() {
                           Edit profil
                         </DropdownMenuItem>
                       ) : null}
-                      {canManageProducts ? (
+                      {canManageProducts &&
+                      productTenantsOf(person).length > 0 ? (
                         <DropdownMenuItem onSelect={() => setAssigning(person)}>
                           Atur produk
                         </DropdownMenuItem>
@@ -212,6 +224,25 @@ function TeamPage() {
                       Belum pernah login
                     </Badge>
                   )}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {person.memberships
+                    .filter((m) => m.active)
+                    .map((m) => (
+                      <span
+                        key={m.tenant.id}
+                        className="flex items-center gap-1"
+                      >
+                        {multiTenant ? (
+                          <Badge variant="outline" className="font-normal">
+                            {m.tenant.name}
+                          </Badge>
+                        ) : null}
+                        {m.is_tenant_admin ? (
+                          <Badge variant="secondary">Admin Tim</Badge>
+                        ) : null}
+                      </span>
+                    ))}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {person.products.length === 0 ? (
@@ -279,7 +310,8 @@ function TeamPage() {
           onOpenChange={(open) => {
             if (!open) setAssigning(null);
           }}
-          products={allProducts}
+          allProducts={allProducts}
+          tenantOptions={productTenantsOf(assigning)}
           canManageProducts={canManageProducts}
         />
       ) : null}

@@ -4,7 +4,7 @@ import {
   personnelUpdateSchema,
   STAFF_PRODUCT_MESSAGE,
 } from "@shared/schemas/personnel";
-import type { PersonnelView, ProductView } from "@shared/types";
+import type { PersonnelView, ProductView, TenantRef } from "@shared/types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -438,33 +438,53 @@ export function PersonnelEditDialog({
 export function PersonnelProductsDialog({
   person,
   onOpenChange,
-  products,
+  allProducts,
+  tenantOptions,
   canManageProducts,
 }: {
   person: PersonnelView | null;
   onOpenChange: (open: boolean) => void;
-  /** Semua produk, termasuk nonaktif (supaya penugasan lama tetap tampil). */
-  products: ProductView[];
+  /** Semua produk Tenant terpilih, termasuk nonaktif (supaya penugasan lama tetap tampil). */
+  allProducts: ProductView[];
+  /**
+   * Tenant tempat personnel menjadi Anggota aktif dan actor boleh mengatur
+   * produk. Penugasan produk selalu per Tenant, jadi `tenant_id` dikirim.
+   */
+  tenantOptions: TenantRef[];
   canManageProducts: boolean;
 }) {
   const invalidate = useInvalidatePersonnel();
+  const [chosenTenant, setChosenTenant] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [fieldError, setFieldError] = useState<string | null>(null);
 
+  const tenantId = tenantOptions.some((t) => t.id === chosenTenant)
+    ? chosenTenant
+    : (tenantOptions[0]?.id ?? null);
+  const products = allProducts.filter((p) => p.tenant.id === tenantId);
+  // Produk Tenant ini yang sudah dipegang personnel.
+  const heldHere = (person?.product_ids ?? []).filter((id) =>
+    products.some((p) => p.id === id),
+  );
+
+  // Kunci string supaya efek tidak jalan ulang hanya karena identitas array.
+  const heldKey = `${tenantId ?? ""}|${heldHere.join(",")}`;
   useEffect(() => {
     if (person) {
-      setSelected(person.product_ids);
+      const ids = heldKey.split("|")[1] ?? "";
+      setSelected(ids ? ids.split(",") : []);
       setFieldError(null);
     }
-  }, [person]);
+  }, [person, heldKey]);
 
   const mutation = useMutation({
     mutationFn: (productIds: string[]) => {
       if (!person) throw new Error("Personnel tidak dipilih.");
+      if (!tenantId) throw new Error("Pilih tim terlebih dahulu.");
       return unwrap(
         api.api.personnel[":id"].products.$put({
           param: { id: person.id },
-          json: { product_ids: productIds },
+          json: { tenant_id: tenantId, product_ids: productIds },
         }),
       );
     },
@@ -485,7 +505,7 @@ export function PersonnelProductsDialog({
   const activeSelected = selected.filter((id) => activeIds.has(id)).length;
   const staffWithoutProduct = person?.role === "staff" && activeSelected === 0;
   // Dibandingkan sebagai set: urutan centang tidak dianggap perubahan.
-  const initialIds = new Set(person?.product_ids ?? []);
+  const initialIds = new Set(heldHere);
   const selectedIds = new Set(selected);
   const dirty =
     selectedIds.size !== initialIds.size ||
@@ -506,6 +526,25 @@ export function PersonnelProductsDialog({
             : "Manager boleh tanpa produk."}
         </DialogDescription>
       </DialogHeader>
+      {tenantOptions.length > 1 ? (
+        <FormField id="pp-tenant" label="Tim">
+          <Select
+            value={tenantId ?? undefined}
+            onValueChange={(next) => setChosenTenant(next)}
+          >
+            <SelectTrigger id="pp-tenant" className="w-full">
+              <SelectValue placeholder="Pilih tim" />
+            </SelectTrigger>
+            <SelectContent>
+              {tenantOptions.map((tenant) => (
+                <SelectItem key={tenant.id} value={tenant.id}>
+                  {tenant.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </FormField>
+      ) : null}
       {activeIds.size === 0 && selected.length === 0 ? (
         <Alert>
           <AlertDescription>

@@ -511,7 +511,7 @@ Catatan eksekusi:
   - [x] 28.4 Tampilkan Halaman_Belum_Terdaftar dan 404 link lintas Tenant
     - `src/components/no-tenant-page.tsx` (baru) ditampilkan `src/routes/_authed.tsx` jika `me.tenants.access` kosong: pesan "Belum terdaftar di tim mana pun. Hubungi admin.", tombol Logout, dan link Settings > Tim untuk Admin_Global. `src/components/project-drawer.tsx`: `?project=<id>` yang dibalas 404 menampilkan "Project tidak ditemukan" tanpa mengganti pilihan.
     - _Requirements: 9.6, 16.4, 3.8_
-  - [ ] 28.5 Perbarui halaman Tim
+  - [x] 28.5 Perbarui halaman Tim
     - `src/routes/_authed/team.tsx`: Anggota aktif Tenant terpilih dengan Tenant, jabatan, badge Admin Tim, dan produk.
     - _Requirements: 9.8_
   - [ ] 28.6 Buat halaman Settings > Tim (daftar Tenant)
