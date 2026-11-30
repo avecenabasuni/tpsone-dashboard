@@ -250,7 +250,7 @@ Tahap_2 tidak mengubah schema, tetapi bookmark ini menjadi titik pulih sebelum T
 npx wrangler d1 time-travel info tpsone-db
 ```
 
-`Bookmark sebelum Tahap_2: <isi di sini>`
+`Bookmark sebelum Tahap_2: 0000020b-00000000-00005133-c9c133c83bd1401514bb91a5f7e9b645` (2026-11-30 23.01 WIB, sebelum deploy v1.4.0)
 
 ## T2-3. Deploy
 
@@ -260,7 +260,7 @@ npm run deploy
 
 Worker dan SPA ikut dalam satu deploy. Dialog tambah personnel di SPA v1.3.0 tidak kompatibel dengan server v1.4.0 (untuk staff, v1.3.0 mengirim `product_ids` tanpa `tenant_id`, yang ditolak 400 "Pilih tim dulu sebelum memilih produk."). Ini bukan masalah, karena keduanya di-deploy bersama. Tab browser yang masih memuat SPA lama cukup di-refresh.
 
-`Deploy Version ID: <isi di sini>`
+`Deploy Version ID: 7f6a93d1-8414-464b-861e-4be10f0a6ac6` (2026-11-30, setelah CI `e820d2f` hijau; `/api/health` = 1.4.0, tag `v1.4.0` = `e820d2f` di-push)
 
 ## T2-4. Verifikasi
 
