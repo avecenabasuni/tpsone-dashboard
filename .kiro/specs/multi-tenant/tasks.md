@@ -499,7 +499,7 @@ Catatan eksekusi:
 - [ ] 28. UI banyak Tenant dan Settings > Tim
   - **Objective:** pengguna memilih Tenant di topbar dan menambah data ke Tenant yang benar, dan Admin_Global mengelola Tenant dari dashboard.
   - **Demo:** manager memilih dua Tenant, membuat project dengan Field_Tenant = TPS 2, lalu admin memindahkan staff ke TPS 2 lewat wizard.
-  - [ ] 28.1 Buat Topbar_Tenant_Picker
+  - [x] 28.1 Buat Topbar_Tenant_Picker
     - `src/components/tenant-picker.tsx` (baru) dipasang di `src/components/topbar.tsx` menggantikan label Tahap_1: label jika akses berisi 1; selain itu tombol (nama tunggal, "N tim", "Semua tim") yang membuka Popover + Command dengan "Semua tim" dan checkbox per Tenant, checkbox terakhir dinonaktifkan, perubahan langsung memanggil `PUT /api/me/tenant-selection`.
     - _Requirements: 9.1, 9.2, 9.3_
   - [ ] 28.2 Buat Field_Tenant di form tambah

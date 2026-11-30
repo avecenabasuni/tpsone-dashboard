@@ -4,6 +4,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { LogOut, Moon, Search, Sparkles, Sun, User } from "lucide-react";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
+import { TenantPicker } from "@/components/tenant-picker";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -54,7 +55,6 @@ export function Topbar({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { actor } = me;
-  const tenantName = me.tenants.access[0]?.name;
 
   async function handleLogout() {
     const result = await authClient.signOut();
@@ -86,14 +86,7 @@ export function Topbar({
         </kbd>
       </Button>
       <div className="ml-auto flex items-center gap-1">
-        {tenantName ? (
-          <span
-            className="max-w-32 truncate px-2 text-muted-foreground text-xs"
-            title={tenantName}
-          >
-            {tenantName}
-          </span>
-        ) : null}
+        <TenantPicker tenants={me.tenants} />
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
