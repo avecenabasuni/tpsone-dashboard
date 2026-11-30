@@ -33,6 +33,15 @@ export const queryKeys = {
   divisions: {
     all: ["divisions"] as const,
   },
+  // Pengelolaan Tenant (Admin_Global) bukan Data_Per_Tenant terpilih, jadi
+  // tanpa `selectionKey()`: isinya sama untuk semua Pilihan_Tenant.
+  tenants: {
+    all: ["tenants"] as const,
+    list: ["tenants", "list"] as const,
+    reactivationPreview: (id: string) =>
+      ["tenants", "reactivation-preview", id] as const,
+    deletePreview: (id: string) => ["tenants", "delete-preview", id] as const,
+  },
   suggestions: {
     all: ["suggestions"] as const,
     implemented: ["suggestions", "implemented"] as const,

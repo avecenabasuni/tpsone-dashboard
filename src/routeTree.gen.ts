@@ -22,6 +22,7 @@ import { Route as AuthedProfileRouteImport } from './routes/_authed/profile'
 import { Route as AuthedSettingsRouteImport } from './routes/_authed/settings'
 import { Route as AuthedSuggestionsRouteImport } from './routes/_authed/suggestions'
 import { Route as AuthedTeamRouteImport } from './routes/_authed/team'
+import { Route as AuthedSettingsTenantsRouteImport } from './routes/_authed/settings.tenants'
 
 const AuthedRoute = AuthedRouteImport.update({
   id: '/_authed',
@@ -87,6 +88,11 @@ const AuthedTeamRoute = AuthedTeamRouteImport.update({
   path: '/team',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedSettingsTenantsRoute = AuthedSettingsTenantsRouteImport.update({
+  id: '/tenants',
+  path: '/tenants',
+  getParentRoute: () => AuthedSettingsRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthedIndexRoute
@@ -98,9 +104,10 @@ export interface FileRoutesByFullPath {
   '/funnel': typeof AuthedFunnelRoute
   '/me': typeof AuthedMeRoute
   '/profile': typeof AuthedProfileRoute
-  '/settings': typeof AuthedSettingsRoute
+  '/settings': typeof AuthedSettingsRouteWithChildren
   '/suggestions': typeof AuthedSuggestionsRoute
   '/team': typeof AuthedTeamRoute
+  '/settings/tenants': typeof AuthedSettingsTenantsRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
@@ -111,10 +118,11 @@ export interface FileRoutesByTo {
   '/funnel': typeof AuthedFunnelRoute
   '/me': typeof AuthedMeRoute
   '/profile': typeof AuthedProfileRoute
-  '/settings': typeof AuthedSettingsRoute
+  '/settings': typeof AuthedSettingsRouteWithChildren
   '/suggestions': typeof AuthedSuggestionsRoute
   '/team': typeof AuthedTeamRoute
   '/': typeof AuthedIndexRoute
+  '/settings/tenants': typeof AuthedSettingsTenantsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -127,10 +135,11 @@ export interface FileRoutesById {
   '/_authed/funnel': typeof AuthedFunnelRoute
   '/_authed/me': typeof AuthedMeRoute
   '/_authed/profile': typeof AuthedProfileRoute
-  '/_authed/settings': typeof AuthedSettingsRoute
+  '/_authed/settings': typeof AuthedSettingsRouteWithChildren
   '/_authed/suggestions': typeof AuthedSuggestionsRoute
   '/_authed/team': typeof AuthedTeamRoute
   '/_authed/': typeof AuthedIndexRoute
+  '/_authed/settings/tenants': typeof AuthedSettingsTenantsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -147,6 +156,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/suggestions'
     | '/team'
+    | '/settings/tenants'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -161,6 +171,7 @@ export interface FileRouteTypes {
     | '/suggestions'
     | '/team'
     | '/'
+    | '/settings/tenants'
   id:
     | '__root__'
     | '/_authed'
@@ -176,6 +187,7 @@ export interface FileRouteTypes {
     | '/_authed/suggestions'
     | '/_authed/team'
     | '/_authed/'
+    | '/_authed/settings/tenants'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -276,8 +288,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedTeamRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/settings/tenants': {
+      id: '/_authed/settings/tenants'
+      path: '/tenants'
+      fullPath: '/settings/tenants'
+      preLoaderRoute: typeof AuthedSettingsTenantsRouteImport
+      parentRoute: typeof AuthedSettingsRoute
+    }
   }
 }
+
+interface AuthedSettingsRouteChildren {
+  AuthedSettingsTenantsRoute: typeof AuthedSettingsTenantsRoute
+}
+
+const AuthedSettingsRouteChildren: AuthedSettingsRouteChildren = {
+  AuthedSettingsTenantsRoute: AuthedSettingsTenantsRoute,
+}
+
+const AuthedSettingsRouteWithChildren = AuthedSettingsRoute._addFileChildren(
+  AuthedSettingsRouteChildren,
+)
 
 interface AuthedRouteChildren {
   AuthedActivitiesRoute: typeof AuthedActivitiesRoute
@@ -287,7 +318,7 @@ interface AuthedRouteChildren {
   AuthedFunnelRoute: typeof AuthedFunnelRoute
   AuthedMeRoute: typeof AuthedMeRoute
   AuthedProfileRoute: typeof AuthedProfileRoute
-  AuthedSettingsRoute: typeof AuthedSettingsRoute
+  AuthedSettingsRoute: typeof AuthedSettingsRouteWithChildren
   AuthedSuggestionsRoute: typeof AuthedSuggestionsRoute
   AuthedTeamRoute: typeof AuthedTeamRoute
   AuthedIndexRoute: typeof AuthedIndexRoute
@@ -301,7 +332,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedFunnelRoute: AuthedFunnelRoute,
   AuthedMeRoute: AuthedMeRoute,
   AuthedProfileRoute: AuthedProfileRoute,
-  AuthedSettingsRoute: AuthedSettingsRoute,
+  AuthedSettingsRoute: AuthedSettingsRouteWithChildren,
   AuthedSuggestionsRoute: AuthedSuggestionsRoute,
   AuthedTeamRoute: AuthedTeamRoute,
   AuthedIndexRoute: AuthedIndexRoute,

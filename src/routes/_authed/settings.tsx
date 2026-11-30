@@ -1,4 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  Link,
+  Outlet,
+  useChildMatches,
+} from "@tanstack/react-router";
+import { Users } from "lucide-react";
 import { z } from "zod";
 import { AiSettings } from "@/components/ai-settings";
 import { CustomerSalesMaster } from "@/components/customer-sales-master";
@@ -8,6 +14,7 @@ import { GoogleConnectionCard } from "@/components/google-connection-card";
 import { PageHeader } from "@/components/page-header";
 import { ProductMaster } from "@/components/product-master";
 import { ThresholdSettings } from "@/components/threshold-settings";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const TABS = [
@@ -46,7 +53,14 @@ function SettingsPage() {
   const { me } = Route.useRouteContext();
   const { tab } = Route.useSearch();
   const navigate = Route.useNavigate();
+  const childMatches = useChildMatches();
   const { permissions } = me;
+
+  // `settings.tenants*` adalah route anak (Settings > Tim) dengan halaman
+  // sendiri, jadi tab Master Data tidak ditampilkan.
+  if (childMatches.length > 0) {
+    return <Outlet />;
+  }
 
   if (!permissions.manageProducts && !permissions.manageSettings) {
     return (
@@ -83,6 +97,16 @@ function SettingsPage() {
       <PageHeader
         title="Settings"
         description="Master Data: produk, divisi sales, customer, dan sales."
+        actions={
+          permissions.manageTenants ? (
+            <Button asChild size="sm" variant="outline">
+              <Link to="/settings/tenants">
+                <Users />
+                Settings &gt; Tim
+              </Link>
+            </Button>
+          ) : null
+        }
       />
       {active ? (
         <Tabs

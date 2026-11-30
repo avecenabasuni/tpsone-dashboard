@@ -1,0 +1,642 @@
+// Settings > Tim (Admin_Global): daftar Tenant, buat, rename, arsip, aktifkan
+// kembali (dengan pratinjau), dan hapus permanen dengan verifikasi berlapis.
+// Server tetap menegakkan izin dan semua aturan.
+import { zodResolver } from "@hookform/resolvers/zod";
+import { tenantNameBodySchema } from "@shared/schemas/tenant";
+import type { TenantDeletePreview, TenantView } from "@shared/types";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { MoreHorizontal, Plus } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { EmptyState } from "@/components/empty-state";
+import { FormDialog } from "@/components/form-dialog";
+import { applyServerError, FormField } from "@/components/form-field";
+import { PageHeader } from "@/components/page-header";
+import { QueryError } from "@/components/query-error";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { api } from "@/lib/api";
+import { errorMessage, unwrap } from "@/lib/api-error";
+import { queryKeys } from "@/lib/query-keys";
+import { tenantsQueryOptions, useRefreshTenants } from "@/lib/tenants";
+
+export const Route = createFileRoute("/_authed/settings/tenants")({
+  beforeLoad: ({ context }) => {
+    if (!context.me.permissions.manageTenants) {
+      throw redirect({ to: "/", replace: true });
+    }
+  },
+  component: TenantsPage,
+});
+
+const dateFormat = new Intl.DateTimeFormat("id-ID", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "Asia/Jakarta",
+});
+
+const numberFormat = new Intl.NumberFormat("id-ID");
+
+/** Label jumlah di pratinjau hapus permanen, urut sesuai tampilan. */
+const DELETE_COUNT_LABELS: {
+  key: keyof TenantDeletePreview["counts"];
+  label: string;
+}[] = [
+  { key: "projects", label: "Project (termasuk yang sudah dihapus)" },
+  { key: "project_stages", label: "Riwayat stage" },
+  { key: "activities", label: "Aktivitas" },
+  { key: "evidence", label: "Bukti aktivitas" },
+  { key: "products", label: "Produk" },
+  { key: "personnel_products", label: "Penugasan produk" },
+  { key: "memberships", label: "Keanggotaan" },
+  { key: "audit_log", label: "Entri audit" },
+];
+
+function TenantsPage() {
+  const list = useQuery(tenantsQueryOptions);
+  const refresh = useRefreshTenants();
+  const [nameDialog, setNameDialog] = useState<{
+    open: boolean;
+    tenant: TenantView | null;
+  }>({ open: false, tenant: null });
+  const [archiving, setArchiving] = useState<TenantView | null>(null);
+  const [reactivating, setReactivating] = useState<TenantView | null>(null);
+  const [deleting, setDeleting] = useState<TenantView | null>(null);
+
+  const archiveMutation = useMutation({
+    mutationFn: (tenant: TenantView) =>
+      unwrap(
+        api.api.tenants[":id"].archive.$post({ param: { id: tenant.id } }),
+      ),
+    onSuccess: async (archived) => {
+      toast.success(`${archived.name} diarsip.`);
+      setArchiving(null);
+      await refresh();
+    },
+    onError: (error) => {
+      toast.error(errorMessage(error));
+      setArchiving(null);
+    },
+  });
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Tim"
+        description="Kelola tim (Tenant): buat, ganti nama, arsip, aktifkan kembali, dan hapus permanen."
+        actions={
+          <Button
+            size="sm"
+            onClick={() => setNameDialog({ open: true, tenant: null })}
+          >
+            <Plus />
+            Buat tim
+          </Button>
+        }
+      />
+
+      {list.isPending ? (
+        <Skeleton className="h-40" />
+      ) : list.isError ? (
+        <QueryError error={list.error} onRetry={() => void list.refetch()} />
+      ) : list.data.length === 0 ? (
+        <EmptyState
+          title="Belum ada tim."
+          description="Buat tim pertama lewat tombol Buat tim."
+        />
+      ) : (
+        <div className="rounded-md border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Nama</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Anggota aktif</TableHead>
+                <TableHead className="w-12" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {list.data.map((tenant) => (
+                <TableRow key={tenant.id}>
+                  <TableCell className="font-medium">{tenant.name}</TableCell>
+                  <TableCell>
+                    {tenant.status === "active" ? (
+                      <Badge variant="secondary">Aktif</Badge>
+                    ) : (
+                      <span className="flex flex-wrap items-center gap-2">
+                        <Badge variant="outline">Diarsip</Badge>
+                        {tenant.archived_at !== null ? (
+                          <span className="text-muted-foreground text-xs">
+                            sejak {dateFormat.format(tenant.archived_at)}
+                          </span>
+                        ) : null}
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {numberFormat.format(tenant.active_member_count)}
+                  </TableCell>
+                  <TableCell>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Aksi untuk ${tenant.name}`}
+                        >
+                          <MoreHorizontal />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem
+                          onSelect={() => setNameDialog({ open: true, tenant })}
+                        >
+                          Ganti nama
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        {tenant.status === "active" ? (
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onSelect={() => setArchiving(tenant)}
+                          >
+                            Arsip
+                          </DropdownMenuItem>
+                        ) : (
+                          <>
+                            <DropdownMenuItem
+                              onSelect={() => setReactivating(tenant)}
+                            >
+                              Aktifkan kembali
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onSelect={() => setDeleting(tenant)}
+                            >
+                              Hapus permanen
+                            </DropdownMenuItem>
+                          </>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      <TenantNameDialog
+        open={nameDialog.open}
+        tenant={nameDialog.tenant}
+        onOpenChange={(open) =>
+          setNameDialog((current) => ({ ...current, open }))
+        }
+      />
+      <ConfirmDialog
+        open={archiving !== null}
+        onOpenChange={(open) => {
+          if (!open) setArchiving(null);
+        }}
+        title={`Arsip ${archiving?.name ?? ""}?`}
+        description="Tim diarsip hilang dari pemilih tim semua pengguna dan datanya tidak bisa dibuka. Keanggotaan, peran, penugasan produk, dan data tetap tersimpan, dan tim bisa diaktifkan kembali."
+        confirmLabel="Arsip"
+        destructive
+        pending={archiveMutation.isPending}
+        onConfirm={() => {
+          if (archiving) archiveMutation.mutate(archiving);
+        }}
+      />
+      <ReactivateDialog
+        tenant={reactivating}
+        onOpenChange={(open) => {
+          if (!open) setReactivating(null);
+        }}
+      />
+      <DeleteDialog
+        tenant={deleting}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null);
+        }}
+      />
+    </div>
+  );
+}
+
+/** Dialog buat tim (`tenant` null) atau ganti nama. 409 tampil di field nama. */
+function TenantNameDialog({
+  open,
+  tenant,
+  onOpenChange,
+}: {
+  open: boolean;
+  tenant: TenantView | null;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const refresh = useRefreshTenants();
+  const form = useForm({
+    resolver: zodResolver(tenantNameBodySchema),
+    defaultValues: { name: "" },
+  });
+  const { register, handleSubmit, reset, setError } = form;
+  const errors = form.formState.errors;
+
+  useEffect(() => {
+    if (open) reset({ name: tenant?.name ?? "" });
+  }, [open, tenant, reset]);
+
+  const mutation = useMutation({
+    mutationFn: (values: { name: string }) =>
+      tenant
+        ? unwrap(
+            api.api.tenants[":id"].$patch({
+              param: { id: tenant.id },
+              json: values,
+            }),
+          )
+        : unwrap(api.api.tenants.$post({ json: values })),
+    onSuccess: async (saved) => {
+      toast.success(
+        tenant ? `Nama tim diganti ke ${saved.name}.` : `${saved.name} dibuat.`,
+      );
+      onOpenChange(false);
+      await refresh();
+    },
+    onError: (error) => applyServerError(error, setError, ["name"] as const),
+  });
+
+  return (
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      dirty={form.formState.isDirty}
+      pending={mutation.isPending}
+    >
+      <DialogHeader>
+        <DialogTitle>{tenant ? "Ganti nama tim" : "Buat tim"}</DialogTitle>
+        <DialogDescription>
+          Nama tim unik tanpa membedakan huruf besar dan kecil.
+        </DialogDescription>
+      </DialogHeader>
+      <form
+        id="tenant-name-form"
+        className="flex flex-col gap-4"
+        onSubmit={handleSubmit((values) => mutation.mutate(values))}
+      >
+        <FormField id="tenant-name" label="Nama" error={errors.name?.message}>
+          <Input
+            id="tenant-name"
+            placeholder="Contoh: TPS 2"
+            autoFocus
+            {...register("name")}
+          />
+        </FormField>
+      </form>
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button type="button" variant="outline">
+            Batal
+          </Button>
+        </DialogClose>
+        <Button
+          type="submit"
+          form="tenant-name-form"
+          disabled={mutation.isPending}
+        >
+          {mutation.isPending ? "Menyimpan..." : "Simpan"}
+        </Button>
+      </DialogFooter>
+    </FormDialog>
+  );
+}
+
+/**
+ * Aktifkan kembali Tenant diarsip. Pratinjau dimuat dulu supaya admin melihat
+ * staff yang keanggotaannya akan dinonaktifkan (Req 16.6) sebelum konfirmasi.
+ */
+function ReactivateDialog({
+  tenant,
+  onOpenChange,
+}: {
+  tenant: TenantView | null;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const refresh = useRefreshTenants();
+  const preview = useQuery({
+    queryKey: queryKeys.tenants.reactivationPreview(tenant?.id ?? ""),
+    queryFn: () =>
+      unwrap(
+        api.api.tenants[":id"]["reactivation-preview"].$get({
+          param: { id: tenant?.id ?? "" },
+        }),
+      ),
+    enabled: tenant !== null,
+    staleTime: 0,
+    gcTime: 0,
+  });
+
+  const mutation = useMutation({
+    mutationFn: (id: string) =>
+      unwrap(api.api.tenants[":id"].reactivate.$post({ param: { id } })),
+    onSuccess: async (reactivated) => {
+      toast.success(`${reactivated.name} aktif kembali.`);
+      onOpenChange(false);
+      await refresh();
+    },
+  });
+
+  useEffect(() => {
+    if (tenant === null) mutation.reset();
+  }, [tenant, mutation.reset]);
+
+  const deactivations = preview.data?.deactivations ?? [];
+
+  return (
+    <Dialog
+      open={tenant !== null}
+      onOpenChange={(open) => {
+        if (!open && mutation.isPending) return;
+        onOpenChange(open);
+      }}
+    >
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Aktifkan kembali {tenant?.name}?</DialogTitle>
+          <DialogDescription>
+            Anggota tim kembali mendapat akses dengan peran dan penugasan produk
+            yang tersimpan.
+          </DialogDescription>
+        </DialogHeader>
+        {preview.isPending ? (
+          <Skeleton className="h-24" />
+        ) : preview.isError ? (
+          <QueryError
+            error={preview.error}
+            onRetry={() => void preview.refetch()}
+          />
+        ) : deactivations.length === 0 ? (
+          <p className="text-muted-foreground text-sm">
+            Tidak ada staff yang keanggotaannya akan dinonaktifkan.
+          </p>
+        ) : (
+          <div className="flex flex-col gap-2">
+            <p className="text-sm">
+              Staff berikut sudah aktif di tim lain, jadi keanggotaannya di tim
+              ini akan dinonaktifkan dan produknya di tim ini dilepas. Project
+              open mereka tetap ada; alihkan lewat ganti pemilik sesudahnya.
+            </p>
+            <div className="max-h-64 overflow-y-auto rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Nama</TableHead>
+                    <TableHead>Aktif di tim</TableHead>
+                    <TableHead className="text-right">Project open</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {deactivations.map((item) => (
+                    <TableRow key={item.personnel.id}>
+                      <TableCell>{item.personnel.full_name}</TableCell>
+                      <TableCell>{item.active_in.name}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {numberFormat.format(item.open_projects)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </div>
+        )}
+        {mutation.isError ? (
+          <Alert variant="destructive">
+            <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
+          </Alert>
+        ) : null}
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={mutation.isPending}
+            >
+              Batal
+            </Button>
+          </DialogClose>
+          <Button
+            disabled={!preview.isSuccess || mutation.isPending}
+            onClick={() => {
+              if (tenant) mutation.mutate(tenant.id);
+            }}
+          >
+            {mutation.isPending ? "Memproses..." : "Aktifkan kembali"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * Hapus permanen Tenant diarsip (Req 17). Tombol aktif hanya jika nama yang
+ * diketik sama persis (tanpa trim, huruf besar/kecil dibedakan) dan
+ * pernyataan dicentang. Pesan error server ditampilkan apa adanya.
+ */
+function DeleteDialog({
+  tenant,
+  onOpenChange,
+}: {
+  tenant: TenantView | null;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const refresh = useRefreshTenants();
+  const [typed, setTyped] = useState("");
+  const [understood, setUnderstood] = useState(false);
+  const preview = useQuery({
+    queryKey: queryKeys.tenants.deletePreview(tenant?.id ?? ""),
+    queryFn: () =>
+      unwrap(
+        api.api.tenants[":id"]["delete-preview"].$get({
+          param: { id: tenant?.id ?? "" },
+        }),
+      ),
+    enabled: tenant !== null,
+    staleTime: 0,
+    gcTime: 0,
+  });
+
+  const mutation = useMutation({
+    mutationFn: (input: { id: string; confirm_name: string }) =>
+      unwrap(
+        api.api.tenants[":id"].$delete({
+          param: { id: input.id },
+          json: { confirm_name: input.confirm_name },
+        }),
+      ),
+    onSuccess: async () => {
+      toast.success(`${tenant?.name ?? "Tim"} dihapus permanen.`);
+      onOpenChange(false);
+      await refresh();
+    },
+  });
+
+  useEffect(() => {
+    if (tenant === null) {
+      setTyped("");
+      setUnderstood(false);
+      mutation.reset();
+    }
+  }, [tenant, mutation.reset]);
+
+  const name = preview.data?.tenant.name ?? tenant?.name ?? "";
+  // Sama persis: tanpa trim dan tanpa mengabaikan huruf besar/kecil.
+  const nameMatches = name !== "" && typed === name;
+  const canDelete =
+    preview.isSuccess && nameMatches && understood && !mutation.isPending;
+
+  return (
+    <Dialog
+      open={tenant !== null}
+      onOpenChange={(open) => {
+        if (!open && mutation.isPending) return;
+        onOpenChange(open);
+      }}
+    >
+      <DialogContent
+        className="sm:max-w-lg"
+        onInteractOutside={(event) => event.preventDefault()}
+      >
+        <DialogHeader>
+          <DialogTitle>Hapus permanen {tenant?.name}?</DialogTitle>
+          <DialogDescription>
+            Semua data tim ini dihapus. Customer, sales, sertifikasi, saran, dan
+            personnel tidak ikut terhapus.
+          </DialogDescription>
+        </DialogHeader>
+        {preview.isPending ? (
+          <Skeleton className="h-40" />
+        ) : preview.isError ? (
+          <QueryError
+            error={preview.error}
+            onRetry={() => void preview.refetch()}
+          />
+        ) : (
+          <div className="flex flex-col gap-4">
+            <div className="rounded-md border">
+              <Table>
+                <TableBody>
+                  {DELETE_COUNT_LABELS.map(({ key, label }) => (
+                    <TableRow key={key}>
+                      <TableCell>{label}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {numberFormat.format(preview.data.counts[key])}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+            <Alert>
+              <AlertDescription>{preview.data.retention_note}</AlertDescription>
+            </Alert>
+            <FormField
+              id="tenant-delete-name"
+              label={
+                <span>
+                  Ketik ulang nama tim <span className="font-mono">{name}</span>
+                </span>
+              }
+              error={
+                typed !== "" && !nameMatches
+                  ? "Nama belum sama persis."
+                  : undefined
+              }
+            >
+              <Input
+                id="tenant-delete-name"
+                value={typed}
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(event) => setTyped(event.target.value)}
+              />
+            </FormField>
+            <div className="flex items-start gap-2">
+              <Checkbox
+                id="tenant-delete-understood"
+                checked={understood}
+                onCheckedChange={(checked) => setUnderstood(checked === true)}
+              />
+              <Label
+                htmlFor="tenant-delete-understood"
+                className="font-normal leading-snug"
+              >
+                Saya mengerti data ini tidak bisa dipulihkan dari dashboard
+              </Label>
+            </div>
+          </div>
+        )}
+        {mutation.isError ? (
+          <Alert variant="destructive">
+            <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
+          </Alert>
+        ) : null}
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={mutation.isPending}
+            >
+              Batal
+            </Button>
+          </DialogClose>
+          <Button
+            variant="destructive"
+            disabled={!canDelete}
+            onClick={() => {
+              if (tenant) {
+                mutation.mutate({ id: tenant.id, confirm_name: typed });
+              }
+            }}
+          >
+            {mutation.isPending ? "Menghapus..." : "Hapus permanen"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

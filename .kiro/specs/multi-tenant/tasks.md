@@ -514,7 +514,7 @@ Catatan eksekusi:
   - [x] 28.5 Perbarui halaman Tim
     - `src/routes/_authed/team.tsx`: Anggota aktif Tenant terpilih dengan Tenant, jabatan, badge Admin Tim, dan produk.
     - _Requirements: 9.8_
-  - [ ] 28.6 Buat halaman Settings > Tim (daftar Tenant)
+  - [x] 28.6 Buat halaman Settings > Tim (daftar Tenant)
     - `src/routes/_authed/settings.tenants.tsx` (baru, Admin_Global): daftar Tenant dengan status dan jumlah Anggota aktif, dialog buat/rename, arsip, aktifkan kembali (memuat pratinjau), dan hapus permanen dengan verifikasi berlapis (tombol hanya di Tenant diarsip, jumlah dari pratinjau, ketik ulang nama persis, centang "Saya mengerti data ini tidak bisa dipulihkan dari dashboard"). Link dari `src/routes/_authed/settings.tsx`. Jalankan `npm run build` sebelum typecheck dan commit `src/routeTree.gen.ts`.
     - _Requirements: 1.1, 1.2, 1.5, 16.6, 17.2, 17.3_
   - [ ] 28.7 Buat halaman anggota Tenant dan wizard pindah tim

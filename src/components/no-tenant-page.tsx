@@ -36,7 +36,7 @@ export function NoTenantPage({ me }: { me: MeResponse }) {
       <div className="flex flex-wrap items-center justify-center gap-2">
         {me.permissions.manageTenants ? (
           <Button asChild variant="outline">
-            <Link to="/settings">Settings &gt; Tim</Link>
+            <Link to="/settings/tenants">Settings &gt; Tim</Link>
           </Button>
         ) : null}
         <Button variant="outline" onClick={() => void handleLogout()}>
