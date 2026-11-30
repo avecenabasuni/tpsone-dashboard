@@ -22,8 +22,10 @@ import { toastApiError, unwrap } from "@/lib/api-error";
 import { personnelQueryOptions } from "@/lib/master-data";
 import { meQueryOptions } from "@/lib/me";
 import { queryKeys } from "@/lib/query-keys";
+import { useTenantField } from "@/lib/tenant-create";
 import type { EntityOption } from "./entity-combobox";
 import { ActivityTypeCombobox } from "./master-comboboxes";
+import { TenantField } from "./tenant-field";
 
 /** Nilai pilihan kosong. Radix Select tidak menerima string kosong sebagai nilai. */
 const NONE = "none";
@@ -61,8 +63,9 @@ export function ActivityQuickAdd({
   const queryClient = useQueryClient();
   const me = useQuery(meQueryOptions);
   const canPickPersonnel = me.data?.permissions.manageAllRecords ?? false;
+  const tenantField = useTenantField(me.data, "can_create");
   const personnel = useQuery({
-    ...personnelQueryOptions(false),
+    ...personnelQueryOptions(false, tenantField.tenantId ?? undefined),
     enabled: canPickPersonnel,
   });
   const [type, setType] = useState<EntityOption | null>(null);
@@ -108,6 +111,7 @@ export function ActivityQuickAdd({
   const onSubmit = (values: FormValues) => {
     const link = values.evidence_link.trim();
     create.mutate({
+      tenant_id: tenantField.tenantId ?? undefined,
       personnel_id: values.personnel_id || undefined,
       type_id: values.type_id,
       date: values.date,
@@ -122,6 +126,21 @@ export function ActivityQuickAdd({
       onSubmit={handleSubmit(onSubmit)}
     >
       <div className="grid grid-cols-2 gap-3">
+        {tenantField.visible ? (
+          <TenantField
+            id="activity-tenant"
+            value={tenantField.tenantId}
+            options={tenantField.options}
+            className="col-span-2"
+            onChange={(next) => {
+              if (next === tenantField.tenantId) return;
+              tenantField.setTenantId(next);
+              // Personnel milik Tenant sebelumnya tidak berlaku.
+              setValue("personnel_id", "", { shouldDirty: true });
+            }}
+          />
+        ) : null}
+
         {canPickPersonnel ? (
           <div className="col-span-2 flex flex-col gap-1">
             <span className="text-muted-foreground text-xs">Personnel</span>

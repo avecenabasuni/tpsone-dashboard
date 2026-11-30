@@ -59,6 +59,7 @@ import {
 import { projectDetailQueryOptions } from "@/lib/projects";
 import { queryKeys } from "@/lib/query-keys";
 import { settingsQueryOptions } from "@/lib/settings";
+import { useTenantField } from "@/lib/tenant-create";
 import { BantToggleGroup } from "./bant-toggle-group";
 import type { EntityOption } from "./entity-combobox";
 import { applyServerError, FormField } from "./form-field";
@@ -66,6 +67,7 @@ import { CustomerCombobox, SalesCombobox } from "./master-comboboxes";
 import { MoneyInput } from "./money-input";
 import { ProductChecklist } from "./product-checklist";
 import { StageMultiSelect } from "./stage-multi-select";
+import { TenantField } from "./tenant-field";
 
 type FormInput = z.input<typeof projectCreateSchema>;
 type FormOutput = z.output<typeof projectCreateSchema>;
@@ -208,8 +210,14 @@ function ProjectFormContent({
   const queryClient = useQueryClient();
   const canPickOwner = me.permissions.manageAllRecords;
   const selfId = me.actor.personnelId;
+  // Field_Tenant hanya di form tambah. Opsi pemilik dan produk dimuat untuk
+  // Tenant yang dipilih di field itu.
+  const tenantField = useTenantField(me, "can_create");
+  const createTenantId = project
+    ? undefined
+    : (tenantField.tenantId ?? undefined);
   const { data: personnel = [] } = useQuery({
-    ...personnelQueryOptions(false),
+    ...personnelQueryOptions(false, createTenantId),
     enabled: open,
   });
   const { data: divisions = [] } = useQuery({
@@ -285,7 +293,11 @@ function ProjectFormContent({
               json: body,
             }),
           )
-        : unwrap(api.api.projects.$post({ json: body }));
+        : unwrap(
+            api.api.projects.$post({
+              json: { ...body, tenant_id: createTenantId },
+            }),
+          );
     },
     onSuccess: async (saved) => {
       toast.success(
@@ -328,6 +340,22 @@ function ProjectFormContent({
         className="grid gap-4 sm:grid-cols-2"
         onSubmit={handleSubmit((values) => mutation.mutate(values))}
       >
+        {!project && tenantField.visible ? (
+          <TenantField
+            id="pf-tenant"
+            value={tenantField.tenantId}
+            options={tenantField.options}
+            className="sm:col-span-2"
+            onChange={(next) => {
+              if (next === tenantField.tenantId) return;
+              tenantField.setTenantId(next);
+              // Pemilik dan produk milik Tenant sebelumnya tidak berlaku.
+              setValue("owner_id", defaultOwner, { shouldDirty: true });
+              setValue("product_ids", [], { shouldDirty: true });
+            }}
+          />
+        ) : null}
+
         {canPickOwner ? (
           <FormField
             id="pf-owner"

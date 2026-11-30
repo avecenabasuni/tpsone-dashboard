@@ -43,6 +43,7 @@ import {
   activityTypesQueryOptions,
 } from "@/lib/activities";
 import { personnelQueryOptions } from "@/lib/master-data";
+import { creatableTenants } from "@/lib/tenant-create";
 
 /** Filter di URL. Nilai kosong atau `all` berarti tanpa filter. */
 const searchSchema = z.object({
@@ -60,6 +61,7 @@ export const Route = createFileRoute("/_authed/activities")({
 });
 
 function ActivitiesPage() {
+  const { me } = Route.useRouteContext();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -86,10 +88,12 @@ function ActivitiesPage() {
         title="Aktivitas"
         description="Catatan kerja TPS di luar funnel, seperti extra miles dan pekerjaan out of scope, beserta buktinya."
         actions={
-          <Button size="sm" onClick={() => setQuickAddOpen(true)}>
-            <Plus />
-            Catat aktivitas
-          </Button>
+          creatableTenants(me, "can_create").length > 0 ? (
+            <Button size="sm" onClick={() => setQuickAddOpen(true)}>
+              <Plus />
+              Catat aktivitas
+            </Button>
+          ) : null
         }
       />
 

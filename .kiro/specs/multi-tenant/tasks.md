@@ -502,7 +502,7 @@ Catatan eksekusi:
   - [x] 28.1 Buat Topbar_Tenant_Picker
     - `src/components/tenant-picker.tsx` (baru) dipasang di `src/components/topbar.tsx` menggantikan label Tahap_1: label jika akses berisi 1; selain itu tombol (nama tunggal, "N tim", "Semua tim") yang membuka Popover + Command dengan "Semua tim" dan checkbox per Tenant, checkbox terakhir dinonaktifkan, perubahan langsung memanggil `PUT /api/me/tenant-selection`.
     - _Requirements: 9.1, 9.2, 9.3_
-  - [ ] 28.2 Buat Field_Tenant di form tambah
+  - [x] 28.2 Buat Field_Tenant di form tambah
     - `src/components/tenant-field.tsx` (baru) di `src/components/project-form.tsx`, `src/components/activity-quick-add.tsx`, dan `src/components/product-master.tsx`, hanya saat Pilihan_Tenant > 1. Opsi Tenant terpilih dengan `can_create` (project, aktivitas) atau `manage_products` (produk). Mengganti nilai me-reset pemilik, personnel, dan produk, lalu memuat opsi dengan `?tenant_id=`. Form edit tidak menampilkan field ini.
     - _Requirements: 7.2, 7.3, 7.4, 7.5, 7.7_
   - [ ] 28.3 Tambahkan kolom Tim dan tabel KPI per Tenant

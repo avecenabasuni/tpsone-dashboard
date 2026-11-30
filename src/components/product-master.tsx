@@ -40,10 +40,13 @@ import {
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import { productsQueryOptions } from "@/lib/master-data";
+import { meQueryOptions } from "@/lib/me";
 import { queryKeys } from "@/lib/query-keys";
+import { creatableTenants, useTenantField } from "@/lib/tenant-create";
 import { ConfirmDialog } from "./confirm-dialog";
 import { applyServerError, FormField } from "./form-field";
 import { ProductBadge } from "./product-badge";
+import { TenantField } from "./tenant-field";
 
 type ProductFormValues = { name: string; color: string };
 
@@ -58,6 +61,8 @@ function ProductDialog({
   product: ProductView | null;
 }) {
   const queryClient = useQueryClient();
+  const me = useQuery(meQueryOptions);
+  const tenantField = useTenantField(me.data, "manage_products");
   const form = useForm({
     resolver: zodResolver(productCreateSchema),
     defaultValues: { name: "", color: DEFAULT_PRODUCT_COLOR },
@@ -83,7 +88,11 @@ function ProductDialog({
               json: values,
             }),
           )
-        : unwrap(api.api.products.$post({ json: values })),
+        : unwrap(
+            api.api.products.$post({
+              json: { ...values, tenant_id: tenantField.tenantId ?? undefined },
+            }),
+          ),
     onSuccess: async () => {
       toast.success(product ? "Produk diperbarui." : "Produk ditambahkan.");
       await queryClient.invalidateQueries({ queryKey: queryKeys.products.all });
@@ -116,6 +125,14 @@ function ProductDialog({
         className="flex flex-col gap-4"
         onSubmit={handleSubmit((values) => mutation.mutate(values))}
       >
+        {!product && tenantField.visible ? (
+          <TenantField
+            id="product-tenant"
+            value={tenantField.tenantId}
+            options={tenantField.options}
+            onChange={tenantField.setTenantId}
+          />
+        ) : null}
         <FormField id="product-name" label="Nama" error={errors.name?.message}>
           <Input
             id="product-name"
@@ -172,6 +189,8 @@ export function ProductMaster() {
   const { data, isPending, isError, error, refetch } = useQuery(
     productsQueryOptions(false),
   );
+  const me = useQuery(meQueryOptions);
+  const canAdd = creatableTenants(me.data, "manage_products").length > 0;
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<ProductView | null>(null);
   const [action, setAction] = useState<PendingAction | null>(null);
@@ -228,10 +247,12 @@ export function ProductMaster() {
           Produk nonaktif tidak muncul sebagai pilihan baru, tetapi tetap tampil
           di data lama.
         </p>
-        <Button size="sm" onClick={openCreate}>
-          <Plus />
-          Tambah produk
-        </Button>
+        {canAdd ? (
+          <Button size="sm" onClick={openCreate}>
+            <Plus />
+            Tambah produk
+          </Button>
+        ) : null}
       </div>
 
       {isPending ? (
@@ -252,10 +273,12 @@ export function ProductMaster() {
               ditugaskan dan project bisa dibuat.
             </p>
           </div>
-          <Button size="sm" onClick={openCreate}>
-            <Plus />
-            Tambah produk pertama
-          </Button>
+          {canAdd ? (
+            <Button size="sm" onClick={openCreate}>
+              <Plus />
+              Tambah produk pertama
+            </Button>
+          ) : null}
         </div>
       ) : (
         <div className="rounded-md border">

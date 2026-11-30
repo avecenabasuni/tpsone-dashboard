@@ -40,6 +40,7 @@ import {
 import { pageWindow } from "@/lib/page-window";
 import { type FunnelFilters, projectsQueryOptions } from "@/lib/projects";
 import { queryKeys } from "@/lib/query-keys";
+import { creatableTenants } from "@/lib/tenant-create";
 
 // Semua filter, sort, dan project yang dibuka disimpan di URL.
 const searchSchema = z.object({
@@ -179,16 +180,18 @@ function FunnelPage() {
         title="Funnel"
         description="Project yang ditangani tim TPS."
         actions={
-          <Button
-            size="sm"
-            onClick={() => {
-              setEditing(null);
-              setFormOpen(true);
-            }}
-          >
-            <Plus />
-            Tambah project
-          </Button>
+          creatableTenants(me, "can_create").length > 0 ? (
+            <Button
+              size="sm"
+              onClick={() => {
+                setEditing(null);
+                setFormOpen(true);
+              }}
+            >
+              <Plus />
+              Tambah project
+            </Button>
+          ) : null
         }
       />
 

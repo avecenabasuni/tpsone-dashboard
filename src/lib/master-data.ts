@@ -4,12 +4,17 @@ import { unwrap } from "./api-error";
 import { queryKeys } from "./query-keys";
 
 /** Daftar produk. `activeOnly` untuk pilihan form. */
-export function productsQueryOptions(activeOnly: boolean) {
+export function productsQueryOptions(activeOnly: boolean, tenantId?: string) {
   return queryOptions({
-    queryKey: queryKeys.products.list(activeOnly),
+    queryKey: queryKeys.products.list(activeOnly, tenantId),
     queryFn: () =>
       unwrap(
-        api.api.products.$get({ query: { active: activeOnly ? "1" : "0" } }),
+        api.api.products.$get({
+          query: {
+            active: activeOnly ? "1" : "0",
+            ...(tenantId ? { tenant_id: tenantId } : {}),
+          },
+        }),
       ),
   });
 }
@@ -21,13 +26,19 @@ export const divisionsQueryOptions = queryOptions({
 });
 
 /** Daftar personnel. `includeInactive` hanya untuk admin. */
-export function personnelQueryOptions(includeInactive: boolean) {
+export function personnelQueryOptions(
+  includeInactive: boolean,
+  tenantId?: string,
+) {
   return queryOptions({
-    queryKey: queryKeys.personnel.list(includeInactive),
+    queryKey: queryKeys.personnel.list(includeInactive, tenantId),
     queryFn: () =>
       unwrap(
         api.api.personnel.$get({
-          query: { include_inactive: includeInactive ? "1" : "0" },
+          query: {
+            include_inactive: includeInactive ? "1" : "0",
+            ...(tenantId ? { tenant_id: tenantId } : {}),
+          },
         }),
       ),
   });

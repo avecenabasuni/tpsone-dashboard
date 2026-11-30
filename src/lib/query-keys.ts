@@ -15,15 +15,20 @@ export const queryKeys = {
     get all() {
       return [selectionKey(), "personnel"] as const;
     },
-    list: (includeInactive: boolean) =>
-      [selectionKey(), "personnel", "list", { includeInactive }] as const,
+    list: (includeInactive: boolean, tenantId?: string) =>
+      [
+        selectionKey(),
+        "personnel",
+        "list",
+        { includeInactive, tenantId },
+      ] as const,
   },
   products: {
     get all() {
       return [selectionKey(), "products"] as const;
     },
-    list: (activeOnly: boolean) =>
-      [selectionKey(), "products", "list", { activeOnly }] as const,
+    list: (activeOnly: boolean, tenantId?: string) =>
+      [selectionKey(), "products", "list", { activeOnly, tenantId }] as const,
   },
   divisions: {
     all: ["divisions"] as const,
