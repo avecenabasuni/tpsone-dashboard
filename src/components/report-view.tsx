@@ -5,6 +5,7 @@ import type {
   ReportCertRow,
   ReportKpi,
   ReportSummary,
+  ReportTenantBreakdownRow,
 } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
@@ -18,6 +19,7 @@ import { MonthPicker } from "@/components/month-picker";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
 import { ReportCardHeader, ViewToggle } from "@/components/report-card-header";
+import { TenantKpiTable } from "@/components/tenant-kpi-table";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -30,6 +32,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { HeatScale } from "@/components/viz";
+import { useMultiTenant } from "@/hooks/use-multi-tenant";
 import { heatStyle } from "@/lib/heat";
 import { BREAKDOWN_GROUPS, STAGE_HEADERS } from "@/lib/report-stages";
 import { reportQueryOptions } from "@/lib/reports";
@@ -219,7 +222,7 @@ function BreakdownTable({
   heat = false,
   showTotal,
 }: {
-  rows: ReportBreakdownRow[];
+  rows: ReportTenantBreakdownRow[];
   total: ReportBreakdownRow;
   heat?: boolean;
   showTotal: boolean;
@@ -258,15 +261,17 @@ function BreakdownTableInner({
   heatMax,
   showTotal,
 }: {
-  rows: ReportBreakdownRow[];
+  rows: ReportTenantBreakdownRow[];
   total: ReportBreakdownRow;
   heatMax?: number;
   showTotal: boolean;
 }) {
+  const multiTenant = useMultiTenant();
   return (
     <Table>
       <TableHeader>
         <TableRow>
+          {multiTenant ? <TableHead rowSpan={2}>Tim</TableHead> : null}
           <TableHead rowSpan={2}>TPS</TableHead>
           <TableHead rowSpan={2} className="text-right">
             Projects Handled
@@ -297,12 +302,21 @@ function BreakdownTableInner({
       </TableHeader>
       <TableBody>
         {rows.map((row) => (
-          <TableRow key={row.personnel.id}>
+          <TableRow key={`${row.tenant.id}:${row.personnel.id}`}>
+            {multiTenant ? (
+              <TableCell className="whitespace-nowrap">
+                {row.tenant.name}
+              </TableCell>
+            ) : null}
             <TableCell className="whitespace-nowrap">
               {row.personnel.short_name}
               {!row.personnel.active ? (
                 <span className="ml-1 text-muted-foreground text-xs">
                   (nonaktif)
+                </span>
+              ) : !row.personnel.active_member ? (
+                <span className="ml-1 text-muted-foreground text-xs">
+                  bukan anggota aktif
                 </span>
               ) : null}
             </TableCell>
@@ -313,7 +327,9 @@ function BreakdownTableInner({
       {showTotal ? (
         <TableFooter>
           <TableRow>
-            <TableCell className="font-medium">TOTAL</TableCell>
+            <TableCell className="font-medium" colSpan={multiTenant ? 2 : 1}>
+              TOTAL
+            </TableCell>
             <BreakdownCells row={total} />
           </TableRow>
         </TableFooter>
@@ -497,11 +513,13 @@ function CertTable({
     certification_failed: "Certification Failed",
     ongoing: "Ongoing",
   };
+  const multiTenant = useMultiTenant();
   return (
     <div className="overflow-x-auto">
       <Table>
         <TableHeader>
           <TableRow>
+            {multiTenant ? <TableHead>Tim</TableHead> : null}
             <TableHead>TPS</TableHead>
             {keys.map((key) => (
               <TableHead key={key} className="text-right whitespace-nowrap">
@@ -513,6 +531,11 @@ function CertTable({
         <TableBody>
           {rows.map((row) => (
             <TableRow key={row.personnel.id}>
+              {multiTenant ? (
+                <TableCell className="whitespace-nowrap">
+                  {row.tenants.map((tenant) => tenant.name).join(", ") || "—"}
+                </TableCell>
+              ) : null}
               <TableCell>{row.personnel.short_name}</TableCell>
               {keys.map((key) => (
                 <TableCell key={key} className="text-right tabular-nums">
@@ -525,7 +548,9 @@ function CertTable({
         {showTotal ? (
           <TableFooter>
             <TableRow>
-              <TableCell className="font-medium">TOTAL</TableCell>
+              <TableCell className="font-medium" colSpan={multiTenant ? 2 : 1}>
+                TOTAL
+              </TableCell>
               {keys.map((key) => (
                 <TableCell key={key} className="text-right tabular-nums">
                   {total[key]}
@@ -558,6 +583,7 @@ export function ReportView({
 }) {
   // Dashboard Saya (tps terisi) vs Management View.
   const scoped = tps !== undefined;
+  const multiTenant = useMultiTenant();
   const query = useQuery(reportQueryOptions(month, tps));
   const report = query.data;
 
@@ -607,6 +633,10 @@ export function ReportView({
           ) : null}
 
           <KpiGrid kpi={report.kpi} delta={report.kpi_delta} />
+
+          {multiTenant && report.by_tenant ? (
+            <TenantKpiTable rows={report.by_tenant} />
+          ) : null}
 
           <div className="grid gap-4 lg:grid-cols-2">
             <FunnelCard

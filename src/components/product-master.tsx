@@ -37,6 +37,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useMultiTenant } from "@/hooks/use-multi-tenant";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import { productsQueryOptions } from "@/lib/master-data";
@@ -191,6 +192,7 @@ export function ProductMaster() {
   );
   const me = useQuery(meQueryOptions);
   const canAdd = creatableTenants(me.data, "manage_products").length > 0;
+  const multiTenant = useMultiTenant();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<ProductView | null>(null);
   const [action, setAction] = useState<PendingAction | null>(null);
@@ -285,6 +287,7 @@ export function ProductMaster() {
           <Table>
             <TableHeader>
               <TableRow>
+                {multiTenant ? <TableHead>Tim</TableHead> : null}
                 <TableHead>Produk</TableHead>
                 <TableHead>Warna</TableHead>
                 <TableHead>Status</TableHead>
@@ -294,6 +297,9 @@ export function ProductMaster() {
             <TableBody>
               {data.map((product) => (
                 <TableRow key={product.id}>
+                  {multiTenant ? (
+                    <TableCell>{product.tenant.name}</TableCell>
+                  ) : null}
                   <TableCell>
                     <ProductBadge
                       name={product.name}

@@ -1,4 +1,4 @@
-import type { ReportBreakdownRow } from "@shared/types";
+import type { ReportBreakdownRow, TenantRef } from "@shared/types";
 import {
   Bar,
   BarChart,
@@ -18,6 +18,7 @@ import {
   useLostStripe,
   VizLegend,
 } from "@/components/viz";
+import { useMultiTenant } from "@/hooks/use-multi-tenant";
 
 const config = {
   open: { label: "Masih jalan" },
@@ -91,7 +92,12 @@ function SegmentTooltip({
  * projects handled. Stage lain tidak ditumpuk karena satu project bisa
  * melewati beberapa stage.
  */
-export function BreakdownChart({ rows }: { rows: ReportBreakdownRow[] }) {
+export function BreakdownChart({
+  rows,
+}: {
+  rows: (ReportBreakdownRow & { tenant?: TenantRef })[];
+}) {
+  const multiTenant = useMultiTenant();
   const data: Datum[] = [...rows]
     .sort(
       (a, b) =>
@@ -102,7 +108,11 @@ export function BreakdownChart({ rows }: { rows: ReportBreakdownRow[] }) {
       const won = row.stages.close_won;
       const lost = row.stages.close_lost;
       return {
-        name: row.personnel.short_name,
+        // Orang yang sama bisa muncul di dua Tim: nama Tim membedakan barisnya.
+        name:
+          multiTenant && row.tenant
+            ? `${row.personnel.short_name} · ${row.tenant.name}`
+            : row.personnel.short_name,
         handled: row.projects_handled,
         open: Math.max(0, row.projects_handled - won - lost),
         won,

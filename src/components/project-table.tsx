@@ -28,6 +28,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useMultiTenant } from "@/hooks/use-multi-tenant";
 import { cn } from "@/lib/utils";
 import { AgingCell } from "./aging-cell";
 import { PocResultBadge } from "./poc-result-badge";
@@ -49,7 +50,7 @@ export type ProjectTableActions = {
   onDelete: (project: ProjectView) => void;
 };
 
-function buildColumns(actions: ProjectTableActions) {
+function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
   return helper.columns([
     helper.display({
       id: "actions",
@@ -136,6 +137,15 @@ function buildColumns(actions: ProjectTableActions) {
           "w-48 min-w-48 max-w-48 bg-background md:sticky md:left-96 md:z-10 md:border-r",
       },
     }),
+    ...(showTenant
+      ? [
+          helper.accessor((row) => row.tenant.name, {
+            id: "tenant",
+            header: "Tim",
+            meta: { className: "whitespace-nowrap" },
+          }),
+        ]
+      : []),
     helper.accessor((row) => row.sales_person?.name ?? "—", {
       id: "sales",
       header: "Sales",
@@ -257,9 +267,10 @@ export function ProjectTable({
   data: ProjectView[];
   actions: ProjectTableActions;
 }) {
+  const multiTenant = useMultiTenant();
   const table = useTable({
     features,
-    columns: buildColumns(actions),
+    columns: buildColumns(actions, multiTenant),
     data,
     getRowId: (row) => row.id,
   });

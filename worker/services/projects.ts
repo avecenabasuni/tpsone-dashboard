@@ -209,6 +209,10 @@ function toView(
   });
   return {
     id: p.id,
+    tenant: {
+      id: p.tenantId,
+      name: ctx.tenants.access.find((t) => t.id === p.tenantId)?.name ?? "",
+    },
     customer: { id: p.customerId, name: row.customerName },
     owner: {
       id: p.ownerId,

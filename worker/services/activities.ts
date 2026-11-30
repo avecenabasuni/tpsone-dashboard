@@ -132,6 +132,12 @@ async function toViews(
       },
       // Tipe selalu ada (dicek saat tulis). Fallback id hanya untuk data rusak.
       type: { id: activity.typeId, name: typeName ?? activity.typeId },
+      tenant: {
+        id: activity.tenantId,
+        name:
+          ctx.tenants.access.find((t) => t.id === activity.tenantId)?.name ??
+          "",
+      },
       date: activity.date,
       summary: activity.summary,
       source: activity.source,

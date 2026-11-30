@@ -505,7 +505,7 @@ Catatan eksekusi:
   - [x] 28.2 Buat Field_Tenant di form tambah
     - `src/components/tenant-field.tsx` (baru) di `src/components/project-form.tsx`, `src/components/activity-quick-add.tsx`, dan `src/components/product-master.tsx`, hanya saat Pilihan_Tenant > 1. Opsi Tenant terpilih dengan `can_create` (project, aktivitas) atau `manage_products` (produk). Mengganti nilai me-reset pemilik, personnel, dan produk, lalu memuat opsi dengan `?tenant_id=`. Form edit tidak menampilkan field ini.
     - _Requirements: 7.2, 7.3, 7.4, 7.5, 7.7_
-  - [ ] 28.3 Tambahkan kolom Tim dan tabel KPI per Tenant
+  - [x] 28.3 Tambahkan kolom Tim dan tabel KPI per Tenant
     - Kolom Tim saat Pilihan_Tenant > 1 di `src/components/project-table.tsx`, tabel aktivitas, sertifikasi, produk, breakdown per TPS di `src/components/report-view.tsx`, dan daftar saran (`src/routes/_authed/suggestions.tsx`, kolom Tenant pengirim). `src/components/tenant-kpi-table.tsx` (baru) di bawah kartu KPI.
     - _Requirements: 10.3, 14.3, 8.10_
   - [ ] 28.4 Tampilkan Halaman_Belum_Terdaftar dan 404 link lintas Tenant

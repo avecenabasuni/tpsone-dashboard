@@ -204,6 +204,8 @@ export type SalesPersonView = {
 /** Project untuk tabel Funnel dan detail. Nilai turunan dihitung server. */
 export type ProjectView = {
   id: string;
+  /** Tenant pemilik project (kolom Tim saat Pilihan_Tenant > 1). */
+  tenant: TenantRef;
   customer: { id: string; name: string };
   owner: { id: string; full_name: string; short_name: string };
   sales_person: { id: string; name: string } | null;
@@ -341,6 +343,8 @@ export type ActivityView = {
   id: string;
   personnel: { id: string; full_name: string; short_name: string };
   type: { id: string; name: string };
+  /** Tenant pemilik aktivitas (kolom Tim saat Pilihan_Tenant > 1). */
+  tenant: TenantRef;
   /** Tanggal bisnis `YYYY-MM-DD` (Asia/Jakarta). */
   date: string;
   summary: string;

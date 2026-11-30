@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useMultiTenant } from "@/hooks/use-multi-tenant";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import { queryKeys } from "@/lib/query-keys";
@@ -121,6 +122,7 @@ function SuggestionsPage() {
 
 function SuggestionCard({ suggestion }: { suggestion: SuggestionView }) {
   const queryClient = useQueryClient();
+  const multiTenant = useMultiTenant();
   const [pickingVersion, setPickingVersion] = useState(false);
   // Versi terpilih selalu controlled; "" berarti belum dipilih (placeholder).
   const [version, setVersion] = useState<string>(
@@ -165,6 +167,9 @@ function SuggestionCard({ suggestion }: { suggestion: SuggestionView }) {
           <p className="text-muted-foreground text-xs">
             {suggestion.author.full_name} ·{" "}
             {dateTimeFormat.format(new Date(suggestion.created_at))}
+            {multiTenant && suggestion.sender_tenants.length > 0
+              ? ` · Tim: ${suggestion.sender_tenants.map((t) => t.name).join(", ")}`
+              : null}
             {suggestion.implemented_version
               ? ` · diterapkan di v${suggestion.implemented_version}`
               : null}

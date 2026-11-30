@@ -37,6 +37,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useMultiTenant } from "@/hooks/use-multi-tenant";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import {
@@ -64,6 +65,7 @@ export const Route = createFileRoute("/_authed/certifications")({
 
 function CertificationsPage() {
   const { me } = Route.useRouteContext();
+  const multiTenant = useMultiTenant();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
@@ -177,6 +179,7 @@ function CertificationsPage() {
         <Table>
           <TableHeader>
             <TableRow>
+              {multiTenant ? <TableHead>Tim</TableHead> : null}
               <TableHead>TPS</TableHead>
               <TableHead>Penerbit</TableHead>
               <TableHead>Nama</TableHead>
@@ -191,6 +194,12 @@ function CertificationsPage() {
           <TableBody>
             {list.data.items.map((cert) => (
               <TableRow key={cert.id}>
+                {multiTenant ? (
+                  <TableCell>
+                    {cert.tenants.map((tenant) => tenant.name).join(", ") ||
+                      "—"}
+                  </TableCell>
+                ) : null}
                 <TableCell>{cert.personnel.short_name}</TableCell>
                 <TableCell>{cert.issuer}</TableCell>
                 <TableCell className="max-w-xs whitespace-normal">

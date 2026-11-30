@@ -38,6 +38,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useMultiTenant } from "@/hooks/use-multi-tenant";
 import {
   activitiesQueryOptions,
   activityTypesQueryOptions,
@@ -62,6 +63,7 @@ export const Route = createFileRoute("/_authed/activities")({
 
 function ActivitiesPage() {
   const { me } = Route.useRouteContext();
+  const multiTenant = useMultiTenant();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -168,6 +170,7 @@ function ActivitiesPage() {
           <TableHeader>
             <TableRow>
               <TableHead>Tanggal</TableHead>
+              {multiTenant ? <TableHead>Tim</TableHead> : null}
               <TableHead>TPS</TableHead>
               <TableHead>Tipe</TableHead>
               <TableHead>Ringkasan</TableHead>
@@ -181,6 +184,9 @@ function ActivitiesPage() {
                 <TableCell className="tabular-nums">
                   {formatTanggal(activity.date)}
                 </TableCell>
+                {multiTenant ? (
+                  <TableCell>{activity.tenant.name}</TableCell>
+                ) : null}
                 <TableCell>
                   {activity.personnel.short_name}
                   {activity.source === "ai" ? (
