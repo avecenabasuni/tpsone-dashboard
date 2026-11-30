@@ -1,5 +1,11 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
-import { lazy, Suspense, useState } from "react";
+import {
+  Fragment,
+  lazy,
+  Suspense,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { CommandPalette } from "@/components/command-palette";
 import { ReconnectBanner } from "@/components/reconnect-banner";
@@ -7,6 +13,7 @@ import { Topbar } from "@/components/topbar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { meQueryOptions, UnauthorizedError } from "@/lib/me";
+import { selectionKey, subscribeSelection } from "@/lib/tenant-selection";
 
 // Panel AI dimuat saat pertama kali dibuka, supaya AI SDK dan Streamdown tidak
 // masuk bundle utama.
@@ -32,6 +39,7 @@ export const Route = createFileRoute("/_authed")({
 
 function AuthedLayout() {
   const { me } = Route.useRouteContext();
+  const selection = useSyncExternalStore(subscribeSelection, selectionKey);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   // Tetap ter-mount setelah dibuka sekali; ChatPanel hanya disembunyikan saat
@@ -55,7 +63,11 @@ function AuthedLayout() {
           />
           <main className="flex-1 px-4 py-6 md:px-6">
             <ReconnectBanner />
-            <Outlet />
+            {/* key: halaman dipasang ulang saat Pilihan_Tenant berubah, supaya
+                query key (yang diawali selectionKey) dihitung ulang. */}
+            <Fragment key={selection}>
+              <Outlet />
+            </Fragment>
           </main>
         </SidebarInset>
         {chatMounted ? (

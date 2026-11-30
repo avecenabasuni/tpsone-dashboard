@@ -1,18 +1,29 @@
 /**
  * Query key terpusat untuk TanStack Query. Ditambah per resource di task berikutnya.
  */
+import { selectionKey } from "./tenant-selection";
+
+/**
+ * Key Data_Per_Tenant diawali `selectionKey()` (Pilihan_Tenant saat ini),
+ * supaya cache satu pilihan tidak terbaca pilihan lain. Properti `all` dan
+ * key tetap berupa getter agar nilai pilihan dibaca saat dipakai.
+ */
 export const queryKeys = {
   health: ["health"] as const,
   me: ["me"] as const,
   personnel: {
-    all: ["personnel"] as const,
+    get all() {
+      return [selectionKey(), "personnel"] as const;
+    },
     list: (includeInactive: boolean) =>
-      ["personnel", "list", { includeInactive }] as const,
+      [selectionKey(), "personnel", "list", { includeInactive }] as const,
   },
   products: {
-    all: ["products"] as const,
+    get all() {
+      return [selectionKey(), "products"] as const;
+    },
     list: (activeOnly: boolean) =>
-      ["products", "list", { activeOnly }] as const,
+      [selectionKey(), "products", "list", { activeOnly }] as const,
   },
   divisions: {
     all: ["divisions"] as const,
@@ -51,15 +62,21 @@ export const queryKeys = {
     usage: (month: string) => ["ai", "usage", month] as const,
   },
   reports: {
-    all: ["reports"] as const,
+    get all() {
+      return [selectionKey(), "reports"] as const;
+    },
     summary: (month: string, tps: string | null) =>
-      ["reports", "summary", { month, tps }] as const,
+      [selectionKey(), "reports", "summary", { month, tps }] as const,
   },
   certifications: {
-    all: ["certifications"] as const,
+    get all() {
+      return [selectionKey(), "certifications"] as const;
+    },
     list: (filters: Record<string, unknown>) =>
-      ["certifications", "list", filters] as const,
-    issuers: ["certifications", "issuers"] as const,
+      [selectionKey(), "certifications", "list", filters] as const,
+    get issuers() {
+      return [selectionKey(), "certifications", "issuers"] as const;
+    },
   },
   activityTypes: {
     all: ["activity-types"] as const,
@@ -69,14 +86,18 @@ export const queryKeys = {
     options: (q: string) => ["activity-types", "options", q] as const,
   },
   activities: {
-    all: ["activities"] as const,
+    get all() {
+      return [selectionKey(), "activities"] as const;
+    },
     list: (filters: Record<string, unknown>) =>
-      ["activities", "list", filters] as const,
+      [selectionKey(), "activities", "list", filters] as const,
   },
   projects: {
-    all: ["projects"] as const,
+    get all() {
+      return [selectionKey(), "projects"] as const;
+    },
     list: (filters: Record<string, unknown>) =>
-      ["projects", "list", filters] as const,
-    detail: (id: string) => ["projects", "detail", id] as const,
+      [selectionKey(), "projects", "list", filters] as const,
+    detail: (id: string) => [selectionKey(), "projects", "detail", id] as const,
   },
 };

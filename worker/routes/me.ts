@@ -1,8 +1,27 @@
 import { Hono } from "hono";
+import { tenantSelectionBodySchema } from "../../shared/schemas/tenant";
 import type { AppEnv } from "../app-env";
+import { validate } from "../middleware/validate";
+import { createServiceCtx } from "../services/context";
 import { buildMe } from "../services/me";
+import { replaceTenantSelection } from "../services/tenant-selection-store";
 
-/** `GET /api/me`: actor dan flag izin untuk UI. Wajib login (di belakang `withSession`). */
-export const meRoutes = new Hono<AppEnv>().get("/", (c) =>
-  c.json(buildMe(c.var.actor, c.var.tenants)),
-);
+/**
+ * `GET /api/me`: actor dan flag izin untuk UI. `PUT /api/me/tenant-selection`:
+ * simpan Pilihan_Tenant terakhir. Wajib login (di belakang `withSession`);
+ * rute di bawah `/api/me` tidak membaca header `X-Tenant-Ids`.
+ */
+export const meRoutes = new Hono<AppEnv>()
+  .get("/", (c) => c.json(buildMe(c.var.actor, c.var.tenants)))
+  .put(
+    "/tenant-selection",
+    validate("json", tenantSelectionBodySchema),
+    async (c) => {
+      const { tenant_ids } = c.req.valid("json");
+      const selected = await replaceTenantSelection(
+        createServiceCtx(c),
+        tenant_ids,
+      );
+      return c.json({ selected });
+    },
+  );

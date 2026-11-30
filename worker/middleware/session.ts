@@ -1,5 +1,8 @@
 import { createMiddleware } from "hono/factory";
-import { TENANT_HEADER_INVALID_MESSAGE } from "../../shared/schemas/tenant";
+import {
+  TENANT_FORBIDDEN_MESSAGE,
+  TENANT_HEADER_INVALID_MESSAGE,
+} from "../../shared/schemas/tenant";
 import { TENANT_HEADER } from "../../shared/tenant";
 import type { Actor, TenantScope } from "../../shared/types";
 import { getDb } from "../db/client";
@@ -58,10 +61,7 @@ function buildTenantScope(
     if (result.code === "validation") {
       throw new AppError("validation", TENANT_HEADER_INVALID_MESSAGE);
     }
-    throw new AppError(
-      "forbidden",
-      "Anda tidak punya akses ke tim yang dipilih.",
-    );
+    throw new AppError("forbidden", TENANT_FORBIDDEN_MESSAGE);
   }
   return { access, selected: result.selected, memberships };
 }

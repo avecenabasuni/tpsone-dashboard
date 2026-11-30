@@ -370,19 +370,19 @@ Catatan eksekusi:
 
 ### Tahap_2 (v1.4.0)
 
-- [ ] 20. Pilihan_Tenant dari client
+- [x] 20. Pilihan_Tenant dari client
   - **Objective:** client mengirim `X-Tenant-Ids` di setiap request dan pilihan terakhir tersimpan di server.
   - **Demo:** manager dengan dua Tenant mengganti pilihan, lalu pilihan itu dipakai lagi saat membuka aplikasi di perangkat lain.
-  - [ ] 20.1 Simpan dan baca pilihan terakhir
+  - [x] 20.1 Simpan dan baca pilihan terakhir
     - `worker/services/tenant-selection-store.ts` (baru): ganti pilihan dalam satu batch (hapus lama, insert baru). `PUT /api/me/tenant-selection` di `worker/routes/me.ts` dengan body `{ tenant_ids }` (1..100, ⊆ Tenant_Akses, selain itu 403), balas `{ selected }`. Rute ini tidak memakai header.
     - _Requirements: 9.3, 9.4, 9.5, 3.4_
-  - [ ] 20.2 Kirim header dari client
+  - [x] 20.2 Kirim header dari client
     - `src/lib/tenant-selection.ts` (baru): `selected` di memori diisi dari `GET /api/me`, `tenantFetch` menambah `X-Tenant-Ids`. `src/lib/api.ts`: `hc<AppType>("/", { fetch: tenantFetch })`. `src/lib/query-keys.ts`: segmen `selectionKey` di depan key data Tenant. Setelah `PUT` berhasil, ganti `selected` lalu `queryClient.invalidateQueries()`. Respons 403 karena pilihan basi memuat ulang `/api/me` dan mengulang query.
     - _Requirements: 9.3, 3.4_
-  - [ ] 20.3 Kirim header dari transport chat
+  - [x] 20.3 Kirim header dari transport chat
     - `src/components/chat-panel.tsx`: `DefaultChatTransport` mengirim header `X-Tenant-Ids` yang sama. **[VERIFY]** opsi `headers` di transport AI SDK 7 menerima fungsi atau nilai yang dievaluasi per request.
     - _Requirements: 12.1, 4.9_
-  - [ ] 20.4 Tulis test pilihan tersimpan
+  - [x] 20.4 Tulis test pilihan tersimpan
     - `test/integration/tenant-selection-store.test.ts`: simpan lalu `GET /api/me` mengembalikan pilihan; Tenant yang dikeluarkan dari akses dibuang; pilihan kosong setelah dibersihkan → semua akses. Baris `tenant-selection-store.ts` di `test/integration/tenant-isolation.test.ts`: `PUT` berisi Tenant B → 403.
     - _Requirements: 9.3, 9.4, 9.5, 3.4, 3.9_
 

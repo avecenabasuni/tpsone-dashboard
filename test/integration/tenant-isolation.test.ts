@@ -2276,3 +2276,44 @@ describe("Anti bocor: ai/tools/google.ts", () => {
     }
   });
 });
+
+describe("Anti bocor: tenant-selection-store.ts", () => {
+  it("PUT tenant-selection berisi Tenant B dibalas 403 tanpa menyimpan apa pun", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const before = await snapshotSide(b);
+    const stored = async (actor: TestActor) =>
+      getDb(env)
+        .select({ tenantId: schema.personnelTenantSelections.tenantId })
+        .from(schema.personnelTenantSelections)
+        .where(
+          eq(
+            schema.personnelTenantSelections.personnelId,
+            actor.actor.personnelId,
+          ),
+        );
+
+    for (const actor of [a.staff1, a.manager, a.tenantAdmin]) {
+      for (const ids of [[b.tenantId], [a.tenantId, b.tenantId]]) {
+        const response = await api("PUT", "/me/tenant-selection", {
+          cookie: actor.cookie,
+          body: { tenant_ids: ids },
+        });
+        expect(response.status).toBe(403);
+        expect((await readJson<ErrorBody>(response)).error.code).toBe(
+          "forbidden",
+        );
+        expect(await stored(actor)).toEqual([]);
+      }
+    }
+    expect(await snapshotSide(b)).toEqual(before);
+
+    // Pilihan Tenant A sendiri tersimpan hanya untuk pemanggilnya.
+    const ok = await api("PUT", "/me/tenant-selection", {
+      cookie: a.manager.cookie,
+      body: { tenant_ids: [a.tenantId] },
+    });
+    expect(ok.status).toBe(200);
+    expect(await stored(a.manager)).toEqual([{ tenantId: a.tenantId }]);
+    expect(await stored(b.manager)).toEqual([]);
+  });
+});

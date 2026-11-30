@@ -4,10 +4,20 @@ import { ThemeProvider } from "next-themes";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { NotFound, RouteError } from "@/components/route-error";
+import { meQueryOptions } from "@/lib/me";
+import { selectionKey, setSelectionRecovery } from "@/lib/tenant-selection";
 import { routeTree } from "./routeTree.gen";
 import "./index.css";
 
 const queryClient = new QueryClient();
+
+// Pilihan_Tenant basi (403 dari server): muat ulang /api/me, yang mengisi
+// ulang pilihan di memori, lalu ulangi semua query bila pilihannya berubah.
+setSelectionRecovery(async () => {
+  const before = selectionKey();
+  await queryClient.fetchQuery({ ...meQueryOptions, staleTime: 0 });
+  if (selectionKey() !== before) await queryClient.invalidateQueries();
+});
 
 const router = createRouter({
   routeTree,

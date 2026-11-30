@@ -22,6 +22,7 @@ import * as stageRules from "../../worker/services/stage-rules";
 import * as stages from "../../worker/services/stages";
 import * as suggestions from "../../worker/services/suggestions";
 import * as team from "../../worker/services/team";
+import * as tenantSelectionStore from "../../worker/services/tenant-selection-store";
 
 const isolationSource = Object.values(
   import.meta.glob<string>("./tenant-isolation.test.ts", {
@@ -300,6 +301,15 @@ const REGISTRY: Record<
       listImplementedSuggestions: {
         except:
           "Daftar saran yang sudah diterapkan untuk changelog, global untuk semua user dan tanpa Data_Per_Tenant.",
+      },
+    },
+  },
+  "services/tenant-selection-store.ts": {
+    module: tenantSelectionStore,
+    entries: {
+      replaceTenantSelection: {
+        case: "Anti bocor: tenant-selection-store.ts",
+        marker: "PUT tenant-selection berisi Tenant B",
       },
     },
   },

@@ -68,6 +68,7 @@ import {
   deleteChatThread,
 } from "@/lib/chat";
 import { queryKeys } from "@/lib/query-keys";
+import { tenantChatHeaders } from "@/lib/tenant-selection";
 import { cn } from "@/lib/utils";
 
 const MAX_INPUT_CHARS = 4000;
@@ -283,6 +284,9 @@ function ChatSession({
     () =>
       new DefaultChatTransport({
         api: "/api/chat",
+        // Fungsi, dievaluasi per request (ai-sdk.dev/docs/ai-sdk-ui/transport,
+        // "Dynamic Configuration"), jadi selalu membawa Pilihan_Tenant terkini.
+        headers: tenantChatHeaders,
         // Giliran user: hanya pesan terakhir + id thread. Giliran approval
         // (pesan terakhir assistant): hanya keputusan approval. Server memuat
         // riwayat dan input tool sendiri (K12-2, K12-3).
@@ -302,9 +306,15 @@ function ChatSession({
                   ]
                 : [],
             );
-            return { body: { thread_id: id, approvals } };
+            return {
+              headers: tenantChatHeaders(),
+              body: { thread_id: id, approvals },
+            };
           }
-          return { body: { thread_id: id, message: last } };
+          return {
+            headers: tenantChatHeaders(),
+            body: { thread_id: id, message: last },
+          };
         },
       }),
     [],
