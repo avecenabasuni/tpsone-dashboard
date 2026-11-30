@@ -524,10 +524,10 @@ Catatan eksekusi:
 - [ ] 29. Pemeriksaan akhir dan versi 1.4.0
   - **Objective:** Tahap_2 siap di-deploy sendiri tanpa migrasi baru.
   - **Demo:** `GET /api/health` di test menampilkan `1.4.0`.
-  - [ ] 29.1 Jalankan pemeriksaan penuh
+  - [x] 29.1 Jalankan pemeriksaan penuh
     - `npm run typecheck`, `npm run lint`, lalu `npm test -- --reporter=dot --silent` (timeout ≥ 1.500.000 ms). Pastikan tidak ada file baru di `migrations/` sejak 0018 dan registry isolasi mencakup modul Tahap_2.
     - _Requirements: 19.3, 19.9, 19.10_
-  - [ ] 29.2 Naikkan versi ke 1.4.0 dan tambah changelog
+  - [x] 29.2 Naikkan versi ke 1.4.0 dan tambah changelog
     - `npm version 1.4.0 --no-git-tag-version`. Tambahkan entri baru di paling atas `shared/changelog.ts` (versi `1.4.0`, tanggal rilis, poin perubahan: pemilih tim di topbar, pengelolaan tim, laporan per tim, dan `feedback`) di commit yang sama.
     - Lulus `npx vitest run test/unit/changelog.test.ts`.
     - _Requirements: 19.4_

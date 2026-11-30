@@ -11,9 +11,23 @@ export type ChangelogEntry = {
   changes: string[];
   /** Masukan pengguna yang diterapkan tetapi tidak dikirim lewat kotak saran. */
   feedback?: string[];
+  /** Sorotan rilis, tampil menonjol dengan badge "Baru" di atas daftar perubahan. */
+  highlight?: string;
 };
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "1.4.0",
+    date: "2026-11-30",
+    highlight:
+      "Baru: satu dashboard untuk banyak tim. Pilih tim di topbar, admin mengelola tim di Settings > Tim.",
+    changes: [
+      "Pemilih tim di topbar: lihat satu tim, beberapa tim, atau semua tim sekaligus.",
+      "Pengelolaan tim untuk admin: buat, ganti nama, arsip, aktifkan kembali, hapus permanen, atur anggota, dan pindahkan anggota ke tim lain.",
+      "Laporan per tim: Management View menampilkan KPI per tim dan kolom Tim saat lebih dari satu tim dipilih.",
+      "Tipe aktivitas baru hanya bisa ditambahkan admin; anggota lain memilih dari daftar.",
+    ],
+  },
   {
     version: "1.3.0",
     date: "2026-11-28",

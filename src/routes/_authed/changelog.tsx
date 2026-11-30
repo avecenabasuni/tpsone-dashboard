@@ -47,6 +47,12 @@ function ChangelogPage() {
               ) : null}
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
+              {entry.highlight ? (
+                <div className="flex flex-wrap items-start gap-2 rounded-md border border-primary/30 bg-primary/5 p-3">
+                  <Badge>Baru</Badge>
+                  <p className="font-medium text-sm">{entry.highlight}</p>
+                </div>
+              ) : null}
               <ul className="list-disc pl-5 text-sm">
                 {entry.changes.map((change) => (
                   <li key={change}>{change}</li>

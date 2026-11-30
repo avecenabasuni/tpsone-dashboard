@@ -28,4 +28,12 @@ describe("CHANGELOG", () => {
       expect(entry.changes.length).toBeGreaterThanOrEqual(1);
     }
   });
+
+  it("highlight, jika ada, berupa teks tidak kosong", () => {
+    for (const entry of CHANGELOG) {
+      if (entry.highlight !== undefined) {
+        expect(entry.highlight.trim().length).toBeGreaterThan(0);
+      }
+    }
+  });
 });
