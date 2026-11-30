@@ -67,7 +67,6 @@ function TeamPage() {
     enabled: canManageUsers || canManageProducts,
   });
   const allProducts = productsQuery.data ?? [];
-  const activeProducts = allProducts.filter((p) => p.active);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<PersonnelView | null>(null);
@@ -271,7 +270,7 @@ function TeamPage() {
           <PersonnelCreateDialog
             open={createOpen}
             onOpenChange={setCreateOpen}
-            products={activeProducts}
+            tenantOptions={me.tenants.access}
             canManageProducts={canManageProducts}
           />
           <PersonnelEditDialog

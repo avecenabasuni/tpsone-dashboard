@@ -23,6 +23,7 @@ import { Route as AuthedSettingsRouteImport } from './routes/_authed/settings'
 import { Route as AuthedSuggestionsRouteImport } from './routes/_authed/suggestions'
 import { Route as AuthedTeamRouteImport } from './routes/_authed/team'
 import { Route as AuthedSettingsTenantsRouteImport } from './routes/_authed/settings.tenants'
+import { Route as AuthedSettingsTenantsIdRouteImport } from './routes/_authed/settings.tenants.$id'
 
 const AuthedRoute = AuthedRouteImport.update({
   id: '/_authed',
@@ -93,6 +94,11 @@ const AuthedSettingsTenantsRoute = AuthedSettingsTenantsRouteImport.update({
   path: '/tenants',
   getParentRoute: () => AuthedSettingsRoute,
 } as any)
+const AuthedSettingsTenantsIdRoute = AuthedSettingsTenantsIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => AuthedSettingsTenantsRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthedIndexRoute
@@ -107,7 +113,8 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AuthedSettingsRouteWithChildren
   '/suggestions': typeof AuthedSuggestionsRoute
   '/team': typeof AuthedTeamRoute
-  '/settings/tenants': typeof AuthedSettingsTenantsRoute
+  '/settings/tenants': typeof AuthedSettingsTenantsRouteWithChildren
+  '/settings/tenants/$id': typeof AuthedSettingsTenantsIdRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
@@ -122,7 +129,8 @@ export interface FileRoutesByTo {
   '/suggestions': typeof AuthedSuggestionsRoute
   '/team': typeof AuthedTeamRoute
   '/': typeof AuthedIndexRoute
-  '/settings/tenants': typeof AuthedSettingsTenantsRoute
+  '/settings/tenants': typeof AuthedSettingsTenantsRouteWithChildren
+  '/settings/tenants/$id': typeof AuthedSettingsTenantsIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -139,7 +147,8 @@ export interface FileRoutesById {
   '/_authed/suggestions': typeof AuthedSuggestionsRoute
   '/_authed/team': typeof AuthedTeamRoute
   '/_authed/': typeof AuthedIndexRoute
-  '/_authed/settings/tenants': typeof AuthedSettingsTenantsRoute
+  '/_authed/settings/tenants': typeof AuthedSettingsTenantsRouteWithChildren
+  '/_authed/settings/tenants/$id': typeof AuthedSettingsTenantsIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -157,6 +166,7 @@ export interface FileRouteTypes {
     | '/suggestions'
     | '/team'
     | '/settings/tenants'
+    | '/settings/tenants/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -172,6 +182,7 @@ export interface FileRouteTypes {
     | '/team'
     | '/'
     | '/settings/tenants'
+    | '/settings/tenants/$id'
   id:
     | '__root__'
     | '/_authed'
@@ -188,6 +199,7 @@ export interface FileRouteTypes {
     | '/_authed/team'
     | '/_authed/'
     | '/_authed/settings/tenants'
+    | '/_authed/settings/tenants/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -295,15 +307,35 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedSettingsTenantsRouteImport
       parentRoute: typeof AuthedSettingsRoute
     }
+    '/_authed/settings/tenants/$id': {
+      id: '/_authed/settings/tenants/$id'
+      path: '/$id'
+      fullPath: '/settings/tenants/$id'
+      preLoaderRoute: typeof AuthedSettingsTenantsIdRouteImport
+      parentRoute: typeof AuthedSettingsTenantsRoute
+    }
   }
 }
 
+interface AuthedSettingsTenantsRouteChildren {
+  AuthedSettingsTenantsIdRoute: typeof AuthedSettingsTenantsIdRoute
+}
+
+const AuthedSettingsTenantsRouteChildren: AuthedSettingsTenantsRouteChildren = {
+  AuthedSettingsTenantsIdRoute: AuthedSettingsTenantsIdRoute,
+}
+
+const AuthedSettingsTenantsRouteWithChildren =
+  AuthedSettingsTenantsRoute._addFileChildren(
+    AuthedSettingsTenantsRouteChildren,
+  )
+
 interface AuthedSettingsRouteChildren {
-  AuthedSettingsTenantsRoute: typeof AuthedSettingsTenantsRoute
+  AuthedSettingsTenantsRoute: typeof AuthedSettingsTenantsRouteWithChildren
 }
 
 const AuthedSettingsRouteChildren: AuthedSettingsRouteChildren = {
-  AuthedSettingsTenantsRoute: AuthedSettingsTenantsRoute,
+  AuthedSettingsTenantsRoute: AuthedSettingsTenantsRouteWithChildren,
 }
 
 const AuthedSettingsRouteWithChildren = AuthedSettingsRoute._addFileChildren(

@@ -5,7 +5,13 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { tenantNameBodySchema } from "@shared/schemas/tenant";
 import type { TenantDeletePreview, TenantView } from "@shared/types";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  Link,
+  Outlet,
+  redirect,
+  useChildMatches,
+} from "@tanstack/react-router";
 import { MoreHorizontal, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -86,6 +92,12 @@ const DELETE_COUNT_LABELS: {
 ];
 
 function TenantsPage() {
+  const childMatches = useChildMatches();
+  // Halaman anggota (`settings.tenants.$id`) adalah route anak.
+  return childMatches.length > 0 ? <Outlet /> : <TenantList />;
+}
+
+function TenantList() {
   const list = useQuery(tenantsQueryOptions);
   const refresh = useRefreshTenants();
   const [nameDialog, setNameDialog] = useState<{
@@ -151,7 +163,15 @@ function TenantsPage() {
             <TableBody>
               {list.data.map((tenant) => (
                 <TableRow key={tenant.id}>
-                  <TableCell className="font-medium">{tenant.name}</TableCell>
+                  <TableCell className="font-medium">
+                    <Link
+                      to="/settings/tenants/$id"
+                      params={{ id: tenant.id }}
+                      className="underline-offset-4 hover:underline"
+                    >
+                      {tenant.name}
+                    </Link>
+                  </TableCell>
                   <TableCell>
                     {tenant.status === "active" ? (
                       <Badge variant="secondary">Aktif</Badge>
@@ -181,6 +201,14 @@ function TenantsPage() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
+                        <DropdownMenuItem asChild>
+                          <Link
+                            to="/settings/tenants/$id"
+                            params={{ id: tenant.id }}
+                          >
+                            Anggota
+                          </Link>
+                        </DropdownMenuItem>
                         <DropdownMenuItem
                           onSelect={() => setNameDialog({ open: true, tenant })}
                         >

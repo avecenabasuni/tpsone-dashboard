@@ -90,6 +90,12 @@ async function isStaleSelection(response: Response): Promise<boolean> {
  * pilihan basi memicu pemulihan; respons aslinya tetap dikembalikan.
  */
 export const tenantFetch: typeof fetch = async (input, init) => {
+  // Header yang diisi pemanggil dipakai apa adanya, tanpa pemulihan pilihan
+  // basi. Dipakai Settings > Tim untuk memuat produk satu Tenant yang belum
+  // tentu ada di Pilihan_Tenant; server tetap memvalidasi header itu.
+  if (new Headers(init?.headers).has(TENANT_HEADER)) {
+    return fetch(input, init);
+  }
   const path = requestPath(input);
   const isMe = path === "/api/me" || path.startsWith("/api/me/");
   const value = isMe ? null : tenantHeaderValue();

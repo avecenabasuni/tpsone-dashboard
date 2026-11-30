@@ -5,12 +5,13 @@ import {
   STAFF_PRODUCT_MESSAGE,
 } from "@shared/schemas/personnel";
 import type { PersonnelView, ProductView, TenantRef } from "@shared/types";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { FormDialog } from "@/components/form-dialog";
+import { QueryError } from "@/components/query-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -30,9 +31,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { unwrap } from "@/lib/api-error";
 import { queryKeys } from "@/lib/query-keys";
+import { tenantProductsQueryOptions } from "@/lib/tenants";
 import { applyServerError, FormField } from "./form-field";
 import { ProductChecklist } from "./product-checklist";
 
@@ -40,6 +43,8 @@ function useInvalidatePersonnel() {
   const queryClient = useQueryClient();
   return async () => {
     await queryClient.invalidateQueries({ queryKey: queryKeys.personnel.all });
+    // Keanggotaan baru mengubah jumlah anggota dan daftar anggota Tenant.
+    await queryClient.invalidateQueries({ queryKey: queryKeys.tenants.all });
     await queryClient.invalidateQueries({ queryKey: queryKeys.me });
   };
 }
@@ -76,20 +81,28 @@ const CREATE_FIELDS = [
   "email",
   "role",
   "is_admin",
+  "tenant_id",
   "product_ids",
 ] as const;
 
-/** Tambah personnel (admin). Staff wajib memilih minimal 1 produk aktif. */
+/** Nilai Select Tim untuk "tanpa tim" (Radix Select menolak string kosong). */
+const NO_TENANT = "none";
+
+/**
+ * Tambah personnel (admin). Tim opsional: tanpa Tim, personnel dibuat tanpa
+ * keanggotaan dan `product_ids` tidak dikirim. Dengan Tim, staff wajib memilih
+ * minimal 1 produk aktif Tim itu.
+ */
 export function PersonnelCreateDialog({
   open,
   onOpenChange,
-  products,
+  tenantOptions,
   canManageProducts,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Produk aktif. */
-  products: ProductView[];
+  /** Tim yang bisa dipilih (Tenant_Akses Admin_Global). */
+  tenantOptions: TenantRef[];
   canManageProducts: boolean;
 }) {
   const invalidate = useInvalidatePersonnel();
@@ -102,10 +115,12 @@ export function PersonnelCreateDialog({
       email: "",
       role: "staff",
       is_admin: false,
+      tenant_id: undefined,
       product_ids: [],
     },
   });
-  const { register, handleSubmit, reset, setError, control, watch } = form;
+  const { register, handleSubmit, reset, setError, control, watch, setValue } =
+    form;
   const errors = form.formState.errors;
 
   useEffect(() => {
@@ -125,7 +140,14 @@ export function PersonnelCreateDialog({
   });
 
   const role = watch("role");
-  const noProducts = products.length === 0;
+  const tenantId = watch("tenant_id");
+  const productsQuery = useQuery({
+    ...tenantProductsQueryOptions(tenantId ?? ""),
+    enabled: open && tenantId !== undefined,
+  });
+  const products: ProductView[] = productsQuery.data ?? [];
+  const noProducts =
+    tenantId !== undefined && productsQuery.isSuccess && products.length === 0;
 
   return (
     <FormDialog
@@ -144,7 +166,15 @@ export function PersonnelCreateDialog({
       <form
         id="personnel-create-form"
         className="grid gap-4 sm:grid-cols-2"
-        onSubmit={handleSubmit((values) => mutation.mutate(values))}
+        onSubmit={handleSubmit((values) => {
+          // Tanpa Tim, `tenant_id` dan `product_ids` tidak dikirim sama sekali.
+          const { tenant_id, product_ids, ...profile } = values;
+          mutation.mutate(
+            tenant_id === undefined
+              ? profile
+              : { ...profile, tenant_id, product_ids },
+          );
+        })}
       >
         <FormField
           id="pc-full-name"
@@ -210,13 +240,59 @@ export function PersonnelCreateDialog({
           </Label>
         </div>
         <FormField
+          id="pc-tenant"
+          label="Tim (opsional)"
+          error={errors.tenant_id?.message}
+          hint="Tanpa tim, personnel belum bisa membuka data sampai ditambahkan ke tim di Settings > Tim."
+          className="sm:col-span-2"
+        >
+          <Controller
+            control={control}
+            name="tenant_id"
+            render={({ field }) => (
+              <Select
+                value={field.value ?? NO_TENANT}
+                onValueChange={(next) => {
+                  field.onChange(next === NO_TENANT ? undefined : next);
+                  setValue("product_ids", []);
+                }}
+              >
+                <SelectTrigger id="pc-tenant" className="w-full">
+                  <SelectValue placeholder="Pilih tim" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_TENANT}>Tanpa tim</SelectItem>
+                  {tenantOptions.map((tenant) => (
+                    <SelectItem key={tenant.id} value={tenant.id}>
+                      {tenant.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          />
+        </FormField>
+        <FormField
           label={
-            role === "staff" ? "Produk yang dipegang" : "Produk (opsional)"
+            tenantId !== undefined && role === "staff"
+              ? "Produk yang dipegang"
+              : "Produk (opsional)"
           }
           error={errors.product_ids?.message}
           className="sm:col-span-2"
         >
-          {noProducts ? (
+          {tenantId === undefined ? (
+            <p className="text-muted-foreground text-sm">
+              Pilih tim dulu untuk memilih produk.
+            </p>
+          ) : productsQuery.isPending ? (
+            <Skeleton className="h-16" />
+          ) : productsQuery.isError ? (
+            <QueryError
+              error={productsQuery.error}
+              onRetry={() => void productsQuery.refetch()}
+            />
+          ) : noProducts ? (
             <Alert>
               <AlertDescription>
                 {role === "staff" ? `${STAFF_PRODUCT_MESSAGE} ` : ""}
@@ -259,7 +335,10 @@ export function PersonnelCreateDialog({
         <Button
           type="submit"
           form="personnel-create-form"
-          disabled={mutation.isPending || (role === "staff" && noProducts)}
+          disabled={
+            mutation.isPending ||
+            (tenantId !== undefined && role === "staff" && noProducts)
+          }
         >
           {mutation.isPending ? "Menyimpan..." : "Simpan"}
         </Button>

@@ -84,6 +84,23 @@ describe("tenantFetch", () => {
   });
 });
 
+describe("tenantFetch dengan header dari pemanggil", () => {
+  it("memakai X-Tenant-Ids pemanggil dan tidak memicu pemulihan", async () => {
+    setSelected(["tnt_a"]);
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => forbiddenStale());
+    const recover = vi.fn(async () => undefined);
+    setSelectionRecovery(recover);
+    await tenantFetch("/api/products", {
+      headers: { "X-Tenant-Ids": "tnt_b" },
+    });
+    const headers = new Headers(spy.mock.calls[0]?.[1]?.headers);
+    expect(headers.get("x-tenant-ids")).toBe("tnt_b");
+    expect(recover).not.toHaveBeenCalled();
+  });
+});
+
 describe("tenantChatHeaders", () => {
   it("dievaluasi per panggilan", () => {
     expect(tenantChatHeaders()).toEqual({});

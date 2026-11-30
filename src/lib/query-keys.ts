@@ -41,6 +41,11 @@ export const queryKeys = {
     reactivationPreview: (id: string) =>
       ["tenants", "reactivation-preview", id] as const,
     deletePreview: (id: string) => ["tenants", "delete-preview", id] as const,
+    members: (id: string) => ["tenants", "members", id] as const,
+    /** Produk aktif satu Tenant untuk form keanggotaan dan tambah personnel. */
+    products: (id: string) => ["tenants", "products", id] as const,
+    /** Semua personnel aktif (`?scope=all`) untuk combobox tambah anggota. */
+    personnelOptions: ["tenants", "personnel-options"] as const,
   },
   suggestions: {
     all: ["suggestions"] as const,

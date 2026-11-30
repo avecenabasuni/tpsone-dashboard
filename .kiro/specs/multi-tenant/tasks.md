@@ -496,7 +496,7 @@ Catatan eksekusi:
 - [x] 27. Checkpoint - Ensure all tests pass
   - Jalankan `npm run typecheck`, `npm run lint`, dan `npm test -- --reporter=dot --silent`. Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 28. UI banyak Tenant dan Settings > Tim
+- [x] 28. UI banyak Tenant dan Settings > Tim
   - **Objective:** pengguna memilih Tenant di topbar dan menambah data ke Tenant yang benar, dan Admin_Global mengelola Tenant dari dashboard.
   - **Demo:** manager memilih dua Tenant, membuat project dengan Field_Tenant = TPS 2, lalu admin memindahkan staff ke TPS 2 lewat wizard.
   - [x] 28.1 Buat Topbar_Tenant_Picker
@@ -517,7 +517,7 @@ Catatan eksekusi:
   - [x] 28.6 Buat halaman Settings > Tim (daftar Tenant)
     - `src/routes/_authed/settings.tenants.tsx` (baru, Admin_Global): daftar Tenant dengan status dan jumlah Anggota aktif, dialog buat/rename, arsip, aktifkan kembali (memuat pratinjau), dan hapus permanen dengan verifikasi berlapis (tombol hanya di Tenant diarsip, jumlah dari pratinjau, ketik ulang nama persis, centang "Saya mengerti data ini tidak bisa dipulihkan dari dashboard"). Link dari `src/routes/_authed/settings.tsx`. Jalankan `npm run build` sebelum typecheck dan commit `src/routeTree.gen.ts`.
     - _Requirements: 1.1, 1.2, 1.5, 16.6, 17.2, 17.3_
-  - [ ] 28.7 Buat halaman anggota Tenant dan wizard pindah tim
+  - [x] 28.7 Buat halaman anggota Tenant dan wizard pindah tim
     - `src/routes/_authed/settings.tenants.$id.tsx` (baru): anggota aktif dan nonaktif, tambah anggota (combobox personnel + multi-select produk Tenant, wajib untuk staff), toggle Admin Tim, nonaktifkan (409 menampilkan jumlah project open), dan wizard "Pindahkan ke tim lain" yang menjalankan dua request berurutan dan menampilkan hasil tiap langkah. Dialog tambah personnel di `src/components/personnel-dialogs.tsx` menerima Tenant opsional. Jalankan `npm run build` sebelum typecheck dan commit `src/routeTree.gen.ts`.
     - _Requirements: 2.1, 2.5, 2.6, 2.7, 15.1, 15.2_
 
