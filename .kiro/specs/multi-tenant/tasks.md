@@ -521,7 +521,7 @@ Catatan eksekusi:
     - `src/routes/_authed/settings.tenants.$id.tsx` (baru): anggota aktif dan nonaktif, tambah anggota (combobox personnel + multi-select produk Tenant, wajib untuk staff), toggle Admin Tim, nonaktifkan (409 menampilkan jumlah project open), dan wizard "Pindahkan ke tim lain" yang menjalankan dua request berurutan dan menampilkan hasil tiap langkah. Dialog tambah personnel di `src/components/personnel-dialogs.tsx` menerima Tenant opsional. Jalankan `npm run build` sebelum typecheck dan commit `src/routeTree.gen.ts`.
     - _Requirements: 2.1, 2.5, 2.6, 2.7, 15.1, 15.2_
 
-- [ ] 29. Pemeriksaan akhir dan versi 1.4.0
+- [x] 29. Pemeriksaan akhir dan versi 1.4.0
   - **Objective:** Tahap_2 siap di-deploy sendiri tanpa migrasi baru.
   - **Demo:** `GET /api/health` di test menampilkan `1.4.0`.
   - [x] 29.1 Jalankan pemeriksaan penuh
@@ -531,7 +531,7 @@ Catatan eksekusi:
     - `npm version 1.4.0 --no-git-tag-version`. Tambahkan entri baru di paling atas `shared/changelog.ts` (versi `1.4.0`, tanggal rilis, poin perubahan: pemilih tim di topbar, pengelolaan tim, laporan per tim, dan `feedback`) di commit yang sama.
     - Lulus `npx vitest run test/unit/changelog.test.ts`.
     - _Requirements: 19.4_
-  - [ ] 29.3 Tambahkan langkah deploy Tahap_2
+  - [x] 29.3 Tambahkan langkah deploy Tahap_2
     - `docs/MULTI-TENANT-DEPLOY.md`: bagian Tahap_2 dari design (bookmark sebelum Tenant kedua dibuat, verifikasi, tabel rollback termasuk keterbatasan rollback ke v1.3.0).
     - _Requirements: 19.1, 19.2_
 

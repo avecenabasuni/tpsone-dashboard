@@ -225,3 +225,67 @@ Setelah backfill, ulangi cek NULL dan cek keanggotaan sampai hasilnya sesuai.
 Urutan rollback sesudah deploy: Worker dikembalikan lebih dulu supaya tidak ada Worker baru yang membaca schema lama. Restore mengembalikan seluruh database ke titik bookmark, termasuk tabel `d1_migrations`, jadi migrasi 0018 bisa diterapkan ulang nanti.
 
 Umumkan ke tim bahwa data yang ditulis sesudah bookmark hilang, sebelum restore dijalankan. Time Travel menyimpan 7 hari di Free dan 30 hari di Workers Paid.
+
+# Deploy Multi-Tenant Tahap_2 (v1.4.0)
+
+Sumber: `.kiro/specs/multi-tenant/design.md` bagian "Rencana deploy" > "Tahap_2 (v1.4.0)" dan task 30 di `tasks.md`.
+
+Tahap_2 tidak menerapkan migrasi. Semua tabel dan kolom sudah dibuat di `0018_multi_tenant.sql`, jadi Tahap_2 hanya mengganti Worker dan SPA. Jangan jalankan `npm run db:migrate:remote`. Jika `migrations/` ternyata berisi file baru sesudah 0018, berhenti: rencana ini perlu diperbarui dengan langkah bookmark dan cek seperti Tahap_1.
+
+Fitur baru: Settings > Tim (buat, ganti nama, arsip, aktifkan kembali, hapus permanen, anggota, pindah tim), pemilih tim di topbar, Field_Tenant di form tambah, kolom Tim, laporan per tim, Halaman_Belum_Terdaftar, header `X-Tenant-Ids` dari client, `PUT /api/me/tenant-selection`, tambah tipe aktivitas hanya admin, dan pelepasan produk saat resign. Keanggotaan TPS 1 otomatis saat tambah atau aktifkan kembali personnel tidak ada lagi.
+
+Semua perintah `--remote`, deploy, dan push dijalankan user sendiri, atau oleh agent hanya jika user memintanya secara eksplisit dan menyetujui tiap perintah.
+
+## T2-1. Sebelum deploy
+
+- [ ] Tahap_1 sudah berjalan di produksi, dan cek sesudah migrasi Tahap_1 (langkah 5 butir 2 sampai 5 di atas) masih lulus.
+- [ ] `git push` supaya CI berjalan di commit yang akan di-deploy, lalu CI hijau (typecheck, lint, seluruh test).
+- [ ] `package.json` = `1.4.0` dan entri teratas `shared/changelog.ts` = `1.4.0` (tanggal dibetulkan ke tanggal deploy bila berbeda).
+
+## T2-2. Catat bookmark sebelum Tenant kedua dibuat
+
+Tahap_2 tidak mengubah schema, tetapi bookmark ini menjadi titik pulih sebelum Tenant kedua atau keanggotaan baru dibuat.
+
+```
+npx wrangler d1 time-travel info tpsone-db
+```
+
+`Bookmark sebelum Tahap_2: <isi di sini>`
+
+## T2-3. Deploy
+
+```
+npm run deploy
+```
+
+Worker dan SPA ikut dalam satu deploy. Dialog tambah personnel di SPA v1.3.0 tidak kompatibel dengan server v1.4.0 (untuk staff, v1.3.0 mengirim `product_ids` tanpa `tenant_id`, yang ditolak 400 "Pilih tim dulu sebelum memilih produk."). Ini bukan masalah, karena keduanya di-deploy bersama. Tab browser yang masih memuat SPA lama cukup di-refresh.
+
+`Deploy Version ID: <isi di sini>`
+
+## T2-4. Verifikasi
+
+- [ ] `GET /api/health` menampilkan `1.4.0`.
+- [ ] Dengan satu Tenant, topbar tetap menampilkan label "TPS 1" tanpa picker.
+- [ ] Angka Management View sama dengan sebelum deploy.
+- [ ] Admin_Global membuka Settings > Tim dan melihat "TPS 1" dengan jumlah Anggota aktif yang benar.
+
+## T2-5. Tenant kedua dan tag
+
+- [ ] Buat Tenant kedua hanya setelah verifikasi T2-4 lulus.
+- [ ] Uji pemilih tim dan Field_Tenant di produksi dengan Tenant uji, lalu arsip dan hapus permanen Tenant uji jika tidak dipakai.
+- [ ] Buat tag git `v1.4.0` (dan push tag atas keputusan user).
+
+## T2-6. Rollback Tahap_2
+
+| Kapan                                             | Langkah                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sebelum Tenant kedua dibuat                       | `npx wrangler rollback` ke Worker v1.3.0. Database tidak perlu dipulihkan, karena schema sama dan data masih satu Tenant.                                                                                                                                                                                                                                                                                                                         |
+| Sesudah Tenant kedua atau keanggotaan baru dibuat | `npx wrangler rollback` ke v1.3.0 tetap aman untuk isolasi data, karena filter Tenant ada di server Tahap_1. Keterbatasannya: tanpa picker dan Field_Tenant, actor dengan lebih dari 1 Tenant memakai semua Tenant_Akses dan request create tanpa `tenant_id` dibalas 400 "Pilih tim.", dan personnel baru otomatis masuk TPS 1. Jika keterbatasan ini tidak bisa diterima, restore bookmark T2-2 (data sesudah bookmark hilang, umumkan ke tim). |
+
+Keterbatasan tambahan rollback ke v1.3.0: di v1.4.0 personnel bisa dibuat tanpa Tim, dan resign atau pindah tim bisa meninggalkan personnel tanpa keanggotaan aktif. Setelah rollback ke v1.3.0, personnel aktif tanpa keanggotaan tidak bisa login di v1.3.0 sampai ditambahkan ke TPS 1. v1.3.0 tidak punya Settings > Tim, jadi periksa dulu daftar personnel aktif tanpa keanggotaan aktif sebelum memutuskan rollback.
+
+```
+npx wrangler d1 execute tpsone-db --remote --command "SELECT p.id, p.full_name FROM personnel p WHERE p.active = 1 AND NOT EXISTS (SELECT 1 FROM tenant_members tm WHERE tm.personnel_id = p.id AND tm.active = 1)"
+```
+
+Restore bookmark mengembalikan seluruh database ke titik T2-2, termasuk Tenant, keanggotaan, dan data yang dibuat sesudahnya. Time Travel menyimpan 7 hari di Free dan 30 hari di Workers Paid, jadi bookmark T2-2 hanya bisa dipakai dalam jangka itu.
