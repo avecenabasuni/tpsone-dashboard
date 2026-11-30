@@ -1,5 +1,6 @@
 import type { MeResponse } from "@shared/types";
 import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { ChevronsUpDown, Users } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
@@ -39,6 +40,7 @@ export function selectionLabel(
  */
 export function TenantPicker({ tenants }: { tenants: MeResponse["tenants"] }) {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const selected = useSyncExternalStore(
@@ -65,6 +67,7 @@ export function TenantPicker({ tenants }: { tenants: MeResponse["tenants"] }) {
     setSaving(true);
     try {
       await saveTenantSelection(queryClient, next);
+      await router.invalidate();
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Gagal menyimpan pilihan tim.",
