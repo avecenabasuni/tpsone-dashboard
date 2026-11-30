@@ -190,6 +190,43 @@ describe("laporan lintas Tenant (Req 10.2, 10.3, 10.4)", () => {
   });
 });
 
+describe("review Task 26: active_member dan Tenant Rekap_Training (Req 2.9)", () => {
+  it("staff pindah tim A ke B: baris A bukan anggota aktif, baris B anggota aktif, Rekap_Training tenants = [B]", async () => {
+    const admin = await createTestActor({ role: "manager", isAdmin: true });
+    const { alfa, bravo } = await twoSides();
+    const moved = alfa.staff1.actor.personnelId;
+    await moveMembership(moved, alfa.tenantId, bravo.tenantId);
+
+    const both = await report(
+      admin,
+      [alfa.tenantId, bravo.tenantId],
+      "month=ALL",
+    );
+    const flags = both.breakdown.rows
+      .filter((row) => row.personnel.id === moved)
+      .map((row) => [row.tenant.id, row.personnel.active_member]);
+    expect(flags).toEqual([
+      [alfa.tenantId, false],
+      [bravo.tenantId, true],
+    ]);
+    // Anggota aktif lain tetap true di Tenant masing-masing.
+    const other = both.breakdown.rows.find(
+      (row) =>
+        row.tenant.id === alfa.tenantId &&
+        row.personnel.id === alfa.staff2.actor.personnelId,
+    );
+    expect(other?.personnel.active_member).toBe(true);
+
+    const recapRow = both.cert_recap.rows.find((r) => r.personnel.id === moved);
+    expect(recapRow?.tenants).toEqual([await tenantRef(bravo)]);
+    // Satu baris per personnel; baris total tidak membawa tenants.
+    expect(
+      both.cert_recap.rows.filter((r) => r.personnel.id === moved),
+    ).toHaveLength(1);
+    expect("tenants" in both.cert_recap.total).toBe(false);
+  });
+});
+
 describe("Dashboard Saya (Req 10.6, MT-11)", () => {
   it("Admin_Global non-Anggota dengan dua Tenant dipilih mendapat data kosong tanpa by_tenant", async () => {
     const admin = await createTestActor({ role: "manager", isAdmin: true });

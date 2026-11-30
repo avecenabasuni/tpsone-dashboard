@@ -493,7 +493,7 @@ Catatan eksekusi:
     - Test integrasi laporan: `by_tenant` dan kolom Tenant di breakdown (10.3), Dashboard Saya dengan irisan kosong menghasilkan empty state data (MT-11, 10.6), setting global sama di semua Tenant (11.1), batas AI global (11.3).
     - _Requirements: 10.3, 10.6, 11.1, 11.3_
 
-- [ ] 27. Checkpoint - Ensure all tests pass
+- [x] 27. Checkpoint - Ensure all tests pass
   - Jalankan `npm run typecheck`, `npm run lint`, dan `npm test -- --reporter=dot --silent`. Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 28. UI banyak Tenant dan Settings > Tim

@@ -1,6 +1,7 @@
 import { formatUsd } from "@shared/format";
 import type {
   ReportBreakdownRow,
+  ReportCertCounts,
   ReportCertRow,
   ReportKpi,
   ReportSummary,
@@ -473,7 +474,7 @@ function CertTable({
   showTotal,
 }: {
   rows: ReportCertRow[];
-  total: ReportCertRow;
+  total: ReportCertCounts;
   showTotal: boolean;
 }) {
   const keys = [

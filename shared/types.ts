@@ -422,12 +422,19 @@ export type ReportBreakdownRow = {
 };
 
 /** Baris breakdown per pasangan (Tenant, personnel) (Req 10.3). */
-export type ReportTenantBreakdownRow = ReportBreakdownRow & {
+export type ReportTenantBreakdownRow = Omit<ReportBreakdownRow, "personnel"> & {
+  personnel: ReportPersonnel & {
+    /**
+     * True jika personnel aktif dan Anggota aktif Tenant baris ini. False jika
+     * baris muncul karena data di Tenant itu (misal staff yang pindah tim).
+     */
+    active_member: boolean;
+  };
   tenant: TenantRef;
 };
 
-/** Satu baris rekap training dan sertifikasi per TPS. */
-export type ReportCertRow = {
+/** Angka rekap training dan sertifikasi per TPS (juga dipakai baris total). */
+export type ReportCertCounts = {
   personnel: ReportPersonnel;
   training: number;
   certification: number;
@@ -437,6 +444,12 @@ export type ReportCertRow = {
   certification_passed: number;
   certification_failed: number;
   ongoing: number;
+};
+
+/** Satu baris rekap training dan sertifikasi per TPS. */
+export type ReportCertRow = ReportCertCounts & {
+  /** Tenant terpilih tempat sertifikasi pemilik terlihat. Urut nama. */
+  tenants: TenantRef[];
 };
 
 /** Project yang masuk panel "Perlu perhatian". `days` = hari basi atau aging POC. */
@@ -481,7 +494,7 @@ export type ReportSummary = {
     weeks: { start: string; end: string }[];
     series: { personnel_id: string; short_name: string; counts: number[] }[];
   };
-  cert_recap: { rows: ReportCertRow[]; total: ReportCertRow };
+  cert_recap: { rows: ReportCertRow[]; total: ReportCertCounts };
   attention: {
     stale: ReportAttentionProject[];
     poc_too_long: ReportAttentionProject[];

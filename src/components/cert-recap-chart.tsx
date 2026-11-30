@@ -1,4 +1,4 @@
-import type { ReportCertRow } from "@shared/types";
+import type { ReportCertCounts, ReportCertRow } from "@shared/types";
 import type { CSSProperties } from "react";
 import {
   Tooltip,
@@ -120,7 +120,7 @@ export function CertRecapChart({
   total,
 }: {
   rows: ReportCertRow[];
-  total: ReportCertRow;
+  total: ReportCertCounts;
 }) {
   const max = Math.max(
     0,

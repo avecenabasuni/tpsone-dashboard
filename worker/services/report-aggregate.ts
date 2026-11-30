@@ -22,6 +22,7 @@ import type {
   ReportAttentionCert,
   ReportAttentionProject,
   ReportBreakdownRow,
+  ReportCertCounts,
   ReportCertRow,
   ReportKpi,
   ReportPersonnel,
@@ -209,7 +210,7 @@ function toPersonnel(row: ReportPersonRow): ReportPersonnel {
 }
 
 function sumCertRows(rows: ReportCertRow[], personnelInfo: ReportPersonnel) {
-  const total: ReportCertRow = {
+  const total: ReportCertCounts = {
     personnel: personnelInfo,
     training: 0,
     certification: 0,
@@ -221,7 +222,7 @@ function sumCertRows(rows: ReportCertRow[], personnelInfo: ReportPersonnel) {
     ongoing: 0,
   };
   for (const row of rows) {
-    for (const key of Object.keys(total) as (keyof ReportCertRow)[]) {
+    for (const key of Object.keys(total) as (keyof ReportCertCounts)[]) {
       if (key !== "personnel") {
         total[key] += row[key];
       }
@@ -377,7 +378,10 @@ export function aggregateReport(
     ({ tenant, person }) => {
       const measured = current.owners.get(pairKey(tenant.id, person.id));
       return {
-        personnel: toPersonnel(person),
+        personnel: {
+          ...toPersonnel(person),
+          active_member: isActiveMemberIn(tenant.id, person),
+        },
         projects_handled: measured?.projectsHandled ?? 0,
         stages: measured?.stages ?? emptyStageCounts(),
         tenant: { id: tenant.id, name: tenant.name },
@@ -435,7 +439,13 @@ export function aggregateReport(
     const mine = certList.filter(
       (cert) => cert.personnelId === row.id && inPeriod(cert.date, period),
     );
-    return countCerts(toPersonnel(row), mine);
+    const ownerTenants = tenantList
+      .filter((tenant) => certPairs.has(pairKey(tenant.id, row.id)))
+      .map((tenant) => ({ id: tenant.id, name: tenant.name }));
+    return {
+      ...countCerts(toPersonnel(row), mine),
+      tenants: ownerTenants,
+    };
   });
   const certTotal = sumCertRows(certRecapRows, {
     id: "total",
@@ -553,8 +563,8 @@ export function aggregateReport(
 function countCerts(
   person: ReportPersonnel,
   mine: ReportCertRowInput[],
-): ReportCertRow {
-  const row: ReportCertRow = {
+): ReportCertCounts {
+  const row: ReportCertCounts = {
     personnel: person,
     training: 0,
     certification: 0,
