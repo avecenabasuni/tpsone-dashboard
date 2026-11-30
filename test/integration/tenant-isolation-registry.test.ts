@@ -371,6 +371,10 @@ const REGISTRY: Record<
         except:
           "Baca keanggotaan satu personnel untuk cek role → staff, hanya dipanggil updatePersonnel (Admin_Global).",
       },
+      activeMembershipTenantIds: {
+        except:
+          "Baca semua keanggotaan aktif satu personnel (termasuk Tenant diarsip) untuk cek produk role → staff, hanya dipanggil updatePersonnel (Admin_Global).",
+      },
     },
   },
   "services/tenants.ts": {

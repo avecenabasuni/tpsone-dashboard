@@ -41,6 +41,7 @@ import type { ServiceCtx } from "./context";
 import { findPersonnelByEmail } from "./personnel-auth";
 import {
   activeMembershipsInActiveTenants,
+  activeMembershipTenantIds,
   atMostOneActiveMembership,
   loadActiveTenantForMembership,
   loadMembershipsForResign,
@@ -449,7 +450,8 @@ export async function createPersonnel(
  * Ubah profil personnel. Penugasan produk tidak diubah di sini. Aturan:
  * - Email terkunci setelah akun tertaut (`user_id` terisi).
  * - Role menjadi staff: maksimal 1 keanggotaan aktif di Tenant aktif (409),
- *   dan jika tepat 1, wajib memegang produk aktif Tenant itu.
+ *   dan setiap keanggotaan aktif (termasuk Tenant diarsip) wajib memegang
+ *   produk aktif Tenant itu.
  * - Tidak boleh tersisa nol admin aktif.
  * - Resign menonaktifkan semua keanggotaan dan melepas semua produk.
  */
@@ -487,23 +489,23 @@ export async function updatePersonnel(
   }
 
   // Ubah role menjadi staff (Req 2.4, 6.5): lebih dari 1 keanggotaan aktif di
-  // Tenant aktif ditolak 409; tepat 1 wajib memegang produk aktif Tenant itu;
-  // tanpa keanggotaan aktif tidak ada cek produk (MT-10). Mengaktifkan kembali
-  // personnel tidak membuat keanggotaan dan tidak butuh produk (MT-10).
+  // Tenant aktif ditolak 409; setiap keanggotaan aktif, termasuk di Tenant
+  // diarsip, wajib memegang produk aktif Tenant itu, supaya Tenant diarsip
+  // yang diaktifkan kembali tidak memuat staff tanpa produk; tanpa keanggotaan
+  // aktif tidak ada cek produk (MT-10). Mengaktifkan kembali personnel tidak
+  // membuat keanggotaan dan tidak butuh produk (MT-10).
   const becomesStaff = patch.role === "staff" && current.role !== "staff";
   if (becomesStaff) {
     const activeIn = await activeMembershipsInActiveTenants(ctx.db, id);
     if (activeIn.length > 1) {
       throw new AppError("conflict", STAFF_SINGLE_TENANT_MESSAGE);
     }
-    const [only] = activeIn;
-    if (
-      only !== undefined &&
-      (await countActiveProducts(ctx.db, id, only)) === 0
-    ) {
-      throw new AppError("validation", "Input tidak valid", {
-        role: STAFF_PRODUCT_MESSAGE,
-      });
+    for (const tenantId of await activeMembershipTenantIds(ctx.db, id)) {
+      if ((await countActiveProducts(ctx.db, id, tenantId)) === 0) {
+        throw new AppError("validation", "Input tidak valid", {
+          role: STAFF_PRODUCT_MESSAGE,
+        });
+      }
     }
   }
 

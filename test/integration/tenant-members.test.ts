@@ -544,6 +544,82 @@ describe("resign dan ubah role (Req 2.4, 15.4, 15.5)", () => {
     expect(row?.role).toBe("manager");
   });
 
+  async function roleOf(personnelId: string) {
+    const [row] = await getDb(env)
+      .select({ role: schema.personnel.role })
+      .from(schema.personnel)
+      .where(eq(schema.personnel.id, personnelId));
+    return row?.role;
+  }
+
+  function toStaff(admin: TestActor, personnelId: string) {
+    return api("PATCH", `/personnel/${personnelId}`, {
+      cookie: admin.cookie,
+      body: { role: "staff" },
+    });
+  }
+
+  it("role menjadi staff ditolak 400 jika keanggotaan aktif di Tenant diarsip tanpa produk", async () => {
+    const admin = await adminActor();
+    const archived = await insertTenant({ status: "archived" });
+    const manager = await createTestActor({
+      role: "manager",
+      memberships: [{ tenantId: archived }],
+    });
+    const managerId = manager.actor.personnelId;
+    const auditsBefore = await auditRowsFor("personnel", managerId);
+
+    const response = await toStaff(admin, managerId);
+
+    expect(response.status).toBe(400);
+    expect((await readJson<ErrorBody>(response)).error.fields).toEqual({
+      role: STAFF_MESSAGE,
+    });
+    expect(await roleOf(managerId)).toBe("manager");
+    expect(await auditRowsFor("personnel", managerId)).toHaveLength(
+      auditsBefore.length,
+    );
+  });
+
+  it("role menjadi staff ditolak 400 jika punya produk di Tenant aktif tetapi tidak di Tenant diarsip", async () => {
+    const admin = await adminActor();
+    const a = await newTenantSide();
+    const archived = await insertTenant({ status: "archived" });
+    const manager = await createTestActor({
+      role: "manager",
+      memberships: [{ tenantId: a.tenantId }, { tenantId: archived }],
+    });
+    const managerId = manager.actor.personnelId;
+    await assignProducts(managerId, [a.productId], a.tenantId);
+
+    const rejected = await toStaff(admin, managerId);
+
+    expect(rejected.status).toBe(400);
+    expect((await readJson<ErrorBody>(rejected)).error.fields).toEqual({
+      role: STAFF_MESSAGE,
+    });
+    expect(await roleOf(managerId)).toBe("manager");
+
+    // Setelah keanggotaan Tenant diarsip dinonaktifkan, ubah role lolos.
+    const deactivated = await patchMember(admin, archived, managerId, {
+      active: false,
+    });
+    expect(deactivated.status).toBe(200);
+    const accepted = await toStaff(admin, managerId);
+    expect(accepted.status).toBe(200);
+    expect(await roleOf(managerId)).toBe("staff");
+  });
+
+  it("role menjadi staff tanpa keanggotaan aktif sama sekali lolos tanpa cek produk (MT-10)", async () => {
+    const admin = await adminActor();
+    const manager = await createTestActor({ role: "manager", memberships: [] });
+
+    const response = await toStaff(admin, manager.actor.personnelId);
+
+    expect(response.status).toBe(200);
+    expect(await roleOf(manager.actor.personnelId)).toBe("staff");
+  });
+
   it("POST /personnel dengan tenant_id membuat Anggota aktif Tenant itu dengan produknya", async () => {
     const admin = await adminActor();
     const b = await newTenantSide();

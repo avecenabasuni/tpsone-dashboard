@@ -467,6 +467,26 @@ export async function activeMembershipsInActiveTenants(
   return rows.map((row) => row.tenantId);
 }
 
+/**
+ * Semua keanggotaan aktif personnel, termasuk di Tenant diarsip (cek produk
+ * ubah role menjadi staff, Req 6.5).
+ */
+export async function activeMembershipTenantIds(
+  db: Db,
+  personnelId: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({ tenantId: tenantMembers.tenantId })
+    .from(tenantMembers)
+    .where(
+      and(
+        eq(tenantMembers.personnelId, personnelId),
+        eq(tenantMembers.active, true),
+      ),
+    );
+  return rows.map((row) => row.tenantId);
+}
+
 /** Kondisi SQL: personnel punya paling banyak 1 keanggotaan aktif di Tenant aktif. */
 export function atMostOneActiveMembership(personnelId: string): SQL {
   return sql`(SELECT count(*) FROM tenant_members AS rm JOIN tenants AS rt ON rt.id = rm.tenant_id WHERE rm.personnel_id = ${personnelId} AND rm.active = 1 AND rt.status = 'active') <= 1`;

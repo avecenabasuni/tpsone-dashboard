@@ -569,7 +569,7 @@ Di Tahap_1 resign hanya menonaktifkan keanggotaan TPS 1 (dengan stamp dan audit)
 - Aturan produk tetap aturan lama di tingkat personnel (Req induk 3.2), dan produk yang bisa dipilih adalah produk TPS 1. Hasilnya sama dengan aturan tingkat keanggotaan karena setiap personnel aktif adalah Anggota aktif TPS 1.
 - Di Tahap_2 kedua pemanggilan diganti: `POST /personnel` menerima `tenant_id` opsional (keanggotaan di Tenant itu, staff wajib produk Tenant itu), dan mengaktifkan kembali personnel tidak lagi membuat keanggotaan. Admin_Global menambah keanggotaan di Settings > Tim. `firstTenantMembershipStatement` dihapus bersama test Tahap_1-nya, dan Property 22 diganti Property 9 dan 10 yang sudah mencakup alur Tahap_2.
 
-**Ubah role** (Req 2.4): `role: "staff"` ditolak 409 jika personnel punya lebih dari 1 keanggotaan aktif di Tenant aktif. Jika punya tepat 1, ia wajib memegang minimal 1 produk aktif Tenant itu (Req 6.5). Jika tidak punya keanggotaan aktif, tidak ada cek produk (MT-10).
+**Ubah role** (Req 2.4): `role: "staff"` ditolak 409 jika personnel punya lebih dari 1 keanggotaan aktif di Tenant aktif. Setiap keanggotaan aktifnya, termasuk di Tenant diarsip, wajib memegang minimal 1 produk aktif Tenant itu (Req 6.5), supaya Tenant diarsip yang diaktifkan kembali tidak memuat staff tanpa produk (keputusan user 2026-11-30). Jika tidak punya keanggotaan aktif, tidak ada cek produk (MT-10).
 
 **Arsip dan aktifkan kembali** (Req 16):
 
