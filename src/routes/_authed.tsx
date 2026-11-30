@@ -1,4 +1,9 @@
-import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  Outlet,
+  redirect,
+  useRouterState,
+} from "@tanstack/react-router";
 import {
   Fragment,
   lazy,
@@ -8,6 +13,7 @@ import {
 } from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { CommandPalette } from "@/components/command-palette";
+import { NoTenantPage } from "@/components/no-tenant-page";
 import { ReconnectBanner } from "@/components/reconnect-banner";
 import { Topbar } from "@/components/topbar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -40,11 +46,22 @@ export const Route = createFileRoute("/_authed")({
 function AuthedLayout() {
   const { me } = Route.useRouteContext();
   const selection = useSyncExternalStore(subscribeSelection, selectionKey);
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   // Tetap ter-mount setelah dibuka sekali; ChatPanel hanya disembunyikan saat
   // ditutup, jadi percakapan tidak hilang saat pindah halaman.
   const [chatMounted, setChatMounted] = useState(false);
+
+  // Tanpa Tenant_Akses semua halaman diganti Halaman_Belum_Terdaftar. Admin_Global
+  // tetap boleh membuka Settings > Tim, supaya bisa membuat atau mengaktifkan
+  // kembali Tenant (Req 9.6).
+  const noTenant = me.tenants.access.length === 0;
+  const adminTenantPage =
+    me.permissions.manageTenants && pathname.startsWith("/settings");
+  if (noTenant && !adminTenantPage) {
+    return <NoTenantPage me={me} />;
+  }
 
   return (
     <TooltipProvider delayDuration={300}>

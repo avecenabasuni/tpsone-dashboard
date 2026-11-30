@@ -2,7 +2,7 @@ import type { ProjectSort, ProjectStatus } from "@shared/schemas/project";
 import type { StageKey } from "@shared/stages";
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { api } from "./api";
-import { unwrap } from "./api-error";
+import { ApiError, unwrap } from "./api-error";
 import { queryKeys } from "./query-keys";
 
 /** Filter Funnel yang disimpan di search params URL. */
@@ -38,5 +38,8 @@ export function projectDetailQueryOptions(id: string) {
   return queryOptions({
     queryKey: queryKeys.projects.detail(id),
     queryFn: () => unwrap(api.api.projects[":id"].$get({ param: { id } })),
+    // 404 tidak akan berubah dengan mengulang; langsung tampilkan.
+    retry: (failureCount, error) =>
+      !(error instanceof ApiError && error.status === 404) && failureCount < 3,
   });
 }

@@ -508,7 +508,7 @@ Catatan eksekusi:
   - [x] 28.3 Tambahkan kolom Tim dan tabel KPI per Tenant
     - Kolom Tim saat Pilihan_Tenant > 1 di `src/components/project-table.tsx`, tabel aktivitas, sertifikasi, produk, breakdown per TPS di `src/components/report-view.tsx`, dan daftar saran (`src/routes/_authed/suggestions.tsx`, kolom Tenant pengirim). `src/components/tenant-kpi-table.tsx` (baru) di bawah kartu KPI.
     - _Requirements: 10.3, 14.3, 8.10_
-  - [ ] 28.4 Tampilkan Halaman_Belum_Terdaftar dan 404 link lintas Tenant
+  - [x] 28.4 Tampilkan Halaman_Belum_Terdaftar dan 404 link lintas Tenant
     - `src/components/no-tenant-page.tsx` (baru) ditampilkan `src/routes/_authed.tsx` jika `me.tenants.access` kosong: pesan "Belum terdaftar di tim mana pun. Hubungi admin.", tombol Logout, dan link Settings > Tim untuk Admin_Global. `src/components/project-drawer.tsx`: `?project=<id>` yang dibalas 404 menampilkan "Project tidak ditemukan" tanpa mengganti pilihan.
     - _Requirements: 9.6, 16.4, 3.8_
   - [ ] 28.5 Perbarui halaman Tim

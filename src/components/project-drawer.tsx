@@ -16,6 +16,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ApiError } from "@/lib/api-error";
 import { projectDetailQueryOptions } from "@/lib/projects";
 
 /**
@@ -67,6 +68,19 @@ function ProjectDrawerBody({ projectId }: { projectId: string }) {
           <Skeleton className="h-40" />
         </div>
       </>
+    );
+  }
+
+  // 404 = project tidak ada, sudah dihapus, atau milik tim di luar pilihan.
+  // Pilihan tim tidak diganti otomatis (Req 3.8).
+  if (query.error instanceof ApiError && query.error.status === 404) {
+    return (
+      <SheetHeader>
+        <SheetTitle>Project tidak ditemukan</SheetTitle>
+        <SheetDescription>
+          Project ini tidak ada di tim yang sedang dipilih, atau sudah dihapus.
+        </SheetDescription>
+      </SheetHeader>
     );
   }
 
