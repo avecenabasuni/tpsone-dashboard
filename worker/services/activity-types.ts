@@ -1,6 +1,6 @@
 // Service tipe aktivitas: daftar/pencarian dan find-or-create berdasarkan
-// `normalized_name`. Semua pengguna login boleh menambah tipe baru, sama
-// seperti customer dan sales di form project.
+// `normalized_name`. Tipe aktivitas adalah Data_Bersama: semua pengguna login
+// memilih dari daftar, dan hanya Admin_Global yang menambah (Req 5.6, 5.8).
 import { asc, eq } from "drizzle-orm";
 import { normalizeName } from "../../shared/normalize";
 import type { ActivityTypeNameInput } from "../../shared/schemas/activity";
@@ -11,6 +11,7 @@ import { isUniqueConstraintError } from "../db/errors";
 import { containsLike } from "../db/like";
 import type { ActivityType } from "../db/schema";
 import { AppError } from "../errors";
+import { canManageActivityTypes } from "../policy";
 import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
 
@@ -68,12 +69,19 @@ export async function searchActivityTypes(
 
 /**
  * Pakai tipe dengan `normalized_name` yang sama jika sudah ada. Jika belum,
- * buat baru beserta audit dalam satu batch.
+ * buat baru beserta audit dalam satu batch. Non Admin_Global dibalas 403
+ * tanpa perubahan data (Req 5.8).
  */
 export async function findOrCreateActivityType(
   ctx: ServiceCtx,
   input: ActivityTypeNameInput,
 ): Promise<FindOrCreateResult<ActivityTypeView>> {
+  if (!canManageActivityTypes(ctx.actor)) {
+    throw new AppError(
+      "forbidden",
+      "Hanya admin yang dapat menambah tipe aktivitas.",
+    );
+  }
   const normalizedName = normalizeName(input.name);
   const existing = await findByNormalized(ctx.db, normalizedName);
   if (existing) {

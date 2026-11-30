@@ -144,6 +144,8 @@ export type MeResponse = {
   permissions: Permissions & {
     /** Kelola Tenant dan keanggotaan (Admin_Global). Dipakai UI di Tahap_2. */
     manageTenants: boolean;
+    /** Tambah tipe aktivitas (Admin_Global, Req 5.7). */
+    manageActivityTypes: boolean;
   };
   tenants: {
     access: TenantAccessView[];

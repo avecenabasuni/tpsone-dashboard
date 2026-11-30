@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { unwrap } from "@/lib/api-error";
 import { divisionsQueryOptions } from "@/lib/master-data";
+import { meQueryOptions } from "@/lib/me";
 import { queryKeys } from "@/lib/query-keys";
 import { EntityCombobox, type EntityOption } from "./entity-combobox";
 
@@ -144,8 +145,9 @@ export function activityTypeOption(type: ActivityTypeView): EntityOption {
 }
 
 /**
- * Combobox tipe aktivitas: cari atau tambah tipe baru (semua role), sama
- * seperti customer di form project.
+ * Combobox tipe aktivitas: semua role memilih dari daftar. Opsi "Tambah baru"
+ * hanya untuk Admin_Global (`permissions.manageActivityTypes`, Req 5.7).
+ * Tipe aktivitas adalah Data_Bersama, jadi query key-nya tanpa Pilihan_Tenant.
  */
 export function ActivityTypeCombobox({
   onChange,
@@ -154,27 +156,35 @@ export function ActivityTypeCombobox({
   onChange: (option: EntityOption | null) => void;
 }) {
   const queryClient = useQueryClient();
+  const me = useQuery(meQueryOptions);
+  const canCreate = me.data?.permissions.manageActivityTypes ?? false;
   return (
     <EntityCombobox
       {...props}
       onChange={onChange}
       placeholder="Pilih tipe"
-      searchPlaceholder="Cari atau ketik tipe baru..."
+      searchPlaceholder={
+        canCreate ? "Cari atau ketik tipe baru..." : "Cari tipe..."
+      }
       queryKey={queryKeys.activityTypes.options}
       search={async (q) =>
         (await unwrap(api.api["activity-types"].$get({ query: { q } }))).map(
           activityTypeOption,
         )
       }
-      onCreate={async (name) => {
-        const result = await unwrap(
-          api.api["activity-types"].$post({ json: { name } }),
-        );
-        await queryClient.invalidateQueries({
-          queryKey: queryKeys.activityTypes.all,
-        });
-        return activityTypeOption(result.item);
-      }}
+      onCreate={
+        canCreate
+          ? async (name) => {
+              const result = await unwrap(
+                api.api["activity-types"].$post({ json: { name } }),
+              );
+              await queryClient.invalidateQueries({
+                queryKey: queryKeys.activityTypes.all,
+              });
+              return activityTypeOption(result.item);
+            }
+          : undefined
+      }
     />
   );
 }

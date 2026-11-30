@@ -65,8 +65,9 @@ describe("GET /api/me dengan session sah", () => {
       manageAllRecords: false,
       mergeMasterData: false,
       manageSuggestions: false,
-      // Field baru multi-tenant (Req 4.8). Field lama tidak berubah nilainya.
+      // Field baru multi-tenant (Req 4.8, 5.7). Field lama tidak berubah nilainya.
       manageTenants: false,
+      manageActivityTypes: false,
     });
   });
 
@@ -89,6 +90,7 @@ describe("GET /api/me dengan session sah", () => {
       mergeMasterData: true,
       manageSuggestions: true,
       manageTenants: true,
+      manageActivityTypes: true,
     });
     expect(managerBody.actor).toMatchObject({
       role: "manager",
@@ -103,6 +105,7 @@ describe("GET /api/me dengan session sah", () => {
       mergeMasterData: false,
       manageSuggestions: false,
       manageTenants: false,
+      manageActivityTypes: false,
     });
   });
 

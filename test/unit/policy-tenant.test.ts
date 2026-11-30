@@ -9,6 +9,7 @@ import {
   canEditCertification,
   canEditProject,
   canFilterMailboxBy,
+  canManageActivityTypes,
   canManageDivisions,
   canManageProducts,
   canManageSettings,
@@ -56,6 +57,8 @@ const MATRIX = {
   createIn: row(true, true, true, true, false),
   // Hak global: Tenant, keanggotaan, personnel, merge, divisi, settings, saran.
   globalOnly: row(false, false, false, true, false),
+  // Tipe aktivitas: tambah (pilih terbuka untuk semua, Req 5.6).
+  addActivityType: row(false, false, false, true, false),
 } as const;
 
 const actorArb = fc.record({
@@ -118,6 +121,11 @@ describe("model policy per Tenant", () => {
           ]) {
             expect(fn(actor)).toBe(global);
           }
+          // Tipe aktivitas: hanya kolom Admin_Global, termasuk Admin_Tenant
+          // dan manager yang ditolak.
+          expect(canManageActivityTypes(actor)).toBe(
+            MATRIX.addActivityType[column],
+          );
 
           // Sertifikasi: milik sendiri, Admin_Global, atau pengelola di salah
           // satu Tenant tempat sertifikasi pemilik itu terlihat.
@@ -199,6 +207,9 @@ describe("model policy per Tenant", () => {
             chosen.some((t) => t.manage_products),
           );
           expect(me.permissions.manageTenants).toBe(actor.isAdmin);
+          expect(me.permissions.manageActivityTypes).toBe(
+            canManageActivityTypes(actor),
+          );
         },
       ),
       { numRuns: 100 },

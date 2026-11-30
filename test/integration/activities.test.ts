@@ -97,8 +97,10 @@ describe("POST /api/activities", () => {
 
   it("tipe baru hasil find-or-create langsung bisa dipakai", async () => {
     const staff = await createTestActor({ role: "staff" });
+    // Tipe baru hanya ditambah Admin_Global (Req 5.6); staff yang memakainya.
+    const admin = await createTestActor({ role: "staff", isAdmin: true });
     const typeResponse = await api("POST", "/activity-types", {
-      cookie: staff.cookie,
+      cookie: admin.cookie,
       body: { name: "Mentoring Partner" },
     });
     expect(typeResponse.status).toBe(201);

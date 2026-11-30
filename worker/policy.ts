@@ -32,6 +32,11 @@ export function canManageSuggestions(actor: Actor): boolean {
   return actor.isAdmin;
 }
 
+/** Tambah tipe aktivitas (Req 5.6). Memilih tipe: semua pengguna. */
+export function canManageActivityTypes(actor: Actor): boolean {
+  return actor.isAdmin;
+}
+
 /** Rename dan merge customer/sales. */
 export function canRenameOrMergeMaster(actor: Actor): boolean {
   return actor.isAdmin;

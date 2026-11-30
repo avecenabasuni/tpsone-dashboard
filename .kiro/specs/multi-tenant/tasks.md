@@ -464,16 +464,16 @@ Catatan eksekusi:
     - Lulus `npx vitest run test/property/tenant-delete.property.test.ts`.
     - **Validates: Requirements 17.3, 17.4, 17.5, 17.6, 17.7, 17.8**
 
-- [ ] 25. Tipe aktivitas hanya ditambah Admin_Global
+- [x] 25. Tipe aktivitas hanya ditambah Admin_Global
   - **Objective:** hanya Admin_Global yang menambah tipe aktivitas, anggota lain memilih dari daftar.
   - **Demo:** staff tidak melihat opsi "Tambah baru" di combobox tipe aktivitas, dan `POST /api/activity-types` miliknya dibalas 403.
-  - [ ] 25.1 Batasi di server
+  - [x] 25.1 Batasi di server
     - `worker/policy.ts`: `canManageActivityTypes(actor)`. `worker/services/activity-types.ts`: `findOrCreateActivityType` membalas 403 untuk non Admin_Global. `worker/services/me.ts`: flag `permissions.manageActivityTypes`.
     - _Requirements: 5.6, 5.8_
-  - [ ] 25.2 Sembunyikan "Tambah baru" di UI
+  - [x] 25.2 Sembunyikan "Tambah baru" di UI
     - Combobox tipe aktivitas di `src/components/master-comboboxes.tsx` (atau komponen yang dipakai form aktivitas) hanya menampilkan "Tambah baru" jika `permissions.manageActivityTypes`.
     - _Requirements: 5.7_
-  - [ ] 25.3 Tulis test tipe aktivitas
+  - [x] 25.3 Tulis test tipe aktivitas
     - Test integrasi tipe aktivitas: non admin 403 tanpa perubahan, admin berhasil, flag di `/api/me`. Tambahkan baris tipe aktivitas ke tabel referensi **Property 3: Model policy per Tenant** di `test/unit/policy-tenant.test.ts`.
     - Lulus `npx vitest run test/unit/policy-tenant.test.ts`.
     - _Requirements: 5.6, 5.7, 5.8_

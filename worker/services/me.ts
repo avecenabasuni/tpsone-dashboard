@@ -11,6 +11,7 @@ import type {
 } from "../../shared/types";
 import {
   canCreateInTenant,
+  canManageActivityTypes,
   canManageDivisions,
   canManageProducts,
   canManageSettings,
@@ -55,6 +56,7 @@ export function buildMe(actor: Actor, scope: TenantScope): MeResponse {
       mergeMasterData: canRenameOrMergeMaster(actor),
       manageSuggestions: canManageSuggestions(actor),
       manageTenants: canManageTenants(actor),
+      manageActivityTypes: canManageActivityTypes(actor),
     },
     tenants: { access, selected: scope.selected },
   };

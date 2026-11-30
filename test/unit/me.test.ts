@@ -28,6 +28,7 @@ describe("buildMe", () => {
       mergeMasterData: false,
       manageSuggestions: false,
       manageTenants: false,
+      manageActivityTypes: false,
     });
   });
 
@@ -41,6 +42,7 @@ describe("buildMe", () => {
       mergeMasterData: false,
       manageSuggestions: false,
       manageTenants: false,
+      manageActivityTypes: false,
     });
   });
 
@@ -56,6 +58,7 @@ describe("buildMe", () => {
       mergeMasterData: true,
       manageSuggestions: true,
       manageTenants: true,
+      manageActivityTypes: true,
     });
   });
 
