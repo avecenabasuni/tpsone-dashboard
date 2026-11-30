@@ -48,21 +48,29 @@ function ChangelogPage() {
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
               {entry.highlight ? (
-                <div className="flex flex-wrap items-start gap-2 rounded-md border border-primary/30 bg-primary/5 p-3">
-                  <Badge>Baru</Badge>
-                  <p className="font-medium text-sm">{entry.highlight}</p>
+                <div className="flex flex-col items-start gap-2 rounded-md border border-primary/30 bg-primary/5 p-3">
+                  <Badge>{entry.highlight.label}</Badge>
+                  <p className="text-sm">
+                    <span className="font-semibold">
+                      {entry.highlight.title}
+                    </span>
+                    {entry.highlight.text ? ` ${entry.highlight.text}` : null}
+                  </p>
                 </div>
               ) : null}
-              <ul className="list-disc pl-5 text-sm">
-                {entry.changes.map((change) => (
-                  <li key={change}>{change}</li>
-                ))}
-              </ul>
+              {entry.sections.map((section) => (
+                <div key={section.title} className="flex flex-col gap-1">
+                  <h3 className="font-medium text-sm">{section.title}</h3>
+                  <ul className="list-disc pl-5 text-sm">
+                    {section.items.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
               {applied.length > 0 ? (
                 <div className="flex flex-col gap-1">
-                  <h3 className="font-medium text-muted-foreground text-xs">
-                    Saran yang diterapkan
-                  </h3>
+                  <h3 className="font-medium text-sm">Saran yang diterapkan</h3>
                   <ul className="list-disc pl-5 text-sm">
                     {applied.map((item) => (
                       <li key={item.key}>{item.text}</li>

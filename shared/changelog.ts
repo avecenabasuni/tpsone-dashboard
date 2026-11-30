@@ -2,97 +2,294 @@
 // package.json dinaikkan, entri baru WAJIB ditambahkan di paling atas
 // (tech.md, "Versi aplikasi"). Test changelog memastikan entri teratas sama
 // dengan APP_VERSION.
+//
+// FORMAT (baca sebelum menambah atau mengubah entri)
+// Acuan: Keep a Changelog 1.1.0 (https://keepachangelog.com/en/1.1.0/),
+// disesuaikan untuk pengguna dashboard, bukan developer.
+//
+// Prinsip dari Keep a Changelog:
+// - Ditulis untuk manusia. Jangan menyalin log git atau pesan commit; tulis
+//   ulang dari sisi hasil yang dirasakan pengguna.
+// - Satu entri per versi, versi terbaru paling atas, tanggal `YYYY-MM-DD`
+//   (Asia/Jakarta, tanggal deploy ke produksi).
+// - Perubahan sejenis dikelompokkan. Perubahan perilaku dan fitur yang
+//   dihapus wajib disebut, jangan diselipkan.
+// - Jangan menghilangkan perubahan penting.
+//
+// Kelompok (`sections`), dipilih yang relevan saja, urut seperti ini:
+// 1. Kelompok fitur: per audiens ("Untuk semua pengguna", "Untuk admin") untuk
+//    rilis besar, atau per area ("Funnel", "Asisten AI", "Tampilan", ...)
+//    untuk rilis kecil. Setara "Added" dan "Changed" di Keep a Changelog.
+// 2. "Perubahan aturan": perilaku yang berubah atau dibatasi, yang bisa
+//    membingungkan jika terlewat. Setara "Changed", "Deprecated", "Removed".
+// 3. "Perbaikan": bug yang dibetulkan. Setara "Fixed".
+// Masalah keamanan ditulis umum di "Perbaikan", tanpa detail celahnya.
+// Saran pengguna masuk `feedback` (tampil di "Saran yang diterapkan" bersama
+// saran dari kotak saran), bukan di `sections`.
+//
+// Gaya penulisan:
+// - Bahasa Indonesia, kalimat utuh, satu poin satu hal, singkat.
+// - Tulis yang bisa dilakukan atau dirasakan pengguna, bukan cara
+//   implementasinya. Detail teknis cukup diringkas di "Di balik layar".
+// - `highlight` hanya untuk rilis besar: `label` badge (misal
+//   "Baru · Multi-tenant"), `title` satu kalimat, `text` penjelas opsional.
+// - Entri lama boleh dirapikan, tetapi versi dan tanggalnya tidak diubah.
+
+/** Satu kelompok poin perubahan, misalnya "Untuk admin" atau "Funnel". */
+export type ChangelogSection = {
+  title: string;
+  /** Poin perubahan singkat, ditulis untuk pengguna. */
+  items: string[];
+};
+
+/** Sorotan rilis besar, tampil menonjol di atas kelompok perubahan. */
+export type ChangelogHighlight = {
+  /** Teks badge, misalnya "Baru · Multi-tenant". */
+  label: string;
+  /** Kalimat utama, ditebalkan. */
+  title: string;
+  /** Kalimat penjelas opsional sesudah judul. */
+  text?: string;
+};
 
 export type ChangelogEntry = {
   version: string;
   /** Tanggal rilis ke produksi (Asia/Jakarta). */
   date: string;
-  /** Poin perubahan singkat, ditulis untuk pengguna. */
-  changes: string[];
-  /** Masukan pengguna yang diterapkan tetapi tidak dikirim lewat kotak saran. */
+  highlight?: ChangelogHighlight;
+  sections: ChangelogSection[];
+  /**
+   * Masukan pengguna yang diterapkan tetapi tidak dikirim lewat kotak saran.
+   * Tampil di "Saran yang diterapkan" bersama saran dari kotak saran.
+   */
   feedback?: string[];
-  /** Sorotan rilis, tampil menonjol dengan badge "Baru" di atas daftar perubahan. */
-  highlight?: string;
 };
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
     version: "1.4.0",
     date: "2026-11-30",
-    highlight:
-      "Baru: satu dashboard untuk banyak tim. Pilih tim di topbar, admin mengelola tim di Settings > Tim.",
-    changes: [
-      "Pemilih tim di topbar: lihat satu tim, beberapa tim, atau semua tim sekaligus.",
-      "Pengelolaan tim untuk admin: buat, ganti nama, arsip, aktifkan kembali, hapus permanen, atur anggota, dan pindahkan anggota ke tim lain.",
-      "Laporan per tim: Management View menampilkan KPI per tim dan kolom Tim saat lebih dari satu tim dipilih.",
-      "Tipe aktivitas baru hanya bisa ditambahkan admin; anggota lain memilih dari daftar.",
+    highlight: {
+      label: "Baru · Multi-tenant",
+      title: "Satu dashboard untuk banyak tim.",
+      text: "Pilih tim di topbar untuk melihat datanya. Admin mengelola tim di Settings > Tim.",
+    },
+    sections: [
+      {
+        title: "Untuk semua pengguna",
+        items: [
+          "Pemilih tim di topbar: lihat satu tim, beberapa tim, atau semua tim sekaligus. Pilihan tersimpan di akun, jadi tetap sama saat login lagi.",
+          "Kalau lebih dari satu tim dipilih, kolom Tim muncul di Funnel, Aktivitas, Sertifikasi, Produk, Breakdown per TPS, Rekap training, dan Kotak saran.",
+          "Form tambah project, aktivitas, dan produk punya pilihan tim tujuan. Pilihan pemilik dan produk menyesuaikan tim itu.",
+          "Sertifikasi melekat ke orangnya, jadi tetap terlihat walaupun orangnya pindah tim.",
+          'Link project dari tim yang tidak sedang dipilih menampilkan "Project tidak ditemukan", tanpa mengganti pilihan tim.',
+          'Akun yang belum masuk tim mana pun melihat halaman "Belum terdaftar di tim mana pun".',
+        ],
+      },
+      {
+        title: "Untuk admin",
+        items: [
+          "Settings > Tim: buat tim, ganti nama, dan arsip. Data tim yang diarsip tetap tersimpan.",
+          "Aktifkan kembali tim yang diarsip, dengan pratinjau staff yang keanggotaannya akan dinonaktifkan.",
+          "Hapus permanen tim yang diarsip, dengan rincian jumlah data, ketik ulang nama tim, dan centang konfirmasi.",
+          "Halaman anggota per tim: tambah anggota, jadikan Admin Tim, nonaktifkan, dan aktifkan kembali. Anggota yang masih punya project open tidak bisa dinonaktifkan.",
+          'Wizard "Pindahkan ke tim lain" dalam dua langkah, dengan hasil tiap langkah ditampilkan.',
+          "Peran baru Admin Tim: mengelola data dan produk di timnya sendiri.",
+          "Tambah personnel bisa langsung memilih tim dan produknya. Atur produk dilakukan per tim.",
+        ],
+      },
+      {
+        title: "Perubahan aturan",
+        items: [
+          "Tipe aktivitas baru hanya bisa ditambahkan admin. Anggota lain memilih dari daftar yang ada.",
+          "Personnel baru tidak lagi otomatis masuk TPS 1. Admin memilih timnya saat menambah personnel, atau menambahkannya nanti di Settings > Tim.",
+          "Staff hanya bisa aktif di satu tim. Manager boleh aktif di beberapa tim.",
+        ],
+      },
     ],
   },
   {
     version: "1.3.0",
     date: "2026-11-28",
-    changes: [
-      "Nama tim tampil di topbar.",
-      "Data dashboard kini tercatat per tim, sebagai persiapan dukungan banyak tim. Untuk TPS 1 tidak ada yang berubah.",
+    highlight: {
+      label: "Persiapan · Multi-tenant",
+      title: "Fondasi untuk banyak tim.",
+      text: "Untuk TPS 1 tampilan dan angka tidak berubah. Dukungan banyak tim dibuka di v1.4.0.",
+    },
+    sections: [
+      {
+        title: "Yang terlihat",
+        items: [
+          'Nama tim ("TPS 1") tampil di topbar.',
+          "Personnel baru dan personnel yang diaktifkan kembali otomatis masuk TPS 1.",
+        ],
+      },
+      {
+        title: "Di balik layar",
+        items: [
+          "Data project, aktivitas, dan produk sekarang tercatat per tim. Semua data lama masuk TPS 1.",
+          "Setiap akun hanya bisa membuka data tim tempat ia jadi anggota, termasuk lewat asisten AI.",
+          "Customer, sales, dan divisi tetap dipakai bersama semua tim.",
+        ],
+      },
     ],
   },
   {
     version: "1.2.0",
     date: "2026-11-27",
-    changes: [
-      "Management View dan Dashboard Saya dibuka di bulan berjalan, dengan pemilih bulan yang lebih ringkas (Per bulan / Semua).",
-      "Panel Perlu perhatian dibagi per tab, menampilkan 8 yang paling lama, dan bisa difilter per TPS.",
-      "Grafik baru untuk Funnel per fase, Breakdown per TPS (plus heatmap stage), Produktivitas (heatmap per TPS), dan Rekap training.",
-      "Halaman laporan lebih nyaman dibuka di HP.",
+    sections: [
+      {
+        title: "Management View dan Dashboard Saya",
+        items: [
+          "Laporan langsung dibuka di bulan berjalan, dengan pemilih bulan yang lebih ringkas (Per bulan / Semua) dan pilihan bulan sampai tiga tahun ke belakang.",
+          "Panel Perlu perhatian dibagi per tab, menampilkan 8 project yang paling perlu diupdate, bisa difilter per TPS, dan langsung membuka project di Funnel.",
+          "Tabel Rekap training di Dashboard Saya tidak lagi menampilkan baris TOTAL.",
+        ],
+      },
+      {
+        title: "Grafik baru",
+        items: [
+          "Funnel per fase dengan warna per fase, legend, dan pilihan tampilan tabel.",
+          "Breakdown per TPS: grafik Masih jalan / Won / Lost (Lost bergaris), heatmap per stage, dan tabel.",
+          "Grafik aktivitas mingguan dalam bentuk heatmap, dengan label angka (maksimal 6 minggu supaya tidak bertumpuk).",
+          "Rekap training dan sertifikasi dalam grafik, dengan ringkasan angka.",
+        ],
+      },
+      {
+        title: "Tampilan",
+        items: ["Halaman laporan lebih nyaman dibuka di HP."],
+      },
     ],
   },
   {
     version: "1.1.2",
     date: "2026-11-26",
-    changes: [
-      "Tabel Funnel setinggi layar: scrollbar geser kanan-kiri selalu terlihat, header tetap di atas.",
-      "Kolom Aksi, TPS, Customer, dan Produk tetap terlihat saat tabel Funnel digeser ke kanan.",
-      "Menu Edit/Hapus project pindah ke kolom paling kiri.",
-      "Pagination Funnel menampilkan nomor halaman dan disembunyikan jika hanya satu halaman.",
-      "Logo sidebar tidak terpotong saat sidebar diciutkan.",
-      "Halaman Changelog baru, dan admin bisa mencatat versi saran yang diterapkan.",
+    sections: [
+      {
+        title: "Funnel",
+        items: [
+          "Tabel setinggi layar: header tetap di atas dan scrollbar geser kanan-kiri selalu terlihat.",
+          "Kolom Aksi, TPS, Customer, dan Produk tetap terlihat saat tabel digeser ke kanan.",
+          "Menu Edit/Hapus project pindah ke kolom paling kiri.",
+          "Pagination menampilkan nomor halaman, tetap rapi di layar sempit, dan disembunyikan kalau hanya satu halaman.",
+        ],
+      },
+      {
+        title: "Tampilan umum",
+        items: [
+          "Logo sidebar tidak terpotong saat sidebar diciutkan.",
+          "Halaman Changelog baru untuk melihat perubahan di setiap versi.",
+        ],
+      },
+      {
+        title: "Untuk admin",
+        items: [
+          'Saran di Kotak saran bisa ditandai "Diterapkan" beserta versinya, lalu tampil otomatis di Changelog.',
+        ],
+      },
     ],
     feedback: [
-      "Form tidak tertutup saat klik di luar, dan ada konfirmasi sebelum isi form dibuang.",
-      "Panel Asisten AI tidak menutupi halaman, dan chat tetap ada saat pindah halaman.",
+      "Form tidak tertutup kalau tidak sengaja klik di luar, dan ada konfirmasi sebelum isinya dibuang. Ini berlaku di semua form, termasuk Atur produk dan Merge.",
+      "Asisten AI tampil sebagai panel di samping (di layar lebar) tanpa menutupi halaman, dan percakapan tetap ada saat pindah halaman.",
     ],
   },
   {
     version: "1.1.1",
     date: "2026-11-12",
-    changes: [
-      "Asisten AI bisa merekap siapa saja yang menginput data pada hari atau rentang tanggal tertentu.",
+    sections: [
+      {
+        title: "Asisten AI",
+        items: [
+          "Bisa merangkum perubahan data terbaru pada hari atau rentang tanggal tertentu dalam sekali tanya.",
+        ],
+      },
     ],
   },
   {
     version: "1.1.0",
     date: "2026-11-06",
-    changes: [
-      "Deal value dalam USD, dengan kurs acuan rupiah yang diatur di Settings.",
-      "Status POC (success atau failed) di form, tabel Funnel, dan detail project.",
-      "Aging project closed berhenti di tanggal close.",
-      "Aktivitas berdiri sendiri, tidak lagi terhubung ke project, dengan tipe aktivitas yang diatur admin.",
+    sections: [
+      {
+        title: "Funnel",
+        items: [
+          "Status hasil POC (success atau failed) di form, tabel Funnel, dan detail project.",
+          "Aging project yang sudah closed berhenti di tanggal close, jadi tidak terus bertambah.",
+        ],
+      },
+      {
+        title: "Aktivitas",
+        items: ["Tipe aktivitas diambil dari daftar yang diatur admin."],
+      },
+      {
+        title: "Perubahan aturan",
+        items: [
+          "Deal value sekarang dalam USD. Nilai lama dikonversi dengan kurs 16.500, dan kurs acuan diatur admin di Settings.",
+          "Aktivitas berdiri sendiri dan tidak lagi terhubung ke project.",
+        ],
+      },
     ],
   },
   {
     version: "1.0.1",
     date: "2026-11-06",
-    changes: [
-      "Perbaikan halaman gagal dimuat saat menambah project di Funnel.",
+    sections: [
+      {
+        title: "Perbaikan",
+        items: [
+          "Halaman tidak lagi gagal dimuat saat menambah project di Funnel.",
+        ],
+      },
     ],
   },
   {
     version: "1.0.0",
     date: "2026-11-06",
-    changes: [
-      "Rilis pertama: Funnel project dan stage, Aktivitas, Sertifikasi, Management View, Dashboard Saya, Tim, dan Settings.",
-      "Asisten AI yang membaca data dashboard, serta Gmail dan Kalender (hanya baca), dan bisa mengusulkan stage dengan persetujuan.",
-      "Kotak saran untuk semua pengguna.",
+    highlight: {
+      label: "Rilis pertama",
+      title: "Dashboard data tim TPS.",
+    },
+    sections: [
+      {
+        title: "Pencatatan",
+        items: [
+          "Login dengan akun Google kantor. Hanya akun yang terdaftar yang bisa masuk.",
+          'Funnel: project dengan customer, sales, produk, deal value, dan riwayat stage bertanggal. Aging dihitung otomatis, dan ada filter "Perlu diupdate" sebagai pengingat project yang belum diperbarui.',
+          "Customer dan sales bisa dipilih atau ditambah langsung dari form.",
+          "Catat aktivitas di luar funnel, seperti extra miles dan pekerjaan out of scope.",
+          "Training dan sertifikasi dengan masa berlaku.",
+        ],
+      },
+      {
+        title: "Laporan",
+        items: [
+          "Management View.",
+          "Dashboard Saya.",
+          "Panel Perlu perhatian: pengingat project yang perlu diupdate, POC yang sudah lama berjalan, dan sertifikasi yang akan habis masa berlakunya dalam 90 hari.",
+        ],
+      },
+      {
+        title: "Asisten AI",
+        items: [
+          "Tanya jawab dalam bahasa sehari-hari tentang funnel, aktivitas, dan sertifikasi tim.",
+          "Bisa membaca Gmail dan Kalender milik sendiri (hanya baca) untuk mencari informasi terkait project, lengkap dengan sumbernya.",
+          "Bisa mengusulkan stage baru, yang baru tersimpan setelah disetujui.",
+        ],
+      },
+      {
+        title: "Untuk admin dan manager",
+        items: [
+          "Halaman Tim: profil personnel dan produk yang dipegang.",
+          "Settings: master data (produk, divisi, customer, sales, termasuk menggabungkan data dobel) dan ambang aging.",
+          "Riwayat perubahan data tersimpan, jadi data yang keliru mudah ditelusuri dan dibetulkan.",
+        ],
+      },
+      {
+        title: "Lainnya",
+        items: [
+          "Kotak saran untuk semua pengguna.",
+          "Command palette untuk lompat cepat ke halaman dan data.",
+        ],
+      },
     ],
   },
 ];

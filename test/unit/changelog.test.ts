@@ -23,16 +23,31 @@ describe("CHANGELOG", () => {
     }
   });
 
-  it("setiap entri punya minimal satu perubahan", () => {
+  it("setiap entri punya minimal satu kelompok, dan setiap kelompok berjudul dengan minimal satu poin", () => {
     for (const entry of CHANGELOG) {
-      expect(entry.changes.length).toBeGreaterThanOrEqual(1);
+      expect(entry.sections.length).toBeGreaterThanOrEqual(1);
+      for (const section of entry.sections) {
+        expect(section.title.trim().length).toBeGreaterThan(0);
+        expect(section.items.length).toBeGreaterThanOrEqual(1);
+        for (const item of section.items) {
+          expect(item.trim().length).toBeGreaterThan(0);
+        }
+      }
     }
   });
 
-  it("highlight, jika ada, berupa teks tidak kosong", () => {
+  it("judul kelompok tidak ganda dalam satu entri", () => {
+    for (const entry of CHANGELOG) {
+      const titles = entry.sections.map((section) => section.title);
+      expect(new Set(titles).size).toBe(titles.length);
+    }
+  });
+
+  it("highlight, jika ada, punya label dan judul tidak kosong", () => {
     for (const entry of CHANGELOG) {
       if (entry.highlight !== undefined) {
-        expect(entry.highlight.trim().length).toBeGreaterThan(0);
+        expect(entry.highlight.label.trim().length).toBeGreaterThan(0);
+        expect(entry.highlight.title.trim().length).toBeGreaterThan(0);
       }
     }
   });

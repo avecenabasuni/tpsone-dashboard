@@ -63,7 +63,7 @@ inclusion: always
 - **Wajib bump** setiap task utama (task bernomor bulat di `tasks.md`) selesai. Jalankan `npm version 0.<N>.0 --no-git-tag-version` di commit terakhir task itu, sebelum task utama dicentang. Perbaikan yang di-deploy di antara task utama menaikkan patch dengan `npm version patch --no-git-tag-version`.
 - Versi dibaca lewat `APP_VERSION` di `shared/version.ts`, yang tampil kecil di footer sidebar dan di `GET /api/health`. Jangan menulis angka versi di tempat lain, termasuk `vars` di `wrangler.jsonc`.
 - Tag git `v<versi>` dibuat saat deploy, bukan saat task dikerjakan.
-- Setiap kenaikan versi WAJIB menambahkan entri baru di paling atas `shared/changelog.ts` (versi, tanggal rilis, poin perubahan singkat untuk pengguna, dan `feedback` untuk masukan pengguna di luar kotak saran) di commit yang sama. `test/unit/changelog.test.ts` gagal jika entri teratas tidak sama dengan versi di package.json.
+- Setiap kenaikan versi WAJIB menambahkan entri baru di paling atas `shared/changelog.ts` (versi, tanggal rilis, `sections` berisi poin perubahan untuk pengguna yang dikelompokkan, `highlight` hanya untuk rilis besar, dan `feedback` untuk masukan pengguna di luar kotak saran; ikuti blok FORMAT di komentar awal `shared/changelog.ts`, yang mengacu ke Keep a Changelog) di commit yang sama. `test/unit/changelog.test.ts` gagal jika entri teratas tidak sama dengan versi di package.json.
 
 ## Keamanan
 
