@@ -418,32 +418,32 @@ Catatan eksekusi:
     - Lulus `npx vitest run test/integration/tenant-members.test.ts`.
     - _Requirements: 2.2, 2.3, 2.4, 2.5, 2.6, 2.9, 2.12, 15.1, 15.2, 15.3, 15.4, 15.5_
 
-- [ ] 23. Aktifkan kembali Tenant diarsip
+- [x] 23. Aktifkan kembali Tenant diarsip
   - **Objective:** Tenant diarsip bisa diaktifkan kembali tanpa penolakan, dengan pratinjau staff yang akan dinonaktifkan.
   - **Demo:** pratinjau menampilkan staff yang sudah aktif di Tenant lain beserta jumlah project open-nya, dan aktifkan kembali menonaktifkan keanggotaan itu.
-  - [ ] 23.1 Buat pratinjau dan aktifkan kembali
+  - [x] 23.1 Buat pratinjau dan aktifkan kembali
     - `worker/services/tenants.ts`: `getReactivationPreview` (read-only, satu query, tipe `ReactivationPreview`) dan `reactivateTenant` (1 baca + 1 batch: per staff audit ber-guard dengan `released_product_ids`, update keanggotaan nonaktif ber-guard, delete penugasan ber-guard, tanpa cek project open; lalu status aktif dan audit jumlah penonaktifan). Rute `GET /tenants/:id/reactivation-preview` dan `POST /tenants/:id/reactivate` di `worker/routes/tenants.ts`.
     - _Requirements: 16.6, 16.7, 16.8, 16.9, 16.10_
-  - [ ] 23.2 Tulis test aktifkan kembali
+  - [x] 23.2 Tulis test aktifkan kembali
     - `test/integration/tenant-reactivate.test.ts`: pratinjau tidak mengubah DB, aktifkan kembali tidak pernah ditolak, peran dan penugasan Anggota lain kembali, project staff yang dinonaktifkan tetap ada.
     - _Requirements: 16.6, 16.7, 16.8, 16.9, 16.10_
-  - [ ] 23.3 Tulis property test staff satu Tenant aktif
+  - [x] 23.3 Tulis property test staff satu Tenant aktif
     - **Property 9: Staff aktif di paling banyak satu Tenant aktif**
     - `test/property/tenant-lifecycle.property.test.ts`, `numRuns: d1Runs()`.
     - **Validates: Requirements 2.2, 2.4, 2.11, 16.5, 16.9**
-  - [ ] 23.4 Tulis property test invariant penugasan dan peran
+  - [x] 23.4 Tulis property test invariant penugasan dan peran
     - **Property 10: Invariant penugasan dan peran saat keanggotaan berubah**
     - Tambahkan ke `test/property/tenant-lifecycle.property.test.ts`. Generator dimulai dari state tanpa sisa penugasan personnel nonaktif hasil migrasi.
     - **Validates: Requirements 2.5, 2.7, 6.5, 15.4**
-  - [ ] 23.5 Tulis property test keanggotaan tidak mengubah data bisnis
+  - [x] 23.5 Tulis property test keanggotaan tidak mengubah data bisnis
     - **Property 11: Operasi keanggotaan tidak mengubah data bisnis**
     - Tambahkan ke `test/property/tenant-lifecycle.property.test.ts`.
     - **Validates: Requirements 2.8, 15.2, 15.3, 16.10**
-  - [ ] 23.6 Tulis property test arsip lalu aktifkan kembali
+  - [x] 23.6 Tulis property test arsip lalu aktifkan kembali
     - **Property 19: Arsip lalu aktifkan kembali memulihkan akses**
     - Tambahkan ke `test/property/tenant-lifecycle.property.test.ts`.
     - **Validates: Requirements 16.1, 16.8**
-  - [ ] 23.7 Tulis property test pratinjau sama dengan efek
+  - [x] 23.7 Tulis property test pratinjau sama dengan efek
     - **Property 20: Pratinjau aktifkan kembali sama dengan efeknya**
     - Tambahkan ke `test/property/tenant-lifecycle.property.test.ts`.
     - Lulus `npx vitest run test/property/tenant-lifecycle.property.test.ts`.

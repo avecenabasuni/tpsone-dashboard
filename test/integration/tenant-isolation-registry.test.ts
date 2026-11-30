@@ -392,6 +392,14 @@ const REGISTRY: Record<
         case: "Anti bocor: tenants.ts",
         marker: "actor non Admin_Global dibalas 403 untuk daftar, buat, rename",
       },
+      getReactivationPreview: {
+        case: "Anti bocor: tenants.ts",
+        marker: "/reactivation-preview`",
+      },
+      reactivateTenant: {
+        case: "Anti bocor: tenants.ts",
+        marker: "/reactivate`",
+      },
     },
   },
   "ai/tools/db.ts": {

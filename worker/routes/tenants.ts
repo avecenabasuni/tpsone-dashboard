@@ -19,7 +19,9 @@ import {
 import {
   archiveTenant,
   createTenant,
+  getReactivationPreview,
   listTenants,
+  reactivateTenant,
   renameTenant,
 } from "../services/tenants";
 
@@ -53,6 +55,20 @@ export const tenantRoutes = new Hono<AppEnv>()
     const { id } = c.req.valid("param");
     const archived = await archiveTenant(createServiceCtx(c), id);
     return c.json(archived);
+  })
+  .get(
+    "/:id/reactivation-preview",
+    validate("param", idParamSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const preview = await getReactivationPreview(createServiceCtx(c), id);
+      return c.json(preview);
+    },
+  )
+  .post("/:id/reactivate", validate("param", idParamSchema), async (c) => {
+    const { id } = c.req.valid("param");
+    const reactivated = await reactivateTenant(createServiceCtx(c), id);
+    return c.json(reactivated);
   })
   .get("/:id/members", validate("param", idParamSchema), async (c) => {
     const { id } = c.req.valid("param");

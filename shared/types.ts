@@ -38,6 +38,19 @@ export type TenantView = TenantRef & {
   active_member_count: number;
 };
 
+/** Pratinjau aktifkan kembali Tenant diarsip (Req 16.6), read-only. */
+export type ReactivationPreview = {
+  tenant: TenantRef & { status: "archived" | "active" };
+  /** Staff yang keanggotaannya akan dinonaktifkan (Req 16.9). */
+  deactivations: {
+    personnel: { id: string; full_name: string; short_name: string };
+    /** Tenant aktif lain tempat ia aktif. */
+    active_in: TenantRef;
+    /** Project open miliknya di Tenant ini. */
+    open_projects: number;
+  }[];
+};
+
 /**
  * Satu keanggotaan di halaman Settings > Tim (Admin_Global). Produk dibatasi
  * produk Tenant itu yang dipegang personnel.

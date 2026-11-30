@@ -2340,6 +2340,10 @@ describe("Anti bocor: tenants.ts", () => {
         ["PATCH", `/tenants/${a.tenantId}`, { name: "Diganti Paksa" }],
         ["POST", `/tenants/${b.tenantId}/archive`, undefined],
         ["POST", `/tenants/${a.tenantId}/archive`, undefined],
+        // Task 23: pratinjau dan aktifkan kembali.
+        ["GET", `/tenants/${b.tenantId}/reactivation-preview`, undefined],
+        ["POST", `/tenants/${b.tenantId}/reactivate`, undefined],
+        ["POST", `/tenants/${a.tenantId}/reactivate`, undefined],
       ];
       for (const [method, path, body] of attempts) {
         const response = await api(method, path, {
