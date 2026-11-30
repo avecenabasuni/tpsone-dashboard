@@ -2,7 +2,7 @@ import type { PersonnelView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { MoreHorizontal, Plus } from "lucide-react";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -40,6 +40,7 @@ import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import { personnelQueryOptions, productsQueryOptions } from "@/lib/master-data";
 import { queryKeys } from "@/lib/query-keys";
+import { getSelected, subscribeSelection } from "@/lib/tenant-selection";
 
 const searchSchema = z.object({
   inactive: z.boolean().optional().catch(undefined),
@@ -55,6 +56,11 @@ function TeamPage() {
   const { inactive } = Route.useSearch();
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
+  const selected = useSyncExternalStore(
+    subscribeSelection,
+    getSelected,
+    getSelected,
+  );
   const { permissions } = me;
   const canManageUsers = permissions.manageUsers;
   const canManageProducts = permissions.manageProducts;
@@ -107,7 +113,12 @@ function TeamPage() {
   );
   const productTenantsOf = (person: PersonnelView | null) =>
     (person?.memberships ?? [])
-      .filter((m) => m.active && manageableTenantIds.has(m.tenant.id))
+      .filter(
+        (m) =>
+          m.active &&
+          manageableTenantIds.has(m.tenant.id) &&
+          selected.includes(m.tenant.id),
+      )
       .map((m) => m.tenant);
 
   return (
