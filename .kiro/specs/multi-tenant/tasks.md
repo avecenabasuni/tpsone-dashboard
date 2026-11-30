@@ -478,18 +478,18 @@ Catatan eksekusi:
     - Lulus `npx vitest run test/unit/policy-tenant.test.ts`.
     - _Requirements: 5.6, 5.7, 5.8_
 
-- [ ] 26. Laporan lintas Tenant
+- [x] 26. Laporan lintas Tenant
   - **Objective:** manager dengan beberapa Tenant melihat angka gabungan dan rincian per Tenant.
   - **Demo:** dengan dua Tenant dipilih, Management View menampilkan KPI gabungan, tabel KPI per Tenant, dan kolom Tim di breakdown per TPS.
-  - [ ] 26.1 Tambahkan `by_tenant` dan kolom Tenant di breakdown
+  - [x] 26.1 Tambahkan `by_tenant` dan kolom Tenant di breakdown
     - `worker/services/report-aggregate.ts` dan `worker/services/reports.ts`: `by_tenant` hanya saat Pilihan_Tenant > 1 (urut nama), baris breakdown per pasangan (Tenant, personnel) dengan `tenant`, Win Rate gabungan dihitung ulang. Statement `visibleCertOwnerTenants` untuk kolom Tim Rekap_Training. `shared/types.ts`: `ReportSummary.by_tenant`, `breakdown.rows[].tenant`.
     - _Requirements: 10.2, 10.3, 10.4_
-  - [ ] 26.2 Tulis property test KPI gabungan
+  - [x] 26.2 Tulis property test KPI gabungan
     - **Property 12: KPI gabungan sama dengan jumlah per Tenant**
     - `test/unit/report-aggregate.test.ts`, `numRuns: 100`, memanggil `aggregateReport` tanpa D1.
     - Lulus `npx vitest run test/unit/report-aggregate.test.ts`.
     - **Validates: Requirements 10.2, 10.4**
-  - [ ] 26.3 Tulis test laporan lintas Tenant
+  - [x] 26.3 Tulis test laporan lintas Tenant
     - Test integrasi laporan: `by_tenant` dan kolom Tenant di breakdown (10.3), Dashboard Saya dengan irisan kosong menghasilkan empty state data (MT-11, 10.6), setting global sama di semua Tenant (11.1), batas AI global (11.3).
     - _Requirements: 10.3, 10.6, 11.1, 11.3_
 

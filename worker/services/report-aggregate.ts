@@ -5,8 +5,10 @@
 // Definitions di design.md (disalin ke docs/metrics.md). Tools AI memakai
 // `reportSummary`, sehingga angka dashboard dan jawaban AI sama.
 //
-// Bentuk `ReportSummary` tidak berubah di Tahap_1: `by_tenant` dan kolom
-// Tenant di breakdown baru ditambahkan di Tahap_2.
+// Tahap_2 (Req 10.2 sampai 10.4): `by_tenant` (hanya saat Pilihan_Tenant > 1)
+// dan baris breakdown per pasangan (Tenant, personnel) dengan `tenant`. KPI
+// gabungan dihitung dari baris semua Tenant terpilih, jadi Win Rate gabungan
+// dihitung ulang dari Close Won dan Close Lost gabungan.
 import {
   agingPoc,
   daysSinceUpdate,
@@ -24,6 +26,8 @@ import type {
   ReportKpi,
   ReportPersonnel,
   ReportSummary,
+  ReportTenantBreakdownRow,
+  TenantRef,
 } from "../../shared/types";
 
 /** Batas bulan untuk satu periode. `start` null berarti tanpa batas (ALL). */
@@ -38,6 +42,7 @@ type Period = {
 
 export type ReportProjectRow = {
   id: string;
+  tenantId: string;
   ownerId: string;
   customerName: string;
   isClosed: boolean;
@@ -56,6 +61,7 @@ export type ReportStageRow = {
 };
 
 export type ReportActivityRow = {
+  tenantId: string;
   personnelId: string;
   date: string;
 };
@@ -78,7 +84,10 @@ export type ReportPersonRow = {
   role: string;
 };
 
-/** Keanggotaan aktif di Tenant terpilih (satu baris per pasangan). */
+/**
+ * Pasangan (Tenant, personnel): keanggotaan aktif di Tenant terpilih, atau
+ * Tenant tempat sertifikasi pemilik terlihat (`visibleCertOwnerTenants`).
+ */
 export type ReportMemberRow = {
   tenantId: string;
   personnelId: string;
@@ -93,6 +102,8 @@ export type ReportRows = {
   certs: ReportCertRowInput[];
   personnel: ReportPersonRow[];
   activeMembers: ReportMemberRow[];
+  /** Tenant terpilih tempat sertifikasi setiap pemilik terlihat. */
+  certOwnerTenants: ReportMemberRow[];
 };
 
 export type ReportOptions = {
@@ -102,6 +113,8 @@ export type ReportOptions = {
   pocWarnDays: number;
   /** Personnel yang dilaporkan. Null berarti semua (Management View). */
   scopeTps: string | null;
+  /** Tenant di Pilihan_Tenant laporan ini (sudah dipersempit untuk Dashboard Saya). */
+  tenants: TenantRef[];
 };
 
 type OwnerMeasure = {
@@ -110,6 +123,11 @@ type OwnerMeasure = {
 };
 
 const WEEKS_FOR_ALL = 12;
+
+/** Kunci pasangan (Tenant, personnel). */
+function pairKey(tenantId: string, personnelId: string): string {
+  return `${tenantId}\u0000${personnelId}`;
+}
 const pad = (value: number) => String(value).padStart(2, "0");
 
 function emptyStageCounts(): Record<StageKey, number> {
@@ -238,8 +256,11 @@ export function aggregateReport(
     (row) => scopeTps === null || row.personnelId === scopeTps,
   );
 
-  /** Angka funnel dan KPI untuk satu periode. */
-  function measure(period: Period) {
+  /**
+   * Angka funnel dan KPI untuk satu periode dari `projectList` (default semua
+   * project dalam scope). `owners` berkunci pasangan (Tenant, personnel).
+   */
+  function measure(period: Period, projectList = scopeProjects) {
     const totals: OwnerMeasure = {
       projectsHandled: 0,
       stages: emptyStageCounts(),
@@ -259,7 +280,7 @@ export function aggregateReport(
     let pipelineCount = 0;
     let pipelineValue = 0;
 
-    for (const project of scopeProjects) {
+    for (const project of projectList) {
       const events = (eventsByProject.get(project.id) ?? []).filter((event) =>
         inPeriod(event.date, period),
       );
@@ -267,7 +288,7 @@ export function aggregateReport(
         period.start === null ||
         events.length > 0 ||
         createdInPeriod(project.createdAt, period);
-      const owner = ownerOf(project.ownerId);
+      const owner = ownerOf(pairKey(project.tenantId, project.ownerId));
       for (const stage of new Set(events.map((event) => event.stage))) {
         owner.stages[stage] += 1;
         totals.stages[stage] += 1;
@@ -300,39 +321,81 @@ export function aggregateReport(
   const period = parsePeriod(month);
   const current = measure(period);
 
-  // Baris per TPS (Req 2.9): Anggota aktif ber-role staff di Tenant terpilih,
-  // ditambah personnel yang punya data di periode walaupun personnel atau
-  // keanggotaannya nonaktif. Anggota aktif ber-role manager tidak punya baris.
-  const activeMemberIds = new Set(
-    rows.activeMembers.map((member) => member.personnelId),
+  // Tenant laporan urut nama (Req 10.3).
+  const tenantList = [...options.tenants].sort(
+    (a, b) => a.name.localeCompare(b.name, "id") || a.id.localeCompare(b.id),
   );
-  const isActiveMember = (row: ReportPersonRow) =>
-    row.active && activeMemberIds.has(row.id);
-  const hasDataInPeriod = (personnelId: string) =>
-    (current.owners.get(personnelId)?.projectsHandled ?? 0) > 0 ||
-    certList.some(
-      (row) => row.personnelId === personnelId && inPeriod(row.date, period),
-    ) ||
-    rows.activities.some(
-      (row) => row.personnelId === personnelId && inPeriod(row.date, period),
-    );
-  const tablePeople = [...personById.values()]
-    .filter((row) => scopeTps === null || row.id === scopeTps)
-    .filter(
-      (row) =>
-        (row.role === "staff" && isActiveMember(row)) ||
-        (!isActiveMember(row) && hasDataInPeriod(row.id)),
-    )
-    .sort((a, b) => a.shortName.localeCompare(b.shortName, "id"));
 
-  const breakdownRows: ReportBreakdownRow[] = tablePeople.map((row) => {
-    const measured = current.owners.get(row.id);
-    return {
-      personnel: toPersonnel(row),
-      projects_handled: measured?.projectsHandled ?? 0,
-      stages: measured?.stages ?? emptyStageCounts(),
-    };
-  });
+  // Baris per TPS per pasangan (Tenant, personnel) (Req 2.9, 10.3): Anggota
+  // aktif ber-role staff di Tenant itu, ditambah personnel yang punya data di
+  // Tenant itu pada periode walaupun personnel atau keanggotaannya nonaktif.
+  // Anggota aktif ber-role manager tidak punya baris. Sertifikasi tidak punya
+  // Tenant, jadi dihitung di Tenant tempat sertifikasi pemiliknya terlihat.
+  const activePairs = new Set(
+    rows.activeMembers.map((m) => pairKey(m.tenantId, m.personnelId)),
+  );
+  const certPairs = new Set(
+    rows.certOwnerTenants.map((m) => pairKey(m.tenantId, m.personnelId)),
+  );
+  const isActiveMemberIn = (tenantId: string, row: ReportPersonRow) =>
+    row.active && activePairs.has(pairKey(tenantId, row.id));
+  const hasDataIn = (tenantId: string, personnelId: string) =>
+    (current.owners.get(pairKey(tenantId, personnelId))?.projectsHandled ?? 0) >
+      0 ||
+    (certPairs.has(pairKey(tenantId, personnelId)) &&
+      certList.some(
+        (row) => row.personnelId === personnelId && inPeriod(row.date, period),
+      )) ||
+    rows.activities.some(
+      (row) =>
+        row.tenantId === tenantId &&
+        row.personnelId === personnelId &&
+        inPeriod(row.date, period),
+    );
+  const scopePeople = [...personById.values()]
+    .filter((row) => scopeTps === null || row.id === scopeTps)
+    .sort((a, b) => a.shortName.localeCompare(b.shortName, "id"));
+  const tablePairs: { tenant: TenantRef; person: ReportPersonRow }[] = [];
+  for (const person of scopePeople) {
+    for (const tenant of tenantList) {
+      const member = isActiveMemberIn(tenant.id, person);
+      if (
+        (person.role === "staff" && member) ||
+        (!member && hasDataIn(tenant.id, person.id))
+      ) {
+        tablePairs.push({ tenant, person });
+      }
+    }
+  }
+  // Produktivitas dan Rekap_Training tetap per personnel: satu sertifikasi
+  // dihitung sekali walaupun pemiliknya muncul di beberapa Tenant.
+  const tablePeople = scopePeople.filter((person) =>
+    tablePairs.some((pair) => pair.person.id === person.id),
+  );
+
+  const breakdownRows: ReportTenantBreakdownRow[] = tablePairs.map(
+    ({ tenant, person }) => {
+      const measured = current.owners.get(pairKey(tenant.id, person.id));
+      return {
+        personnel: toPersonnel(person),
+        projects_handled: measured?.projectsHandled ?? 0,
+        stages: measured?.stages ?? emptyStageCounts(),
+        tenant: { id: tenant.id, name: tenant.name },
+      };
+    },
+  );
+
+  // KPI per Tenant hanya saat Pilihan_Tenant > 1 (Req 10.3).
+  const byTenant =
+    tenantList.length > 1
+      ? tenantList.map((tenant) => ({
+          tenant: { id: tenant.id, name: tenant.name },
+          kpi: measure(
+            period,
+            scopeProjects.filter((project) => project.tenantId === tenant.id),
+          ).kpi,
+        }))
+      : null;
   const breakdownTotal: ReportBreakdownRow = {
     personnel: {
       id: "total",
@@ -468,6 +531,7 @@ export function aggregateReport(
       label: stage.label,
       count: current.totals.stages[stage.key],
     })),
+    by_tenant: byTenant,
     breakdown: { rows: breakdownRows, total: breakdownTotal },
     productivity: {
       weeks: weekRanges,

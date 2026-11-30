@@ -421,6 +421,11 @@ export type ReportBreakdownRow = {
   stages: Record<StageKey, number>;
 };
 
+/** Baris breakdown per pasangan (Tenant, personnel) (Req 10.3). */
+export type ReportTenantBreakdownRow = ReportBreakdownRow & {
+  tenant: TenantRef;
+};
+
 /** Satu baris rekap training dan sertifikasi per TPS. */
 export type ReportCertRow = {
   personnel: ReportPersonnel;
@@ -461,7 +466,16 @@ export type ReportSummary = {
   /** Nilai bulan terpilih dikurangi bulan sebelumnya. Null jika `month` ALL. */
   kpi_delta: ReportKpi | null;
   funnel: { stage: StageKey; label: string; count: number }[];
-  breakdown: { rows: ReportBreakdownRow[]; total: ReportBreakdownRow };
+  /**
+   * KPI per Tenant, hanya saat Pilihan_Tenant > 1 (urut nama Tenant). KPI
+   * gabungan di `kpi` sama dengan jumlah nilai ini, kecuali Win Rate yang
+   * dihitung ulang dari Close Won dan Close Lost gabungan (Req 10.2 sampai 10.4).
+   */
+  by_tenant: { tenant: TenantRef; kpi: ReportKpi }[] | null;
+  breakdown: {
+    rows: ReportTenantBreakdownRow[];
+    total: ReportBreakdownRow;
+  };
   productivity: {
     /** Rentang tiap minggu (Senin–Minggu), dipotong ke batas bulan jika `month` bukan ALL. Urut naik. */
     weeks: { start: string; end: string }[];

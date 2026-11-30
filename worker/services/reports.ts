@@ -11,7 +11,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { todayJakarta } from "../../shared/dates";
 import type { ReportSummaryQuery } from "../../shared/schemas/report";
-import type { ReportSummary } from "../../shared/types";
+import type { ReportSummary, TenantRef } from "../../shared/types";
 import { schema } from "../db/client";
 import type { ServiceCtx } from "./context";
 import {
@@ -29,6 +29,7 @@ import {
   inSelectedTenants,
   inVisibleCertOwners,
   selectedMemberTenantIds,
+  visibleCertOwnerTenants,
 } from "./tenant-scope";
 
 const {
@@ -59,67 +60,84 @@ export async function reportSummary(
         }
       : ctx;
 
-  const [projectRows, stageRows, activityRows, certRows, personRows, members] =
-    await ctx.db.batch([
-      ctx.db
-        .select({
-          id: projects.id,
-          ownerId: projects.ownerId,
-          customerName: customers.name,
-          isClosed: projects.isClosed,
-          currentStage: projects.currentStage,
-          dealValueUsd: projects.dealValueUsd,
-          pocStart: projects.pocStart,
-          pocEnd: projects.pocEnd,
-          createdAt: projects.createdAt,
-          productCount: sql<number>`(SELECT COUNT(*) FROM ${projectProducts} pp WHERE pp.project_id = ${projects.id})`,
-        })
-        .from(projects)
-        .innerJoin(customers, eq(customers.id, projects.customerId))
-        .where(
-          and(
-            isNull(projects.deletedAt),
-            inSelectedTenants(scopeCtx, projects.tenantId),
-          ),
+  const [
+    projectRows,
+    stageRows,
+    activityRows,
+    certRows,
+    personRows,
+    members,
+    certOwners,
+  ] = await ctx.db.batch([
+    ctx.db
+      .select({
+        id: projects.id,
+        tenantId: projects.tenantId,
+        ownerId: projects.ownerId,
+        customerName: customers.name,
+        isClosed: projects.isClosed,
+        currentStage: projects.currentStage,
+        dealValueUsd: projects.dealValueUsd,
+        pocStart: projects.pocStart,
+        pocEnd: projects.pocEnd,
+        createdAt: projects.createdAt,
+        productCount: sql<number>`(SELECT COUNT(*) FROM ${projectProducts} pp WHERE pp.project_id = ${projects.id})`,
+      })
+      .from(projects)
+      .innerJoin(customers, eq(customers.id, projects.customerId))
+      .where(
+        and(
+          isNull(projects.deletedAt),
+          inSelectedTenants(scopeCtx, projects.tenantId),
         ),
-      ctx.db
-        .select({
-          projectId: projectStages.projectId,
-          stage: projectStages.stage,
-          date: projectStages.date,
-        })
-        .from(projectStages)
-        .where(inSelectedTenants(scopeCtx, projectStages.tenantId)),
-      ctx.db
-        .select({
-          personnelId: activities.personnelId,
-          date: activities.date,
-        })
-        .from(activities)
-        .where(inSelectedTenants(scopeCtx, activities.tenantId)),
-      ctx.db
-        .select({
-          id: certifications.id,
-          personnelId: certifications.personnelId,
-          name: certifications.name,
-          kind: certifications.kind,
-          status: certifications.status,
-          date: certifications.date,
-          expiry: certifications.expiry,
-        })
-        .from(certifications)
-        .where(inVisibleCertOwners(scopeCtx, certifications.personnelId)),
-      ctx.db
-        .select({
-          id: personnel.id,
-          shortName: personnel.shortName,
-          fullName: personnel.fullName,
-          active: personnel.active,
-          role: personnel.role,
-        })
-        .from(personnel),
-      activeMembershipsInSelection(scopeCtx),
-    ]);
+      ),
+    ctx.db
+      .select({
+        projectId: projectStages.projectId,
+        stage: projectStages.stage,
+        date: projectStages.date,
+      })
+      .from(projectStages)
+      .where(inSelectedTenants(scopeCtx, projectStages.tenantId)),
+    ctx.db
+      .select({
+        tenantId: activities.tenantId,
+        personnelId: activities.personnelId,
+        date: activities.date,
+      })
+      .from(activities)
+      .where(inSelectedTenants(scopeCtx, activities.tenantId)),
+    ctx.db
+      .select({
+        id: certifications.id,
+        personnelId: certifications.personnelId,
+        name: certifications.name,
+        kind: certifications.kind,
+        status: certifications.status,
+        date: certifications.date,
+        expiry: certifications.expiry,
+      })
+      .from(certifications)
+      .where(inVisibleCertOwners(scopeCtx, certifications.personnelId)),
+    ctx.db
+      .select({
+        id: personnel.id,
+        shortName: personnel.shortName,
+        fullName: personnel.fullName,
+        active: personnel.active,
+        role: personnel.role,
+      })
+      .from(personnel),
+    activeMembershipsInSelection(scopeCtx),
+    visibleCertOwnerTenants(scopeCtx),
+  ]);
+
+  // Nama Tenant dari Tenant_Akses; setiap Tenant terpilih ada di sana.
+  const names = new Map(ctx.tenants.access.map((t) => [t.id, t.name]));
+  const tenants: TenantRef[] = scopeCtx.tenants.selected.map((id) => ({
+    id,
+    name: names.get(id) ?? "",
+  }));
 
   return aggregateReport(
     {
@@ -129,6 +147,7 @@ export async function reportSummary(
       certs: certRows as ReportCertRowInput[],
       personnel: personRows as ReportPersonRow[],
       activeMembers: members as ReportMemberRow[],
+      certOwnerTenants: certOwners as ReportMemberRow[],
     },
     query.month,
     {
@@ -136,6 +155,7 @@ export async function reportSummary(
       staleDays: settings.stale_days,
       pocWarnDays: settings.poc_warn_days,
       scopeTps,
+      tenants,
     },
   );
 }
