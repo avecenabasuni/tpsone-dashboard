@@ -2,13 +2,19 @@
 // arsip (Req 1 dan 16.1 sampai 16.5). Setiap tulisan dan audit-nya (ber-
 // `tenant_id` Tenant itu) berada dalam satu `db.batch()`. Tenant bukan
 // Data_Per_Tenant, jadi tidak difilter pilihan Tenant actor.
-import { and, asc, eq, ne, type SQL, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, ne, type SQL, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { alias } from "drizzle-orm/sqlite-core";
-import type { TenantNameBody } from "../../shared/schemas/tenant";
+import {
+  TENANT_CONFIRM_NAME_MESSAGE,
+  type TenantDeleteBody,
+  type TenantNameBody,
+} from "../../shared/schemas/tenant";
+import { TENANT_DELETE_RETENTION_NOTE } from "../../shared/tenant";
 import type {
   Actor,
   ReactivationPreview,
+  TenantDeletePreview,
   TenantView,
 } from "../../shared/types";
 import { type Db, schema } from "../db/client";
@@ -22,8 +28,23 @@ import {
   activeInOtherTenant,
   deactivateMemberStatements,
 } from "./tenant-members";
+import { ofTenant } from "./tenant-scope";
 
-const { personnel, projects, tenants, tenantMembers } = schema;
+const {
+  activities,
+  auditLog,
+  certifications,
+  evidence,
+  personnel,
+  personnelProducts,
+  personnelTenantSelections,
+  products,
+  projectProducts,
+  projectStages,
+  projects,
+  tenants,
+  tenantMembers,
+} = schema;
 
 const NAME_TAKEN = "Nama tim sudah dipakai.";
 
@@ -326,4 +347,248 @@ export async function reactivateTenant(
 
 function andGuards(a: SQL, b: SQL): SQL {
   return sql`(${a}) AND (${b})`;
+}
+
+// ---------------------------------------------------------------------------
+// Hapus permanen (Req 17)
+
+const TENANT_NOT_FOUND = "Tim tidak ditemukan.";
+const MUST_ARCHIVE = "Tim harus diarsip dulu.";
+const CROSS_REF = "Data tim ini masih dirujuk tim lain.";
+const DELETE_CHANGED = "Tim berubah saat dihapus. Muat ulang lalu coba lagi.";
+
+/** Tabel ber-`tenant_id` yang ikut terhapus. */
+type TenantOwnedTable =
+  | typeof evidence
+  | typeof activities
+  | typeof projectStages
+  | typeof projectProducts
+  | typeof projects
+  | typeof personnelProducts
+  | typeof products
+  | typeof personnelTenantSelections
+  | typeof tenantMembers
+  | typeof auditLog;
+
+function countOf(db: Db, table: TenantOwnedTable, tenantId: string) {
+  return db
+    .select({ value: count() })
+    .from(table)
+    .where(ofTenant(table.tenantId, tenantId));
+}
+
+/** Subquery skalar jumlah baris Tenant itu, dibaca saat statement berjalan. */
+function countSql(table: TenantOwnedTable, tenantId: string): SQL {
+  return sql`(SELECT count(*) FROM ${table} WHERE ${ofTenant(table.tenantId, tenantId)})`;
+}
+
+function ownProducts(db: Db, tenantId: string) {
+  return db
+    .select({ id: products.id })
+    .from(products)
+    .where(ofTenant(products.tenantId, tenantId));
+}
+
+function firstValue(rows: { value: number }[]): number {
+  return Number(rows[0]?.value ?? 0);
+}
+
+/**
+ * `GET /tenants/:id/delete-preview` (Req 17.2): jumlah per tabel dalam satu
+ * batch, read-only. `projects` termasuk project soft delete.
+ */
+export async function getDeletePreview(
+  ctx: ServiceCtx,
+  id: string,
+): Promise<TenantDeletePreview> {
+  assertCanManageTenants(ctx.actor);
+  const db = ctx.db;
+  const [
+    tenantRows,
+    projectCount,
+    activityCount,
+    productCount,
+    memberCount,
+    stageCount,
+    evidenceCount,
+    assignmentCount,
+    auditCount,
+  ] = await db.batch([
+    db
+      .select({ id: tenants.id, name: tenants.name, status: tenants.status })
+      .from(tenants)
+      .where(eq(tenants.id, id)),
+    countOf(db, projects, id),
+    countOf(db, activities, id),
+    countOf(db, products, id),
+    countOf(db, tenantMembers, id),
+    countOf(db, projectStages, id),
+    countOf(db, evidence, id),
+    countOf(db, personnelProducts, id),
+    countOf(db, auditLog, id),
+  ]);
+  const [tenant] = tenantRows;
+  if (!tenant) {
+    throw new AppError("not_found", TENANT_NOT_FOUND);
+  }
+  return {
+    tenant: { id: tenant.id, name: tenant.name },
+    status: tenant.status,
+    counts: {
+      projects: firstValue(projectCount),
+      activities: firstValue(activityCount),
+      products: firstValue(productCount),
+      memberships: firstValue(memberCount),
+      project_stages: firstValue(stageCount),
+      evidence: firstValue(evidenceCount),
+      personnel_products: firstValue(assignmentCount),
+      audit_log: firstValue(auditCount),
+    },
+    retention_note: TENANT_DELETE_RETENTION_NOTE,
+  };
+}
+
+/**
+ * Hapus permanen Tenant diarsip (Req 17.1, 17.3 sampai 17.8). 1 cek + 1 batch:
+ * - Tenant aktif 409, `confirm_name` tidak sama persis 400, referensi silang
+ *   (produk Tenant ini dirujuk `project_products`/`personnel_products` Tenant
+ *   lain) 409 dengan log `tenant_delete_cross_ref`;
+ * - batch 13 statement, urutan anak ke induk (design.md "Hapus permanen").
+ *   Statement 1 sampai 12 memakai guard G (Tenant masih diarsip dengan nama
+ *   itu), statement 13 memakai kondisi yang sama. Ulangan setelah sukses
+ *   dibalas 404 karena Tenant sudah tidak ada, tanpa tulisan.
+ */
+export async function deleteTenant(
+  ctx: ServiceCtx,
+  id: string,
+  input: TenantDeleteBody,
+): Promise<{ id: string }> {
+  assertCanManageTenants(ctx.actor);
+  const db = ctx.db;
+  const crossRef = (table: typeof projectProducts | typeof personnelProducts) =>
+    db
+      .select({ value: count() })
+      .from(table)
+      .where(
+        and(
+          ne(table.tenantId, id),
+          inArray(table.productId, ownProducts(db, id)),
+        ),
+      );
+  const [tenantRows, crossProjects, crossAssignments] = await db.batch([
+    db
+      .select({ name: tenants.name, status: tenants.status })
+      .from(tenants)
+      .where(eq(tenants.id, id)),
+    crossRef(projectProducts),
+    crossRef(personnelProducts),
+  ]);
+  const [tenant] = tenantRows;
+  if (!tenant) {
+    throw new AppError("not_found", TENANT_NOT_FOUND);
+  }
+  if (tenant.status !== "archived") {
+    throw new AppError("conflict", MUST_ARCHIVE);
+  }
+  const confirm = input.confirm_name;
+  if (confirm !== tenant.name) {
+    throw new AppError("validation", "Input tidak valid", {
+      confirm_name: TENANT_CONFIRM_NAME_MESSAGE,
+    });
+  }
+  const crossCount = firstValue(crossProjects) + firstValue(crossAssignments);
+  if (crossCount > 0) {
+    // Tanda bug: data Tenant lain menunjuk produk Tenant ini. Log tanpa isi data.
+    console.error(
+      JSON.stringify({
+        tag: "tenant_delete_cross_ref",
+        tenant_id: id,
+        project_products: firstValue(crossProjects),
+        personnel_products: firstValue(crossAssignments),
+      }),
+    );
+    throw new AppError("conflict", CROSS_REF);
+  }
+
+  // Guard G: nama dibandingkan sama persis (kolom BINARY).
+  const guard = sql`EXISTS (SELECT 1 FROM tenants AS dt WHERE dt.id = ${id} AND dt.status = 'archived' AND dt.name = ${confirm})`;
+  const deleteOwned = (table: TenantOwnedTable) =>
+    db.delete(table).where(and(ofTenant(table.tenantId, id), guard));
+  const certificationsOfTenant = inArray(
+    certifications.productId,
+    ownProducts(db, id),
+  );
+
+  const results = await db.batch([
+    // 1. Audit tanpa Tenant, jumlah dihitung sebelum delete (Req 17.7).
+    guardedAuditStatement(
+      ctx,
+      null,
+      "tenant",
+      id,
+      "delete",
+      { tenant_id: id, name: tenant.name, counts: {} },
+      guard,
+      {
+        "counts.evidence": countSql(evidence, id),
+        "counts.activities": countSql(activities, id),
+        "counts.project_stages": countSql(projectStages, id),
+        "counts.project_products": countSql(projectProducts, id),
+        "counts.projects": countSql(projects, id),
+        "counts.personnel_products": countSql(personnelProducts, id),
+        "counts.certifications_product_cleared": sql`(SELECT count(*) FROM ${certifications} WHERE ${certificationsOfTenant})`,
+        "counts.products": countSql(products, id),
+        "counts.personnel_tenant_selections": countSql(
+          personnelTenantSelections,
+          id,
+        ),
+        "counts.tenant_members": countSql(tenantMembers, id),
+        "counts.audit_log": countSql(auditLog, id),
+      },
+    ),
+    deleteOwned(evidence),
+    deleteOwned(activities),
+    deleteOwned(projectStages),
+    deleteOwned(projectProducts),
+    deleteOwned(projects),
+    deleteOwned(personnelProducts),
+    // 8. Sertifikasi tetap ada, produknya dikosongkan (Req 17.5).
+    db
+      .update(certifications)
+      .set({ productId: null, updatedAt: ctx.now })
+      .where(and(certificationsOfTenant, guard)),
+    deleteOwned(products),
+    deleteOwned(personnelTenantSelections),
+    deleteOwned(tenantMembers),
+    deleteOwned(auditLog),
+    // 13. Baris Tenant paling akhir, kondisi sama dengan guard G.
+    db
+      .delete(tenants)
+      .where(
+        and(
+          eq(tenants.id, id),
+          eq(tenants.status, "archived"),
+          eq(tenants.name, confirm),
+        ),
+      )
+      .returning({ id: tenants.id }),
+  ]);
+  const deleted = results.at(-1) as { id: string }[];
+  if (deleted.length === 0) {
+    // Guard gagal karena balapan (diaktifkan kembali, di-rename, atau sudah
+    // terhapus request lain): pesan sama dengan pengecekan awal.
+    const [now] = await db
+      .select({ name: tenants.name, status: tenants.status })
+      .from(tenants)
+      .where(eq(tenants.id, id));
+    if (!now) throw new AppError("not_found", TENANT_NOT_FOUND);
+    if (now.status !== "archived") throw new AppError("conflict", MUST_ARCHIVE);
+    if (now.name !== confirm) {
+      throw new AppError("validation", "Input tidak valid", {
+        confirm_name: TENANT_CONFIRM_NAME_MESSAGE,
+      });
+    }
+    throw new AppError("conflict", DELETE_CHANGED);
+  }
+  return { id };
 }

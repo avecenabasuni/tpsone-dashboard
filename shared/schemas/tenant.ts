@@ -63,6 +63,20 @@ export const tenantNameSchema = z
 export const tenantNameBodySchema = z.object({ name: tenantNameSchema });
 export type TenantNameBody = z.infer<typeof tenantNameBodySchema>;
 
+/** Pesan jika `confirm_name` tidak sama persis dengan nama Tenant (Req 17.3). */
+export const TENANT_CONFIRM_NAME_MESSAGE = "Nama tim tidak sama.";
+
+/**
+ * Body `DELETE /api/tenants/:id`. Nama diketik ulang dan dibandingkan sama
+ * persis di server, jadi sengaja tanpa `trim()` (spasi tambahan ditolak).
+ */
+export const tenantDeleteBodySchema = z.object({
+  confirm_name: z
+    .string({ error: TENANT_CONFIRM_NAME_MESSAGE })
+    .max(200, { error: TENANT_CONFIRM_NAME_MESSAGE }),
+});
+export type TenantDeleteBody = z.infer<typeof tenantDeleteBodySchema>;
+
 const memberIdSchema = z
   .string({ error: "ID tidak valid." })
   .trim()

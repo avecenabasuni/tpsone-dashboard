@@ -404,6 +404,14 @@ const REGISTRY: Record<
         case: "Anti bocor: tenants.ts",
         marker: "/reactivate`",
       },
+      getDeletePreview: {
+        case: "Anti bocor: tenants.ts",
+        marker: "/delete-preview`",
+      },
+      deleteTenant: {
+        case: "Anti bocor: tenants.ts",
+        marker: '{ confirm_name: "Hapus Paksa" }',
+      },
     },
   },
   "ai/tools/db.ts": {

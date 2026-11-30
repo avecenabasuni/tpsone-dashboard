@@ -51,6 +51,24 @@ export type ReactivationPreview = {
   }[];
 };
 
+/** Pratinjau hapus permanen Tenant (Req 17.2), read-only. */
+export type TenantDeletePreview = {
+  tenant: TenantRef;
+  status: "active" | "archived";
+  /** Jumlah baris yang akan terhapus. `projects` termasuk project soft delete. */
+  counts: {
+    projects: number;
+    activities: number;
+    products: number;
+    memberships: number;
+    project_stages: number;
+    evidence: number;
+    personnel_products: number;
+    audit_log: number;
+  };
+  retention_note: string;
+};
+
 /**
  * Satu keanggotaan di halaman Settings > Tim (Admin_Global). Produk dibatasi
  * produk Tenant itu yang dipegang personnel.

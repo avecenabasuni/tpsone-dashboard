@@ -449,16 +449,16 @@ Catatan eksekusi:
     - Lulus `npx vitest run test/property/tenant-lifecycle.property.test.ts`.
     - **Validates: Requirements 16.6, 16.7, 16.9**
 
-- [ ] 24. Hapus permanen Tenant
+- [x] 24. Hapus permanen Tenant
   - **Objective:** Tenant diarsip bisa dihapus permanen dengan verifikasi berlapis dan penghapusan yang aman diulang.
   - **Demo:** menghapus Tenant uji dengan nama yang diketik ulang persis menghapus semua datanya dan meninggalkan satu entri audit.
-  - [ ] 24.1 Buat pratinjau dan hapus permanen
+  - [x] 24.1 Buat pratinjau dan hapus permanen
     - `worker/services/tenants.ts`: `getDeletePreview` (jumlah per tabel dalam satu batch, `retention_note` dari `shared/tenant.ts`) dan `deleteTenant` (belum diarsip 409, `confirm_name` tidak sama persis 400, cek referensi silang Tenant 409 + log `tenant_delete_cross_ref`, lalu satu batch 13 statement dengan guard G sesuai tabel design). Rute `GET /tenants/:id/delete-preview` dan `DELETE /tenants/:id` dengan body `{ confirm_name }`.
     - _Requirements: 17.1, 17.2, 17.3, 17.4, 17.5, 17.6, 17.7, 17.8_
-  - [ ] 24.2 Tulis test hapus permanen
+  - [x] 24.2 Tulis test hapus permanen
     - `test/integration/tenant-delete.test.ts`: Tenant aktif 409, pratinjau jumlah dan teks retensi, nama beda huruf/spasi 400 tanpa perubahan, non Admin_Global 403.
     - _Requirements: 17.1, 17.2, 17.3_
-  - [ ] 24.3 Tulis property test hapus permanen
+  - [x] 24.3 Tulis property test hapus permanen
     - **Property 21: Hapus permanen tepat, aman diulang, dan tercatat**
     - `test/property/tenant-delete.property.test.ts`, `numRuns: d1Runs()`.
     - Lulus `npx vitest run test/property/tenant-delete.property.test.ts`.

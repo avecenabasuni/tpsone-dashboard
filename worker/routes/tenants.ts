@@ -3,6 +3,7 @@
 import { Hono } from "hono";
 import { idParamSchema } from "../../shared/schemas/common";
 import {
+  tenantDeleteBodySchema,
   tenantMemberAddSchema,
   tenantMemberParamSchema,
   tenantMemberUpdateSchema,
@@ -19,6 +20,8 @@ import {
 import {
   archiveTenant,
   createTenant,
+  deleteTenant,
+  getDeletePreview,
   getReactivationPreview,
   listTenants,
   reactivateTenant,
@@ -70,6 +73,25 @@ export const tenantRoutes = new Hono<AppEnv>()
     const reactivated = await reactivateTenant(createServiceCtx(c), id);
     return c.json(reactivated);
   })
+  .get("/:id/delete-preview", validate("param", idParamSchema), async (c) => {
+    const { id } = c.req.valid("param");
+    const preview = await getDeletePreview(createServiceCtx(c), id);
+    return c.json(preview);
+  })
+  .delete(
+    "/:id",
+    validate("param", idParamSchema),
+    validate("json", tenantDeleteBodySchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const deleted = await deleteTenant(
+        createServiceCtx(c),
+        id,
+        c.req.valid("json"),
+      );
+      return c.json(deleted);
+    },
+  )
   .get("/:id/members", validate("param", idParamSchema), async (c) => {
     const { id } = c.req.valid("param");
     const items = await listTenantMembers(createServiceCtx(c), id);

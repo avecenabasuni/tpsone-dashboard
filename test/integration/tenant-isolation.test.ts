@@ -2344,6 +2344,10 @@ describe("Anti bocor: tenants.ts", () => {
         ["GET", `/tenants/${b.tenantId}/reactivation-preview`, undefined],
         ["POST", `/tenants/${b.tenantId}/reactivate`, undefined],
         ["POST", `/tenants/${a.tenantId}/reactivate`, undefined],
+        // Task 24: pratinjau dan hapus permanen.
+        ["GET", `/tenants/${b.tenantId}/delete-preview`, undefined],
+        ["DELETE", `/tenants/${b.tenantId}`, { confirm_name: "Hapus Paksa" }],
+        ["DELETE", `/tenants/${a.tenantId}`, { confirm_name: "Hapus Paksa" }],
       ];
       for (const [method, path, body] of attempts) {
         const response = await api(method, path, {
