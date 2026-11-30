@@ -400,20 +400,20 @@ Catatan eksekusi:
     - Lulus `npx vitest run test/integration/tenants.test.ts` dan `npx vitest run test/property/tenant-names.property.test.ts`.
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 16.1, 16.2, 16.3, 16.4_
 
-- [ ] 22. Keanggotaan dan siklus hidup personnel
+- [x] 22. Keanggotaan dan siklus hidup personnel
   - **Objective:** Admin_Global mengatur Anggota, Admin_Tenant, pindah tim, dan resign per Tenant, menggantikan keanggotaan TPS 1 otomatis.
   - **Demo:** admin memindahkan staff dari TPS 1 ke TPS 2 dalam dua langkah, dan project lama staff tetap di TPS 1.
-  - [ ] 22.1 Lengkapi `worker/services/tenant-members.ts`
+  - [x] 22.1 Lengkapi `worker/services/tenant-members.ts`
     - Tambah dan aktifkan kembali keanggotaan (Tenant aktif, personnel aktif, staff wajib ≥ 1 produk aktif Tenant itu, guard staff satu Tenant, insert-select ber-guard + `.returning()`, penugasan dipecah per 100 parameter), nonaktifkan (409 jika staff masih punya project open; audit `released_product_ids` sebelum delete; semua statement ber-guard), beri/cabut Admin_Tenant (keanggotaan nonaktif 409). Semua memakai `membershipStamp` dan `db.batch()` dengan audit. **[VERIFY]** `insert().select()` Drizzle mendukung `.returning()` di D1; jika tidak, baca ulang baris keanggotaan setelah batch.
     - _Requirements: 2.1, 2.2, 2.3, 2.5, 2.6, 2.7, 2.8, 2.11, 2.12, 15.1, 15.2, 15.3, 16.5_
-  - [ ] 22.2 Ganti jalur MT-15 di `worker/services/personnel.ts`
+  - [x] 22.2 Ganti jalur MT-15 di `worker/services/personnel.ts`
     - Hapus `firstTenantMembershipStatement` dan pemanggilnya. `POST /personnel` menerima `tenant_id` opsional (staff dengan `tenant_id` wajib produk Tenant itu, satu batch); tanpa `tenant_id` personnel dibuat tanpa keanggotaan dan tanpa syarat produk (MT-10). Aktifkan kembali personnel tidak lagi membuat keanggotaan. `role: "staff"` ditolak 409 jika > 1 keanggotaan aktif di Tenant aktif, dan wajib produk Tenant jika tepat 1. Resign menonaktifkan semua keanggotaan aktif, mencabut Admin_Tenant, dan melepas semua penugasan produk dalam batch yang sama dengan guard admin terakhir.
     - Hapus `test/integration/tenant-first-membership.test.ts` dan `test/property/tenant-first-membership.property.test.ts` (Property 22), lalu sesuaikan test personnel yang mengandalkan keanggotaan otomatis.
     - _Requirements: 2.4, 6.5, 15.4, 15.5, 19.9_
-  - [ ] 22.3 Buat rute keanggotaan
+  - [x] 22.3 Buat rute keanggotaan
     - `worker/routes/tenants.ts`: `GET /tenants/:id/members` (aktif dan nonaktif + produk Tenant), `POST /tenants/:id/members`, `PATCH /tenants/:id/members/:personnelId` (`active`, `is_tenant_admin`, `product_ids`). `worker/routes/personnel.ts`: `tenant_id` opsional di `POST`.
     - _Requirements: 2.1, 2.6, 2.7, 2.11, 2.12_
-  - [ ] 22.4 Tulis test keanggotaan
+  - [x] 22.4 Tulis test keanggotaan
     - `test/integration/tenant-members.test.ts`: manager di 2 Tenant (2.3), staff di Tenant aktif lain 409 dengan nama Tenant lama (2.2), staff tanpa produk 400 (2.5), Admin_Tenant beri/cabut (2.6), nonaktifkan dengan project open 409 berisi jumlah (15.2), nama Anggota nonaktif tetap di data lama dan filter (2.9), pindah tim dua langkah (15.1, 15.3), resign (15.4, 15.5), role → staff 409 (2.4). Baris `tenant-members.ts` di `test/integration/tenant-isolation.test.ts`: non Admin_Global → 403.
     - Lulus `npx vitest run test/integration/tenant-members.test.ts`.
     - _Requirements: 2.2, 2.3, 2.4, 2.5, 2.6, 2.9, 2.12, 15.1, 15.2, 15.3, 15.4, 15.5_

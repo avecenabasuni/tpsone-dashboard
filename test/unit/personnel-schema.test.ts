@@ -17,6 +17,7 @@ describe("personnelCreateSchema", () => {
     const result = personnelCreateSchema.safeParse({
       ...baseCreate,
       role: "staff",
+      tenant_id: "tnt_tps1",
       product_ids: [],
     });
 
@@ -35,6 +36,7 @@ describe("personnelCreateSchema", () => {
     const result = personnelCreateSchema.safeParse({
       ...baseCreate,
       role: "staff",
+      tenant_id: "tnt_tps1",
     });
     expect(result.success).toBe(false);
   });

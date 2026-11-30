@@ -41,19 +41,14 @@ function repoPath(path: string): string {
  */
 const FIRST_TENANT_ALLOWED: Record<string, string> = {
   "shared/tenant.ts": "Definisi konstanta FIRST_TENANT_ID.",
-  "worker/services/tenant-members.ts":
-    "Keanggotaan TPS 1 otomatis Tahap_1 (MT-15, Req 19.8): sah sampai Tahap_2 task 22 menggantinya.",
 };
 
 /**
- * File yang boleh memakai alias `AUTO_MEMBERSHIP_TENANT_ID` (= Tenant
- * keanggotaan otomatis Tahap_1, didefinisikan di tenant-members.ts).
+ * File yang boleh memakai alias `AUTO_MEMBERSHIP_TENANT_ID` (Tenant
+ * keanggotaan otomatis Tahap_1). Alias dihapus di task 22.2 (MT-15 Tahap_2),
+ * jadi tidak ada file yang boleh memakainya lagi.
  */
-const AUTO_MEMBERSHIP_ALLOWED: Record<string, string> = {
-  "worker/services/tenant-members.ts": "Definisi alias.",
-  "worker/services/personnel.ts":
-    "Tahap_1 (MT-15): produk personnel baru dan syarat produk saat diaktifkan kembali memakai Tenant keanggotaan otomatis. Dihapus di task 22.2.",
-};
+const AUTO_MEMBERSHIP_ALLOWED: Record<string, string> = {};
 
 function fileName(path: string): string {
   return path.split("/").pop() ?? path;

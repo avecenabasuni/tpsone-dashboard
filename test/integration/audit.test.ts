@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { FIRST_TENANT_ID } from "../../shared/tenant";
 import type {
   DivisionView,
   PersonnelView,
@@ -32,6 +33,7 @@ describe("audit_log: setiap penulisan yang berhasil (Requirement 14.3)", () => {
         short_name: "Endra",
         email: "endra@berca.co.id",
         role: "staff",
+        tenant_id: FIRST_TENANT_ID,
         product_ids: [product],
       },
     });

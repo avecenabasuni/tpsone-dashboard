@@ -1,5 +1,9 @@
+import { env } from "cloudflare:workers";
+import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
+import { FIRST_TENANT_ID } from "../../shared/tenant";
 import type { PersonnelView } from "../../shared/types";
+import { getDb, schema } from "../../worker/db/client";
 import { api, type ErrorBody, readJson } from "../helpers/api";
 import { createTestActor } from "../helpers/create-test-actor";
 import {
@@ -17,6 +21,14 @@ beforeAll(warmUpAuth, AUTH_WARMUP_TIMEOUT_MS);
 const SEED_ADMIN_ID = "psn_rizki_soeharto";
 const SEED_MANAGER_ID = "psn_rizki_ardiansyah";
 const STAFF_MESSAGE = "Staff wajib memegang minimal 1 produk.";
+
+/** Semua baris `tenant_members` milik satu personnel. */
+async function membershipRows(personnelId: string) {
+  return getDb(env)
+    .select()
+    .from(schema.tenantMembers)
+    .where(eq(schema.tenantMembers.personnelId, personnelId));
+}
 
 async function listTeam(
   cookie: string,
@@ -111,7 +123,7 @@ describe("POST /api/personnel (Requirement 2.2, 3.1, 3.2, 3.6)", () => {
 
     const response = await api("POST", "/personnel", {
       cookie: admin.cookie,
-      body: { ...newStaff, product_ids: [product] },
+      body: { ...newStaff, tenant_id: FIRST_TENANT_ID, product_ids: [product] },
     });
 
     expect(response.status).toBe(201);
@@ -153,13 +165,51 @@ describe("POST /api/personnel (Requirement 2.2, 3.1, 3.2, 3.6)", () => {
 
     const response = await api("POST", "/personnel", {
       cookie: admin.cookie,
-      body: { ...newStaff, product_ids: [] },
+      body: { ...newStaff, tenant_id: FIRST_TENANT_ID, product_ids: [] },
     });
 
     expect(response.status).toBe(400);
     const body = await readJson<ErrorBody>(response);
     expect(body.error.code).toBe("validation");
     expect(body.error.fields?.product_ids).toBe(STAFF_MESSAGE);
+  });
+
+  it("staff tanpa tenant_id dan tanpa produk diterima 201 tanpa keanggotaan (MT-10)", async () => {
+    const admin = await createTestActor({ role: "staff", isAdmin: true });
+
+    const response = await api("POST", "/personnel", {
+      cookie: admin.cookie,
+      body: {
+        ...newStaff,
+        email: `tanpa.tim.${crypto.randomUUID().slice(0, 8)}@berca.co.id`,
+      },
+    });
+
+    expect(response.status).toBe(201);
+    const created = await readJson<PersonnelView>(response);
+    expect(created).toMatchObject({ role: "staff", product_ids: [] });
+    expect(await membershipRows(created.id)).toEqual([]);
+  });
+
+  it("product_ids tanpa tenant_id ditolak 400 tanpa membuat personnel", async () => {
+    const admin = await createTestActor({ role: "staff", isAdmin: true });
+    const product = await insertProduct();
+    const email = `produk.tanpa.tim.${crypto.randomUUID().slice(0, 8)}@berca.co.id`;
+
+    for (const role of ["staff", "manager"]) {
+      const response = await api("POST", "/personnel", {
+        cookie: admin.cookie,
+        body: { ...newStaff, email, role, product_ids: [product] },
+      });
+      expect(response.status).toBe(400);
+      const body = await readJson<ErrorBody>(response);
+      expect(body.error.code).toBe("validation");
+      expect(body.error.fields?.product_ids).toBe(
+        "Pilih tim dulu sebelum memilih produk.",
+      );
+    }
+    const team = await listTeam(admin.cookie, true);
+    expect(team.map((person) => person.email)).not.toContain(email);
   });
 
   it("manager tanpa produk diterima", async () => {
@@ -464,9 +514,8 @@ describe("PATCH /api/personnel/:id (Requirement 2.2, 3.2, 3.7, 3.10)", () => {
     });
   });
 
-  it("staff nonaktif tanpa produk aktif tidak bisa diaktifkan lagi", async () => {
+  it("staff yang resign diaktifkan lagi tanpa produk dan tanpa keanggotaan baru (MT-10)", async () => {
     const admin = await createTestActor({ role: "staff", isAdmin: true });
-    const manager = await createTestActor({ role: "manager" });
     const productA = await insertProduct({ name: "Veeam" });
 
     const created = await api("POST", "/personnel", {
@@ -477,6 +526,7 @@ describe("PATCH /api/personnel/:id (Requirement 2.2, 3.2, 3.7, 3.10)", () => {
         email: "virgo@berca.co.id",
         role: "staff",
         title: "TPS",
+        tenant_id: FIRST_TENANT_ID,
         product_ids: [productA],
       },
     });
@@ -488,38 +538,20 @@ describe("PATCH /api/personnel/:id (Requirement 2.2, 3.2, 3.7, 3.10)", () => {
       body: { active: false },
     });
     expect(deactivated.status).toBe(200);
-
-    const productOff = await api("PATCH", `/products/${productA}`, {
-      cookie: manager.cookie,
-      body: { active: false },
-    });
-    expect(productOff.status).toBe(200);
-
-    const rejected = await api("PATCH", `/personnel/${virgoId}`, {
-      cookie: admin.cookie,
-      body: { active: true },
-    });
-    expect(rejected.status).toBe(400);
-    expect((await readJson<ErrorBody>(rejected)).error.fields?.active).toBe(
-      STAFF_MESSAGE,
-    );
-    const stillInactive = (await listTeam(admin.cookie, true)).find(
-      (person) => person.id === virgoId,
-    );
-    expect(stillInactive?.active).toBe(false);
-
-    const productB = await insertProduct({ name: "Trellix" });
-    const assigned = await api("PUT", `/personnel/${virgoId}/products`, {
-      cookie: manager.cookie,
-      body: { product_ids: [productB] },
-    });
-    expect(assigned.status).toBe(200);
+    const membershipsBefore = await membershipRows(virgoId);
 
     const reactivated = await api("PATCH", `/personnel/${virgoId}`, {
       cookie: admin.cookie,
       body: { active: true },
     });
     expect(reactivated.status).toBe(200);
+    expect(await readJson<PersonnelView>(reactivated)).toMatchObject({
+      active: true,
+      product_ids: [],
+    });
+    const membershipsAfter = await membershipRows(virgoId);
+    expect(membershipsAfter).toHaveLength(membershipsBefore.length);
+    expect(membershipsAfter.filter((m) => m.active)).toEqual([]);
   });
 
   it("personnel tidak ditemukan dibalas 404", async () => {

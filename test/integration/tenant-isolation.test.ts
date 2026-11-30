@@ -972,6 +972,8 @@ describe("Anti bocor: personnel.ts", () => {
       short_name: "Lintas",
       email: `lintas-${crypto.randomUUID().slice(0, 8)}@berca.co.id`,
       role: "staff",
+      // Tahap_2: keanggotaan dan produk mengikuti `tenant_id` (MT-15).
+      tenant_id: a.tenantId,
     };
 
     for (const productIds of [[b.productId], [a.productId, b.productId]]) {
@@ -2352,6 +2354,59 @@ describe("Anti bocor: tenants.ts", () => {
     }
 
     expect(await tenantRows()).toEqual(beforeTenants);
+    expect(await auditCount()).toBe(beforeAudit);
+    expect(await snapshotSide(a)).toEqual(beforeA);
+    expect(await snapshotSide(b)).toEqual(beforeB);
+  });
+});
+
+describe("Anti bocor: tenant-members.ts", () => {
+  it("actor non Admin_Global dibalas 403 untuk daftar, tambah, dan ubah keanggotaan tanpa mengubah data", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const outsider = await createTestActor({
+      role: "manager",
+      memberships: [],
+    });
+    const auditCount = async () =>
+      (await getDb(env).select().from(schema.auditLog)).length;
+    const beforeAudit = await auditCount();
+    const beforeA = await snapshotSide(a);
+    const beforeB = await snapshotSide(b);
+
+    for (const actor of [a.staff1, a.manager, a.tenantAdmin, b.manager]) {
+      const attempts: Array<[string, string, unknown]> = [];
+      for (const tenantId of [a.tenantId, b.tenantId]) {
+        attempts.push(
+          ["GET", `/tenants/${tenantId}/members`, undefined],
+          [
+            "POST",
+            `/tenants/${tenantId}/members`,
+            { personnel_id: outsider.actor.personnelId },
+          ],
+          [
+            "PATCH",
+            `/tenants/${tenantId}/members/${a.staff2.actor.personnelId}`,
+            { active: false },
+          ],
+          [
+            "PATCH",
+            `/tenants/${tenantId}/members/${b.staff2.actor.personnelId}`,
+            { is_tenant_admin: true },
+          ],
+        );
+      }
+      for (const [method, path, body] of attempts) {
+        const response = await api(method, path, {
+          cookie: actor.cookie,
+          body,
+        });
+        expect(response.status, `${method} ${path}`).toBe(403);
+        expect((await readJson<ErrorBody>(response)).error.code).toBe(
+          "forbidden",
+        );
+      }
+    }
+
     expect(await auditCount()).toBe(beforeAudit);
     expect(await snapshotSide(a)).toEqual(beforeA);
     expect(await snapshotSide(b)).toEqual(beforeB);

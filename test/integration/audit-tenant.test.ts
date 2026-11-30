@@ -148,6 +148,7 @@ describe("Tenant audit per entitas", () => {
         short_name: "Audit",
         role: "staff",
         is_admin: false,
+        tenant_id: FIRST_TENANT_ID,
         product_ids: [product],
       },
     });

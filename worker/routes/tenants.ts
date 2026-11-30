@@ -2,10 +2,20 @@
 // (`validate`), dan pemanggilan service. Izin dicek di service.
 import { Hono } from "hono";
 import { idParamSchema } from "../../shared/schemas/common";
-import { tenantNameBodySchema } from "../../shared/schemas/tenant";
+import {
+  tenantMemberAddSchema,
+  tenantMemberParamSchema,
+  tenantMemberUpdateSchema,
+  tenantNameBodySchema,
+} from "../../shared/schemas/tenant";
 import type { AppEnv } from "../app-env";
 import { validate } from "../middleware/validate";
 import { createServiceCtx } from "../services/context";
+import {
+  addTenantMember,
+  listTenantMembers,
+  updateTenantMember,
+} from "../services/tenant-members";
 import {
   archiveTenant,
   createTenant,
@@ -43,4 +53,38 @@ export const tenantRoutes = new Hono<AppEnv>()
     const { id } = c.req.valid("param");
     const archived = await archiveTenant(createServiceCtx(c), id);
     return c.json(archived);
-  });
+  })
+  .get("/:id/members", validate("param", idParamSchema), async (c) => {
+    const { id } = c.req.valid("param");
+    const items = await listTenantMembers(createServiceCtx(c), id);
+    return c.json(items);
+  })
+  .post(
+    "/:id/members",
+    validate("param", idParamSchema),
+    validate("json", tenantMemberAddSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const member = await addTenantMember(
+        createServiceCtx(c),
+        id,
+        c.req.valid("json"),
+      );
+      return c.json(member, 201);
+    },
+  )
+  .patch(
+    "/:id/members/:personnelId",
+    validate("param", tenantMemberParamSchema),
+    validate("json", tenantMemberUpdateSchema),
+    async (c) => {
+      const { id, personnelId } = c.req.valid("param");
+      const member = await updateTenantMember(
+        createServiceCtx(c),
+        id,
+        personnelId,
+        c.req.valid("json"),
+      );
+      return c.json(member);
+    },
+  );

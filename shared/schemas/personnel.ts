@@ -61,9 +61,22 @@ export const productIdsSchema = z
   })
   .transform((ids) => [...new Set(ids)]);
 
+/** Pesan saat `product_ids` dikirim tanpa `tenant_id` di `POST /api/personnel`. */
+export const PRODUCT_NEEDS_TENANT_MESSAGE =
+  "Pilih tim dulu sebelum memilih produk.";
+
+const tenantIdFieldSchema = z
+  .string({ error: "Tim tidak valid." })
+  .trim()
+  .min(1, { error: "Tim tidak valid." })
+  .max(64, { error: "Tim tidak valid." });
+
 /**
- * Body `POST /api/personnel`. Staff wajib memegang minimal 1 produk. Manager
- * boleh tanpa produk.
+ * Body `POST /api/personnel`. `tenant_id` opsional (MT-10, MT-15 Tahap_2):
+ * - dengan `tenant_id`: personnel langsung menjadi Anggota aktif Tenant itu,
+ *   dan staff wajib memegang minimal 1 produk Tenant itu;
+ * - tanpa `tenant_id`: personnel dibuat tanpa keanggotaan dan tanpa syarat
+ *   produk, dan `product_ids` tidak boleh diisi (penugasan butuh Tenant).
  */
 export const personnelCreateSchema = z
   .object({
@@ -75,9 +88,13 @@ export const personnelCreateSchema = z
     is_admin: z
       .boolean({ error: "is_admin harus true atau false." })
       .default(false),
+    tenant_id: tenantIdFieldSchema.optional(),
     product_ids: productIdsSchema.default([]),
   })
   .superRefine((value, ctx) => {
+    // `product_ids` tanpa `tenant_id` ditolak di service, setelah cek izin,
+    // supaya non admin tetap mendapat 403.
+    if (value.tenant_id === undefined) return;
     if (value.role === "staff" && value.product_ids.length === 0) {
       ctx.addIssue({
         code: "custom",
@@ -111,12 +128,6 @@ export const personnelUpdateSchema = z
   .refine((value) => Object.values(value).some((v) => v !== undefined), {
     error: "Tidak ada perubahan yang dikirim.",
   });
-
-const tenantIdFieldSchema = z
-  .string({ error: "Tim tidak valid." })
-  .trim()
-  .min(1, { error: "Tim tidak valid." })
-  .max(64, { error: "Tim tidak valid." });
 
 /**
  * Query `GET /api/personnel`. `include_inactive=1` hanya berlaku untuk admin

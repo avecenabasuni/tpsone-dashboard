@@ -22,6 +22,7 @@ import {
   type PersonnelCreateInput,
   type PersonnelProductsInput,
   type PersonnelUpdateInput,
+  PRODUCT_NEEDS_TENANT_MESSAGE,
   STAFF_PRODUCT_MESSAGE,
 } from "../../shared/schemas/personnel";
 import type {
@@ -39,9 +40,13 @@ import { auditStatement, guardedAuditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
 import { findPersonnelByEmail } from "./personnel-auth";
 import {
-  AUTO_MEMBERSHIP_TENANT_ID,
-  deactivateFirstTenantMembershipStatements,
-  firstTenantMembershipStatement,
+  activeMembershipsInActiveTenants,
+  atMostOneActiveMembership,
+  loadActiveTenantForMembership,
+  loadMembershipsForResign,
+  newMemberStatements,
+  resignMemberStatements,
+  STAFF_SINGLE_TENANT_MESSAGE,
 } from "./tenant-members";
 import {
   activeMembersOf,
@@ -344,7 +349,13 @@ export async function listPersonnel(
   );
 }
 
-/** Tambah personnel. Staff wajib memegang minimal 1 produk aktif. */
+/**
+ * Tambah personnel (MT-10, MT-15 Tahap_2). Dengan `tenant_id`, personnel
+ * langsung menjadi Anggota aktif Tenant itu (wajib ada dan aktif), dan
+ * produknya wajib produk aktif Tenant itu; staff wajib minimal 1 (dicek
+ * schema). Tanpa `tenant_id`, personnel dibuat tanpa keanggotaan dan tanpa
+ * produk. Personnel, keanggotaan, penugasan, dan audit ditulis dalam satu batch.
+ */
 export async function createPersonnel(
   ctx: ServiceCtx,
   input: PersonnelCreateInput,
@@ -356,13 +367,17 @@ export async function createPersonnel(
       email: EMAIL_TAKEN,
     });
   }
-  // Tahap_1: personnel baru otomatis Anggota Tenant keanggotaan otomatis,
-  // jadi produknya wajib produk aktif Tenant itu (Req 6.4).
-  await assertProductsActive(
-    ctx.db,
-    input.product_ids,
-    AUTO_MEMBERSHIP_TENANT_ID,
-  );
+  const tenantId = input.tenant_id;
+  if (tenantId === undefined) {
+    if (input.product_ids.length > 0) {
+      throw new AppError("validation", "Input tidak valid", {
+        product_ids: PRODUCT_NEEDS_TENANT_MESSAGE,
+      });
+    }
+  } else {
+    await loadActiveTenantForMembership(ctx.db, tenantId);
+    await assertProductsActive(ctx.db, input.product_ids, tenantId);
+  }
 
   const id = crypto.randomUUID();
   const now = ctx.now;
@@ -378,12 +393,17 @@ export async function createPersonnel(
     createdAt: now,
     updatedAt: now,
   };
-  const links = input.product_ids.map((productId) => ({
-    personnelId: id,
-    productId,
-    assignedAt: now,
-    tenantId: AUTO_MEMBERSHIP_TENANT_ID,
-  }));
+  // Schema menolak `product_ids` tanpa `tenant_id`, jadi `links` kosong jika
+  // personnel dibuat tanpa keanggotaan.
+  const links =
+    tenantId === undefined
+      ? []
+      : input.product_ids.map((productId) => ({
+          personnelId: id,
+          productId,
+          assignedAt: now,
+          tenantId,
+        }));
   // Empat kolom per baris. Dipecah supaya tiap query di bawah 100 parameter.
   const linkInserts = chunkRows(links, 4).map((chunk) =>
     ctx.db.insert(personnelProducts).values(chunk),
@@ -404,10 +424,12 @@ export async function createPersonnel(
   try {
     await ctx.db.batch([
       ctx.db.insert(personnel).values(row),
+      // Keanggotaan sebelum penugasan, supaya urutan sama dengan tambah Anggota.
+      ...(tenantId === undefined
+        ? []
+        : newMemberStatements(ctx, tenantId, id, input.product_ids)),
       ...linkInserts,
       audit,
-      // Tahap_1: setiap personnel baru otomatis Anggota aktif TPS 1 (MT-15).
-      ...firstTenantMembershipStatement(ctx, id, { action: "create" }),
     ]);
   } catch (error) {
     if (isUniqueConstraintError(error)) {
@@ -426,8 +448,10 @@ export async function createPersonnel(
 /**
  * Ubah profil personnel. Penugasan produk tidak diubah di sini. Aturan:
  * - Email terkunci setelah akun tertaut (`user_id` terisi).
- * - Role menjadi staff hanya jika personnel sudah memegang produk aktif.
+ * - Role menjadi staff: maksimal 1 keanggotaan aktif di Tenant aktif (409),
+ *   dan jika tepat 1, wajib memegang produk aktif Tenant itu.
  * - Tidak boleh tersisa nol admin aktif.
+ * - Resign menonaktifkan semua keanggotaan dan melepas semua produk.
  */
 export async function updatePersonnel(
   ctx: ServiceCtx,
@@ -462,17 +486,25 @@ export async function updatePersonnel(
     }
   }
 
-  const nextRole = patch.role ?? current.role;
+  // Ubah role menjadi staff (Req 2.4, 6.5): lebih dari 1 keanggotaan aktif di
+  // Tenant aktif ditolak 409; tepat 1 wajib memegang produk aktif Tenant itu;
+  // tanpa keanggotaan aktif tidak ada cek produk (MT-10). Mengaktifkan kembali
+  // personnel tidak membuat keanggotaan dan tidak butuh produk (MT-10).
   const becomesStaff = patch.role === "staff" && current.role !== "staff";
-  const reactivated = patch.active === true && !current.active;
-  if (
-    nextRole === "staff" &&
-    (becomesStaff || reactivated) &&
-    (await countActiveProducts(ctx.db, id, AUTO_MEMBERSHIP_TENANT_ID)) === 0
-  ) {
-    throw new AppError("validation", "Input tidak valid", {
-      [becomesStaff ? "role" : "active"]: STAFF_PRODUCT_MESSAGE,
-    });
+  if (becomesStaff) {
+    const activeIn = await activeMembershipsInActiveTenants(ctx.db, id);
+    if (activeIn.length > 1) {
+      throw new AppError("conflict", STAFF_SINGLE_TENANT_MESSAGE);
+    }
+    const [only] = activeIn;
+    if (
+      only !== undefined &&
+      (await countActiveProducts(ctx.db, id, only)) === 0
+    ) {
+      throw new AppError("validation", "Input tidak valid", {
+        role: STAFF_PRODUCT_MESSAGE,
+      });
+    }
   }
 
   // Ditentukan dari patch, bukan dari `current`, karena `current` bisa sudah
@@ -511,30 +543,23 @@ export async function updatePersonnel(
   }
   updates.updatedAt = ctx.now;
 
-  // Tahap_1 (MT-15): keanggotaan TPS 1 mengikuti status aktif personnel.
-  // Resign menonaktifkannya tanpa melepas produk, aktifkan kembali
-  // mengaktifkannya. Ditaruh di batch yang sama dengan update personnel.
+  // Resign (Req 15.4): semua keanggotaan aktif dinonaktifkan tanpa
+  // Admin_Tenant dan semua penugasan produk dilepas, di batch yang sama dengan
+  // update personnel dan guard admin terakhir.
   const resigned = patch.active === false && current.active;
-  const membershipWrites = (guard?: SQL) => {
-    if (reactivated) {
-      return firstTenantMembershipStatement(ctx, id, {
-        action: "update",
-        guard,
-      });
-    }
-    if (resigned) {
-      return deactivateFirstTenantMembershipStatements(ctx, id, guard);
-    }
-    return [];
-  };
+  const memberships = resigned
+    ? await loadMembershipsForResign(ctx.db, id)
+    : undefined;
 
-  try {
-    if (mayRemoveActiveAdmin) {
-      // Guard dicek di dalam batch, saat statement dijalankan, supaya dua
-      // permintaan bersamaan tidak sama-sama lolos. Jika masih ada admin aktif
-      // lain, update kena 1 baris dan audit ditulis. Jika tidak, keduanya nol.
-      const otherAdmin = alias(personnel, "other_admin");
-      const guard = exists(
+  // Guard dicek di dalam batch, saat statement dijalankan, supaya dua
+  // permintaan bersamaan tidak sama-sama lolos. Guard admin terakhir hanya
+  // dipakai jika patch bisa mengurangi admin aktif; guard role menjaga aturan
+  // staff satu Tenant (Req 2.4).
+  const guards: SQL[] = [];
+  if (mayRemoveActiveAdmin) {
+    const otherAdmin = alias(personnel, "other_admin");
+    guards.push(
+      exists(
         ctx.db
           .select({ one: sql`1` })
           .from(otherAdmin)
@@ -545,7 +570,18 @@ export async function updatePersonnel(
               ne(otherAdmin.id, id),
             ),
           ),
-      );
+      ),
+    );
+  }
+  if (becomesStaff) {
+    guards.push(atMostOneActiveMembership(id));
+  }
+
+  try {
+    if (guards.length > 0) {
+      const guard = and(...guards) as SQL;
+      // Jika guard lolos, update kena 1 baris dan audit ditulis. Jika tidak,
+      // semua statement tidak menulis apa pun.
       const [updated] = await ctx.db.batch([
         ctx.db
           .update(personnel)
@@ -561,9 +597,17 @@ export async function updatePersonnel(
           { before, after },
           guard,
         ),
-        ...membershipWrites(guard),
+        ...(memberships
+          ? resignMemberStatements(ctx, id, memberships, guard)
+          : []),
       ]);
       if (updated.length === 0) {
+        if (
+          becomesStaff &&
+          (await activeMembershipsInActiveTenants(ctx.db, id)).length > 1
+        ) {
+          throw new AppError("conflict", STAFF_SINGLE_TENANT_MESSAGE);
+        }
         throw new AppError(
           "conflict",
           "Harus tersisa minimal satu admin aktif.",
@@ -576,7 +620,6 @@ export async function updatePersonnel(
           before,
           after,
         }),
-        ...membershipWrites(),
       ]);
     }
   } catch (error) {
@@ -606,11 +649,10 @@ function assertCanManageProducts(ctx: ServiceCtx, tenantId: string): void {
 }
 
 /**
- * Target penugasan wajib Anggota Tenant aktif (Req 6.4). Personnel nonaktif
- * (resign) cukup punya keanggotaan di Tenant itu, aktif atau tidak: di Tahap_1
- * resign hanya menonaktifkan keanggotaan, dan produk bagi staff yang akan
- * diaktifkan kembali harus bisa disiapkan lebih dulu (Req 19.7). Selain itu
- * dibalas 404 supaya personnel di luar Tenant tidak terungkap.
+ * Target penugasan wajib Anggota aktif Tenant aktif itu (Req 6.4). Keanggotaan
+ * nonaktif tidak boleh punya penugasan (Req 2.7, 15.4), jadi produk untuk
+ * keanggotaan yang akan diaktifkan kembali dikirim lewat PATCH keanggotaan.
+ * Selain itu dibalas 404 supaya personnel di luar Tenant tidak terungkap.
  */
 async function assertAssignable(
   ctx: ServiceCtx,
@@ -629,7 +671,7 @@ async function assertAssignable(
       ),
     )
     .limit(1);
-  if (!member || (target.active && !member.active)) {
+  if (!member?.active) {
     throw new AppError("not_found", "Personnel tidak ditemukan di tim ini.");
   }
 }

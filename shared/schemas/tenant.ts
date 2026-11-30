@@ -8,6 +8,7 @@ import {
   TENANT_NAME_MAX,
   TENANT_NAME_MIN,
 } from "../tenant";
+import { productIdsSchema } from "./personnel";
 
 /** Pesan untuk header `X-Tenant-Ids` yang formatnya salah. */
 export const TENANT_HEADER_INVALID_MESSAGE = "Pilihan tim tidak valid.";
@@ -61,3 +62,65 @@ export const tenantNameSchema = z
 /** Body `POST /api/tenants` dan `PATCH /api/tenants/:id`. */
 export const tenantNameBodySchema = z.object({ name: tenantNameSchema });
 export type TenantNameBody = z.infer<typeof tenantNameBodySchema>;
+
+const memberIdSchema = z
+  .string({ error: "ID tidak valid." })
+  .trim()
+  .min(1, { error: "ID tidak valid." })
+  .max(64, { error: "ID tidak valid." });
+
+/** Param `/api/tenants/:id/members/:personnelId`. */
+export const tenantMemberParamSchema = z.object({
+  id: memberIdSchema,
+  personnelId: memberIdSchema,
+});
+
+/**
+ * Body `POST /api/tenants/:id/members`. Staff wajib `product_ids` minimal 1
+ * produk aktif Tenant itu (dicek di service, karena bergantung pada role).
+ */
+export const tenantMemberAddSchema = z.object({
+  personnel_id: memberIdSchema,
+  product_ids: productIdsSchema.default([]),
+  is_tenant_admin: z
+    .boolean({ error: "is_tenant_admin harus true atau false." })
+    .default(false),
+});
+
+/**
+ * Body `PATCH /api/tenants/:id/members/:personnelId`. `product_ids` hanya
+ * dipakai saat mengaktifkan kembali keanggotaan; penugasan Anggota aktif
+ * diubah lewat `PUT /api/personnel/:id/products`. Menonaktifkan keanggotaan
+ * mencabut peran dan melepas produk, jadi tidak bisa digabung keduanya.
+ */
+export const tenantMemberUpdateSchema = z
+  .object({
+    active: z.boolean({ error: "active harus true atau false." }).optional(),
+    is_tenant_admin: z
+      .boolean({ error: "is_tenant_admin harus true atau false." })
+      .optional(),
+    product_ids: productIdsSchema.optional(),
+  })
+  .refine((value) => Object.values(value).some((v) => v !== undefined), {
+    error: "Tidak ada perubahan yang dikirim.",
+  })
+  .superRefine((value, ctx) => {
+    if (value.active !== false) return;
+    if (value.is_tenant_admin === true) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["is_tenant_admin"],
+        message: "Keanggotaan nonaktif tidak bisa menjadi admin tim.",
+      });
+    }
+    if (value.product_ids !== undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["product_ids"],
+        message: "Menonaktifkan keanggotaan melepas semua produk di tim ini.",
+      });
+    }
+  });
+
+export type TenantMemberAddInput = z.output<typeof tenantMemberAddSchema>;
+export type TenantMemberUpdateInput = z.output<typeof tenantMemberUpdateSchema>;

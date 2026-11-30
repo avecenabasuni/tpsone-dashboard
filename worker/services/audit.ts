@@ -54,8 +54,17 @@ export function guardedAuditStatement(
   action: AuditAction,
   changes: Record<string, unknown>,
   guard: SQL,
+  computed?: Record<string, SQL>,
 ) {
-  const values = auditValues(ctx, tenantId, entity, entityId, action, changes);
+  const values = auditValues(
+    ctx,
+    tenantId,
+    entity,
+    entityId,
+    action,
+    changes,
+    computed,
+  );
   // Insert-select mengirim semua kolom tabel sesuai urutan definisinya, jadi
   // nilai di SELECT disusun dari `getTableColumns`, bukan urutan tulisan tangan.
   const columns = Object.keys(getTableColumns(schema.auditLog)) as Array<

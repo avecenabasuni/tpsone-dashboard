@@ -22,6 +22,7 @@ import * as stageRules from "../../worker/services/stage-rules";
 import * as stages from "../../worker/services/stages";
 import * as suggestions from "../../worker/services/suggestions";
 import * as team from "../../worker/services/team";
+import * as tenantMembers from "../../worker/services/tenant-members";
 import * as tenantSelectionStore from "../../worker/services/tenant-selection-store";
 import * as tenants from "../../worker/services/tenants";
 
@@ -171,7 +172,7 @@ const REGISTRY: Record<
       },
       updatePersonnel: {
         except:
-          "Personnel bersifat global dan hanya diubah Admin_Global (profil, role, resign); keanggotaan TPS 1 otomatis diuji di tenant-first-membership.test.ts.",
+          "Personnel bersifat global dan hanya diubah Admin_Global (profil, role, resign); resign dan role → staff per Tenant diuji di tenant-members.test.ts.",
       },
     },
   },
@@ -311,6 +312,64 @@ const REGISTRY: Record<
       replaceTenantSelection: {
         case: "Anti bocor: tenant-selection-store.ts",
         marker: "PUT tenant-selection berisi Tenant B",
+      },
+    },
+  },
+  "services/tenant-members.ts": {
+    module: tenantMembers,
+    entries: {
+      listTenantMembers: {
+        case: "Anti bocor: tenant-members.ts",
+        marker:
+          "actor non Admin_Global dibalas 403 untuk daftar, tambah, dan ubah keanggotaan",
+      },
+      addTenantMember: {
+        case: "Anti bocor: tenant-members.ts",
+        marker:
+          "actor non Admin_Global dibalas 403 untuk daftar, tambah, dan ubah keanggotaan",
+      },
+      updateTenantMember: {
+        case: "Anti bocor: tenant-members.ts",
+        marker:
+          "actor non Admin_Global dibalas 403 untuk daftar, tambah, dan ubah keanggotaan",
+      },
+      membershipStamp: {
+        except: "Ekspresi SQL `updated_at` keanggotaan, tanpa query sendiri.",
+      },
+      membershipStampValue: {
+        except: "Fungsi murni penghitung stamp, tanpa DB.",
+      },
+      activeInOtherTenant: {
+        except:
+          "Guard SQL staff satu Tenant, dipakai di dalam batch fungsi yang sudah diuji; tanpa query sendiri.",
+      },
+      atMostOneActiveMembership: {
+        except:
+          "Guard SQL ubah role menjadi staff di updatePersonnel (Admin_Global); tanpa query sendiri.",
+      },
+      loadActiveTenantForMembership: {
+        except:
+          "Muat Tenant by-id untuk keanggotaan, hanya dipanggil fungsi Admin_Global (createPersonnel, addTenantMember) setelah cek izin.",
+      },
+      newMemberStatements: {
+        except:
+          "Statement keanggotaan personnel baru, dipakai createPersonnel (Admin_Global, kasus 'createPersonnel dengan produk B').",
+      },
+      deactivateMemberStatements: {
+        except:
+          "Statement nonaktifkan keanggotaan, dipakai updateTenantMember dan reactivateTenant (Admin_Global).",
+      },
+      loadMembershipsForResign: {
+        except:
+          "Baca keanggotaan satu personnel untuk resign, hanya dipanggil updatePersonnel (Admin_Global).",
+      },
+      resignMemberStatements: {
+        except:
+          "Statement resign, dipakai updatePersonnel (Admin_Global); diuji di tenant-members.test.ts.",
+      },
+      activeMembershipsInActiveTenants: {
+        except:
+          "Baca keanggotaan satu personnel untuk cek role → staff, hanya dipanggil updatePersonnel (Admin_Global).",
       },
     },
   },

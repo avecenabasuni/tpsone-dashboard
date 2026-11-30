@@ -38,6 +38,28 @@ export type TenantView = TenantRef & {
   active_member_count: number;
 };
 
+/**
+ * Satu keanggotaan di halaman Settings > Tim (Admin_Global). Produk dibatasi
+ * produk Tenant itu yang dipegang personnel.
+ */
+export type TenantMemberView = {
+  personnel: {
+    id: string;
+    email: string;
+    full_name: string;
+    short_name: string;
+    role: Role;
+    /** Status personnel (resign = false). */
+    active: boolean;
+  };
+  active: boolean;
+  is_tenant_admin: boolean;
+  product_ids: string[];
+  products: { id: string; name: string; color: string; active: boolean }[];
+  created_at: number;
+  updated_at: number;
+};
+
 /** Peran actor di satu Tenant. `none` = bukan Anggota aktif. */
 export type TenantRole = "none" | "member" | "tenant_admin";
 
