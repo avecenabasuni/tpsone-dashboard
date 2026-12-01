@@ -1,7 +1,9 @@
+import { changelogBadgeVisible } from "@shared/changelog";
+import { todayJakarta } from "@shared/dates";
 import type { Permissions } from "@shared/types";
 import { APP_VERSION } from "@shared/version";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { MessageSquarePlus } from "lucide-react";
+import { MessageSquarePlus, Sparkle } from "lucide-react";
 import { useState } from "react";
 import { SuggestionDialog } from "@/components/suggestion-dialog";
 import {
@@ -28,6 +30,9 @@ export function AppSidebar({ permissions }: { permissions: Permissions }) {
   const items = visibleNavItems(permissions);
   const [suggestionOpen, setSuggestionOpen] = useState(false);
   const { setOpenMobile } = useSidebar();
+  // Dihitung ulang setiap render (termasuk saat pindah halaman), jadi badge
+  // hilang sendiri setelah 7 hari tanpa deploy.
+  const changelogIsNew = changelogBadgeVisible(todayJakarta());
 
   return (
     <>
@@ -53,20 +58,36 @@ export function AppSidebar({ permissions }: { permissions: Permissions }) {
           <SidebarGroup>
             <SidebarGroupContent>
               <SidebarMenu>
-                {items.map((item) => (
-                  <SidebarMenuItem key={item.to}>
-                    <SidebarMenuButton
-                      asChild
-                      isActive={pathname.startsWith(item.to)}
-                      tooltip={item.label}
-                    >
-                      <Link to={item.to}>
-                        <item.icon />
-                        <span>{item.label}</span>
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
+                {items.map((item) => {
+                  const isNew = item.to === "/changelog" && changelogIsNew;
+                  return (
+                    <SidebarMenuItem key={item.to}>
+                      <SidebarMenuButton
+                        asChild
+                        isActive={pathname.startsWith(item.to)}
+                        tooltip={isNew ? `${item.label} · Baru` : item.label}
+                      >
+                        <Link to={item.to}>
+                          <item.icon />
+                          <span>{item.label}</span>
+                          {isNew && (
+                            <span className="changelog-new-badge relative ml-auto inline-flex shrink-0 items-center gap-0.5 overflow-hidden rounded-full py-0.5 pr-2 pl-1.5 font-bold text-[11px] text-white leading-4 group-data-[collapsible=icon]:hidden">
+                              <Sparkle className="size-3" strokeWidth={2.5} />
+                              Baru
+                            </span>
+                          )}
+                        </Link>
+                      </SidebarMenuButton>
+                      {isNew && (
+                        // Sidebar diciutkan: badge diganti titik di pojok ikon.
+                        <span
+                          aria-hidden="true"
+                          className="changelog-new-dot pointer-events-none absolute top-1 right-1 hidden size-2 rounded-full group-data-[collapsible=icon]:block"
+                        />
+                      )}
+                    </SidebarMenuItem>
+                  );
+                })}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>

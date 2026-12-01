@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { CHANGELOG } from "../../shared/changelog";
+import {
+  CHANGELOG,
+  type ChangelogEntry,
+  changelogBadgeVisible,
+} from "../../shared/changelog";
 import { APP_VERSION } from "../../shared/version";
 
 describe("CHANGELOG", () => {
@@ -50,5 +54,42 @@ describe("CHANGELOG", () => {
         expect(entry.highlight.title.trim().length).toBeGreaterThan(0);
       }
     }
+  });
+});
+
+describe("changelogBadgeVisible", () => {
+  const entry = (
+    version: string,
+    date: string,
+    highlight: boolean,
+  ): ChangelogEntry => ({
+    version,
+    date,
+    sections: [{ title: "Perbaikan", items: ["x"] }],
+    ...(highlight ? { highlight: { label: "Baru", title: "x" } } : {}),
+  });
+  const entries = [entry("1.4.0", "2026-11-30", true)];
+
+  it("tampil dari hari rilis sampai hari ke-6", () => {
+    expect(changelogBadgeVisible("2026-11-30", entries)).toBe(true);
+    expect(changelogBadgeVisible("2026-12-02", entries)).toBe(true);
+    expect(changelogBadgeVisible("2026-12-06", entries)).toBe(true);
+  });
+
+  it("hilang mulai hari ke-7, dan tidak tampil sebelum tanggal rilis", () => {
+    expect(changelogBadgeVisible("2026-12-07", entries)).toBe(false);
+    expect(changelogBadgeVisible("2027-01-15", entries)).toBe(false);
+    expect(changelogBadgeVisible("2026-11-29", entries)).toBe(false);
+  });
+
+  it("patch tanpa highlight tidak memunculkan atau memperpendek badge", () => {
+    const withPatch = [entry("1.4.1", "2026-12-02", false), ...entries];
+    expect(changelogBadgeVisible("2026-12-05", withPatch)).toBe(true);
+    expect(changelogBadgeVisible("2026-12-08", withPatch)).toBe(false);
+    expect(
+      changelogBadgeVisible("2026-12-02", [
+        entry("1.4.1", "2026-12-02", false),
+      ]),
+    ).toBe(false);
   });
 });

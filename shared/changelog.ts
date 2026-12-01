@@ -298,3 +298,23 @@ export const CHANGELOG: ChangelogEntry[] = [
 export const CHANGELOG_VERSIONS: string[] = CHANGELOG.map(
   (entry) => entry.version,
 );
+
+/** Lama (hari) badge "Baru" di menu Changelog tampil sejak tanggal rilis. */
+export const CHANGELOG_BADGE_DAYS = 7;
+
+/**
+ * True jika rilis ber-`highlight` terbaru masih dalam `CHANGELOG_BADGE_DAYS`
+ * hari sejak tanggal rilisnya (hari rilis dihitung hari ke-0). Patch tanpa
+ * highlight tidak memunculkan badge dan tidak memperpendek badge rilis besar.
+ * `today` berupa tanggal Asia/Jakarta `YYYY-MM-DD` (lihat `todayJakarta`).
+ */
+export function changelogBadgeVisible(
+  today: string,
+  entries: ChangelogEntry[] = CHANGELOG,
+): boolean {
+  const latest = entries.find((entry) => entry.highlight);
+  if (!latest) return false;
+  // Kedua string diparse sebagai 00:00 UTC, jadi selisihnya hari utuh.
+  const days = (Date.parse(today) - Date.parse(latest.date)) / 86_400_000;
+  return days >= 0 && days < CHANGELOG_BADGE_DAYS;
+}

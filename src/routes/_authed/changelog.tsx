@@ -14,6 +14,10 @@ export const Route = createFileRoute("/_authed/changelog")({
   component: ChangelogPage,
 });
 
+// Rilis besar terbaru: label sorotannya memakai gradien yang sama dengan badge
+// "Baru" di sidebar. Sorotan versi lama tetap hitam.
+const latestHighlighted = CHANGELOG.find((entry) => entry.highlight);
+
 function ChangelogPage() {
   // Saat pending atau error, changelog tetap tampil tanpa saran dari API.
   const implemented = useQuery(implementedSuggestionsQueryOptions);
@@ -49,7 +53,15 @@ function ChangelogPage() {
             <CardContent className="flex flex-col gap-4">
               {entry.highlight ? (
                 <div className="flex flex-col items-start gap-2 rounded-md border border-primary/30 bg-primary/5 p-3">
-                  <Badge>{entry.highlight.label}</Badge>
+                  <Badge
+                    className={
+                      entry === latestHighlighted
+                        ? "changelog-new-badge relative overflow-hidden border-transparent text-white"
+                        : undefined
+                    }
+                  >
+                    {entry.highlight.label}
+                  </Badge>
                   <p className="text-sm">
                     <span className="font-semibold">
                       {entry.highlight.title}
