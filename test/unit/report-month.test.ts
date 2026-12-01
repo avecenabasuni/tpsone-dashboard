@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  ALL_MONTHS,
   currentMonth,
+  monthToRestore,
   oldestMonth,
+  rememberMonth,
   shiftMonth,
 } from "../../src/lib/report-month";
 
@@ -19,5 +22,18 @@ describe("report-month", () => {
   it("oldestMonth = bulan berjalan digeser -24", () => {
     expect(oldestMonth()).toBe(shiftMonth(currentMonth(), -24));
     expect(shiftMonth(oldestMonth(), 24)).toBe(currentMonth());
+  });
+});
+
+describe("rememberMonth / monthToRestore", () => {
+  it("memulihkan bulan terakhir per halaman, kecuali bulan berjalan", () => {
+    expect(monthToRestore("test-a")).toBeUndefined();
+    rememberMonth("test-a", "2026-01");
+    expect(monthToRestore("test-a")).toBe("2026-01");
+    expect(monthToRestore("test-b")).toBeUndefined();
+    rememberMonth("test-a", ALL_MONTHS);
+    expect(monthToRestore("test-a")).toBe(ALL_MONTHS);
+    rememberMonth("test-a", currentMonth());
+    expect(monthToRestore("test-a")).toBeUndefined();
   });
 });

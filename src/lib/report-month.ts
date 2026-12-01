@@ -35,3 +35,24 @@ export function monthLabel(month: string): string {
 export function oldestMonth(): string {
   return shiftMonth(currentMonth(), -MONTH_RANGE);
 }
+
+/**
+ * Bulan terakhir yang dilihat per halaman laporan (`dashboard`, `me`), di
+ * memori selama tab terbuka. Link sidebar menuju `/dashboard` tanpa `?month`,
+ * jadi tanpa ini pilihan bulan hilang setiap kali pindah halaman lalu kembali.
+ */
+const rememberedMonths = new Map<string, string>();
+
+export function rememberMonth(page: string, month: string): void {
+  rememberedMonths.set(page, month);
+}
+
+/**
+ * Bulan yang perlu dipulihkan saat URL halaman tidak membawa `month`.
+ * `undefined` jika belum pernah memilih atau pilihan terakhir bulan berjalan
+ * (default URL).
+ */
+export function monthToRestore(page: string): string | undefined {
+  const month = rememberedMonths.get(page);
+  return month && month !== currentMonth() ? month : undefined;
+}

@@ -1,7 +1,12 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { z } from "zod";
 import { ReportView } from "@/components/report-view";
-import { currentMonth } from "@/lib/report-month";
+import {
+  currentMonth,
+  monthToRestore,
+  rememberMonth,
+} from "@/lib/report-month";
 
 const searchSchema = z.object({
   month: z.string().optional(),
@@ -9,6 +14,13 @@ const searchSchema = z.object({
 
 export const Route = createFileRoute("/_authed/dashboard")({
   validateSearch: searchSchema,
+  // Kembali dari halaman lain lewat link tanpa `?month`: pulihkan bulan
+  // terakhir yang dipilih di halaman ini.
+  beforeLoad: ({ search }) => {
+    const month = search.month ? undefined : monthToRestore("dashboard");
+    if (month)
+      throw redirect({ to: "/dashboard", search: { month }, replace: true });
+  },
   component: ManagementPage,
 });
 
@@ -16,20 +28,25 @@ export const Route = createFileRoute("/_authed/dashboard")({
 function ManagementPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
+  const month = search.month ?? currentMonth();
+  useEffect(() => rememberMonth("dashboard", month), [month]);
 
   return (
     <ReportView
       title="Management View"
       description="Ringkasan funnel, aktivitas, dan sertifikasi seluruh TPS."
-      month={search.month ?? currentMonth()}
-      onMonthChange={(month) =>
+      month={month}
+      onMonthChange={(month) => {
+        // Dicatat sebelum navigasi: `beforeLoad` membaca catatan ini saat URL
+        // kembali tanpa `month` (pilih bulan berjalan).
+        rememberMonth("dashboard", month);
         navigate({
           search: (prev) => ({
             ...prev,
             month: month === currentMonth() ? undefined : month,
           }),
-        })
-      }
+        });
+      }}
     />
   );
 }
