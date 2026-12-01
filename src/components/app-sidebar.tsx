@@ -32,7 +32,7 @@ export function AppSidebar({ permissions }: { permissions: Permissions }) {
   const [suggestionOpen, setSuggestionOpen] = useState(false);
   const { setOpenMobile, state, openMobile } = useSidebar();
   // Dihitung ulang setiap render (termasuk saat pindah halaman), jadi badge
-  // hilang sendiri setelah 7 hari tanpa deploy.
+  // hilang sendiri setelah `CHANGELOG_BADGE_DAYS` hari tanpa deploy.
   const changelogIsNew = changelogBadgeVisible(todayJakarta());
   // Badge dan titik dipasang ulang saat sidebar diciutkan/dibuka atau sheet
   // mobile dibuka; samakan lagi fase animasinya dengan label di halaman.

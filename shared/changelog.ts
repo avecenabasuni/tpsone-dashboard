@@ -31,8 +31,15 @@
 // - Bahasa Indonesia, kalimat utuh, satu poin satu hal, singkat.
 // - Tulis yang bisa dilakukan atau dirasakan pengguna, bukan cara
 //   implementasinya. Detail teknis cukup diringkas di "Di balik layar".
-// - `highlight` hanya untuk rilis besar: `label` badge (misal
-//   "Baru · Multi-tenant"), `title` satu kalimat, `text` penjelas opsional.
+// - `highlight` hanya untuk rilis besar (fitur utama baru, misalnya
+//   multi-tenant di 1.4.0): `label` badge (misal "Baru · Multi-tenant"),
+//   `title` satu kalimat, `text` penjelas opsional. Rilis kecil dan patch
+//   (perbaikan, perapian tampilan, fitur kecil) TIDAK diberi `highlight`,
+//   kecuali pemilik aplikasi memintanya secara eksplisit.
+//   Efeknya: entri ber-`highlight` memunculkan badge "Baru" bergradien di
+//   menu Changelog dan label sorotannya ikut bergradien selama
+//   `CHANGELOG_BADGE_DAYS` hari sejak `date` (lihat `changelogBadgeVisible`),
+//   jadi `date` harus sama dengan hari deploy.
 // - Entri lama boleh dirapikan, tetapi versi dan tanggalnya tidak diubah.
 
 /** Satu kelompok poin perubahan, misalnya "Untuk admin" atau "Funnel". */
@@ -300,7 +307,7 @@ export const CHANGELOG_VERSIONS: string[] = CHANGELOG.map(
 );
 
 /** Lama (hari) badge "Baru" di menu Changelog tampil sejak tanggal rilis. */
-export const CHANGELOG_BADGE_DAYS = 7;
+export const CHANGELOG_BADGE_DAYS = 10;
 
 /**
  * True jika rilis ber-`highlight` terbaru masih dalam `CHANGELOG_BADGE_DAYS`

@@ -1,6 +1,7 @@
 // Halaman Changelog (V112-8). Semua login. Isi per versi dari
 // `shared/changelog.ts`; saran yang diterapkan dari API (judul dan versi saja).
-import { CHANGELOG } from "@shared/changelog";
+import { CHANGELOG, changelogBadgeVisible } from "@shared/changelog";
+import { todayJakarta } from "@shared/dates";
 import { formatTanggal } from "@shared/format";
 import { APP_VERSION } from "@shared/version";
 import { useQuery } from "@tanstack/react-query";
@@ -16,15 +17,16 @@ export const Route = createFileRoute("/_authed/changelog")({
   component: ChangelogPage,
 });
 
-// Rilis besar terbaru: label sorotannya memakai gradien yang sama dengan badge
-// "Baru" di sidebar. Sorotan versi lama tetap hitam.
-const latestHighlighted = CHANGELOG.find((entry) => entry.highlight);
-
 function ChangelogPage() {
   // Saat pending atau error, changelog tetap tampil tanpa saran dari API.
   const implemented = useQuery(implementedSuggestionsQueryOptions);
   // Kilau label sorotan dibuat sefase dengan badge "Baru" di sidebar.
   useEffect(() => syncChangelogBadgeAnimations(), []);
+  // Selama badge "Baru" di sidebar tampil, label sorotan rilis besar terbaru
+  // memakai gradien yang sama. Sesudahnya, dan untuk versi lama, tetap hitam.
+  const latestHighlighted = changelogBadgeVisible(todayJakarta())
+    ? CHANGELOG.find((entry) => entry.highlight)
+    : undefined;
   const suggestions = implemented.data ?? [];
 
   return (

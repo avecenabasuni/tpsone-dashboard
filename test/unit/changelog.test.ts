@@ -70,14 +70,14 @@ describe("changelogBadgeVisible", () => {
   });
   const entries = [entry("1.4.0", "2026-11-30", true)];
 
-  it("tampil dari hari rilis sampai hari ke-6", () => {
+  it("tampil dari hari rilis sampai hari ke-9", () => {
     expect(changelogBadgeVisible("2026-11-30", entries)).toBe(true);
     expect(changelogBadgeVisible("2026-12-02", entries)).toBe(true);
-    expect(changelogBadgeVisible("2026-12-06", entries)).toBe(true);
+    expect(changelogBadgeVisible("2026-12-09", entries)).toBe(true);
   });
 
-  it("hilang mulai hari ke-7, dan tidak tampil sebelum tanggal rilis", () => {
-    expect(changelogBadgeVisible("2026-12-07", entries)).toBe(false);
+  it("hilang mulai hari ke-10, dan tidak tampil sebelum tanggal rilis", () => {
+    expect(changelogBadgeVisible("2026-12-10", entries)).toBe(false);
     expect(changelogBadgeVisible("2027-01-15", entries)).toBe(false);
     expect(changelogBadgeVisible("2026-11-29", entries)).toBe(false);
   });
@@ -85,7 +85,7 @@ describe("changelogBadgeVisible", () => {
   it("patch tanpa highlight tidak memunculkan atau memperpendek badge", () => {
     const withPatch = [entry("1.4.1", "2026-12-02", false), ...entries];
     expect(changelogBadgeVisible("2026-12-05", withPatch)).toBe(true);
-    expect(changelogBadgeVisible("2026-12-08", withPatch)).toBe(false);
+    expect(changelogBadgeVisible("2026-12-10", withPatch)).toBe(false);
     expect(
       changelogBadgeVisible("2026-12-02", [
         entry("1.4.1", "2026-12-02", false),
