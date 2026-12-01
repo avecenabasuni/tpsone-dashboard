@@ -5,9 +5,11 @@ import { formatTanggal } from "@shared/format";
 import { APP_VERSION } from "@shared/version";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { syncChangelogBadgeAnimations } from "@/lib/changelog-badge";
 import { implementedSuggestionsQueryOptions } from "@/lib/suggestions";
 
 export const Route = createFileRoute("/_authed/changelog")({
@@ -21,6 +23,8 @@ const latestHighlighted = CHANGELOG.find((entry) => entry.highlight);
 function ChangelogPage() {
   // Saat pending atau error, changelog tetap tampil tanpa saran dari API.
   const implemented = useQuery(implementedSuggestionsQueryOptions);
+  // Kilau label sorotan dibuat sefase dengan badge "Baru" di sidebar.
+  useEffect(() => syncChangelogBadgeAnimations(), []);
   const suggestions = implemented.data ?? [];
 
   return (

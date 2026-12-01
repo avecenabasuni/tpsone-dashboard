@@ -4,7 +4,7 @@ import type { Permissions } from "@shared/types";
 import { APP_VERSION } from "@shared/version";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { MessageSquarePlus, Sparkle } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { SuggestionDialog } from "@/components/suggestion-dialog";
 import {
   Sidebar,
@@ -19,6 +19,7 @@ import {
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { syncChangelogBadgeAnimations } from "@/lib/changelog-badge";
 import { visibleNavItems } from "./app-nav";
 
 /**
@@ -29,10 +30,19 @@ export function AppSidebar({ permissions }: { permissions: Permissions }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const items = visibleNavItems(permissions);
   const [suggestionOpen, setSuggestionOpen] = useState(false);
-  const { setOpenMobile } = useSidebar();
+  const { setOpenMobile, state, openMobile } = useSidebar();
   // Dihitung ulang setiap render (termasuk saat pindah halaman), jadi badge
   // hilang sendiri setelah 7 hari tanpa deploy.
   const changelogIsNew = changelogBadgeVisible(todayJakarta());
+  // Badge dan titik dipasang ulang saat sidebar diciutkan/dibuka atau sheet
+  // mobile dibuka; samakan lagi fase animasinya dengan label di halaman.
+  useEffect(() => {
+    if (!changelogIsNew) return;
+    // Nilai dibaca supaya efek jalan ulang saat bentuk badge berubah.
+    void state;
+    void openMobile;
+    return syncChangelogBadgeAnimations();
+  }, [changelogIsNew, state, openMobile]);
 
   return (
     <>
