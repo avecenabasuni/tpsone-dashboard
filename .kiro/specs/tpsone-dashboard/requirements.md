@@ -8,7 +8,7 @@ Aplikasi menyediakan:
 
 - Input dan pengelolaan funnel (project), stage, aktivitas, serta training dan sertifikasi tiap TPS.
 - Management View untuk manager dan Dashboard Saya untuk staff.
-- AI chat lewat OpenRouter yang menjawab dari database, lalu mencocokkannya dengan Gmail dan Google Calendar milik pengguna yang login, lengkap dengan bukti.
+- AI chat lewat OpenRouter yang menjawab dari database, lalu mencocokkannya dengan Gmail dan Google Calendar milik pengguna yang login (dan, untuk manager, milik anggota timnya), lengkap dengan bukti.
 - Usulan update data dari AI yang baru tersimpan setelah disetujui pengguna.
 
 Konteks operasional:
@@ -200,7 +200,7 @@ Konvensi dokumen ini:
 
 ### Requirement 10: Integrasi Google Workspace (Gmail dan Calendar)
 
-**User Story:** Sebagai pengguna, saya ingin menghubungkan Gmail dan Calendar akun kantor saya, sehingga AI bisa mencari bukti aktivitas dari email dan jadwal saya.
+**User Story:** Sebagai pengguna, saya ingin menghubungkan Gmail dan Calendar akun kantor saya, sehingga AI bisa mencari bukti aktivitas dari email dan jadwal saya. Sebagai manager, saya ingin AI bisa langsung membaca email dan kalender kerja anggota tim saya (keputusan user, 2026-12-14).
 
 #### Acceptance Criteria
 
@@ -209,13 +209,16 @@ Konvensi dokumen ini:
 3. The system SHALL menyimpan access token dan refresh token Google dalam keadaan terenkripsi di database.
 4. WHEN access token kedaluwarsa THEN the system SHALL memperbaruinya otomatis memakai refresh token sebelum memanggil Google API.
 5. The system SHALL menampilkan status koneksi Google ("Belum terhubung", "Terhubung", atau "Perlu reconnect") di Profil Saya dan Settings.
-6. IF Google membalas `invalid_grant` atau 401 setelah refresh THEN the system SHALL mengubah status menjadi "Perlu reconnect" dan menampilkan banner "Koneksi Google kedaluwarsa, hubungkan ulang" di semua halaman.
+6. IF Google membalas `invalid_grant` atau 401 setelah refresh THEN the system SHALL mengubah status menjadi "Perlu reconnect", dan pengguna itu mendapat Halaman_Hubungkan_Google (kriteria 13) di halaman mana pun.
 7. The system SHALL memanggil Google API hanya dari server, tidak pernah dari browser.
 8. WHILE actor ber-role `staff`, the system SHALL hanya mengakses mailbox dan kalender `primary` milik actor.
-9. WHILE actor ber-role `manager`, the system SHALL mengakses mailbox milik actor dan kalender personnel aktif yang terdaftar memakai `calendarId` = email personnel tersebut.
+9. WHILE actor ber-role `manager`, the system SHALL mengakses mailbox dan kalender `primary` milik actor, serta seluruh mailbox dan kalender `primary` Anggota aktif Tenant terpilih memakai token Google milik anggota tersebut (keputusan user 2026-12-14: seluruh mailbox, tanpa penyaringan email internal).
 10. IF target email untuk filter mailbox atau kalender bukan personnel aktif yang terdaftar, atau di luar aturan role THEN the system SHALL menolak permintaan tanpa memanggil Google API.
-11. IF Google membalas 403 atau 404 saat manager membaca kalender staff THEN the system SHALL mengembalikan pesan "Kalender <nama> belum di-share ke Anda."
+11. IF anggota yang ditargetkan manager belum menghubungkan Google atau statusnya "Perlu reconnect" THEN the system SHALL mengembalikan hasil tool yang menyebut nama anggota itu tanpa memanggil Google API, dan IF Google membalas 401 untuk token anggota THEN the system SHALL mengubah status anggota itu (bukan status manager) menjadi "Perlu reconnect".
 12. WHEN pengguna memilih "Tes koneksi" THEN the system SHALL menampilkan 5 email terbaru dan 5 event kalender terdekat dari akun pengguna tersebut.
+13. WHILE personnel aktif yang login (semua role) berstatus Google "Belum terhubung" atau "Perlu reconnect", the system SHALL mengganti seluruh halaman aplikasi dengan Halaman_Hubungkan_Google yang hanya berisi tombol "Hubungkan Google Workspace" dan "Keluar", berlaku untuk pengguna baru dan lama (keputusan user, 2026-12-14). Halaman_Belum_Terdaftar (tanpa Tenant_Akses) tetap didahulukan.
+14. The Halaman_Hubungkan_Google SHALL menyatakan secara terang bahwa manager tim bisa memakai AI untuk mencari dan membaca email serta event kalender di akun kerja pengguna, bahwa aksesnya hanya baca, dan bahwa setiap akses dicatat.
+15. WHEN tool AI membaca mailbox atau kalender milik orang lain THEN the system SHALL mencatat satu baris `audit_log` (entity `google_access`, action `read`, `entity_id` = personnel id pemilik data) berisi nama tool, email target, dan parameter pencarian, tanpa isi email. Catatan ini hanya untuk admin dan tidak ditampilkan ke staff (keputusan user, 2026-12-14).
 
 ### Requirement 11: AI chat berbasis data dashboard
 
@@ -251,6 +254,7 @@ Konvensi dokumen ini:
 6. The system SHALL menginstruksikan AI untuk mencocokkan data DB dengan email/kalender dan menyebutkan ketidaksinkronan (misalnya ada email POC tetapi project belum di stage POC).
 7. The system SHALL menjaga setiap giliran chat di bawah anggaran yang ditetapkan di `design.md` (Platform Limits), yaitu di bawah 50 subrequest dan 50 query D1.
 8. IF actor belum menghubungkan Google atau statusnya "Perlu reconnect" THEN the system SHALL mengembalikan hasil tool yang menjelaskan hal itu, dan AI menyarankan pengguna menghubungkan akun.
+9. WHEN manager mengisi `person_email` anggota tim di `search_email`, `read_email`, atau `list_events` THEN the system SHALL membaca mailbox atau kalender anggota itu sendiri (bukan memfilter mailbox manager).
 
 ### Requirement 13: Update data lewat AI dengan konfirmasi
 

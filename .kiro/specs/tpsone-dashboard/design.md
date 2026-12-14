@@ -17,7 +17,7 @@ TPS One Dashboard adalah single-page app React yang dilayani Cloudflare Workers 
 3. **Stage disimpan sebagai riwayat bertanggal**, bukan multi-tag seperti di sheet. `current_stage` dan `is_closed` di-cache di `projects` supaya query cepat.
 4. **Nilai turunan dihitung saat query** (aging, last update), tidak disimpan sebagai input.
 5. **Otorisasi terpusat di `worker/policy.ts`** berupa pure functions. Service memanggilnya untuk input manual maupun eksekusi tool AI.
-6. **Tiap user memakai token Google miliknya sendiri.** Manager mendapat cakupan tim lewat aturan CC wajib dan kalender staff yang di-share, bukan lewat domain-wide delegation.
+6. **Token Google per user, wajib terhubung.** Setiap personnel aktif wajib menghubungkan Google setelah login. Manager membaca mailbox dan kalender Anggota aktif Tenant terpilih memakai token milik anggota itu, bukan lewat domain-wide delegation (keputusan user, 2026-12-14; sebelumnya lewat aturan CC dan kalender yang di-share).
 7. **AI tidak pernah menulis langsung.** Tool tulis memakai `toolApproval: 'user-approval'` dan memanggil service yang sama dengan input manual.
 8. **Library dulu.** Better Auth untuk OAuth, session, dan token. AI SDK untuk tool calling, streaming, dan approval. shadcn/ui + TanStack untuk UI. AI Elements untuk UI chat.
 
@@ -822,17 +822,24 @@ Setiap tool database memesan jumlah query terburuknya sebelum berjalan (`search_
 | `getMessageMetadata` | `GET /gmail/v1/users/me/messages/{id}?format=metadata&metadataHeaders=From&...=To&...=Cc&...=Subject&...=Date&...=Message-ID` | Dipanggil paralel, maks 8                                                                                                               |
 | `readMessage`        | `GET /gmail/v1/users/me/messages/{id}?format=full`                                                                            | Ambil bagian `text/plain`. Jika tidak ada, bersihkan `text/html` dengan `HTMLRewriter`. Decode base64url, lalu potong ke 3.000 karakter |
 
-Query untuk manager yang menanyakan staff X: `(from:X OR to:X OR cc:X) <query> newer_than:<n>d`. Untuk staff, `person_email` hanya boleh email dirinya sendiri atau kosong.
+Mailbox yang dibaca ditentukan `person_email` (keputusan user, 2026-12-14):
 
-Batas keamanan sebenarnya adalah mailbox yang diakses (token milik actor), bukan isi query. Aturan `person_email` untuk staff dibuat supaya perilakunya konsisten dan AI tidak mengesankan bisa melihat email orang lain.
+- Kosong atau email actor: mailbox actor, query `<query> newer_than:<n>d`.
+- Email Anggota aktif Tenant terpilih (hanya manager, lewat `policy.ts`): mailbox anggota itu dengan token miliknya, query yang sama tanpa filter `from/to/cc`. Seluruh mailbox boleh dibaca, tanpa penyaringan email internal. `read_email` menerima `person_email` yang sama supaya `gmail_id` dibaca dari mailbox yang benar.
+- Staff: hanya kosong atau email sendiri.
+
+Batas keamanan sebenarnya adalah token yang dipakai. Token anggota hanya diambil setelah `scope.ts` meloloskan target. Token di-cache per `userId` per giliran, dan setiap token pertama yang diambil dihitung 1 panggilan Google.
+
+Anggota tanpa `personnel.user_id`, belum terhubung, atau perlu reconnect menghasilkan `member_google_not_connected` / `member_google_reconnect_required` dengan nama anggota, tanpa memanggil Google. Balasan 401 untuk token anggota mengosongkan token anggota itu, bukan token actor.
+
+**Log akses:** setiap pembacaan mailbox atau kalender orang lain (setelah token anggota didapat, sebelum Google dipanggil) menulis satu baris `audit_log`: `source` `ai`, `entity` `google_access`, `entity_id` personnel id pemilik data, `action` `read` (nilai enum baru, hanya di TypeScript, tanpa migrasi), `tenant_id` NULL, dan `changes_json` berisi `tool`, `target_email`, serta parameter pencarian (`query`, `newer_than_days`, `gmail_id`, `from`, `to`), tanpa isi email. Belum ada UI; admin membacanya lewat D1.
 
 ### Calendar
 
 `GET /calendar/v3/calendars/{calendarId}/events?timeMin&timeMax&q&singleEvents=true&orderBy=startTime&maxResults=20`
 
-- Staff memakai `calendarId = primary`.
-- Manager memakai `primary` atau email personnel aktif.
-- Error 403 atau 404 pada kalender orang lain dipetakan ke pesan "Kalender <nama> belum di-share ke Anda."
+- Selalu `calendarId = primary`, dengan token actor atau token anggota yang ditargetkan manager (aturan token sama dengan Gmail). Kalender staff tidak perlu di-share lagi.
+- Mapping 403/404 ke `calendar_not_shared` dibiarkan di `calendar.ts` sebagai pengaman, tetapi tidak lagi terjadi pada alur normal.
 
 ### Link bukti
 
@@ -841,10 +848,18 @@ Batas keamanan sebenarnya adalah mailbox yang diakses (token milik actor), bukan
 - Link dibuat saat render memakai email viewer, bukan disimpan permanen.
 - Cuplikan (from, subject, tanggal, snippet) selalu ditampilkan karena link hanya bisa dibuka oleh pemilik mailbox atau kalender.
 
+### Wajib terhubung (keputusan user, 2026-12-14)
+
+- Berlaku untuk semua personnel aktif (staff, manager, admin), baru maupun lama.
+- `_authed.tsx` memuat `googleStatusQueryOptions` di `beforeLoad`. Selama status bukan `connected`, `AuthedLayout` mengganti seluruh halaman dengan `ConnectGooglePage` (pola sama dengan `NoTenantPage`, yang tetap didahulukan). Tidak ada tombol lewati; hanya "Hubungkan Google Workspace" dan "Keluar".
+- Login tetap memakai scope `openid email profile` (Req 1.2). Connect tetap lewat `linkSocial` dengan `callbackURL` dan `errorCallbackURL` = path halaman saat ini, sehingga pengguna baru langsung masuk aplikasi setelah consent. `?error=` ditampilkan di halaman itu.
+- Halaman menyatakan terang: AI membaca email dan kalender pengguna, manager tim bisa memakai AI untuk mencari dan membaca email serta event kalender di akun kerja pengguna, aksesnya hanya baca, dan setiap akses dicatat.
+- `ReconnectBanner` dihapus karena digantikan halaman ini.
+- Gerbang hanya di frontend. API tidak menolak pengguna yang belum terhubung, karena keamanan data tidak bergantung pada status Google pengguna.
+
 ### Keterbatasan yang diketahui
 
-- Cakupan bukti untuk manager bergantung pada disiplin CC. Balasan customer yang tidak mempertahankan CC manager tidak terlihat.
-- Kalender staff hanya terbaca jika di-share ke manager dengan izin detail event.
+- Token anggota bisa dicabut dari akun Google kapan saja. Status baru berubah ke `reconnect_required` saat tool AI mendapat 401, lalu anggota itu mendapat halaman connect di pemuatan berikutnya.
 - Admin Workspace bisa memblokir akses aplikasi pihak ketiga ke Gmail (API controls). Lihat `docs/IT-NOTES.md`.
 
 ## Error Handling
