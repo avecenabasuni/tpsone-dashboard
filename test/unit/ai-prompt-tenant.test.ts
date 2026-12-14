@@ -88,6 +88,8 @@ describe("buildSystemPrompt per Tenant terpilih", () => {
             fullName: person.fullName,
             shortName: person.shortName,
             role: person.role,
+            userId: null,
+            isAdmin: false,
             products: [],
             tenants: inSelection,
           });

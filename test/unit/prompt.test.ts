@@ -22,6 +22,8 @@ const team: TeamPerson[] = [
     fullName: "Sandika Virgo",
     shortName: "Virgo",
     role: "staff",
+    userId: null,
+    isAdmin: false,
     products: ["Veeam", "Nutanix"],
     tenants: [],
   },
