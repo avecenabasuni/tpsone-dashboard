@@ -90,7 +90,18 @@ describe("model policy per Tenant", () => {
         fc.array(roleArb, { maxLength: 3 }),
         fc.boolean(),
         fc.boolean(),
-        (a, role, ownsData, ownerRoles, targetIsSelf, activeInSelection) => {
+        fc.constantFrom<"staff" | "manager">("staff", "manager"),
+        fc.boolean(),
+        (
+          a,
+          role,
+          ownsData,
+          ownerRoles,
+          targetIsSelf,
+          activeInSelection,
+          targetRole,
+          targetIsAdmin,
+        ) => {
           const actor = makeActor(a.role, a.isAdmin);
           const column = columnOf(actor, role);
           const ownerId = ownsData ? actor.personnelId : "psn_lain";
@@ -137,14 +148,21 @@ describe("model policy per Tenant", () => {
             canEditCertification(actor, ownerRoles, { personnelId: ownerId }),
           ).toBe(certExpected);
 
-          // Google: diri sendiri, atau manager untuk Anggota aktif Tenant
-          // terpilih. Memakai `role`, bukan `isAdmin` atau Admin_Tenant.
+          // Google: diri sendiri, atau manager untuk staff (bukan
+          // Admin_Global) yang Anggota aktif Tenant terpilih. Memakai `role`
+          // actor, bukan `isAdmin` actor atau Admin_Tenant.
           const target = {
             email: targetIsSelf ? "ACTOR@berca.co.id" : "lain@berca.co.id",
             activeInSelection,
+            role: targetRole,
+            isAdmin: targetIsAdmin,
           };
           const googleExpected =
-            targetIsSelf || (actor.role === "manager" && activeInSelection);
+            targetIsSelf ||
+            (actor.role === "manager" &&
+              activeInSelection &&
+              targetRole === "staff" &&
+              !targetIsAdmin);
           expect(canReadCalendarOf(actor, target)).toBe(googleExpected);
           expect(canFilterMailboxBy(actor, target)).toBe(googleExpected);
 

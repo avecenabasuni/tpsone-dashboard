@@ -49,6 +49,7 @@ describe("target Google per Tenant terpilih", () => {
             shortName: `${prefix}${i}`,
             role: "staff",
             userId: `usr_${prefix}${i}`,
+            isAdmin: false,
           });
           // `loadTeam` hanya mengembalikan Anggota aktif Tenant terpilih
           // (tanpa personnel Tenant lain).

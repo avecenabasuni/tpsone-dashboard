@@ -205,7 +205,7 @@ export function createGoogleTools(options: GoogleToolOptions) {
   return {
     search_email: tool({
       description:
-        "Cari email (metadata saja, maks 8). Tanpa person_email: mailbox pengguna. Manager boleh mengisi person_email anggota aktif tim untuk mencari di mailbox orang itu. Staff hanya boleh mengosongkannya atau memakai email sendiri.",
+        "Cari email (metadata saja, maks 8). Tanpa person_email: mailbox pengguna. Manager boleh mengisi person_email staff aktif di tim (bukan manager lain atau admin) untuk mencari di mailbox orang itu. Staff hanya boleh mengosongkannya atau memakai email sendiri.",
       inputSchema: z.object({
         query: z.string().max(200),
         person_email: z.string().max(200).optional(),
@@ -357,7 +357,7 @@ export function createGoogleTools(options: GoogleToolOptions) {
 
     list_events: tool({
       description:
-        "Lihat event kalender (maks 20) dalam rentang tanggal YYYY-MM-DD, maksimal 62 hari. Tanpa person_email: kalender pengguna. Manager boleh mengisi person_email anggota aktif tim untuk membaca kalender orang itu. Staff hanya kalender sendiri.",
+        "Lihat event kalender (maks 20) dalam rentang tanggal YYYY-MM-DD, maksimal 62 hari. Tanpa person_email: kalender pengguna. Manager boleh mengisi person_email staff aktif di tim (bukan manager lain atau admin) untuk membaca kalender orang itu. Staff hanya kalender sendiri.",
       inputSchema: z.object({
         person_email: z.string().max(200).optional(),
         from: isoDate,

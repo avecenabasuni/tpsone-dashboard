@@ -231,6 +231,43 @@ describe("search_email", () => {
     expect(budget.googleUsed).toBe(0);
   });
 
+  it("manager menargetkan manager lain → forbidden tanpa fetch, tanpa anggaran, tanpa log akses", async () => {
+    const actor = await createTestActor({ role: "manager" });
+    const boss = await createTestActor({
+      role: "manager",
+      fullName: "Boss Lain",
+      shortName: "Boss",
+    });
+    const ctx = makeCtx(actor);
+    const team = await loadTeam(ctx);
+    const budget = new TurnBudget();
+    const tools = createGoogleTools({ ctx, env, team, budget });
+    await seedGoogleAccount(actor.actor.userId);
+    await seedGoogleAccount(boss.actor.userId);
+    const spy = mockGoogle();
+
+    const result = await tools.search_email.execute?.(
+      {
+        query: "POC",
+        person_email: boss.actor.email,
+        newer_than_days: 90,
+        max: 8,
+      },
+      execOptions,
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      code: "forbidden",
+      message:
+        "Manager hanya bisa membaca email dan kalender staff di tim yang dipilih.",
+    });
+    expect(spy).not.toHaveBeenCalled();
+    expect(budget.googleUsed).toBe(0);
+    expect(budget.dbUsed).toBe(0);
+    expect(await googleAccessRows(boss.actor.personnelId)).toHaveLength(0);
+  });
+
   it("manager dengan email asing → ditolak tanpa fetch", async () => {
     const { actor, tools } = await setup("manager");
     await seedGoogleAccount(actor.actor.userId);

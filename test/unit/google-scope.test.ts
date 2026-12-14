@@ -26,6 +26,7 @@ const team: TeamMember[] = [
     shortName: "Rizki",
     role: "staff",
     userId: "usr_me",
+    isAdmin: false,
   },
   {
     id: "psn_virgo",
@@ -34,8 +35,30 @@ const team: TeamMember[] = [
     shortName: "Virgo",
     role: "staff",
     userId: "usr_virgo",
+    isAdmin: false,
+  },
+  {
+    id: "psn_boss",
+    email: "boss@berca.co.id",
+    fullName: "Boss Lain",
+    shortName: "Boss",
+    role: "manager",
+    userId: "usr_boss",
+    isAdmin: false,
+  },
+  {
+    id: "psn_admin",
+    email: "admin@berca.co.id",
+    fullName: "Admin Staff",
+    shortName: "Admin",
+    role: "staff",
+    userId: "usr_admin",
+    isAdmin: true,
   },
 ];
+
+const STAFF_ONLY =
+  "Manager hanya bisa membaca email dan kalender staff di tim yang dipilih.";
 
 describe("resolveCalendarTarget", () => {
   it("tanpa person_email atau email sendiri → primary", () => {
@@ -97,6 +120,18 @@ describe("resolveCalendarTarget", () => {
       message: "Email orang@gmail.com bukan anggota aktif tim yang dipilih.",
     });
   });
+
+  it("manager menargetkan manager lain ditolak", () => {
+    expect(
+      resolveCalendarTarget(actor("manager"), "boss@berca.co.id", team),
+    ).toEqual({ ok: false, code: "forbidden", message: STAFF_ONLY });
+  });
+
+  it("manager menargetkan staff Admin_Global ditolak", () => {
+    expect(
+      resolveCalendarTarget(actor("manager"), "admin@berca.co.id", team),
+    ).toEqual({ ok: false, code: "forbidden", message: STAFF_ONLY });
+  });
 });
 
 describe("resolveMailboxTarget", () => {
@@ -126,6 +161,12 @@ describe("resolveMailboxTarget", () => {
   it("manager → email asing ditolak", () => {
     expect(
       resolveMailboxTarget(actor("manager"), "x@y.com", team),
+    ).toMatchObject({ ok: false, code: "forbidden" });
+  });
+
+  it("manager menargetkan manager lain ditolak", () => {
+    expect(
+      resolveMailboxTarget(actor("manager"), "boss@berca.co.id", team),
     ).toMatchObject({ ok: false, code: "forbidden" });
   });
 });

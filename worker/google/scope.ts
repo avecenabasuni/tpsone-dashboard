@@ -20,6 +20,8 @@ export type TeamMember = {
   role: Role;
   /** Id user Better Auth (`personnel.user_id`); null = belum pernah login. */
   userId: string | null;
+  /** Admin_Global (`personnel.is_admin`). */
+  isAdmin: boolean;
 };
 
 export type ScopeDenied = {
@@ -30,6 +32,8 @@ export type ScopeDenied = {
 
 const SELF_ONLY_MESSAGE =
   "Anda hanya bisa mengakses kalender dan email milik sendiri.";
+const STAFF_ONLY_MESSAGE =
+  "Manager hanya bisa membaca email dan kalender staff di tim yang dipilih.";
 
 type Resolved =
   | { kind: "self" }
@@ -42,7 +46,12 @@ function resolveTarget(
   team: TeamMember[],
   allowed: (
     actor: Actor,
-    target: { email: string; activeInSelection: boolean },
+    target: {
+      email: string;
+      activeInSelection: boolean;
+      role: Role;
+      isAdmin: boolean;
+    },
   ) => boolean,
 ): Resolved {
   const email = personEmail?.trim().toLowerCase();
@@ -61,10 +70,22 @@ function resolveTarget(
   }
   // `team` hanya berisi personnel aktif (Anggota aktif Tenant terpilih sejak
   // `loadTeam` difilter per Tenant).
-  if (!allowed(actor, { email: member.email, activeInSelection: true })) {
+  if (
+    !allowed(actor, {
+      email: member.email,
+      activeInSelection: true,
+      role: member.role,
+      isAdmin: member.isAdmin,
+    })
+  ) {
     return {
       kind: "denied",
-      denied: { ok: false, code: "forbidden", message: SELF_ONLY_MESSAGE },
+      denied: {
+        ok: false,
+        code: "forbidden",
+        message:
+          actor.role === "manager" ? STAFF_ONLY_MESSAGE : SELF_ONLY_MESSAGE,
+      },
     };
   }
   return { kind: "member", member };

@@ -8,7 +8,7 @@
 // (`TenantRole`, dari `roleIn` di `services/tenant-scope.ts`), dan data.
 // Admin_Global (`isAdmin`) punya semua hak manager dan Admin_Tenant di setiap
 // Tenant aktif, walaupun bukan Anggota (peran `none`).
-import type { Actor, TenantRole } from "../shared/types";
+import type { Actor, Role, TenantRole } from "../shared/types";
 
 // --- Hak global (hanya Admin_Global) -------------------------------------
 
@@ -131,21 +131,37 @@ export function canEditCertification(
 // --- Google dan chat ------------------------------------------------------
 
 /**
- * Kalender: diri sendiri, atau manager untuk Anggota aktif Tenant terpilih
- * (Req 12.7). Aturan Google memakai `role`, bukan `isAdmin` atau Admin_Tenant.
+ * Kalender: diri sendiri, atau manager untuk staff (bukan Admin_Global) yang
+ * Anggota aktif Tenant terpilih (Req 10.9). Aturan memakai `role` actor, bukan
+ * `isAdmin` actor atau Admin_Tenant.
  */
 export function canReadCalendarOf(
   actor: Actor,
-  target: { email: string; activeInSelection: boolean },
+  target: {
+    email: string;
+    activeInSelection: boolean;
+    role: Role;
+    isAdmin: boolean;
+  },
 ): boolean {
   if (target.email.toLowerCase() === actor.email.toLowerCase()) return true;
-  return actor.role === "manager" && target.activeInSelection;
+  return (
+    actor.role === "manager" &&
+    target.activeInSelection &&
+    target.role === "staff" &&
+    !target.isAdmin
+  );
 }
 
 /** Filter mailbox mengikuti aturan yang sama dengan kalender. */
 export function canFilterMailboxBy(
   actor: Actor,
-  target: { email: string; activeInSelection: boolean },
+  target: {
+    email: string;
+    activeInSelection: boolean;
+    role: Role;
+    isAdmin: boolean;
+  },
 ): boolean {
   return canReadCalendarOf(actor, target);
 }

@@ -32,6 +32,7 @@ export async function loadTeam(ctx: ServiceCtx): Promise<TeamPerson[]> {
         shortName: personnel.shortName,
         role: personnel.role,
         userId: personnel.userId,
+        isAdmin: personnel.isAdmin,
       })
       .from(personnel)
       .where(
