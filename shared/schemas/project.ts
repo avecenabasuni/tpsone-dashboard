@@ -105,6 +105,10 @@ const dealValueSchema = z
   .min(0, { error: "Deal value tidak boleh negatif." })
   .max(Number.MAX_SAFE_INTEGER, { error: "Deal value terlalu besar." });
 
+/** Mata uang deal value. Disimpan apa adanya, tidak dikonversi. */
+export const DEAL_CURRENCIES = ["IDR", "USD"] as const;
+export type DealCurrency = (typeof DEAL_CURRENCIES)[number];
+
 /** Hasil POC. Kosong (`null`) berarti belum ada hasil. */
 export const POC_RESULTS = ["success", "failed"] as const;
 export type PocResult = (typeof POC_RESULTS)[number];

@@ -22,7 +22,7 @@ import {
   CERTIFICATION_KINDS,
   CERTIFICATION_STATUSES,
 } from "../../shared/schemas/certification";
-import { POC_RESULTS } from "../../shared/schemas/project";
+import { DEAL_CURRENCIES, POC_RESULTS } from "../../shared/schemas/project";
 import { STAGE_KEYS } from "../../shared/stages";
 import { user } from "./auth-schema";
 
@@ -290,7 +290,10 @@ export const projects = sqliteTable(
     salesDivisionId: text("sales_division_id").references(
       () => salesDivisions.id,
     ),
-    dealValueUsd: integer("deal_value_usd").notNull().default(0),
+    dealValue: integer("deal_value").notNull().default(0),
+    dealCurrency: text("deal_currency", { enum: DEAL_CURRENCIES })
+      .notNull()
+      .default("IDR"),
     bantBudget: integer("bant_budget").notNull().default(0),
     bantAuthority: integer("bant_authority").notNull().default(0),
     bantNeed: integer("bant_need").notNull().default(0),
