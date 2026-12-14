@@ -111,7 +111,7 @@ Konvensi dokumen ini:
 7. IF project disimpan tanpa produk THEN the system SHALL menolak dengan pesan "Project wajib memiliki minimal 1 produk."
 8. WHERE project memiliki 2 produk atau lebih, the system SHALL menampilkan badge "Bundle".
 9. The system SHALL menerima nilai 0 atau 25 untuk setiap komponen BANT, menghitung Total Score (0 sampai 100) otomatis, dan menampilkan tooltip penjelasan sesuai Legend.
-10. The system SHALL menyimpan deal value sebagai integer dolar AS (USD) ≥ 0 dan menampilkannya dengan format `id-ID` (contoh "US$25.000"). Form project menampilkan tooltip kurs acuan rupiah per USD dan perkiraan nilai rupiah. Kurs diubah admin di Settings (v1.1.0, design.md V11-1).
+10. The system SHALL menyimpan deal value sebagai integer ≥ 0 beserta mata uangnya (Rupiah atau USD) yang dipilih per project, tanpa konversi, dan menampilkannya dengan format `id-ID` sesuai mata uangnya (contoh "Rp1.250.000.000" atau "US$25.000"). Total Rupiah dan USD ditampilkan terpisah (design.md 'Deal value Rupiah atau USD').
 11. WHEN pengguna memilih sales THEN the system SHALL mengisi sales division project dari divisi sales tersebut, dan pengguna boleh mengubahnya.
 12. WHEN project dibuat atau diubah THEN the system SHALL menulis project, produk, dan audit secara atomik dengan `db.batch()`, sehingga kegagalan sebagian tidak meninggalkan data parsial.
 13. WHEN pengguna yang berwenang menghapus project THEN the system SHALL melakukan soft delete (`deleted_at`) dan menyembunyikan project dari daftar, laporan, dan tools AI.

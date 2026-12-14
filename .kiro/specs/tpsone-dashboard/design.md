@@ -433,7 +433,8 @@ erDiagram
 | owner_id                                              | text FK personnel | TPS pemilik                         |
 | sales_person_id                                       | text FK null      | wajib di API, null hanya data lama  |
 | sales_division_id                                     | text FK null      | snapshot, diisi otomatis dari sales |
-| deal_value_usd                                        | integer           | ≥ 0, dolar penuh, default 0 (v1.1.0)|
+| deal_value                                            | integer           | ≥ 0, nilai penuh sesuai mata uang, default 0 |
+| deal_currency                                         | text              | `IDR` atau `USD`, default `IDR`     |
 | bant_budget, bant_authority, bant_need, bant_timeline | integer           | 0 atau 25                           |
 | poc_start, poc_end                                    | text null         | `YYYY-MM-DD`                        |
 | poc_result                                            | text null         | `success` atau `failed` (v1.1.0)    |
@@ -606,7 +607,7 @@ canFilterMailboxBy(actor, target); // diri sendiri, atau manager dan target pers
 
 Diimplementasikan Claude Code atas permintaan user. Keputusan yang tidak disebut user ditandai "pilihan Claude".
 
-- **V11-1 Deal value USD.** Kolom `deal_value_idr` diganti nama menjadi `deal_value_usd` (migrasi 0015), integer dolar penuh. Data lama dikonversi dengan kurs Rp16.500 per USD dan dibulatkan (pilihan Claude). Kurs acuan disimpan di `app_settings.usd_idr_rate` (1.000 sampai 100.000, default 16.500), diubah admin di Settings > Kurs USD, dan bisa dibaca semua pengguna login lewat `GET /api/settings`. Form project menampilkan label "Deal value (USD)" dengan tooltip kurs dan hint "≈ Rp…". Mengubah kurs tidak mengubah data yang tersimpan.
+- **V11-1 Deal value USD.** Kolom `deal_value_idr` diganti nama menjadi `deal_value_usd` (migrasi 0015), integer dolar penuh. Data lama dikonversi dengan kurs Rp16.500 per USD dan dibulatkan (pilihan Claude). Kurs acuan disimpan di `app_settings.usd_idr_rate` (1.000 sampai 100.000, default 16.500), diubah admin di Settings > Kurs USD, dan bisa dibaca semua pengguna login lewat `GET /api/settings`. Form project menampilkan label "Deal value (USD)" dengan tooltip kurs dan hint "≈ Rp…". Mengubah kurs tidak mengubah data yang tersimpan. Diganti oleh bagian 'Deal value Rupiah atau USD' (2026-12-14).
 - **V11-2 Aging beku saat closed.** Days Since Update, Aging Card, dan Aging POC project closed dihitung sampai tanggal stage close, bukan hari ini. Karena stage close wajib bertanggal paling akhir, Days Since Update project closed bernilai 0. Aging POC ikut beku (pilihan Claude). `ProjectView.closed_on` berisi tanggal close dan tampil di drawer.
 - **V11-3 Status POC.** Kolom `projects.poc_result` (`success`, `failed`, atau kosong, migrasi 0014), diisi di form project kapan saja (tanpa syarat stage, pilihan Claude). Tabel Funnel dan drawer menampilkan badge hijau (Success) dan merah (Failed).
 - **V11-4 Aktivitas mandiri.** Aktivitas adalah catatan kerja TPS di luar funnel (extra miles, out of scope, dan lainnya), tidak terhubung ke project. Tipe aktivitas menjadi master data `activity_types` dengan find-or-create untuk semua pengguna login (pola sama dengan customer). First Activity, Last Update, dan Projects Handled hanya dari stage. Drawer project hanya menampilkan timeline stage. Kolom `activities.project_id` dibiarkan sebagai legacy supaya tidak perlu rebuild tabel (pilihan Claude). Rename dan merge tipe oleh admin belum ada (roadmap).
@@ -625,6 +626,17 @@ Disetujui user lewat prototype HTML dan masukan tim. Keputusan yang tidak disebu
 - **V112-8 Changelog.** Halaman `/changelog` untuk semua login, menu terakhir di sidebar. Isi per versi ada di `shared/changelog.ts`, mulai v1.0.0 (keputusan user). Bagian "Saran yang diterapkan" menggabungkan `feedback` di entri changelog dengan saran berstatus `implemented` dari `GET /api/suggestions/implemented`, yang hanya mengembalikan id, judul, dan versi (tanpa pengirim dan isi).
 - **V112-9 Versi saran yang diterapkan.** Kolom `suggestions.implemented_version` (migrasi 0017). Saat admin memilih status Diterapkan, versi wajib dipilih dari daftar versi changelog. Status lain mengosongkan versi.
 
+## Deal value Rupiah atau USD (permintaan user, 2026-12-14)
+
+- Kolom `projects.deal_value_usd` diganti nama menjadi `deal_value`. Kolom baru `projects.deal_currency` text NOT NULL, nilai `IDR` atau `USD`, default `IDR`.
+- Semua project yang sudah ada diset `USD` (nilainya memang hasil konversi USD sejak v1.1.0). Nilai tidak diubah.
+- Project baru default `IDR`. Nilai disimpan apa adanya, tidak pernah dikonversi.
+- Setting `usd_idr_rate` dihapus total: baris `app_settings`, schema, API, tab Settings "Kurs USD", tooltip dan hint "≈ Rp" di form.
+- API project: `deal_value_usd` diganti `deal_value` (integer ≥ 0) dan `deal_currency` (`"IDR"` atau `"USD"`).
+- KPI laporan: `pipeline_value_usd` tetap ada, tetapi artinya total project open bermata uang USD saja. `pipeline_value_idr` ditambahkan untuk total project open bermata uang IDR. Rupiah dan USD tidak pernah dijumlahkan.
+- Sort Funnel `deal_value_desc` diganti `deal_value_idr_desc` ("Deal value terbesar (Rp)") dan `deal_value_usd_desc` ("Deal value terbesar (US$)"). Project dengan mata uang terpilih tampil duluan, urut nilai terbesar, lalu mata uang lain urut nilai terbesar.
+- Migrasi 0019. Belum dirilis; masuk versi berikutnya saat user minta bump.
+
 ## Metric Definitions
 
 Definisi ini akan disalin ke `docs/metrics.md` di Task 8 dan dikunci dengan test fixture.
@@ -641,7 +653,7 @@ Definisi ini akan disalin ke `docs/metrics.md` di Task 8 dan dikunci dengan test
 | POC (KPI)              | Jumlah project dengan event `poc` di periode                                                      |
 | POC aktif              | `current_stage = poc` dan `is_closed = false` (kondisi saat ini, tanpa filter periode)            |
 | Bundle                 | Projects Handled di periode yang memiliki 2 produk atau lebih                                     |
-| Pipeline               | Projects Handled di periode yang saat ini belum close: jumlah dan total `deal_value_usd`          |
+| Pipeline               | Projects Handled di periode yang saat ini belum close: jumlah, total `deal_value` per mata uang (Rp dan US$ terpisah) |
 | Win Rate               | Close Won / (Close Won + Close Lost) di periode. Tampilkan "–" jika penyebutnya 0                 |
 | Selisih KPI            | Nilai bulan terpilih dikurangi nilai bulan sebelumnya. Tidak ditampilkan untuk ALL                |
 
