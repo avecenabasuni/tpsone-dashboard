@@ -7,6 +7,7 @@
 import { and, count, eq, gte, inArray, lt, max } from "drizzle-orm";
 import { addDays, type IsoDate, jakartaDayStartMs } from "../../shared/dates";
 import { schema } from "../db/client";
+import type { AuditAction } from "./audit";
 import type { ServiceCtx } from "./context";
 import { inSelectedTenantsAudit } from "./tenant-scope";
 
@@ -28,7 +29,7 @@ const TENANT_ENTITIES = ["project", "project_stage", "activity"] as const;
 export type RecentChangeRow = {
   actorId: string;
   entity: RecentChangeEntity;
-  action: "create" | "update" | "delete" | "merge";
+  action: Exclude<AuditAction, "read">;
   source: "manual" | "ai";
   count: number;
   /** Epoch ms perubahan terakhir di grup ini. */
@@ -84,7 +85,8 @@ export async function summarizeRecentChanges(
   return rows.map((row) => ({
     actorId: row.actorId,
     entity: row.entity as RecentChangeEntity,
-    action: row.action,
+    // google_access tidak ada di RECENT_CHANGE_ENTITIES, jadi "read" tidak muncul.
+    action: row.action as Exclude<AuditAction, "read">,
     source: row.source,
     count: row.count,
     lastAt: row.lastAt ?? start,

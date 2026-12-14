@@ -9,7 +9,7 @@ import { schema } from "../db/client";
 import type { ServiceCtx } from "./context";
 
 /** Aksi yang dicatat. Sama dengan nilai enum di `audit_log.action`. */
-export type AuditAction = "create" | "update" | "delete" | "merge";
+export type AuditAction = "create" | "update" | "delete" | "merge" | "read";
 
 /**
  * @param tenantId Tenant terkait entri ini (Tenant data untuk Data_Per_Tenant),
@@ -107,4 +107,23 @@ function auditValues(
     at: ctx.now,
     tenantId,
   };
+}
+
+/**
+ * Log akses AI ke mailbox atau kalender orang lain (design.md, Gmail: Log
+ * akses; Req 10.15). Satu baris per panggilan tool, tanpa isi email.
+ */
+export async function recordGoogleAccess(
+  ctx: ServiceCtx,
+  ownerPersonnelId: string,
+  changes: Record<string, unknown>,
+): Promise<void> {
+  await auditStatement(
+    ctx,
+    null,
+    "google_access",
+    ownerPersonnelId,
+    "read",
+    changes,
+  );
 }

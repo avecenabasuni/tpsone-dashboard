@@ -197,8 +197,9 @@ export const auditLog = sqliteTable(
     source: text("source", { enum: ["manual", "ai"] }).notNull(),
     entity: text("entity").notNull(),
     entityId: text("entity_id").notNull(),
+    // "read" hanya untuk entity google_access (log akses Google).
     action: text("action", {
-      enum: ["create", "update", "delete", "merge"],
+      enum: ["create", "update", "delete", "merge", "read"],
     }).notNull(),
     changesJson: text("changes_json").notNull(),
     at: integer("at").notNull(),
