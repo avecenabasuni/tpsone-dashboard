@@ -5,6 +5,10 @@
 // Staff hanya boleh dirinya sendiri; manager boleh dirinya sendiri dan
 // Anggota aktif Tenant terpilih (lewat `policy.ts`). Target lain ditolak
 // sebelum Google dipanggil.
+//
+// Manager membaca mailbox dan kalender `primary` anggota memakai token Google
+// milik anggota itu (design.md keputusan #6), jadi hasil resolve menyebut
+// `owner` (anggota pemilik data) atau `null` untuk data actor sendiri.
 import type { Actor, Role } from "../../shared/types";
 import { canFilterMailboxBy, canReadCalendarOf } from "../policy";
 
@@ -14,6 +18,8 @@ export type TeamMember = {
   fullName: string;
   shortName: string;
   role: Role;
+  /** Id user Better Auth (`personnel.user_id`); null = belum pernah login. */
+  userId: string | null;
 };
 
 export type ScopeDenied = {
@@ -68,26 +74,40 @@ export function resolveCalendarTarget(
   actor: Actor,
   personEmail: string | undefined,
   team: TeamMember[],
-): { ok: true; calendarId: string; fullName: string } | ScopeDenied {
+):
+  | {
+      ok: true;
+      calendarId: "primary";
+      fullName: string;
+      owner: TeamMember | null;
+    }
+  | ScopeDenied {
   const resolved = resolveTarget(actor, personEmail, team, canReadCalendarOf);
   if (resolved.kind === "denied") return resolved.denied;
   if (resolved.kind === "self") {
-    return { ok: true, calendarId: "primary", fullName: actor.fullName };
+    return {
+      ok: true,
+      calendarId: "primary",
+      fullName: actor.fullName,
+      owner: null,
+    };
   }
   return {
     ok: true,
-    calendarId: resolved.member.email.toLowerCase(),
+    calendarId: "primary",
     fullName: resolved.member.fullName,
+    owner: resolved.member,
   };
 }
 
-export function resolveMailboxFilter(
+/** `owner: null` = mailbox actor sendiri; `owner: member` = mailbox anggota itu. */
+export function resolveMailboxTarget(
   actor: Actor,
   personEmail: string | undefined,
   team: TeamMember[],
-): { ok: true; email: string | null } | ScopeDenied {
+): { ok: true; owner: TeamMember | null } | ScopeDenied {
   const resolved = resolveTarget(actor, personEmail, team, canFilterMailboxBy);
   if (resolved.kind === "denied") return resolved.denied;
-  if (resolved.kind === "self") return { ok: true, email: null };
-  return { ok: true, email: resolved.member.email.toLowerCase() };
+  if (resolved.kind === "self") return { ok: true, owner: null };
+  return { ok: true, owner: resolved.member };
 }

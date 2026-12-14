@@ -1,5 +1,6 @@
 // Tools Google untuk AI dan rantai chat dengan bukti (Task 11.2, 11.5).
 import { env } from "cloudflare:workers";
+import { and, eq } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { z } from "zod";
 import { TurnBudget } from "../../worker/ai/budget";
@@ -70,6 +71,29 @@ function makeCtx(t: TestActor): ServiceCtx {
 
 const execOptions = { toolCallId: "test", messages: [] } as never;
 
+/** Baris log akses Google (`audit_log` entity `google_access`) milik personnel ini. */
+function googleAccessRows(personnelId: string) {
+  return getDb(env)
+    .select()
+    .from(schema.auditLog)
+    .where(
+      and(
+        eq(schema.auditLog.entity, "google_access"),
+        eq(schema.auditLog.entityId, personnelId),
+      ),
+    );
+}
+
+/** Header authorization tiap panggilan fetch (lihat `worker/google/http.ts`). */
+function authHeaders(spy: { mock: { calls: unknown[][] } }): string[] {
+  return spy.mock.calls.map((call) => {
+    const headers = (call[1] as RequestInit | undefined)?.headers as
+      | Record<string, string>
+      | undefined;
+    return headers?.authorization ?? "";
+  });
+}
+
 async function setup(role: "staff" | "manager" = "manager") {
   const actor = await createTestActor({ role });
   const virgo = await createTestActor({
@@ -94,8 +118,56 @@ type EmailsOk = {
 };
 
 describe("search_email", () => {
-  it("manager memfilter mailbox dengan email Virgo: query from/to/cc, metadata, link authuser", async () => {
+  it("manager membaca mailbox Virgo memakai token Virgo, tercatat di audit", async () => {
     const { actor, virgo, tools, budget } = await setup("manager");
+    await seedGoogleAccount(actor.actor.userId);
+    await seedGoogleAccount(virgo.actor.userId, { accessToken: "ya29.virgo" });
+    const spy = mockGoogle();
+
+    const result = (await tools.search_email.execute?.(
+      {
+        query: "POC",
+        person_email: virgo.actor.email,
+        newer_than_days: 90,
+        max: 8,
+      },
+      execOptions,
+    )) as EmailsOk & { mailbox_owner: string };
+
+    expect(result.ok).toBe(true);
+    expect(result.mailbox_owner).toBe("Sandika Virgo");
+    expect(result.untrusted_content.note).toBe(UNTRUSTED_NOTE);
+    expect(result.untrusted_content.emails).toHaveLength(5);
+    expect(result.untrusted_content.emails[0]?.link).toBe(
+      `https://mail.google.com/mail/?authuser=${encodeURIComponent(actor.actor.email)}#search/rfc822msgid%3ACAF%3Dabc%2B1%40mail.gmail.com`,
+    );
+    const listCall = spy.mock.calls
+      .map(([input]) => urlOf(input))
+      .find((url) => url.pathname.endsWith("/messages"));
+    expect(listCall?.searchParams.get("q")).toBe("POC newer_than:90d");
+    // 1 token + 1 list + 8 metadata dipesan, fetch nyata 1 list + 5 metadata.
+    expect(spy).toHaveBeenCalledTimes(6);
+    expect(authHeaders(spy).every((h) => h === "Bearer ya29.virgo")).toBe(true);
+    expect(budget.googleUsed).toBe(10);
+
+    const rows = await googleAccessRows(virgo.actor.personnelId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      action: "read",
+      source: "ai",
+      actorPersonnelId: actor.actor.personnelId,
+      tenantId: null,
+    });
+    expect(JSON.parse(rows[0]?.changesJson ?? "null")).toEqual({
+      tool: "search_email",
+      target_email: virgo.actor.email.toLowerCase(),
+      query: "POC",
+      newer_than_days: 90,
+    });
+  });
+
+  it("manager menargetkan Virgo yang belum connect → member_google_not_connected tanpa fetch dan tanpa audit", async () => {
+    const { actor, virgo, tools } = await setup("manager");
     await seedGoogleAccount(actor.actor.userId);
     const spy = mockGoogle();
 
@@ -107,23 +179,33 @@ describe("search_email", () => {
         max: 8,
       },
       execOptions,
-    )) as EmailsOk;
+    )) as Failure;
 
-    expect(result.ok).toBe(true);
-    expect(result.untrusted_content.note).toBe(UNTRUSTED_NOTE);
-    expect(result.untrusted_content.emails).toHaveLength(5);
-    expect(result.untrusted_content.emails[0]?.link).toBe(
-      `https://mail.google.com/mail/?authuser=${encodeURIComponent(actor.actor.email)}#search/rfc822msgid%3ACAF%3Dabc%2B1%40mail.gmail.com`,
-    );
-    const listCall = spy.mock.calls
-      .map(([input]) => urlOf(input))
-      .find((url) => url.pathname.endsWith("/messages"));
-    expect(listCall?.searchParams.get("q")).toBe(
-      `(from:${virgo.actor.email} OR to:${virgo.actor.email} OR cc:${virgo.actor.email}) POC newer_than:90d`,
-    );
-    // 1 token + 1 list + 8 metadata dipesan, fetch nyata 1 list + 5 metadata.
-    expect(spy).toHaveBeenCalledTimes(6);
-    expect(budget.googleUsed).toBe(10);
+    expect(result.code).toBe("member_google_not_connected");
+    expect(result.message).toContain("Sandika Virgo");
+    expect(spy).not.toHaveBeenCalled();
+    expect(await googleAccessRows(virgo.actor.personnelId)).toHaveLength(0);
+  });
+
+  it("Gmail 401 untuk token Virgo → member_google_reconnect_required, token Virgo dihapus, token manager tetap", async () => {
+    const { actor, virgo, tools } = await setup("manager");
+    await seedGoogleAccount(actor.actor.userId);
+    await seedGoogleAccount(virgo.actor.userId, { accessToken: "ya29.virgo" });
+    mockGoogle({ gmailStatus: 401 });
+
+    const result = (await tools.search_email.execute?.(
+      {
+        query: "POC",
+        person_email: virgo.actor.email,
+        newer_than_days: 90,
+        max: 8,
+      },
+      execOptions,
+    )) as Failure;
+
+    expect(result.code).toBe("member_google_reconnect_required");
+    expect(await readRefreshToken(virgo.actor.userId)).toBeNull();
+    expect(await readRefreshToken(actor.actor.userId)).not.toBeNull();
   });
 
   it("staff menargetkan email personnel lain → forbidden tanpa fetch dan tanpa anggaran", async () => {
@@ -229,6 +311,28 @@ describe("read_email dan anggaran", () => {
     expect(fourth.code).toBe("budget_exhausted");
   });
 
+  it("read_email dengan person_email Virgo memakai token Virgo dan tercatat di audit", async () => {
+    const { actor, virgo, tools } = await setup("manager");
+    await seedGoogleAccount(actor.actor.userId);
+    await seedGoogleAccount(virgo.actor.userId, { accessToken: "ya29.virgo" });
+    const spy = mockGoogle();
+
+    const result = (await tools.read_email.execute?.(
+      { gmail_id: "m1", person_email: virgo.actor.email },
+      execOptions,
+    )) as { ok: boolean };
+
+    expect(result.ok).toBe(true);
+    expect(authHeaders(spy)).toEqual(["Bearer ya29.virgo"]);
+    const rows = await googleAccessRows(virgo.actor.personnelId);
+    expect(rows).toHaveLength(1);
+    expect(JSON.parse(rows[0]?.changesJson ?? "null")).toEqual({
+      tool: "read_email",
+      target_email: virgo.actor.email.toLowerCase(),
+      gmail_id: "m1",
+    });
+  });
+
   it("search_email ditolak jika sisa anggaran kurang dari 2 panggilan data", async () => {
     const actor = await createTestActor({ role: "manager" });
     await seedGoogleAccount(actor.actor.userId);
@@ -253,20 +357,29 @@ describe("read_email dan anggaran", () => {
 });
 
 describe("list_events", () => {
-  it("kalender staff yang belum di-share (403) → pesan dengan nama", async () => {
+  it("manager membaca kalender Virgo: primary dengan token Virgo, tercatat di audit", async () => {
     const { actor, virgo, tools } = await setup("manager");
     await seedGoogleAccount(actor.actor.userId);
-    mockGoogle({ calendarStatus: 403 });
+    await seedGoogleAccount(virgo.actor.userId, { accessToken: "ya29.virgo" });
+    const spy = mockGoogle();
 
     const result = (await tools.list_events.execute?.(
       { person_email: virgo.actor.email, from: "2026-06-01", to: "2026-06-30" },
       execOptions,
-    )) as Failure;
+    )) as { ok: boolean; calendar: string };
 
-    expect(result).toEqual({
-      ok: false,
-      code: "calendar_not_shared",
-      message: "Kalender Sandika Virgo belum di-share ke Anda.",
+    expect(result.ok).toBe(true);
+    expect(result.calendar).toBe("Sandika Virgo");
+    const url = urlOf(spy.mock.calls[0]?.[0] as RequestInfo);
+    expect(url.pathname).toBe("/calendar/v3/calendars/primary/events");
+    expect(authHeaders(spy)).toEqual(["Bearer ya29.virgo"]);
+    const rows = await googleAccessRows(virgo.actor.personnelId);
+    expect(rows).toHaveLength(1);
+    expect(JSON.parse(rows[0]?.changesJson ?? "null")).toEqual({
+      tool: "list_events",
+      target_email: virgo.actor.email.toLowerCase(),
+      from: "2026-06-01",
+      to: "2026-06-30",
     });
   });
 
@@ -321,6 +434,7 @@ describe("list_events", () => {
     expect(result.untrusted_content.events[0]?.attendees).toEqual([
       "rizki.ardiansyah@berca.co.id",
     ]);
+    expect(await googleAccessRows(actor.actor.personnelId)).toHaveLength(0);
   });
 });
 
@@ -333,6 +447,7 @@ describe("rantai chat dengan bukti (Task 11.5)", () => {
       shortName: "Virgo",
     });
     await seedGoogleAccount(manager.actor.userId);
+    await seedGoogleAccount(virgo.actor.userId);
     await getDb(env)
       .insert(schema.appSettings)
       .values({

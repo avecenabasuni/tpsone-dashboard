@@ -1,7 +1,11 @@
-// Tool AI untuk Gmail dan Calendar milik actor (Task 11).
+// Tool AI untuk Gmail dan Calendar (Task 11). Tool membaca mailbox/kalender
+// actor, atau milik anggota tim yang ditargetkan manager memakai token Google
+// anggota itu (design.md keputusan #6). Setiap akses ke data orang lain dicatat
+// lewat `recordGoogleAccess` (Req 10.15).
 //
-// Urutan di setiap tool: validasi input → scope (`scope.ts`) → anggaran →
-// token → Google. Penolakan scope tidak memanggil Google dan tidak memakai
+// Urutan di setiap tool: validasi input → scope (`scope.ts`) → pemilik token →
+// anggaran → token → log akses (jika anggota) → Google. Penolakan scope dan
+// anggota yang belum terhubung tidak memanggil Google dan tidak memakai
 // anggaran. Konten email/event selalu dibungkus `untrusted_content`, karena
 // isinya data dari pihak luar (design.md, AI Design; requirements 14.6).
 import { tool } from "ai";
@@ -18,7 +22,7 @@ import { GoogleApiError } from "../../google/http";
 import { eventLink, gmailLink } from "../../google/links";
 import {
   resolveCalendarTarget,
-  resolveMailboxFilter,
+  resolveMailboxTarget,
   type TeamMember,
 } from "../../google/scope";
 import {
@@ -26,6 +30,7 @@ import {
   getGoogleAccessToken,
   markGoogleReconnectRequired,
 } from "../../google/token";
+import { recordGoogleAccess } from "../../services/audit";
 import type { ServiceCtx } from "../../services/context";
 import { BUDGET_EXHAUSTED_MESSAGE, type TurnBudget } from "../budget";
 import { runTool, type ToolFailure, toolFailure } from "./result";
@@ -45,6 +50,20 @@ const RECONNECT = toolFailure(
   "google_reconnect_required",
   "Koneksi Google kedaluwarsa. Sarankan pengguna menekan 'Hubungkan ulang' di banner atau di Profil Saya.",
 );
+function memberNotConnected(name: string): ToolFailure {
+  return toolFailure(
+    "member_google_not_connected",
+    `${name} belum menghubungkan Google Workspace. Datanya bisa dibaca setelah ${name} login ke TPS One dan menghubungkan akunnya.`,
+  );
+}
+
+function memberReconnect(name: string): ToolFailure {
+  return toolFailure(
+    "member_google_reconnect_required",
+    `Koneksi Google ${name} terputus. Datanya bisa dibaca lagi setelah ${name} login ke TPS One dan menghubungkan ulang.`,
+  );
+}
+
 const BUDGET_EXHAUSTED = toolFailure(
   "budget_exhausted",
   BUDGET_EXHAUSTED_MESSAGE,
@@ -78,45 +97,69 @@ export function createGoogleTools(options: GoogleToolOptions) {
     options.fetchFn ?? ((input, init) => fetch(input, init));
   const viewer = ctx.actor.email;
 
-  // Token diambil sekali per giliran dan dihitung satu panggilan Google
-  // (kemungkinan refresh ke oauth2.googleapis.com).
-  let tokenPromise: Promise<GoogleTokenResult> | null = null;
-  let tokenReserved = false;
+  type TokenOwner = { ok: true; userId: string; member: TeamMember | null };
+
+  // Token di-cache per userId per giliran; token pertama tiap userId dihitung
+  // satu panggilan Google (kemungkinan refresh).
+  const tokens = new Map<string, Promise<GoogleTokenResult>>();
+  const reservedTokens = new Set<string>();
+
+  /** Pemilik token: actor (member null) atau anggota yang ditargetkan manager. */
+  function tokenOwner(member: TeamMember | null): TokenOwner | ToolFailure {
+    if (member === null) {
+      return { ok: true, userId: ctx.actor.userId, member: null };
+    }
+    // Anggota yang belum pernah login tidak punya token. JANGAN jatuh ke token actor.
+    if (member.userId === null) return memberNotConnected(member.fullName);
+    return { ok: true, userId: member.userId, member };
+  }
 
   /** Pesan `n` panggilan Google, ditambah 1 untuk token jika belum diambil. */
-  function reserve(n: number): boolean {
-    const extra = tokenReserved ? 0 : 1;
+  function reserve(n: number, userId: string): boolean {
+    const extra = reservedTokens.has(userId) ? 0 : 1;
     if (!budget.tryGoogle(n + extra)) return false;
-    tokenReserved = true;
+    reservedTokens.add(userId);
     return true;
   }
 
   /** Sisa panggilan untuk data setelah memperhitungkan token. */
-  function remainingForData(): number {
-    return budget.remainingGoogle() - (tokenReserved ? 0 : 1);
+  function remainingForData(userId: string): number {
+    return budget.remainingGoogle() - (reservedTokens.has(userId) ? 0 : 1);
   }
 
-  async function accessToken(): Promise<string | ToolFailure> {
-    tokenPromise ??= getGoogleAccessToken(env, ctx.db, ctx.actor.userId);
-    const token = await tokenPromise;
+  async function accessToken(owner: TokenOwner): Promise<string | ToolFailure> {
+    let promise = tokens.get(owner.userId);
+    if (!promise) {
+      promise = getGoogleAccessToken(env, ctx.db, owner.userId);
+      tokens.set(owner.userId, promise);
+    }
+    const token = await promise;
     if (token.ok) return token.accessToken;
+    if (owner.member) {
+      return token.code === "google_not_connected"
+        ? memberNotConnected(owner.member.fullName)
+        : memberReconnect(owner.member.fullName);
+    }
     return token.code === "google_not_connected" ? NOT_CONNECTED : RECONNECT;
   }
 
   async function googleFailure(
     error: unknown,
+    owner: TokenOwner,
     calendarName?: string,
   ): Promise<ToolFailure> {
     if (!(error instanceof GoogleApiError)) throw error;
     switch (error.kind) {
       case "unauthorized":
-        await markGoogleReconnectRequired(ctx.db, ctx.actor.userId);
+        await markGoogleReconnectRequired(ctx.db, owner.userId);
         // Panggilan berikutnya di giliran ini langsung ditolak tanpa fetch.
-        tokenPromise = Promise.resolve({
-          ok: false,
-          code: "google_reconnect_required",
-        });
-        return RECONNECT;
+        tokens.set(
+          owner.userId,
+          Promise.resolve({ ok: false, code: "google_reconnect_required" }),
+        );
+        return owner.member
+          ? memberReconnect(owner.member.fullName)
+          : RECONNECT;
       case "calendar_not_shared":
         return toolFailure(
           "calendar_not_shared",
@@ -125,7 +168,7 @@ export function createGoogleTools(options: GoogleToolOptions) {
       case "not_found":
         return toolFailure(
           "not_found",
-          "Data tidak ditemukan di mailbox atau kalender Anda.",
+          "Data tidak ditemukan di mailbox atau kalender tersebut.",
         );
       default:
         return UPSTREAM;
@@ -135,7 +178,7 @@ export function createGoogleTools(options: GoogleToolOptions) {
   return {
     search_email: tool({
       description:
-        "Cari email di mailbox pengguna (metadata saja, maks 8). Manager boleh mengisi person_email personnel aktif untuk mencari email dari/ke/CC orang itu. Staff hanya boleh mengosongkannya atau memakai email sendiri.",
+        "Cari email (metadata saja, maks 8). Tanpa person_email: mailbox pengguna. Manager boleh mengisi person_email anggota aktif tim untuk mencari di mailbox orang itu. Staff hanya boleh mengosongkannya atau memakai email sendiri.",
       inputSchema: z.object({
         query: z.string().max(200),
         person_email: z.string().max(200).optional(),
@@ -149,27 +192,37 @@ export function createGoogleTools(options: GoogleToolOptions) {
       }),
       execute: (input) =>
         runTool("search_email", requestId, async () => {
-          const scope = resolveMailboxFilter(
+          const scope = resolveMailboxTarget(
             ctx.actor,
             input.person_email,
             team,
           );
           if (!scope.ok) return scope;
+          const owner = tokenOwner(scope.owner);
+          if (!owner.ok) return owner;
 
           // Minimal 1 list + 1 metadata.
-          const count = Math.min(input.max, remainingForData() - 1);
-          if (count < 1 || !reserve(1 + count)) return BUDGET_EXHAUSTED;
+          const count = Math.min(input.max, remainingForData(owner.userId) - 1);
+          if (count < 1 || !reserve(1 + count, owner.userId)) {
+            return BUDGET_EXHAUSTED;
+          }
 
-          const token = await accessToken();
+          const token = await accessToken(owner);
           if (typeof token !== "string") return token;
 
           const query = oneLine(input.query);
-          const who = scope.email
-            ? `(from:${scope.email} OR to:${scope.email} OR cc:${scope.email}) `
-            : "";
-          const q = `${who}${query} newer_than:${input.newer_than_days}d`
+          const q = `${query} newer_than:${input.newer_than_days}d`
             .replace(/\s+/g, " ")
             .trim();
+
+          if (owner.member) {
+            await recordGoogleAccess(ctx, owner.member.id, {
+              tool: "search_email",
+              target_email: owner.member.email,
+              query,
+              newer_than_days: input.newer_than_days,
+            });
+          }
 
           try {
             const found = await searchMessages(
@@ -183,6 +236,9 @@ export function createGoogleTools(options: GoogleToolOptions) {
               fetchFn,
             );
             return {
+              mailbox_owner: owner.member
+                ? owner.member.fullName
+                : ctx.actor.fullName,
               count: metas.length,
               untrusted_content: {
                 note: UNTRUSTED_NOTE,
@@ -203,26 +259,44 @@ export function createGoogleTools(options: GoogleToolOptions) {
               },
             };
           } catch (error) {
-            return googleFailure(error);
+            return googleFailure(error, owner);
           }
         }),
     }),
 
     read_email: tool({
       description:
-        "Baca isi satu email dari mailbox pengguna berdasarkan gmail_id hasil search_email (maks 3.000 karakter, maks 3 email per giliran).",
+        "Baca isi satu email berdasarkan gmail_id hasil search_email (maks 3.000 karakter, maks 3 email per giliran). Jika gmail_id berasal dari search_email dengan person_email, isi person_email yang sama.",
       inputSchema: z.object({
         gmail_id: z.string().min(1).max(100),
+        person_email: z.string().max(200).optional(),
       }),
       execute: (input) =>
         runTool("read_email", requestId, async () => {
-          if (remainingForData() < 1 || !budget.tryReadEmail()) {
+          const scope = resolveMailboxTarget(
+            ctx.actor,
+            input.person_email,
+            team,
+          );
+          if (!scope.ok) return scope;
+          const owner = tokenOwner(scope.owner);
+          if (!owner.ok) return owner;
+
+          if (remainingForData(owner.userId) < 1 || !budget.tryReadEmail()) {
             return BUDGET_EXHAUSTED;
           }
-          if (!reserve(1)) return BUDGET_EXHAUSTED;
+          if (!reserve(1, owner.userId)) return BUDGET_EXHAUSTED;
 
-          const token = await accessToken();
+          const token = await accessToken(owner);
           if (typeof token !== "string") return token;
+
+          if (owner.member) {
+            await recordGoogleAccess(ctx, owner.member.id, {
+              tool: "read_email",
+              target_email: owner.member.email,
+              gmail_id: input.gmail_id,
+            });
+          }
 
           try {
             const message = await readMessage(token, input.gmail_id, fetchFn);
@@ -247,14 +321,14 @@ export function createGoogleTools(options: GoogleToolOptions) {
               },
             };
           } catch (error) {
-            return googleFailure(error);
+            return googleFailure(error, owner);
           }
         }),
     }),
 
     list_events: tool({
       description:
-        "Lihat event kalender (maks 20) dalam rentang tanggal YYYY-MM-DD, maksimal 62 hari. Manager boleh mengisi person_email personnel aktif untuk membaca kalender orang itu (harus sudah di-share). Staff hanya kalender sendiri.",
+        "Lihat event kalender (maks 20) dalam rentang tanggal YYYY-MM-DD, maksimal 62 hari. Tanpa person_email: kalender pengguna. Manager boleh mengisi person_email anggota aktif tim untuk membaca kalender orang itu. Staff hanya kalender sendiri.",
       inputSchema: z.object({
         person_email: z.string().max(200).optional(),
         from: isoDate,
@@ -276,10 +350,22 @@ export function createGoogleTools(options: GoogleToolOptions) {
             team,
           );
           if (!scope.ok) return scope;
+          const owner = tokenOwner(scope.owner);
+          if (!owner.ok) return owner;
 
-          if (!reserve(1)) return BUDGET_EXHAUSTED;
-          const token = await accessToken();
+          if (!reserve(1, owner.userId)) return BUDGET_EXHAUSTED;
+          const token = await accessToken(owner);
           if (typeof token !== "string") return token;
+
+          if (owner.member) {
+            await recordGoogleAccess(ctx, owner.member.id, {
+              tool: "list_events",
+              target_email: owner.member.email,
+              from: input.from,
+              to: input.to,
+              query: input.query,
+            });
+          }
 
           try {
             const events = await listEvents(
@@ -311,7 +397,7 @@ export function createGoogleTools(options: GoogleToolOptions) {
               },
             };
           } catch (error) {
-            return googleFailure(error, scope.fullName);
+            return googleFailure(error, owner, scope.fullName);
           }
         }),
     }),

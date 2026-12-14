@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Actor, Role } from "../../shared/types";
 import {
   resolveCalendarTarget,
-  resolveMailboxFilter,
+  resolveMailboxTarget,
   type TeamMember,
 } from "../../worker/google/scope";
 
@@ -25,6 +25,7 @@ const team: TeamMember[] = [
     fullName: "Rizki Saya",
     shortName: "Rizki",
     role: "staff",
+    userId: "usr_me",
   },
   {
     id: "psn_virgo",
@@ -32,6 +33,7 @@ const team: TeamMember[] = [
     fullName: "Sandika Virgo",
     shortName: "Virgo",
     role: "staff",
+    userId: "usr_virgo",
   },
 ];
 
@@ -41,6 +43,7 @@ describe("resolveCalendarTarget", () => {
       ok: true,
       calendarId: "primary",
       fullName: "Rizki Saya",
+      owner: null,
     });
     expect(
       resolveCalendarTarget(actor("staff"), "RIZKI@berca.co.id", team),
@@ -79,8 +82,9 @@ describe("resolveCalendarTarget", () => {
       ),
     ).toEqual({
       ok: true,
-      calendarId: "sandika.virgo@berca.co.id",
+      calendarId: "primary",
       fullName: "Sandika Virgo",
+      owner: team[1],
     });
   });
 
@@ -95,17 +99,17 @@ describe("resolveCalendarTarget", () => {
   });
 });
 
-describe("resolveMailboxFilter", () => {
-  it("diri sendiri → filter null", () => {
-    expect(resolveMailboxFilter(actor("staff"), undefined, team)).toEqual({
+describe("resolveMailboxTarget", () => {
+  it("diri sendiri → owner null", () => {
+    expect(resolveMailboxTarget(actor("staff"), undefined, team)).toEqual({
       ok: true,
-      email: null,
+      owner: null,
     });
   });
 
   it("staff menargetkan orang lain ditolak", () => {
     expect(
-      resolveMailboxFilter(
+      resolveMailboxTarget(
         actor("staff", true),
         "sandika.virgo@berca.co.id",
         team,
@@ -113,15 +117,15 @@ describe("resolveMailboxFilter", () => {
     ).toMatchObject({ ok: false, code: "forbidden" });
   });
 
-  it("manager → email personnel aktif lowercase", () => {
+  it("manager → owner = anggota aktif (email beda huruf tetap cocok)", () => {
     expect(
-      resolveMailboxFilter(actor("manager"), "SANDIKA.virgo@berca.co.id", team),
-    ).toEqual({ ok: true, email: "sandika.virgo@berca.co.id" });
+      resolveMailboxTarget(actor("manager"), "SANDIKA.virgo@berca.co.id", team),
+    ).toEqual({ ok: true, owner: team[1] });
   });
 
   it("manager → email asing ditolak", () => {
     expect(
-      resolveMailboxFilter(actor("manager"), "x@y.com", team),
+      resolveMailboxTarget(actor("manager"), "x@y.com", team),
     ).toMatchObject({ ok: false, code: "forbidden" });
   });
 });

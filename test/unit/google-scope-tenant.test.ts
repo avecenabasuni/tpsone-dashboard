@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Actor } from "../../shared/types";
 import {
   resolveCalendarTarget,
-  resolveMailboxFilter,
+  resolveMailboxTarget,
   type TeamMember,
 } from "../../worker/google/scope";
 
@@ -48,6 +48,7 @@ describe("target Google per Tenant terpilih", () => {
             fullName: `${prefix} ${i}`,
             shortName: `${prefix}${i}`,
             role: "staff",
+            userId: `usr_${prefix}${i}`,
           });
           // `loadTeam` hanya mengembalikan Anggota aktif Tenant terpilih
           // (tanpa personnel Tenant lain).
@@ -81,7 +82,7 @@ describe("target Google per Tenant terpilih", () => {
           const fetchSpy = vi.fn();
           const actor = makeActor(role, isAdmin);
           const calendar = resolveCalendarTarget(actor, target, team);
-          const mailbox = resolveMailboxFilter(actor, target, team);
+          const mailbox = resolveMailboxTarget(actor, target, team);
           if (calendar.ok) fetchSpy();
           if (mailbox.ok) fetchSpy();
 
