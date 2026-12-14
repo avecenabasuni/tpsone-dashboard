@@ -101,7 +101,7 @@ const bantSchema = z.union([z.literal(0), z.literal(25)], {
 
 const dealValueSchema = z
   .number({ error: "Deal value harus berupa angka." })
-  .int({ error: "Deal value harus bilangan bulat dolar (USD)." })
+  .int({ error: "Deal value harus bilangan bulat." })
   .min(0, { error: "Deal value tidak boleh negatif." })
   .max(Number.MAX_SAFE_INTEGER, { error: "Deal value terlalu besar." });
 
@@ -117,6 +117,10 @@ export const POC_RESULT_LABELS: Record<PocResult, string> = {
   success: "Success",
   failed: "Failed",
 };
+
+const dealCurrencySchema = z.enum(DEAL_CURRENCIES, {
+  error: "Mata uang harus IDR atau USD.",
+});
 
 const pocResultSchema = z.enum(POC_RESULTS, {
   error: "Status POC harus success atau failed.",
@@ -139,7 +143,8 @@ const projectFields = {
   sales_person_id: idSchema("Sales wajib dipilih."),
   /** Jika tidak dikirim, diisi dari divisi sales. */
   sales_division_id: idSchema("Divisi tidak valid.").nullable(),
-  deal_value_usd: dealValueSchema,
+  deal_value: dealValueSchema,
+  deal_currency: dealCurrencySchema,
   bant_budget: bantSchema,
   bant_authority: bantSchema,
   bant_need: bantSchema,
@@ -163,7 +168,8 @@ export const projectCreateSchema = z
     product_ids: projectFields.product_ids,
     sales_person_id: projectFields.sales_person_id,
     sales_division_id: projectFields.sales_division_id.optional(),
-    deal_value_usd: projectFields.deal_value_usd.default(0),
+    deal_value: projectFields.deal_value.default(0),
+    deal_currency: projectFields.deal_currency.default("IDR"),
     bant_budget: projectFields.bant_budget.default(0),
     bant_authority: projectFields.bant_authority.default(0),
     bant_need: projectFields.bant_need.default(0),
@@ -189,7 +195,8 @@ export const projectUpdateSchema = z
     product_ids: projectFields.product_ids.optional(),
     sales_person_id: projectFields.sales_person_id.optional(),
     sales_division_id: projectFields.sales_division_id.optional(),
-    deal_value_usd: projectFields.deal_value_usd.optional(),
+    deal_value: projectFields.deal_value.optional(),
+    deal_currency: projectFields.deal_currency.optional(),
     bant_budget: projectFields.bant_budget.optional(),
     bant_authority: projectFields.bant_authority.optional(),
     bant_need: projectFields.bant_need.optional(),
@@ -216,7 +223,8 @@ export const PROJECT_SORTS = [
   "updated_desc",
   "created_desc",
   "customer_asc",
-  "deal_value_desc",
+  "deal_value_idr_desc",
+  "deal_value_usd_desc",
   // Days Since Update terbesar dulu, yaitu Last Update paling lama.
   "stale_desc",
 ] as const;

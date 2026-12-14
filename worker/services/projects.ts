@@ -230,7 +230,8 @@ function toView(
     products: productList,
     product_ids: productList.map((product) => product.id),
     is_bundle: productList.length >= 2,
-    deal_value_usd: p.dealValueUsd,
+    deal_value: p.dealValue,
+    deal_currency: p.dealCurrency,
     bant_budget: p.bantBudget,
     bant_authority: p.bantAuthority,
     bant_need: p.bantNeed,
@@ -346,8 +347,18 @@ function orderFor(sort: ProjectListQuery["sort"]): SQL[] {
       return [desc(projects.createdAt), desc(projects.id)];
     case "customer_asc":
       return [asc(customers.name), desc(projects.updatedAt)];
-    case "deal_value_desc":
-      return [desc(projects.dealValueUsd), desc(projects.updatedAt)];
+    case "deal_value_idr_desc":
+      return [
+        desc(sql`${projects.dealCurrency} = 'IDR'`),
+        desc(projects.dealValue),
+        desc(projects.updatedAt),
+      ];
+    case "deal_value_usd_desc":
+      return [
+        desc(sql`${projects.dealCurrency} = 'USD'`),
+        desc(projects.dealValue),
+        desc(projects.updatedAt),
+      ];
     default:
       return [desc(projects.updatedAt), desc(projects.id)];
   }
@@ -561,7 +572,8 @@ export async function createProject(
     ownerId,
     salesPersonId,
     salesDivisionId,
-    dealValueUsd: input.deal_value_usd,
+    dealValue: input.deal_value,
+    dealCurrency: input.deal_currency,
     bantBudget: input.bant_budget,
     bantAuthority: input.bant_authority,
     bantNeed: input.bant_need,
@@ -589,7 +601,8 @@ export async function createProject(
         owner_id: row.ownerId,
         sales_person_id: row.salesPersonId,
         sales_division_id: row.salesDivisionId,
-        deal_value_usd: row.dealValueUsd,
+        deal_value: row.dealValue,
+        deal_currency: row.dealCurrency,
         bant_budget: row.bantBudget,
         bant_authority: row.bantAuthority,
         bant_need: row.bantNeed,
@@ -616,7 +629,8 @@ const UPDATABLE = {
   owner_id: "ownerId",
   sales_person_id: "salesPersonId",
   sales_division_id: "salesDivisionId",
-  deal_value_usd: "dealValueUsd",
+  deal_value: "dealValue",
+  deal_currency: "dealCurrency",
   bant_budget: "bantBudget",
   bant_authority: "bantAuthority",
   bant_need: "bantNeed",
@@ -697,7 +711,8 @@ export async function updateProject(
   }
 
   const simple = [
-    "deal_value_usd",
+    "deal_value",
+    "deal_currency",
     "bant_budget",
     "bant_authority",
     "bant_need",

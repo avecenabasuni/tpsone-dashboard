@@ -33,6 +33,14 @@ export function formatUsd(amount: number): string {
   return usdFormatter.format(amount);
 }
 
+/** Deal value sesuai mata uang project, contoh "Rp1.250.000.000" atau "US$85.000". */
+export function formatDealValue(
+  amount: number,
+  currency: "IDR" | "USD",
+): string {
+  return currency === "IDR" ? formatRupiah(amount) : formatUsd(amount);
+}
+
 const longDateFormatter = new Intl.DateTimeFormat("id-ID", {
   timeZone: JAKARTA_TIME_ZONE,
   day: "numeric",

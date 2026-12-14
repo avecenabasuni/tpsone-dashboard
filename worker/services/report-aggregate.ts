@@ -17,6 +17,7 @@ import {
 } from "../../shared/aging";
 import { addDays, type IsoDate, todayJakarta } from "../../shared/dates";
 import { EXPIRY_WARN_DAYS } from "../../shared/expiry";
+import type { DealCurrency } from "../../shared/schemas/project";
 import { STAGE_KEYS, STAGES, type StageKey } from "../../shared/stages";
 import type {
   ReportAttentionCert,
@@ -48,7 +49,8 @@ export type ReportProjectRow = {
   customerName: string;
   isClosed: boolean;
   currentStage: StageKey | null;
-  dealValueUsd: number;
+  dealValue: number;
+  dealCurrency: DealCurrency;
   pocStart: string | null;
   pocEnd: string | null;
   createdAt: number;
@@ -279,7 +281,9 @@ export function aggregateReport(
     };
     let bundle = 0;
     let pipelineCount = 0;
-    let pipelineValue = 0;
+    // Rupiah dan USD tidak pernah dijumlahkan.
+    let pipelineValueIdr = 0;
+    let pipelineValueUsd = 0;
 
     for (const project of projectList) {
       const events = (eventsByProject.get(project.id) ?? []).filter((event) =>
@@ -300,7 +304,11 @@ export function aggregateReport(
       if (project.productCount >= 2) bundle += 1;
       if (!project.isClosed) {
         pipelineCount += 1;
-        pipelineValue += project.dealValueUsd;
+        if (project.dealCurrency === "IDR") {
+          pipelineValueIdr += project.dealValue;
+        } else {
+          pipelineValueUsd += project.dealValue;
+        }
       }
     }
 
@@ -313,7 +321,8 @@ export function aggregateReport(
       poc: totals.stages.poc,
       bundle,
       pipeline_count: pipelineCount,
-      pipeline_value_usd: pipelineValue,
+      pipeline_value_idr: pipelineValueIdr,
+      pipeline_value_usd: pipelineValueUsd,
       win_rate: won + lost > 0 ? won / (won + lost) : null,
     };
     return { kpi, totals, owners };
@@ -600,6 +609,8 @@ function diffKpi(current: ReportKpi, previous: ReportKpi): ReportKpi {
     poc: current.poc - previous.poc,
     bundle: current.bundle - previous.bundle,
     pipeline_count: current.pipeline_count - previous.pipeline_count,
+    pipeline_value_idr:
+      current.pipeline_value_idr - previous.pipeline_value_idr,
     pipeline_value_usd:
       current.pipeline_value_usd - previous.pipeline_value_usd,
     win_rate:

@@ -5,7 +5,12 @@ import type {
   CertificationKind,
   CertificationStatus,
 } from "./schemas/certification";
-import type { PocDecision, PocResult, Priority } from "./schemas/project";
+import type {
+  DealCurrency,
+  PocDecision,
+  PocResult,
+  Priority,
+} from "./schemas/project";
 import type { SuggestionStatus } from "./schemas/suggestion";
 import type { StageKey } from "./stages";
 
@@ -213,7 +218,8 @@ export type ProjectView = {
   products: PersonnelProduct[];
   product_ids: string[];
   is_bundle: boolean;
-  deal_value_usd: number;
+  deal_value: number;
+  deal_currency: DealCurrency;
   bant_budget: number;
   bant_authority: number;
   bant_need: number;
@@ -414,6 +420,11 @@ export type ReportKpi = {
   poc: number;
   bundle: number;
   pipeline_count: number;
+  /**
+   * Total deal value project open per mata uang: `idr` untuk project bermata
+   * uang Rupiah, `usd` untuk project bermata uang USD. Tidak pernah dijumlahkan.
+   */
+  pipeline_value_idr: number;
   pipeline_value_usd: number;
   win_rate: number | null;
 };

@@ -74,7 +74,7 @@ Stage project berurutan: ${describeStages()}.
 - Untuk pertanyaan siapa yang sudah atau belum input/update data pada suatu tanggal atau rentang, panggil recent_changes sekali (tanpa tps_email untuk seluruh tim). Jangan memanggil search_projects per orang. Last Update project adalah tanggal stage, bukan tanggal input, jadi tidak bisa dipakai untuk pertanyaan ini.
 - Selalu sebut sumber jawaban (project di database, atau nama tool yang dipakai).
 - Katakan terus terang jika tidak ada data atau bukti.
-- Jawab dalam Bahasa Indonesia yang ringkas. Tulis tanggal dalam format Indonesia (contoh 1 Mei 2026). Deal value dan nilai pipeline tersimpan dalam USD (dolar penuh), jadi tulis sebagai USD (contoh US$25.000) dan jangan dikonversi ke Rupiah.
+- Jawab dalam Bahasa Indonesia yang ringkas. Tulis tanggal dalam format Indonesia (contoh 1 Mei 2026). Deal value tiap project punya mata uang sendiri (\`deal_currency\` IDR atau USD). Tulis sesuai mata uangnya (contoh Rp1.250.000.000 atau US$25.000), jangan dikonversi, dan jangan menjumlahkan Rupiah dengan USD. Nilai pipeline laporan terpisah per mata uang (\`pipeline_value_idr\` dan \`pipeline_value_usd\`).
 - Jika tool mengembalikan ok:false, jelaskan masalahnya kepada pengguna dengan bahasa sederhana.
 
 ## Mengubah data
