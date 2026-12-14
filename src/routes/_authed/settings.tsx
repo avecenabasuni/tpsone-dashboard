@@ -9,7 +9,6 @@ import { z } from "zod";
 import { AiSettings } from "@/components/ai-settings";
 import { CustomerSalesMaster } from "@/components/customer-sales-master";
 import { DivisionMaster } from "@/components/division-master";
-import { ExchangeRateSettings } from "@/components/exchange-rate-settings";
 import { GoogleConnectionCard } from "@/components/google-connection-card";
 import { PageHeader } from "@/components/page-header";
 import { ProductMaster } from "@/components/product-master";
@@ -23,7 +22,6 @@ const TABS = [
   "customers",
   "sales",
   "thresholds",
-  "currency",
   "ai",
   "google",
 ] as const;
@@ -35,7 +33,6 @@ const TAB_LABELS: Record<SettingsTab, string> = {
   customers: "Customer",
   sales: "Sales",
   thresholds: "Ambang",
-  currency: "Kurs USD",
   ai: "AI",
   google: "Google Workspace",
 };
@@ -81,7 +78,6 @@ function SettingsPage() {
       case "divisions":
         return permissions.manageDivisions;
       case "thresholds":
-      case "currency":
       case "ai":
         return permissions.manageSettings;
       case "google":
@@ -148,11 +144,6 @@ function SettingsPage() {
           {available.includes("thresholds") ? (
             <TabsContent value="thresholds" className="pt-2">
               <ThresholdSettings />
-            </TabsContent>
-          ) : null}
-          {available.includes("currency") ? (
-            <TabsContent value="currency" className="pt-2">
-              <ExchangeRateSettings />
             </TabsContent>
           ) : null}
           {available.includes("ai") ? (

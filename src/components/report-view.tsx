@@ -1,4 +1,4 @@
-import { formatUsd } from "@shared/format";
+import { formatRupiah, formatUsd } from "@shared/format";
 import type {
   ReportBreakdownRow,
   ReportCertCounts,
@@ -121,8 +121,9 @@ function KpiGrid({ kpi, delta }: { kpi: ReportKpi; delta: ReportKpi | null }) {
         value={kpi.pipeline_count}
         delta={delta?.pipeline_count ?? null}
         extra={
-          <span className="text-muted-foreground text-xs">
-            {formatUsd(kpi.pipeline_value_usd)}
+          <span className="flex flex-col text-muted-foreground text-xs">
+            <span>{formatRupiah(kpi.pipeline_value_idr)}</span>
+            <span>{formatUsd(kpi.pipeline_value_usd)}</span>
           </span>
         }
       />

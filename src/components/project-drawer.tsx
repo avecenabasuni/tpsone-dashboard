@@ -1,4 +1,4 @@
-import { formatTanggal, formatUsd } from "@shared/format";
+import { formatDealValue, formatTanggal } from "@shared/format";
 import type { ProjectDetailView, ProjectStageView } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -141,7 +141,9 @@ function ProjectSummary({ project }: { project: ProjectDetailView }) {
         ))}
       </div>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-        <Field label="Deal value">{formatUsd(project.deal_value_usd)}</Field>
+        <Field label="Deal value">
+          {formatDealValue(project.deal_value, project.deal_currency)}
+        </Field>
         <Field label="BANT">{project.bant_total}</Field>
         <Field label="Sales">
           {project.sales_person

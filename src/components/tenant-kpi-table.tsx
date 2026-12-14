@@ -1,4 +1,4 @@
-import { formatUsd } from "@shared/format";
+import { formatRupiah, formatUsd } from "@shared/format";
 import type { ReportSummary } from "@shared/types";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -68,7 +68,8 @@ export function TenantKpiTable({
                     {kpi.bundle}
                   </TableCell>
                   <TableCell className="text-right tabular-nums whitespace-nowrap">
-                    {kpi.pipeline_count} ({formatUsd(kpi.pipeline_value_usd)})
+                    {kpi.pipeline_count} ({formatRupiah(kpi.pipeline_value_idr)}{" "}
+                    · {formatUsd(kpi.pipeline_value_usd)})
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {winRateText(kpi.win_rate)}

@@ -1,5 +1,5 @@
 import { BANT_LEGEND } from "@shared/bant";
-import { formatTanggal, formatUsd } from "@shared/format";
+import { formatDealValue, formatTanggal } from "@shared/format";
 import { POC_DECISION_LABELS, PRIORITY_LABELS } from "@shared/schemas/project";
 import type { ProjectView } from "@shared/types";
 import {
@@ -154,9 +154,10 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
       id: "division",
       header: "Divisi",
     }),
-    helper.accessor("deal_value_usd", {
-      header: "Deal Value (USD)",
-      cell: (info) => formatUsd(info.getValue()),
+    helper.accessor("deal_value", {
+      header: "Deal Value",
+      cell: ({ row }) =>
+        formatDealValue(row.original.deal_value, row.original.deal_currency),
       meta: { className: "text-right tabular-nums whitespace-nowrap" },
     }),
     helper.accessor("bant_total", {

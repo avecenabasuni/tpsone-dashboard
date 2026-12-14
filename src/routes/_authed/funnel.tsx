@@ -66,7 +66,8 @@ const SORT_LABELS: Record<ProjectSort, string> = {
   updated_desc: "Terakhir diubah",
   created_desc: "Terbaru dibuat",
   customer_asc: "Customer A-Z",
-  deal_value_desc: "Deal value terbesar",
+  deal_value_idr_desc: "Deal value terbesar (Rp)",
+  deal_value_usd_desc: "Deal value terbesar (US$)",
   stale_desc: "Paling lama tidak diupdate",
 };
 

@@ -18,7 +18,7 @@ export function MoneyInput({
   onChange,
   onBlur,
   invalid,
-  currency = "USD",
+  currency = "IDR",
 }: {
   id?: string;
   value: number | undefined;
