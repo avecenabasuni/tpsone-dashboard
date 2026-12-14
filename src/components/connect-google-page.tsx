@@ -1,0 +1,97 @@
+import type { GoogleStatus } from "@shared/google";
+import type { MeResponse } from "@shared/types";
+import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { LogOut, Mail } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { authClient } from "@/lib/auth-client";
+import {
+  connectGoogleWorkspace,
+  googleConnectErrorMessage,
+} from "@/lib/google";
+
+/**
+ * Halaman_Hubungkan_Google (Req 10.13, 10.14): mengganti seluruh halaman
+ * selama status Google pengguna bukan `connected`. Tanpa tombol lewati.
+ */
+export function ConnectGooglePage({
+  me,
+  status,
+}: {
+  me: MeResponse;
+  status: GoogleStatus;
+}) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [pending, setPending] = useState(false);
+  const errorCode = new URLSearchParams(window.location.search).get("error");
+  const reconnect = status === "reconnect_required";
+
+  async function handleConnect() {
+    setPending(true);
+    await connectGoogleWorkspace(window.location.pathname);
+    setPending(false);
+  }
+
+  async function handleLogout() {
+    const result = await authClient.signOut();
+    if (result.error) {
+      toast.error("Gagal keluar. Silakan coba lagi.");
+      return;
+    }
+    queryClient.clear();
+    await navigate({ to: "/login", replace: true });
+  }
+
+  return (
+    <main className="flex min-h-svh flex-col items-center justify-center p-6">
+      <div className="flex max-w-md flex-col gap-4">
+        <div className="flex flex-col items-center gap-2 text-center">
+          <Mail className="size-8 text-muted-foreground" />
+          <h1 className="font-semibold text-xl">
+            {reconnect
+              ? "Hubungkan ulang Google Workspace"
+              : "Hubungkan Google Workspace"}
+          </h1>
+          <p className="text-muted-foreground text-sm">{me.actor.email}</p>
+        </div>
+        <p className="text-sm">
+          {reconnect
+            ? "Koneksi Gmail dan Google Calendar akun kantor Anda terputus. Hubungkan ulang untuk lanjut memakai TPS One."
+            : "Sebelum memakai TPS One, hubungkan Gmail dan Google Calendar akun kantor Anda."}
+        </p>
+        <ul className="list-disc space-y-1 pl-5 text-muted-foreground text-sm">
+          <li>
+            AI di TPS One membaca email dan kalender Anda untuk mencocokkan
+            aktivitas dengan data project.
+          </li>
+          <li>
+            Manager tim Anda bisa memakai AI untuk mencari dan membaca email
+            serta event kalender di akun kerja Anda. Setiap akses dicatat.
+          </li>
+          <li>
+            Akses hanya baca. TPS One tidak mengirim, mengubah, atau menghapus
+            email dan event.
+          </li>
+          <li>Pilih akun Google yang sama dengan email login di atas.</li>
+        </ul>
+        {errorCode ? (
+          <p className="text-destructive text-sm">
+            {googleConnectErrorMessage(errorCode)}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <Button onClick={() => void handleConnect()} disabled={pending}>
+            Hubungkan Google Workspace
+          </Button>
+          <Button variant="outline" onClick={() => void handleLogout()}>
+            <LogOut />
+            Keluar
+          </Button>
+        </div>
+      </div>
+    </main>
+  );
+}

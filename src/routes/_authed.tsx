@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import {
   createFileRoute,
   Outlet,
@@ -13,11 +14,12 @@ import {
 } from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { CommandPalette } from "@/components/command-palette";
+import { ConnectGooglePage } from "@/components/connect-google-page";
 import { NoTenantPage } from "@/components/no-tenant-page";
-import { ReconnectBanner } from "@/components/reconnect-banner";
 import { Topbar } from "@/components/topbar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { googleStatusQueryOptions } from "@/lib/google";
 import { meQueryOptions, UnauthorizedError } from "@/lib/me";
 import { selectionKey, subscribeSelection } from "@/lib/tenant-selection";
 
@@ -32,6 +34,7 @@ export const Route = createFileRoute("/_authed")({
   beforeLoad: async ({ context }) => {
     try {
       const me = await context.queryClient.fetchQuery(meQueryOptions);
+      await context.queryClient.ensureQueryData(googleStatusQueryOptions);
       return { me };
     } catch (error) {
       if (error instanceof UnauthorizedError) {
@@ -52,6 +55,7 @@ function AuthedLayout() {
   // Tetap ter-mount setelah dibuka sekali; ChatPanel hanya disembunyikan saat
   // ditutup, jadi percakapan tidak hilang saat pindah halaman.
   const [chatMounted, setChatMounted] = useState(false);
+  const { data: google } = useQuery(googleStatusQueryOptions);
 
   // Tanpa Tenant_Akses semua halaman diganti Halaman_Belum_Terdaftar. Admin_Global
   // tetap boleh membuka Settings > Tim, supaya bisa membuat atau mengaktifkan
@@ -61,6 +65,10 @@ function AuthedLayout() {
     me.permissions.manageTenants && pathname.startsWith("/settings");
   if (noTenant && !adminTenantPage) {
     return <NoTenantPage me={me} />;
+  }
+  // Wajib terhubung untuk semua personnel aktif (Req 10.13).
+  if (google && google.status !== "connected") {
+    return <ConnectGooglePage me={me} status={google.status} />;
   }
 
   return (
@@ -79,7 +87,6 @@ function AuthedLayout() {
             }}
           />
           <main className="flex-1 px-4 py-6 md:px-6">
-            <ReconnectBanner />
             {/* key: halaman dipasang ulang saat Pilihan_Tenant berubah, supaya
                 query key (yang diawali selectionKey) dihitung ulang. */}
             <Fragment key={selection}>

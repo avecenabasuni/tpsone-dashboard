@@ -18,13 +18,15 @@ export const googleStatusQueryOptions = queryOptions({
  * dan `access_type=offline` hanya dikirim di sini, supaya login biasa tetap
  * memakai pemilih akun. Sukses mengalihkan browser ke Google.
  */
-export async function connectGoogleWorkspace(): Promise<void> {
+export async function connectGoogleWorkspace(
+  returnTo = "/profile",
+): Promise<void> {
   const result = await authClient.linkSocial({
     provider: "google",
     scopes: [...GOOGLE_WORKSPACE_SCOPES],
     additionalParams: { access_type: "offline", prompt: "consent" },
-    callbackURL: "/profile",
-    errorCallbackURL: "/profile",
+    callbackURL: returnTo,
+    errorCallbackURL: returnTo,
   });
   if (result.error) {
     toast.error("Gagal menghubungkan Google Workspace.");
