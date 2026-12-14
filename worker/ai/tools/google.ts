@@ -32,7 +32,11 @@ import {
 } from "../../google/token";
 import { recordGoogleAccess } from "../../services/audit";
 import type { ServiceCtx } from "../../services/context";
-import { BUDGET_EXHAUSTED_MESSAGE, type TurnBudget } from "../budget";
+import {
+  BUDGET_EXHAUSTED_MESSAGE,
+  DB_BUDGET_EXHAUSTED_MESSAGE,
+  type TurnBudget,
+} from "../budget";
 import { runTool, type ToolFailure, toolFailure } from "./result";
 
 export const UNTRUSTED_NOTE =
@@ -68,6 +72,15 @@ const BUDGET_EXHAUSTED = toolFailure(
   "budget_exhausted",
   BUDGET_EXHAUSTED_MESSAGE,
 );
+const DB_BUDGET_EXHAUSTED = toolFailure(
+  "budget_exhausted",
+  DB_BUDGET_EXHAUSTED_MESSAGE,
+);
+/**
+ * Query D1 untuk token anggota pertama di giliran ini: baca `account`,
+ * `findAccounts` Better Auth, dan `updateAccount` saat refresh.
+ */
+const MEMBER_TOKEN_DB_QUERIES = 3;
 const UPSTREAM = toolFailure(
   "upstream_error",
   "Google tidak bisa dihubungi. Coba lagi sebentar lagi.",
@@ -125,6 +138,20 @@ export function createGoogleTools(options: GoogleToolOptions) {
   /** Sisa panggilan untuk data setelah memperhitungkan token. */
   function remainingForData(userId: string): number {
     return budget.remainingGoogle() - (reservedTokens.has(userId) ? 0 : 1);
+  }
+
+  /**
+   * Pesan query D1 untuk akses data anggota (token pertama + 1 log akses),
+   * dipotong dari anggaran query D1 tool database. Data actor sendiri tidak
+   * dihitung karena tokennya sudah masuk overhead tetap giliran. Panggil
+   * SEBELUM `reserve`, karena `reserve` menandai token sudah dipesan.
+   */
+  function reserveMemberDb(owner: TokenOwner): boolean {
+    if (!owner.member) return true;
+    const tokenQueries = reservedTokens.has(owner.userId)
+      ? 0
+      : MEMBER_TOKEN_DB_QUERIES;
+    return budget.tryDb(tokenQueries + 1);
   }
 
   async function accessToken(owner: TokenOwner): Promise<string | ToolFailure> {
@@ -200,6 +227,7 @@ export function createGoogleTools(options: GoogleToolOptions) {
           if (!scope.ok) return scope;
           const owner = tokenOwner(scope.owner);
           if (!owner.ok) return owner;
+          if (!reserveMemberDb(owner)) return DB_BUDGET_EXHAUSTED;
 
           // Minimal 1 list + 1 metadata.
           const count = Math.min(input.max, remainingForData(owner.userId) - 1);
@@ -281,6 +309,7 @@ export function createGoogleTools(options: GoogleToolOptions) {
           if (!scope.ok) return scope;
           const owner = tokenOwner(scope.owner);
           if (!owner.ok) return owner;
+          if (!reserveMemberDb(owner)) return DB_BUDGET_EXHAUSTED;
 
           if (remainingForData(owner.userId) < 1 || !budget.tryReadEmail()) {
             return BUDGET_EXHAUSTED;
@@ -352,6 +381,7 @@ export function createGoogleTools(options: GoogleToolOptions) {
           if (!scope.ok) return scope;
           const owner = tokenOwner(scope.owner);
           if (!owner.ok) return owner;
+          if (!reserveMemberDb(owner)) return DB_BUDGET_EXHAUSTED;
 
           if (!reserve(1, owner.userId)) return BUDGET_EXHAUSTED;
           const token = await accessToken(owner);

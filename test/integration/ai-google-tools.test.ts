@@ -3,7 +3,10 @@ import { env } from "cloudflare:workers";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { z } from "zod";
-import { TurnBudget } from "../../worker/ai/budget";
+import {
+  DB_BUDGET_EXHAUSTED_MESSAGE,
+  TurnBudget,
+} from "../../worker/ai/budget";
 import { handleChat } from "../../worker/ai/chat";
 import {
   createGoogleTools,
@@ -435,6 +438,61 @@ describe("list_events", () => {
       "rizki.ardiansyah@berca.co.id",
     ]);
     expect(await googleAccessRows(actor.actor.personnelId)).toHaveLength(0);
+  });
+
+  it("akses kalender anggota memakai anggaran D1: token pertama 3 + log 1, panggilan kedua hanya log", async () => {
+    const { actor, virgo, tools, budget } = await setup("manager");
+    await seedGoogleAccount(actor.actor.userId);
+    await seedGoogleAccount(virgo.actor.userId);
+    mockGoogle();
+    const input = {
+      person_email: virgo.actor.email,
+      from: "2026-06-01",
+      to: "2026-06-30",
+    };
+
+    await tools.list_events.execute?.(input, execOptions);
+    expect(budget.dbUsed).toBe(4);
+    await tools.list_events.execute?.(input, execOptions);
+    expect(budget.dbUsed).toBe(5);
+  });
+
+  it("kalender sendiri tidak memakai anggaran D1", async () => {
+    const { actor, tools, budget } = await setup("staff");
+    await seedGoogleAccount(actor.actor.userId);
+    mockGoogle();
+
+    const result = (await tools.list_events.execute?.(
+      { from: "2026-06-01", to: "2026-06-30" },
+      execOptions,
+    )) as { ok: boolean };
+    expect(result.ok).toBe(true);
+    expect(budget.dbUsed).toBe(0);
+  });
+
+  it("anggaran D1 habis → budget_exhausted tanpa fetch dan tanpa log akses", async () => {
+    const { actor, virgo, ctx, team } = await setup("manager");
+    await seedGoogleAccount(actor.actor.userId);
+    await seedGoogleAccount(virgo.actor.userId);
+    const spy = mockGoogle();
+    const tools = createGoogleTools({
+      ctx,
+      env,
+      team,
+      budget: new TurnBudget({ dbQueries: 3 }),
+    });
+
+    const result = await tools.list_events.execute?.(
+      { person_email: virgo.actor.email, from: "2026-06-01", to: "2026-06-30" },
+      execOptions,
+    );
+    expect(result).toEqual({
+      ok: false,
+      code: "budget_exhausted",
+      message: DB_BUDGET_EXHAUSTED_MESSAGE,
+    });
+    expect(spy).not.toHaveBeenCalled();
+    expect(await googleAccessRows(virgo.actor.personnelId)).toHaveLength(0);
   });
 });
 

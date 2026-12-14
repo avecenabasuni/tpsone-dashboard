@@ -8,6 +8,8 @@
 // satu giliran sekitar 19 query (session, settings, batas harian, thread,
 // pesan, riwayat, tim, simpan hasil, dan token Google), jadi tool database
 // mendapat 20 query supaya total ≤ 40 (batas Free 50, satu `batch()` = 1).
+// Tool Google memotong anggaran yang sama saat membaca data anggota tim: 3
+// query untuk token pertama tiap anggota dan 1 per log akses.
 export const TURN_LIMITS = {
   googleCalls: 24,
   readEmail: 3,

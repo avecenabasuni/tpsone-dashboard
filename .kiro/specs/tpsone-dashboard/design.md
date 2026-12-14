@@ -772,7 +772,7 @@ Aturan eksekusi tool:
 | Panggilan Google (refresh token + list + get + events) | 24                   | Satu `search_email` maksimal 9 panggilan (list + 8 metadata)  |
 | `read_email`                                           | 3                    | Membatasi token dan CPU                                       |
 | Query D1                                               | target ≤ 40          | Batas Free 50 per invocation. Read tools memakai `db.batch()` |
-| Query D1 tool database                                 | 20                   | Overhead tetap giliran sekitar 19 query, jadi total ≤ 40      |
+| Query D1 tool database                                 | 20                   | Overhead tetap giliran sekitar 19 query, jadi total ≤ 40. Tool Google ikut memakai anggaran ini saat membaca data anggota tim: 3 query untuk token pertama tiap anggota (baca account, findAccounts, update refresh) dan 1 per log akses |
 
 Total subrequest terburuk sekitar 8 + 24 = 32, di bawah batas 50 pada Workers Free. Jika anggaran habis, tool mengembalikan `{ ok: false, code: "budget_exhausted" }` dan AI diminta menyimpulkan dari data yang sudah ada.
 
