@@ -825,7 +825,7 @@ Setiap tool database memesan jumlah query terburuknya sebelum berjalan (`search_
 Mailbox yang dibaca ditentukan `person_email` (keputusan user, 2026-12-14):
 
 - Kosong atau email actor: mailbox actor, query `<query> newer_than:<n>d`.
-- Email Anggota aktif Tenant terpilih (hanya manager, lewat `policy.ts`): mailbox anggota itu dengan token miliknya, query yang sama tanpa filter `from/to/cc`. Seluruh mailbox boleh dibaca, tanpa penyaringan email internal. `read_email` menerima `person_email` yang sama supaya `gmail_id` dibaca dari mailbox yang benar.
+- Email Anggota aktif Tenant terpilih ber-role `staff` dan bukan Admin_Global (hanya manager, lewat `policy.ts`; keputusan user 2026-12-14: manager lain dan Admin_Global ditolak dengan pesan "Manager hanya bisa membaca email dan kalender staff di tim yang dipilih."): mailbox anggota itu dengan token miliknya, query yang sama tanpa filter `from/to/cc`. Seluruh mailbox boleh dibaca, tanpa penyaringan email internal. `read_email` menerima `person_email` yang sama supaya `gmail_id` dibaca dari mailbox yang benar.
 - Staff: hanya kosong atau email sendiri.
 
 Batas keamanan sebenarnya adalah token yang dipakai. Token anggota hanya diambil setelah `scope.ts` meloloskan target. Token di-cache per `userId` per giliran, dan setiap token pertama yang diambil dihitung 1 panggilan Google.

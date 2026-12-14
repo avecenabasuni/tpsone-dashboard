@@ -212,7 +212,7 @@ Konvensi dokumen ini:
 6. IF Google membalas `invalid_grant` atau 401 setelah refresh THEN the system SHALL mengubah status menjadi "Perlu reconnect", dan pengguna itu mendapat Halaman_Hubungkan_Google (kriteria 13) di halaman mana pun.
 7. The system SHALL memanggil Google API hanya dari server, tidak pernah dari browser.
 8. WHILE actor ber-role `staff`, the system SHALL hanya mengakses mailbox dan kalender `primary` milik actor.
-9. WHILE actor ber-role `manager`, the system SHALL mengakses mailbox dan kalender `primary` milik actor, serta seluruh mailbox dan kalender `primary` Anggota aktif Tenant terpilih memakai token Google milik anggota tersebut (keputusan user 2026-12-14: seluruh mailbox, tanpa penyaringan email internal).
+9. WHILE actor ber-role `manager`, the system SHALL mengakses mailbox dan kalender `primary` milik actor, serta seluruh mailbox dan kalender `primary` Anggota aktif Tenant terpilih ber-role `staff` yang bukan Admin_Global (`is_admin` false) memakai token Google milik anggota tersebut (keputusan user 2026-12-14: seluruh mailbox, tanpa penyaringan email internal; manager lain dan Admin_Global tidak boleh ditargetkan).
 10. IF target email untuk filter mailbox atau kalender bukan personnel aktif yang terdaftar, atau di luar aturan role THEN the system SHALL menolak permintaan tanpa memanggil Google API.
 11. IF anggota yang ditargetkan manager belum menghubungkan Google atau statusnya "Perlu reconnect" THEN the system SHALL mengembalikan hasil tool yang menyebut nama anggota itu tanpa memanggil Google API, dan IF Google membalas 401 untuk token anggota THEN the system SHALL mengubah status anggota itu (bukan status manager) menjadi "Perlu reconnect".
 12. WHEN pengguna memilih "Tes koneksi" THEN the system SHALL menampilkan 5 email terbaru dan 5 event kalender terdekat dari akun pengguna tersebut.
@@ -254,7 +254,7 @@ Konvensi dokumen ini:
 6. The system SHALL menginstruksikan AI untuk mencocokkan data DB dengan email/kalender dan menyebutkan ketidaksinkronan (misalnya ada email POC tetapi project belum di stage POC).
 7. The system SHALL menjaga setiap giliran chat di bawah anggaran yang ditetapkan di `design.md` (Platform Limits), yaitu di bawah 50 subrequest dan 50 query D1.
 8. IF actor belum menghubungkan Google atau statusnya "Perlu reconnect" THEN the system SHALL mengembalikan hasil tool yang menjelaskan hal itu, dan AI menyarankan pengguna menghubungkan akun.
-9. WHEN manager mengisi `person_email` anggota tim di `search_email`, `read_email`, atau `list_events` THEN the system SHALL membaca mailbox atau kalender anggota itu sendiri (bukan memfilter mailbox manager).
+9. WHEN manager mengisi `person_email` staff anggota tim di `search_email`, `read_email`, atau `list_events` THEN the system SHALL membaca mailbox atau kalender anggota itu sendiri (bukan memfilter mailbox manager).
 
 ### Requirement 13: Update data lewat AI dengan konfirmasi
 
