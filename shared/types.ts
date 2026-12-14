@@ -287,8 +287,6 @@ export type PublicSettingsView = {
   stale_days: number;
   /** POC aktif dengan Aging POC di atas nilai ini ditandai terlalu lama. */
   poc_warn_days: number;
-  /** Kurs acuan rupiah per 1 USD, untuk tooltip konversi deal value. */
-  usd_idr_rate: number;
 };
 
 /** Semua settings. Bagian AI hanya dikirim ke admin (`GET /api/settings`). */
