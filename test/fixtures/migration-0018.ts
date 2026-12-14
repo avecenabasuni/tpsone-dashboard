@@ -523,6 +523,7 @@ type ExpectedKpi = {
   poc: number;
   bundle: number;
   pipeline_count: number;
+  pipeline_value_idr: number;
   pipeline_value_usd: number;
   win_rate: number | null;
 };
@@ -564,6 +565,7 @@ export const EXPECTED_ALL: ExpectedReport = {
     poc: 1,
     bundle: 1,
     pipeline_count: 2,
+    pipeline_value_idr: 0,
     pipeline_value_usd: 60_000,
     win_rate: 0.5,
   },
@@ -699,6 +701,7 @@ export const EXPECTED_OCT: ExpectedReport = {
     poc: 1,
     bundle: 1,
     pipeline_count: 2,
+    pipeline_value_idr: 0,
     pipeline_value_usd: 60_000,
     win_rate: null,
   },
@@ -709,6 +712,7 @@ export const EXPECTED_OCT: ExpectedReport = {
     poc: 1,
     bundle: 0,
     pipeline_count: 0,
+    pipeline_value_idr: 0,
     pipeline_value_usd: 0,
     win_rate: null,
   },
@@ -794,6 +798,7 @@ export const EXPECTED_NOV: ExpectedReport = {
     poc: 0,
     bundle: 0,
     pipeline_count: 0,
+    pipeline_value_idr: 0,
     pipeline_value_usd: 0,
     win_rate: 0.5,
   },
@@ -804,6 +809,7 @@ export const EXPECTED_NOV: ExpectedReport = {
     poc: -1,
     bundle: -1,
     pipeline_count: -2,
+    pipeline_value_idr: 0,
     pipeline_value_usd: -60_000,
     win_rate: null,
   },

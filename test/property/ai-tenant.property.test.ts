@@ -96,7 +96,7 @@ async function seedTenant(
       id: projectId,
       customerId,
       ownerId: owner,
-      dealValueUsd: project.dealValue,
+      dealValue: project.dealValue,
       currentStage: last,
       isClosed: project.close !== null,
       createdBy: owner,

@@ -240,7 +240,6 @@ describe("handleChat", () => {
       ai_daily_limit: 50,
       stale_days: 14,
       poc_warn_days: 30,
-      usd_idr_rate: 16_500,
     });
   });
 

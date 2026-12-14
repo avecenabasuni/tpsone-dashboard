@@ -95,6 +95,10 @@ async function indexNames(table: string): Promise<string[]> {
 const before0018 = () => env.TEST_MIGRATIONS.filter((m) => m.name < "0018_");
 const only0018 = () =>
   env.TEST_MIGRATIONS.filter((m) => m.name.startsWith("0018_"));
+const after0018 = () =>
+  env.TEST_MIGRATIONS.filter(
+    (m) => m.name > "0018_" && !m.name.startsWith("0018_"),
+  );
 
 let countsBefore: Record<string, number>;
 let adminBefore: { id: string; is_admin: number }[];
@@ -110,6 +114,7 @@ beforeEach(async () => {
       .all<{ id: string; is_admin: number }>()
   ).results;
   await applyD1Migrations(db(), only0018());
+  await applyD1Migrations(db(), after0018());
 });
 
 describe("migrasi 0018: data lama masuk ke Tenant_Pertama", () => {

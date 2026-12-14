@@ -20,7 +20,7 @@ const projectArb = fc.record({
   tenant: fc.nat({ max: 2 }),
   owner: fc.constantFrom(...PEOPLE),
   isClosed: fc.boolean(),
-  dealValueUsd: fc.integer({ min: 0, max: 1_000_000 }),
+  dealValue: fc.integer({ min: 0, max: 1_000_000 }),
   productCount: fc.integer({ min: 0, max: 3 }),
   created: fc.constantFrom(...DATES),
   stages: fc.uniqueArray(
@@ -42,7 +42,8 @@ function buildRows(tenants: TenantRef[], specs: ProjectSpec[]): ReportRows {
     customerName: `Customer ${i}`,
     isClosed: spec.isClosed,
     currentStage: spec.stages.at(-1)?.stage ?? null,
-    dealValueUsd: spec.dealValueUsd,
+    dealValue: spec.dealValue,
+    dealCurrency: "USD",
     pocStart: null,
     pocEnd: null,
     createdAt: Date.parse(`${spec.created}T09:00:00+07:00`),

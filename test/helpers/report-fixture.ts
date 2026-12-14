@@ -100,21 +100,29 @@ export async function buildFixture(): Promise<Fixture> {
   const [a = "", b = "", c = "", d = "", e = ""] = products;
 
   const p1 = await createProjectFor(staff, [a, b], {
-    deal_value_usd: 100_000_000,
+    deal_value: 100_000_000,
+    deal_currency: "USD",
   });
   await addStage(staff, p1, { stage: "presentation", date: "2026-05-05" });
   await addStage(staff, p1, { stage: "poc", date: "2026-05-20" });
 
-  const p2 = await createProjectFor(staff, [c], { deal_value_usd: 50_000_000 });
+  const p2 = await createProjectFor(staff, [c], {
+    deal_value: 50_000_000,
+    deal_currency: "USD",
+  });
   await addStage(staff, p2, { stage: "presentation", date: "2026-04-10" });
   await addStage(staff, p2, { stage: "close_won", date: "2026-05-31" });
 
-  const p3 = await createProjectFor(staff, [d], { deal_value_usd: 30_000_000 });
+  const p3 = await createProjectFor(staff, [d], {
+    deal_value: 30_000_000,
+    deal_currency: "USD",
+  });
   await addStage(staff, p3, { stage: "close_lost", date: "2026-06-01" });
   await postActivity(staff, "2026-05-15");
 
   const p4 = await createProjectFor(staff, [e], {
-    deal_value_usd: 20_000_000,
+    deal_value: 20_000_000,
+    deal_currency: "USD",
     poc_start: "2026-04-01",
   });
   await addStage(staff, p4, { stage: "poc", date: "2026-04-20" });
