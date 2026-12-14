@@ -164,3 +164,36 @@ describe("aggregateReport lintas Tenant", () => {
     );
   });
 });
+
+describe("pipeline value per mata uang", () => {
+  it("project open dijumlah terpisah untuk Rupiah dan USD, project closed tidak dihitung", () => {
+    const tenants = [{ id: "tnt_0", name: "Tim" }];
+    const base = {
+      tenant: 0,
+      owner: "psn_a",
+      productCount: 1,
+      created: "2026-10-12",
+      stages: [],
+    };
+    const rows = buildRows(tenants, [
+      { ...base, isClosed: false, dealValue: 1_000_000_000 },
+      { ...base, isClosed: false, dealValue: 50_000 },
+      { ...base, isClosed: true, dealValue: 70_000 },
+    ]);
+    const currencies = ["IDR", "USD", "USD"] as const;
+    const projects = rows.projects.map((project, i) => ({
+      ...project,
+      dealCurrency: currencies[i] ?? "USD",
+    }));
+
+    const report = aggregateReport(
+      { ...rows, projects },
+      "ALL",
+      options(tenants),
+    );
+
+    expect(report.kpi.pipeline_value_idr).toBe(1_000_000_000);
+    expect(report.kpi.pipeline_value_usd).toBe(50_000);
+    expect(report.kpi.pipeline_count).toBe(2);
+  });
+});

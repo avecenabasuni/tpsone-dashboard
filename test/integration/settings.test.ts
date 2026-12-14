@@ -106,6 +106,21 @@ describe("PATCH /api/settings", () => {
     );
   });
 
+  it("usd_idr_rate sudah dihapus: PATCH dibalas 400 dan GET admin tidak memuatnya", async () => {
+    const admin = await createTestActor({ role: "manager", isAdmin: true });
+
+    const response = await api("PATCH", "/settings", {
+      cookie: admin.cookie,
+      body: { usd_idr_rate: 17_000 },
+    });
+    expect(response.status).toBe(400);
+
+    const current = await readJson<Record<string, unknown>>(
+      await api("GET", "/settings", { cookie: admin.cookie }),
+    );
+    expect(current).not.toHaveProperty("usd_idr_rate");
+  });
+
   it("perubahan tercatat di audit_log dengan entity app_settings", async () => {
     const admin = await createTestActor({ role: "manager", isAdmin: true });
 

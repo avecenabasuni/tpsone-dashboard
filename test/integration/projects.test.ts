@@ -541,3 +541,126 @@ describe("GET /api/projects", () => {
     expect(response.status).toBe(200);
   });
 });
+
+describe("deal value Rupiah atau USD", () => {
+  it("POST tanpa deal_currency memakai IDR", async () => {
+    const { staff, veeam } = await staffWithProducts();
+    const customer = await createCustomer(staff, "Mata Uang Default");
+
+    const response = await createProject(staff, {
+      customer_id: customer.id,
+      product_ids: [veeam],
+    });
+
+    expect(response.status).toBe(201);
+    expect((await readJson<ProjectView>(response)).deal_currency).toBe("IDR");
+  });
+
+  it("deal value Rupiah disimpan apa adanya tanpa konversi", async () => {
+    const { staff, veeam } = await staffWithProducts();
+    const customer = await createCustomer(staff, "Mata Uang Rupiah");
+
+    const created = await readJson<ProjectView>(
+      await createProject(staff, {
+        customer_id: customer.id,
+        product_ids: [veeam],
+        deal_value: 1_250_000_000,
+        deal_currency: "IDR",
+      }),
+    );
+    const detail = await readJson<ProjectView>(
+      await api("GET", `/projects/${created.id}`, { cookie: staff.cookie }),
+    );
+
+    expect(detail.deal_value).toBe(1_250_000_000);
+    expect(detail.deal_currency).toBe("IDR");
+  });
+
+  it("mata uang selain IDR dan USD dibalas 400", async () => {
+    const { staff, veeam } = await staffWithProducts();
+    const customer = await createCustomer(staff, "Mata Uang Euro");
+
+    const response = await createProject(staff, {
+      customer_id: customer.id,
+      product_ids: [veeam],
+      deal_currency: "EUR",
+    });
+
+    expect(response.status).toBe(400);
+  });
+
+  it("PATCH hanya deal_currency mengubah mata uang tanpa mengubah nilai, dan tercatat di audit", async () => {
+    const { staff, veeam } = await staffWithProducts();
+    const customer = await createCustomer(staff, "Mata Uang Ganti");
+    const created = await readJson<ProjectView>(
+      await createProject(staff, {
+        customer_id: customer.id,
+        product_ids: [veeam],
+        deal_value: 75_000,
+      }),
+    );
+    expect(created.deal_currency).toBe("IDR");
+
+    const response = await api("PATCH", `/projects/${created.id}`, {
+      cookie: staff.cookie,
+      body: { deal_currency: "USD" },
+    });
+
+    expect(response.status).toBe(200);
+    const updated = await readJson<ProjectView>(response);
+    expect(updated.deal_currency).toBe("USD");
+    expect(updated.deal_value).toBe(75_000);
+    const update = (await auditRowsFor("project", created.id)).find(
+      (row) => row.action === "update",
+    );
+    expect(JSON.parse(update?.changesJson ?? "{}")).toEqual({
+      before: { deal_currency: "IDR" },
+      after: { deal_currency: "USD" },
+    });
+  });
+
+  it("sort deal value per mata uang: mata uang terpilih dulu, lalu mata uang lain, masing-masing nilai terbesar dulu", async () => {
+    const { staff, veeam } = await staffWithProducts();
+    const deals = [
+      { deal_value: 500_000_000, deal_currency: "IDR" },
+      { deal_value: 2_000_000_000, deal_currency: "IDR" },
+      { deal_value: 10_000, deal_currency: "USD" },
+      { deal_value: 90_000, deal_currency: "USD" },
+    ];
+    for (const [index, deal] of deals.entries()) {
+      const customer = await createCustomer(staff, `Sort Deal ${index}`);
+      const response = await createProject(staff, {
+        customer_id: customer.id,
+        product_ids: [veeam],
+        ...deal,
+      });
+      expect(response.status).toBe(201);
+    }
+
+    const values = async (sort: string) =>
+      (
+        await readJson<ProjectListResponse>(
+          await api(
+            "GET",
+            `/projects?tps=${staff.actor.personnelId}&q=Sort%20Deal&sort=${sort}`,
+            { cookie: staff.cookie },
+          ),
+        )
+      ).items.map((p) => p.deal_value);
+
+    expect(await values("deal_value_idr_desc")).toEqual([
+      2_000_000_000, 500_000_000, 90_000, 10_000,
+    ]);
+    expect(await values("deal_value_usd_desc")).toEqual([
+      90_000, 10_000, 2_000_000_000, 500_000_000,
+    ]);
+  });
+
+  it("sort deal_value_desc lama dibalas 400", async () => {
+    const staff = await createTestActor({ role: "staff" });
+    const response = await api("GET", "/projects?sort=deal_value_desc", {
+      cookie: staff.cookie,
+    });
+    expect(response.status).toBe(400);
+  });
+});
