@@ -52,7 +52,7 @@ const NOT_CONNECTED = toolFailure(
 );
 const RECONNECT = toolFailure(
   "google_reconnect_required",
-  "Koneksi Google kedaluwarsa. Sarankan pengguna menekan 'Hubungkan ulang' di banner atau di Profil Saya.",
+  "Koneksi Google kedaluwarsa. Sarankan pengguna memuat ulang halaman, lalu menghubungkan ulang Google Workspace.",
 );
 function memberNotConnected(name: string): ToolFailure {
   return toolFailure(
