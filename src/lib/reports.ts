@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { api } from "./api";
 import { unwrap } from "./api-error";
 import { queryKeys } from "./query-keys";
@@ -13,5 +13,8 @@ export function reportQueryOptions(month: string, tps?: string) {
           query: tps ? { month, tps } : { month },
         }),
       ),
+    // Ganti bulan: angka lama tetap tampil (diredupkan) sampai yang baru tiba,
+    // bukan kembali ke skeleton.
+    placeholderData: keepPreviousData,
   });
 }

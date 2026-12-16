@@ -5,17 +5,12 @@ import {
   redirect,
   useRouterState,
 } from "@tanstack/react-router";
-import {
-  Fragment,
-  lazy,
-  Suspense,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { lazy, Suspense, useState, useSyncExternalStore } from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { CommandPalette } from "@/components/command-palette";
 import { ConnectGooglePage } from "@/components/connect-google-page";
 import { NoTenantPage } from "@/components/no-tenant-page";
+import { RouteProgress } from "@/components/route-progress";
 import { Topbar } from "@/components/topbar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -85,6 +80,7 @@ function AuthedLayout() {
         <AppSidebar permissions={me.permissions} />
         {/* min-w-0: tanpa ini flex item ikut melebar selebar tabel lebar (Funnel),
             sehingga seluruh halaman ter-scroll, bukan hanya tabelnya. */}
+        <RouteProgress />
         <SidebarInset className="min-w-0">
           <Topbar
             me={me}
@@ -96,10 +92,11 @@ function AuthedLayout() {
           />
           <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-4 pb-12 md:px-8">
             {/* key: halaman dipasang ulang saat Pilihan_Tenant berubah, supaya
-                query key (yang diawali selectionKey) dihitung ulang. */}
-            <Fragment key={selection}>
+                query key (yang diawali selectionKey) dihitung ulang; pathname
+                ikut di key supaya fade motion-page berjalan tiap pindah halaman. */}
+            <div key={`${selection}:${pathname}`} className="motion-page">
               <Outlet />
-            </Fragment>
+            </div>
           </main>
         </SidebarInset>
         {chatMounted ? (

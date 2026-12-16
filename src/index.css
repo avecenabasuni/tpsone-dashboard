@@ -259,6 +259,133 @@
   }
 }
 
+/*
+ * Masuk saat di-scroll (hooks/use-reveal.ts): elemen tersembunyi sampai
+ * data-revealed terpasang. Animasi turunannya (grow, fade) ikut ditahan, jadi
+ * baru berjalan ketika terlihat.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .motion-reveal:not([data-revealed]) {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  .motion-reveal:not([data-revealed]) * {
+    animation-play-state: paused;
+  }
+  .motion-reveal[data-revealed] {
+    animation: enter-up 560ms var(--ease-enterprise) backwards;
+  }
+}
+
+/* Halaman berganti: fade singkat, hanya opacity (tidak membuat containing block baru). */
+@media (prefers-reduced-motion: no-preference) {
+  .motion-page {
+    animation: enter-fade 280ms var(--ease-enterprise) backwards;
+  }
+}
+
+/* Konten lama diredupkan selama data baru dimuat (mis. ganti bulan). */
+.motion-dim {
+  transition: opacity 240ms var(--ease-enterprise);
+}
+.motion-dim[aria-busy="true"] {
+  opacity: 0.55;
+}
+
+/* Skeleton: kilau tipis yang menyapu, menggantikan pulse. */
+.skeleton-shimmer {
+  background-color: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton-shimmer {
+    background-image: linear-gradient(
+      90deg,
+      transparent 0%,
+      color-mix(in oklch, var(--background) 55%, transparent) 50%,
+      transparent 100%
+    );
+    background-size: 200% 100%;
+    background-repeat: no-repeat;
+    animation: skeleton-shimmer 1.6s var(--ease-enterprise) infinite;
+  }
+}
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+/* Bar muat di tepi atas (components/route-progress.tsx). */
+.route-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 60;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 240ms var(--ease-enterprise);
+}
+.route-progress[data-active] {
+  opacity: 1;
+}
+.route-progress::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: var(--hero-via);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .route-progress::before {
+    width: 40%;
+    animation: route-progress-slide 1.1s var(--ease-enterprise) infinite;
+  }
+}
+@keyframes route-progress-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+/*
+ * Gelombang di panel login (components/login/hero-waves.tsx): satu-satunya
+ * animasi di halaman login. Lambat, linear, dan berhenti total bila pengguna
+ * memilih "kurangi gerakan".
+ */
+.login-wave-fill-1 {
+  fill: color-mix(in oklch, var(--hero-foreground) 6%, transparent);
+}
+.login-wave-fill-2 {
+  fill: color-mix(in oklch, var(--hero-foreground) 8%, transparent);
+}
+.login-wave-fill-3 {
+  fill: color-mix(in oklch, var(--hero-foreground) 11%, transparent);
+}
+.login-wave-line {
+  fill: none;
+  stroke: color-mix(in oklch, var(--hero-foreground) 22%, transparent);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+@keyframes login-wave-flow {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .login-wave {
+    animation: login-wave-flow var(--wave-duration, 30s) linear infinite;
+    will-change: transform;
+  }
+}
+
 /* Badge "Baru" di menu Changelog sidebar (app-sidebar.tsx). */
 .changelog-new-badge {
   background-image: linear-gradient(

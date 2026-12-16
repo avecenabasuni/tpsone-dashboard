@@ -10,6 +10,7 @@ import type {
 import { useQuery } from "@tanstack/react-query";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { ActivityTrendChart } from "@/components/activity-trend-chart";
+import { AnimatedNumber } from "@/components/animated-number";
 import { AttentionCard } from "@/components/attention-card";
 import { BreakdownChart } from "@/components/breakdown-chart";
 import { CertRecapChart } from "@/components/cert-recap-chart";
@@ -33,6 +34,7 @@ import {
 } from "@/components/ui/table";
 import { HeatScale } from "@/components/viz";
 import { useMultiTenant } from "@/hooks/use-multi-tenant";
+import { useReveal } from "@/hooks/use-reveal";
 import { heatStyle } from "@/lib/heat";
 import { BREAKDOWN_GROUPS, STAGE_HEADERS } from "@/lib/report-stages";
 import { reportQueryOptions } from "@/lib/reports";
@@ -110,44 +112,49 @@ function KpiCard({
 }
 
 function KpiGrid({ kpi, delta }: { kpi: ReportKpi; delta: ReportKpi | null }) {
-  const winRate = kpi.win_rate === null ? "–" : (kpi.win_rate * 100).toFixed(0);
+  const winRate =
+    kpi.win_rate === null ? (
+      "–"
+    ) : (
+      <AnimatedNumber value={Math.round(kpi.win_rate * 100)} />
+    );
   return (
     <div className="grid grid-cols-2 gap-4 md:grid-cols-4 xl:grid-cols-[repeat(5,minmax(0,1fr))_minmax(0,1.7fr)_minmax(0,1fr)]">
       <KpiCard
         index={0}
         label="Projects Handled"
-        value={kpi.projects_handled}
+        value={<AnimatedNumber value={kpi.projects_handled} />}
         unit="project"
         delta={delta?.projects_handled ?? null}
       />
       <KpiCard
         index={1}
         label="Close Won"
-        value={kpi.close_won}
+        value={<AnimatedNumber value={kpi.close_won} />}
         delta={delta?.close_won ?? null}
       />
       <KpiCard
         index={2}
         label="Close Lost"
-        value={kpi.close_lost}
+        value={<AnimatedNumber value={kpi.close_lost} />}
         delta={delta?.close_lost ?? null}
       />
       <KpiCard
         index={3}
         label="POC"
-        value={kpi.poc}
+        value={<AnimatedNumber value={kpi.poc} />}
         delta={delta?.poc ?? null}
       />
       <KpiCard
         index={4}
         label="Bundle"
-        value={kpi.bundle}
+        value={<AnimatedNumber value={kpi.bundle} />}
         delta={delta?.bundle ?? null}
       />
       <KpiCard
         index={5}
         label="Pipeline"
-        value={kpi.pipeline_count}
+        value={<AnimatedNumber value={kpi.pipeline_count} />}
         delta={delta?.pipeline_count ?? null}
         extra={
           <span className="flex min-w-0 flex-col text-muted-foreground text-xs tabular-nums leading-snug">
@@ -199,11 +206,13 @@ function FunnelCard({
         }
       />
       <CardContent className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        {view === "chart" ? (
-          <FunnelChart funnel={funnel} handled={handled} />
-        ) : (
-          <FunnelTable funnel={funnel} />
-        )}
+        <div key={view} className="motion-fade flex min-h-0 flex-1 flex-col">
+          {view === "chart" ? (
+            <FunnelChart funnel={funnel} handled={handled} />
+          ) : (
+            <FunnelTable funnel={funnel} />
+          )}
+        </div>
       </CardContent>
     </Card>
   );
@@ -387,8 +396,9 @@ function BreakdownCard({
   subtitle: string;
 }) {
   const [view, setView] = useState<BreakdownView>("chart");
+  const { revealed, revealProps } = useReveal<HTMLDivElement>();
   return (
-    <Card className="motion-enter min-w-0">
+    <Card className="motion-reveal min-w-0" {...revealProps}>
       <ReportCardHeader
         title="Breakdown per TPS"
         subtitle={subtitle}
@@ -401,9 +411,11 @@ function BreakdownCard({
           />
         }
       />
-      <CardContent>
+      <CardContent key={view} className="motion-fade">
         {view === "chart" ? (
-          <BreakdownChart rows={breakdown.rows} />
+          // Dipasang ulang saat terlihat, supaya animasi batang Recharts
+          // berjalan ketika kartu di-scroll ke layar.
+          <BreakdownChart key={String(revealed)} rows={breakdown.rows} />
         ) : (
           <BreakdownTable
             rows={breakdown.rows}
@@ -412,6 +424,35 @@ function BreakdownCard({
             showTotal={!scoped}
           />
         )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function ProductivityCard({
+  productivity,
+  scoped,
+}: {
+  productivity: ReportSummary["productivity"];
+  scoped: boolean;
+}) {
+  const { revealed, revealProps } = useReveal<HTMLDivElement>();
+  return (
+    <Card className="motion-reveal min-w-0" {...revealProps}>
+      <ReportCardHeader
+        title="Produktivitas"
+        subtitle={
+          scoped
+            ? "Aktivitas saya per minggu"
+            : "Aktivitas per minggu, total tim (atas) dan per TPS (bawah)"
+        }
+      />
+      <CardContent className="flex flex-col gap-4">
+        <ActivityTrendChart
+          key={String(revealed)}
+          productivity={productivity}
+        />
+        <ProductivityHeatmap productivity={productivity} />
       </CardContent>
     </Card>
   );
@@ -487,8 +528,9 @@ function CertRecapCard({
   scoped: boolean;
 }) {
   const [view, setView] = useState<ChartOrTable>("chart");
+  const { revealProps } = useReveal<HTMLDivElement>();
   return (
-    <Card className="motion-enter min-w-0">
+    <Card className="motion-reveal min-w-0" {...revealProps}>
       <ReportCardHeader
         title="Rekap training dan sertifikasi"
         actions={
@@ -500,7 +542,7 @@ function CertRecapCard({
           />
         }
       />
-      <CardContent>
+      <CardContent key={view} className="motion-fade">
         {view === "chart" ? (
           <CertRecapChart rows={recap.rows} total={recap.total} />
         ) : (
@@ -656,7 +698,10 @@ export function ReportView({
       ) : null}
 
       {report ? (
-        <>
+        <div
+          className="motion-dim flex flex-col gap-8"
+          aria-busy={query.isPlaceholderData}
+        >
           {isEmpty ? (
             <EmptyState
               title="Belum ada data di periode ini."
@@ -689,23 +734,13 @@ export function ReportView({
             }
           />
 
-          <Card className="motion-enter min-w-0">
-            <ReportCardHeader
-              title="Produktivitas"
-              subtitle={
-                scoped
-                  ? "Aktivitas saya per minggu"
-                  : "Aktivitas per minggu, total tim (atas) dan per TPS (bawah)"
-              }
-            />
-            <CardContent className="flex flex-col gap-4">
-              <ActivityTrendChart productivity={report.productivity} />
-              <ProductivityHeatmap productivity={report.productivity} />
-            </CardContent>
-          </Card>
+          <ProductivityCard
+            productivity={report.productivity}
+            scoped={scoped}
+          />
 
           <CertRecapCard recap={report.cert_recap} scoped={scoped} />
-        </>
+        </div>
       ) : null}
     </div>
   );
