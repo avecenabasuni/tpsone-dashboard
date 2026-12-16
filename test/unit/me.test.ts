@@ -90,6 +90,7 @@ describe("buildMe", () => {
           role: "member",
           manage_records: false,
           manage_products: false,
+          add_products: true,
           can_create: true,
         },
       ],

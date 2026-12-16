@@ -27,22 +27,49 @@ function putProducts(
 }
 
 describe("PUT /api/personnel/:id/products: hak akses (Requirement 2.8, 3.5)", () => {
-  it("staff non-admin ditolak 403, termasuk untuk produknya sendiri", async () => {
+  it("staff boleh mengatur produknya sendiri, tetapi ditolak 403 untuk orang lain", async () => {
     const staff = await createTestActor({ role: "staff" });
     const other = await createTestActor({ role: "staff" });
     const product = await insertProduct();
+    const extra = await insertProduct();
     await assignProducts(staff.actor.personnelId, [product]);
+    await assignProducts(other.actor.personnelId, [product]);
 
     const own = await putProducts(staff.cookie, staff.actor.personnelId, [
       product,
+      extra,
     ]);
-    expect(own.status).toBe(403);
-    expect((await readJson<ErrorBody>(own)).error.code).toBe("forbidden");
+    expect(own.status).toBe(200);
+    expect(await personnelProductIds(staff.actor.personnelId)).toEqual(
+      [extra, product].sort(),
+    );
 
+    const auditBefore = (await allAuditRows()).length;
     const toOther = await putProducts(staff.cookie, other.actor.personnelId, [
-      product,
+      extra,
     ]);
     expect(toOther.status).toBe(403);
+    expect((await readJson<ErrorBody>(toOther)).error.code).toBe("forbidden");
+    expect(await personnelProductIds(other.actor.personnelId)).toEqual([
+      product,
+    ]);
+    expect((await allAuditRows()).length).toBe(auditBefore);
+  });
+
+  it("staff tetap wajib memegang minimal 1 produk saat mengatur sendiri", async () => {
+    const staff = await createTestActor({ role: "staff" });
+    const product = await insertProduct();
+    await assignProducts(staff.actor.personnelId, [product]);
+
+    const response = await putProducts(
+      staff.cookie,
+      staff.actor.personnelId,
+      [],
+    );
+    expect(response.status).toBe(400);
+    expect(
+      (await readJson<ErrorBody>(response)).error.fields?.product_ids,
+    ).toBe(STAFF_MESSAGE);
   });
 
   it("manager boleh mengubah produk staff", async () => {

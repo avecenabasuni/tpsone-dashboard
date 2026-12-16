@@ -5,11 +5,11 @@ import { getDb, schema } from "../../worker/db/client";
 import { api, type ErrorBody, readJson } from "../helpers/api";
 import { createTestActor } from "../helpers/create-test-actor";
 import {
-  allAuditRows,
   assignProducts,
   auditRowsFor,
   insertProduct,
 } from "../helpers/seed-data";
+import { insertTenant } from "../helpers/tenant-fixtures";
 import { AUTH_WARMUP_TIMEOUT_MS, warmUpAuth } from "../helpers/warm-up-auth";
 
 beforeAll(warmUpAuth, AUTH_WARMUP_TIMEOUT_MS);
@@ -63,17 +63,19 @@ describe("GET /api/products", () => {
 });
 
 describe("POST /api/products", () => {
-  it("staff non-admin ditolak 403 dan tidak menulis apa pun", async () => {
+  it("staff Anggota tim boleh menambah produk ke katalog timnya", async () => {
     const staff = await createTestActor({ role: "staff" });
-    const auditBefore = (await allAuditRows()).length;
+    const name = `Produk Staff ${crypto.randomUUID().slice(0, 8)}`;
 
     const response = await api("POST", "/products", {
       cookie: staff.cookie,
-      body: { name: "Veeam" },
+      body: { name },
     });
 
-    expect(response.status).toBe(403);
-    expect((await allAuditRows()).length).toBe(auditBefore);
+    expect(response.status).toBe(201);
+    const created = await readJson<ProductView>(response);
+    expect(created.name).toBe(name);
+    expect(created.active).toBe(true);
   });
 
   it("manager membuat produk dengan warna default dan aktif", async () => {
@@ -468,5 +470,26 @@ describe("DELETE /api/products/:id", () => {
       cookie: manager.cookie,
     });
     expect(response.status).toBe(404);
+  });
+});
+
+describe("GET /api/products/suggestions", () => {
+  it("mengembalikan nama produk aktif lintas tim tanpa duplikat dan tanpa info tim", async () => {
+    const otherTenant = await insertTenant();
+    const tag = crypto.randomUUID().slice(0, 8);
+    await insertProduct({ name: `Saran ${tag}` });
+    await insertProduct({ name: `saran ${tag}`, tenantId: otherTenant });
+    await insertProduct({ name: `Nonaktif ${tag}`, active: false });
+    const staff = await createTestActor({ role: "staff" });
+
+    const response = await api("GET", "/products/suggestions", {
+      cookie: staff.cookie,
+    });
+
+    expect(response.status).toBe(200);
+    const items = await readJson<{ name: string; color: string }[]>(response);
+    const ours = items.filter((item) => item.name.toLowerCase().includes(tag));
+    expect(ours).toEqual([{ name: `Saran ${tag}`, color: expect.any(String) }]);
+    expect(Object.keys(items[0] ?? {}).sort()).toEqual(["color", "name"]);
   });
 });

@@ -153,6 +153,10 @@ const REGISTRY: Record<
         except:
           "Cek pemakaian global (penugasan, project, sertifikasi; Req 6.7), hanya dipanggil sesudah produk dimuat lewat scope.",
       },
+      listProductNameSuggestions: {
+        except:
+          "Sengaja lintas tim: hanya nama dan warna produk aktif (tanpa id, tim, atau penugasan) untuk menyamakan ejaan produk antar divisi TPS dan PS.",
+      },
     },
   },
   "services/personnel.ts": {

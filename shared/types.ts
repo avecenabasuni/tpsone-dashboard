@@ -144,6 +144,8 @@ export type TenantAccessView = TenantRef & {
   manage_records: boolean;
   /** `canManageProducts`: kelola produk dan penugasan produk Tenant itu. */
   manage_products: boolean;
+  /** `canAddProduct`: tambah produk baru ke katalog Tenant itu. */
+  add_products: boolean;
   /** `canCreateInTenant`: tambah data di Tenant itu. */
   can_create: boolean;
 };

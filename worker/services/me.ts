@@ -11,6 +11,7 @@ import type {
   TenantScope,
 } from "../../shared/types";
 import {
+  canAddProduct,
   canCreateInTenant,
   canManageActivityTypes,
   canManageDivisions,
@@ -38,6 +39,7 @@ export function buildMe(
       role,
       manage_records: canManageTenantRecords(actor, role),
       manage_products: canManageProducts(actor, role),
+      add_products: canAddProduct(actor, role),
       can_create: canCreateInTenant(actor, role),
     };
   });

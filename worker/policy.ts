@@ -75,6 +75,30 @@ export function canManageProducts(actor: Actor, role: TenantRole): boolean {
 }
 
 /**
+ * Tambah produk baru ke katalog Tenant: setiap Anggota aktif Tenant itu (TPS
+ * dan PS menambah sendiri produk yang mereka pegang) atau pengelola produk.
+ * Ubah, nonaktifkan, dan hapus produk tetap lewat `canManageProducts`.
+ */
+export function canAddProduct(actor: Actor, role: TenantRole): boolean {
+  return canManageProducts(actor, role) || role !== "none";
+}
+
+/**
+ * Atur produk yang dipegang `personnelId` di Tenant itu: pengelola produk,
+ * atau Anggota aktif untuk dirinya sendiri.
+ */
+export function canSetProductsOf(
+  actor: Actor,
+  role: TenantRole,
+  personnelId: string,
+): boolean {
+  return (
+    canManageProducts(actor, role) ||
+    (role !== "none" && personnelId === actor.personnelId)
+  );
+}
+
+/**
  * Actor bekerja lintas departemen walaupun bukan Anggota Tenant itu:
  * Admin_Global dan GM (Tenant_Akses keduanya semua Tenant aktif).
  */

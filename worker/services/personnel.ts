@@ -35,7 +35,7 @@ import { type Db, schema } from "../db/client";
 import { isUniqueConstraintError } from "../db/errors";
 import type { NewPersonnel, Personnel } from "../db/schema";
 import { AppError } from "../errors";
-import { canManageProducts, canManageUsers } from "../policy";
+import { canManageUsers, canSetProductsOf } from "../policy";
 import { auditStatement, guardedAuditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
 import { assertValidOrgPosition } from "./org-structure";
@@ -678,12 +678,19 @@ export async function updatePersonnel(
   return loadView(ctx, id);
 }
 
-/** Izin kelola penugasan produk dicek terhadap peran actor di Tenant penugasan. */
-function assertCanManageProducts(ctx: ServiceCtx, tenantId: string): void {
-  if (!canManageProducts(ctx.actor, roleIn(ctx, tenantId))) {
+/**
+ * Izin kelola penugasan produk dicek terhadap peran actor di Tenant penugasan:
+ * manager/admin untuk siapa saja, Anggota aktif untuk dirinya sendiri.
+ */
+function assertCanSetProducts(
+  ctx: ServiceCtx,
+  tenantId: string,
+  personnelId: string,
+): void {
+  if (!canSetProductsOf(ctx.actor, roleIn(ctx, tenantId), personnelId)) {
     throw new AppError(
       "forbidden",
-      "Hanya manager atau admin yang dapat mengubah penugasan produk.",
+      "Hanya manager atau admin yang dapat mengubah produk orang lain.",
     );
   }
 }
@@ -758,7 +765,7 @@ export async function setPersonnelProducts(
     assertTenantSelected(ctx, input.tenant_id, TENANT_NOT_FOUND);
   }
   const tenantId = resolveWriteTenant(ctx, input.tenant_id);
-  assertCanManageProducts(ctx, tenantId);
+  assertCanSetProducts(ctx, tenantId, id);
   const current = await ctx.db.query.personnel.findFirst({
     where: eq(personnel.id, id),
   });

@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { GoogleConnectionCard } from "@/components/google-connection-card";
+import { MyProductsCard } from "@/components/my-products-card";
 import { PageHeader } from "@/components/page-header";
 import { ProductBadge } from "@/components/product-badge";
 import { QueryError } from "@/components/query-error";
@@ -29,7 +30,10 @@ export const Route = createFileRoute("/_authed/profile")({
   component: ProfilePage,
 });
 
-/** Profil Saya: read-only. Perubahan profil dan produk dilakukan admin/manager. */
+/**
+ * Profil Saya. Data profil diubah admin/manager; produk yang dipegang diatur
+ * sendiri di kartu "Produk yang saya pegang".
+ */
 function ProfilePage() {
   const { me } = Route.useRouteContext();
   const { error: connectError } = Route.useSearch();
@@ -51,7 +55,7 @@ function ProfilePage() {
       <PageHeader
         eyebrow="Akun"
         title="Profil Saya"
-        description="Profil dan produk diatur oleh admin dan manager."
+        description="Data profil diatur admin dan manager. Produk yang Anda pegang bisa diatur sendiri."
       />
       {isPending ? (
         <Skeleton className="h-56 max-w-xl" />
@@ -94,6 +98,7 @@ function ProfilePage() {
           </CardContent>
         </Card>
       )}
+      {profile ? <MyProductsCard me={me} profile={profile} /> : null}
       <GoogleConnectionCard />
     </div>
   );

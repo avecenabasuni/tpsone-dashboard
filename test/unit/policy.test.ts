@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Role } from "../../shared/org";
 import type { Actor, OrgScope, TenantRole } from "../../shared/types";
 import {
+  canAddProduct,
   canAssignOwner,
   canCreateInTenant,
   canEditActivity,
@@ -15,6 +16,7 @@ import {
   canManageUsers,
   canReadCalendarOf,
   canRenameOrMergeMaster,
+  canSetProductsOf,
 } from "../../worker/policy";
 
 function makeActor(role: Role, personnelId = "psn_self"): Actor {
@@ -207,5 +209,30 @@ describe("kalender dan mailbox", () => {
         activeInSelection: false,
       }),
     ).toBe(false);
+  });
+});
+
+describe("produk self-service", () => {
+  it("setiap Anggota boleh menambah produk; bukan Anggota hanya jika pengelola", () => {
+    for (const role of ["staff", "spv", "manager", "gm"] as const) {
+      expect(canAddProduct(makeActor(role), member)).toBe(true);
+    }
+    expect(canAddProduct(makeActor("staff"), "none")).toBe(false);
+    expect(canAddProduct(makeActor("gm"), "none")).toBe(false);
+    expect(canAddProduct(makeActor("admin"), "none")).toBe(true);
+  });
+
+  it("Anggota mengatur produknya sendiri; produk orang lain hanya pengelola", () => {
+    const staff = makeActor("staff", "psn_self");
+    expect(canSetProductsOf(staff, member, "psn_self")).toBe(true);
+    expect(canSetProductsOf(staff, member, "psn_other")).toBe(false);
+    expect(canSetProductsOf(staff, "none", "psn_self")).toBe(false);
+    expect(canSetProductsOf(makeActor("spv"), member, "psn_other")).toBe(false);
+    expect(canSetProductsOf(makeActor("manager"), member, "psn_other")).toBe(
+      true,
+    );
+    expect(canSetProductsOf(makeActor("admin"), "none", "psn_other")).toBe(
+      true,
+    );
   });
 });
