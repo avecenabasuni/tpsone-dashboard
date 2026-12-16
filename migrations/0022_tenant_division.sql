@@ -1,0 +1,1 @@
+ALTER TABLE `tenants` ADD `division` text DEFAULT 'tps' NOT NULL;

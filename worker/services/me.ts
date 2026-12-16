@@ -36,6 +36,7 @@ export function buildMe(
     return {
       id: tenant.id,
       name: tenant.name,
+      division: scope.divisions?.[tenant.id] ?? "tps",
       role,
       manage_records: canManageTenantRecords(actor, role),
       manage_products: canManageProducts(actor, role),

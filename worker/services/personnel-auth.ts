@@ -3,6 +3,7 @@
 // Berjalan sebelum ada actor, jadi tidak memakai `ServiceCtx`.
 import { and, eq, inArray } from "drizzle-orm";
 import type { OrgNode } from "../../shared/org";
+import type { TenantDivision } from "../../shared/tenant";
 import { type Db, schema } from "../db/client";
 import type { Personnel } from "../db/schema";
 
@@ -37,7 +38,7 @@ export type SessionData = {
   /** Keanggotaan aktif di Tenant aktif. */
   memberships: { tenantId: string; isTenantAdmin: boolean }[];
   /** Semua Tenant aktif. Hanya dipakai jika actor Admin_Global. */
-  activeTenants: { id: string; name: string }[];
+  activeTenants: { id: string; name: string; division: TenantDivision }[];
   /** Pilihan_Tenant tersimpan (belum dibersihkan). */
   storedSelection: string[];
   /** Semua personnel (aktif dan nonaktif) untuk menghitung jangkauan organisasi. */
@@ -77,7 +78,11 @@ export async function loadSessionData(
           ),
         ),
       db
-        .select({ id: tenants.id, name: tenants.name })
+        .select({
+          id: tenants.id,
+          name: tenants.name,
+          division: tenants.division,
+        })
         .from(tenants)
         .where(eq(tenants.status, "active")),
       db

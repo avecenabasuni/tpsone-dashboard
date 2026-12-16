@@ -26,6 +26,7 @@ import {
 } from "../../shared/schemas/certification";
 import { DEAL_CURRENCIES, POC_RESULTS } from "../../shared/schemas/project";
 import { STAGE_KEYS } from "../../shared/stages";
+import { TENANT_DIVISIONS } from "../../shared/tenant";
 import { user } from "./auth-schema";
 
 /**
@@ -75,6 +76,10 @@ export const tenants = sqliteTable(
   {
     id: text("id").primaryKey(),
     name: text("name").notNull(),
+    /** Divisi tim (TPS atau PS), untuk pengelompokan di laporan. */
+    division: text("division", { enum: TENANT_DIVISIONS })
+      .notNull()
+      .default("tps"),
     status: text("status", { enum: ["active", "archived"] })
       .notNull()
       .default("active"),

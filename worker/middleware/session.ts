@@ -66,7 +66,10 @@ function buildTenantScope(
     }
     throw new AppError("forbidden", TENANT_FORBIDDEN_MESSAGE);
   }
-  return { access, selected: result.selected, memberships };
+  const divisions = Object.fromEntries(
+    data.activeTenants.map((t) => [t.id, t.division]),
+  );
+  return { access, selected: result.selected, memberships, divisions };
 }
 
 /**

@@ -54,6 +54,7 @@ describe("POST /api/tenants", () => {
     const created = await readJson<TenantView>(response);
     expect(created).toMatchObject({
       name,
+      division: "tps",
       status: "active",
       archived_at: null,
       active_member_count: 0,
@@ -73,7 +74,7 @@ describe("POST /api/tenants", () => {
       source: "manual",
     });
     expect(JSON.parse(audit[0]?.changesJson ?? "{}")).toEqual({
-      after: { name, status: "active" },
+      after: { name, division: "tps", status: "active" },
     });
   });
 
@@ -381,5 +382,75 @@ describe("POST /api/tenants/:id/archive", () => {
 
     const data = await api("GET", "/projects", { cookie: side.staff1.cookie });
     expect(data.status).toBe(403);
+  });
+});
+
+describe("divisi tim (TPS/PS)", () => {
+  it("membuat tim PS, mengubah divisinya, dan mengaudit hanya field yang berubah", async () => {
+    const admin = await createAdmin();
+    const name = uniqueName("PS");
+    const response = await api("POST", "/tenants", {
+      cookie: admin.cookie,
+      body: { name, division: "ps" },
+    });
+    expect(response.status).toBe(201);
+    const created = await readJson<TenantView>(response);
+    expect(created.division).toBe("ps");
+
+    const patched = await api("PATCH", `/tenants/${created.id}`, {
+      cookie: admin.cookie,
+      body: { name, division: "tps" },
+    });
+    expect(patched.status).toBe(200);
+    expect((await readJson<TenantView>(patched)).division).toBe("tps");
+
+    const updates = (await auditOf(created.id)).filter(
+      (row) => row.action === "update",
+    );
+    expect(updates).toHaveLength(1);
+    expect(JSON.parse(updates[0]?.changesJson ?? "{}")).toEqual({
+      before: { division: "ps" },
+      after: { division: "tps" },
+    });
+  });
+
+  it("PATCH tanpa division mempertahankan divisi lama", async () => {
+    const admin = await createAdmin();
+    const created = await readJson<TenantView>(
+      await api("POST", "/tenants", {
+        cookie: admin.cookie,
+        body: { name: uniqueName("PS"), division: "ps" },
+      }),
+    );
+    const renamed = await api("PATCH", `/tenants/${created.id}`, {
+      cookie: admin.cookie,
+      body: { name: uniqueName("PS Baru") },
+    });
+    expect((await readJson<TenantView>(renamed)).division).toBe("ps");
+  });
+
+  it("menolak divisi selain tps/ps dengan 400", async () => {
+    const admin = await createAdmin();
+    const response = await api("POST", "/tenants", {
+      cookie: admin.cookie,
+      body: { name: uniqueName(), division: "sales" },
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it("GET /api/me mengirim divisi tiap tim di Tenant_Akses", async () => {
+    const admin = await createAdmin();
+    const created = await readJson<TenantView>(
+      await api("POST", "/tenants", {
+        cookie: admin.cookie,
+        body: { name: uniqueName("PS"), division: "ps" },
+      }),
+    );
+    const me = await readJson<MeResponse>(
+      await api("GET", "/me", { cookie: admin.cookie }),
+    );
+    expect(
+      me.tenants.access.find((tenant) => tenant.id === created.id)?.division,
+    ).toBe("ps");
   });
 });

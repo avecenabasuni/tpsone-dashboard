@@ -8,7 +8,12 @@ import type {
   ReportTenantBreakdownRow,
 } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
-import { type CSSProperties, type ReactNode, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { ActivityTrendChart } from "@/components/activity-trend-chart";
 import { AnimatedNumber } from "@/components/animated-number";
 import { AttentionCard } from "@/components/attention-card";
@@ -20,7 +25,7 @@ import { MonthPicker } from "@/components/month-picker";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
 import { ReportCardHeader, ViewToggle } from "@/components/report-card-header";
-import { TenantKpiTable } from "@/components/tenant-kpi-table";
+import { TeamComparison } from "@/components/team-comparison";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -36,8 +41,11 @@ import { HeatScale } from "@/components/viz";
 import { useMultiTenant } from "@/hooks/use-multi-tenant";
 import { useReveal } from "@/hooks/use-reveal";
 import { heatStyle } from "@/lib/heat";
+import { meQueryOptions } from "@/lib/me";
 import { BREAKDOWN_GROUPS, STAGE_HEADERS } from "@/lib/report-stages";
 import { reportQueryOptions } from "@/lib/reports";
+import { teamScope, teamScopeLabel } from "@/lib/team-scope";
+import { getSelected, subscribeSelection } from "@/lib/tenant-selection";
 import { cn } from "@/lib/utils";
 import { weekLabel } from "@/lib/week-label";
 
@@ -660,6 +668,17 @@ export function ReportView({
   const multiTenant = useMultiTenant();
   const query = useQuery(reportQueryOptions(month, tps));
   const report = query.data;
+  const access = useQuery(meQueryOptions).data?.tenants.access ?? [];
+  const selected = useSyncExternalStore(
+    subscribeSelection,
+    getSelected,
+    getSelected,
+  );
+  // Lingkup tim di eyebrow, hanya bila actor bisa memilih lebih dari satu tim.
+  const eyebrow =
+    access.length > 1
+      ? `Laporan · ${teamScopeLabel(teamScope(access, selected))}`
+      : "Laporan";
 
   const isEmpty =
     report !== undefined &&
@@ -673,7 +692,7 @@ export function ReportView({
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <PageHeader eyebrow="Laporan" title={title} description={description} />
+        <PageHeader eyebrow={eyebrow} title={title} description={description} />
         <MonthPicker
           value={month}
           onChange={onMonthChange}
@@ -712,7 +731,7 @@ export function ReportView({
           <KpiGrid kpi={report.kpi} delta={report.kpi_delta} />
 
           {multiTenant && report.by_tenant ? (
-            <TenantKpiTable rows={report.by_tenant} />
+            <TeamComparison rows={report.by_tenant} />
           ) : null}
 
           <div className="grid gap-6 lg:grid-cols-2">

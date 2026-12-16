@@ -3,11 +3,11 @@
 import { Hono } from "hono";
 import { idParamSchema } from "../../shared/schemas/common";
 import {
+  tenantBodySchema,
   tenantDeleteBodySchema,
   tenantMemberAddSchema,
   tenantMemberParamSchema,
   tenantMemberUpdateSchema,
-  tenantNameBodySchema,
 } from "../../shared/schemas/tenant";
 import type { AppEnv } from "../app-env";
 import { validate } from "../middleware/validate";
@@ -33,7 +33,7 @@ export const tenantRoutes = new Hono<AppEnv>()
     const items = await listTenants(createServiceCtx(c));
     return c.json(items);
   })
-  .post("/", validate("json", tenantNameBodySchema), async (c) => {
+  .post("/", validate("json", tenantBodySchema), async (c) => {
     const created = await createTenant(
       createServiceCtx(c),
       c.req.valid("json"),
@@ -43,7 +43,7 @@ export const tenantRoutes = new Hono<AppEnv>()
   .patch(
     "/:id",
     validate("param", idParamSchema),
-    validate("json", tenantNameBodySchema),
+    validate("json", tenantBodySchema),
     async (c) => {
       const { id } = c.req.valid("param");
       const updated = await renameTenant(

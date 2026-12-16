@@ -34,7 +34,7 @@ function ManagementPage() {
   return (
     <ReportView
       title="Management View"
-      description="Ringkasan funnel, aktivitas, dan sertifikasi seluruh TPS."
+      description="Ringkasan funnel, aktivitas, dan sertifikasi tim yang dipilih."
       month={month}
       onMonthChange={(month) => {
         // Dicatat sebelum navigasi: `beforeLoad` membaca catatan ini saat URL
