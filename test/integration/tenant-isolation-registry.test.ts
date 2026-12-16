@@ -239,6 +239,9 @@ const REGISTRY: Record<
         except:
           "Fungsi murni tanpa DB; datanya sudah difilter reportSummary yang diuji di reports.ts.",
       },
+      trendMonths: {
+        except: "Fungsi murni penghitung label bulan; tidak membaca data.",
+      },
     },
   },
   "services/recent-changes.ts": {

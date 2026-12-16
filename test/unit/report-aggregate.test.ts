@@ -9,6 +9,7 @@ import {
   type ReportOptions,
   type ReportProjectRow,
   type ReportRows,
+  trendMonths,
 } from "../../worker/services/report-aggregate";
 
 const TODAY = "2026-11-15";
@@ -195,5 +196,48 @@ describe("pipeline value per mata uang", () => {
     expect(report.kpi.pipeline_value_idr).toBe(1_000_000_000);
     expect(report.kpi.pipeline_value_usd).toBe(50_000);
     expect(report.kpi.pipeline_count).toBe(2);
+  });
+});
+
+function trendFixture() {
+  const tenants: TenantRef[] = [{ id: "tnt_a", name: "A" }];
+  const rows = buildRows(tenants, [
+    {
+      tenant: 0,
+      owner: "psn_a",
+      isClosed: true,
+      dealValue: 100,
+      productCount: 1,
+      created: "2026-01-10",
+      stages: [
+        { stage: "presentation", date: "2026-01-10" },
+        { stage: "close_won", date: "2026-03-02" },
+      ],
+    },
+  ]);
+  return { rows, tenants };
+}
+
+describe("trend", () => {
+  it("trendMonths melintasi pergantian tahun", () => {
+    expect(trendMonths("2026-02", 3)).toEqual([
+      "2025-12",
+      "2026-01",
+      "2026-02",
+    ]);
+  });
+
+  it("enam bulan berakhir di bulan terpilih, bulan terakhir sama dengan kpi", () => {
+    const { rows, tenants } = trendFixture();
+    const report = aggregateReport(rows, "2026-03", options(tenants));
+    expect(report.trend.map((point) => point.month)).toEqual([
+      "2025-10",
+      "2025-11",
+      "2025-12",
+      "2026-01",
+      "2026-02",
+      "2026-03",
+    ]);
+    expect(report.trend.at(-1)?.kpi).toEqual(report.kpi);
   });
 });

@@ -656,12 +656,15 @@ export function ReportView({
   month,
   tps,
   onMonthChange,
+  embedded = false,
 }: {
   title: string;
   description: string;
   month: string;
   tps?: string;
   onMonthChange: (month: string) => void;
+  /** Di dalam halaman Dashboard (tab Laporan lengkap): judul dan bulan dari halaman induk. */
+  embedded?: boolean;
 }) {
   // Dashboard Saya (tps terisi) vs Management View.
   const scoped = tps !== undefined;
@@ -691,14 +694,20 @@ export function ReportView({
 
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <PageHeader eyebrow={eyebrow} title={title} description={description} />
-        <MonthPicker
-          value={month}
-          onChange={onMonthChange}
-          className="w-full sm:w-auto"
-        />
-      </div>
+      {embedded ? null : (
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <PageHeader
+            eyebrow={eyebrow}
+            title={title}
+            description={description}
+          />
+          <MonthPicker
+            value={month}
+            onChange={onMonthChange}
+            className="w-full sm:w-auto"
+          />
+        </div>
+      )}
 
       {query.isError ? (
         <QueryError error={query.error} onRetry={() => void query.refetch()} />

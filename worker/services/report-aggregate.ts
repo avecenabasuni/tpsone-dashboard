@@ -126,6 +126,8 @@ type OwnerMeasure = {
 };
 
 const WEEKS_FOR_ALL = 12;
+/** Jumlah bulan di `trend` (termasuk bulan terpilih). */
+export const TREND_MONTHS = 6;
 
 /** Kunci pasangan (Tenant, personnel). */
 function pairKey(tenantId: string, personnelId: string): string {
@@ -164,6 +166,18 @@ function previousMonth(month: string): string {
   const [year = 0, monthNumber = 1] = month.split("-").map(Number);
   const prev = new Date(Date.UTC(year, monthNumber - 2, 1));
   return `${prev.getUTCFullYear()}-${pad(prev.getUTCMonth() + 1)}`;
+}
+
+/**
+ * `count` bulan `YYYY-MM` berurutan naik yang berakhir di `last`.
+ * Contoh: trendMonths("2026-02", 3) = ["2025-12", "2026-01", "2026-02"].
+ */
+export function trendMonths(last: string, count: number): string[] {
+  const months = [last];
+  while (months.length < count) {
+    months.unshift(previousMonth(months[0] ?? last));
+  }
+  return months;
 }
 
 function inPeriod(date: IsoDate, period: Period): boolean {
@@ -540,10 +554,18 @@ export function aggregateReport(
     previous = measure(parsePeriod(previousLabel));
   }
 
+  // Tren berakhir di bulan terpilih, atau bulan berjalan untuk "Semua".
+  const trendEnd = period.start === null ? today.slice(0, 7) : month;
+  const trend = trendMonths(trendEnd, TREND_MONTHS).map((label) => ({
+    month: label,
+    kpi: measure(parsePeriod(label)).kpi,
+  }));
+
   return {
     month: period.label,
     previous_month: previousLabel,
     kpi: current.kpi,
+    trend,
     kpi_delta: previous ? diffKpi(current.kpi, previous.kpi) : null,
     funnel: STAGES.map((stage) => ({
       stage: stage.key,

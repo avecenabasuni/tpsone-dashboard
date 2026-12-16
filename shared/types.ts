@@ -523,6 +523,12 @@ export type ReportSummary = {
   kpi: ReportKpi;
   /** Nilai bulan terpilih dikurangi bulan sebelumnya. Null jika `month` ALL. */
   kpi_delta: ReportKpi | null;
+  /**
+   * KPI 6 bulan berurutan naik yang berakhir di bulan terpilih (bulan berjalan
+   * jika `month` ALL), dengan definisi metrik yang sama. Pipeline memakai
+   * status project saat ini, jadi angka Pipeline bulan lalu adalah perkiraan.
+   */
+  trend: { month: string; kpi: ReportKpi }[];
   funnel: { stage: StageKey; label: string; count: number }[];
   /**
    * KPI per Tenant, hanya saat Pilihan_Tenant > 1 (urut nama Tenant). KPI
