@@ -1,6 +1,6 @@
-# Catatan untuk Tim IT Berca: TPS One Dashboard
+# Catatan untuk Tim IT Berca: RADAR (Report & Daily Activity Record)
 
-Dokumen ini menjelaskan bagaimana TPS One Dashboard mengakses Google Workspace berca.co.id, apa yang perlu dicek oleh tim IT sekarang, dan apa yang direkomendasikan untuk tahap berikutnya.
+Dokumen ini menjelaskan bagaimana RADAR (sebelumnya TPS One Dashboard) mengakses Google Workspace berca.co.id, apa yang perlu dicek oleh tim IT sekarang, dan apa yang direkomendasikan untuk tahap berikutnya.
 
 ## Ringkasan aplikasi
 

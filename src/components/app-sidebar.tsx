@@ -1,3 +1,4 @@
+import { APP_NAME } from "@shared/brand";
 import { changelogBadgeVisible } from "@shared/changelog";
 import { todayJakarta } from "@shared/dates";
 import type { Permissions } from "@shared/types";
@@ -5,6 +6,7 @@ import { APP_VERSION } from "@shared/version";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { MessageSquarePlus, Sparkle } from "lucide-react";
 import { useEffect, useState } from "react";
+import { BrandMark } from "@/components/brand-mark";
 import { SuggestionDialog } from "@/components/suggestion-dialog";
 import {
   Sidebar,
@@ -56,12 +58,10 @@ export function AppSidebar({ permissions }: { permissions: Permissions }) {
                 className="hover:bg-transparent group-data-[collapsible=icon]:size-12!"
               >
                 <Link to="/">
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-[11px] text-primary-foreground tracking-wide">
-                    TPS
-                  </div>
+                  <BrandMark />
                   <div className="flex flex-col leading-tight group-data-[collapsible=icon]:hidden">
                     <span className="font-semibold text-base text-foreground tracking-tight">
-                      TPS One
+                      {APP_NAME}
                     </span>
                     <span className="text-muted-foreground text-xs">Berca</span>
                   </div>

@@ -2,7 +2,9 @@
 inclusion: always
 ---
 
-# Product: TPS One Dashboard
+# Product: RADAR (Report & Daily Activity Record)
+
+Nama tampil produk adalah **RADAR** (konstanta `shared/brand.ts`); sebelumnya "TPS One Dashboard". Identifier infra (Worker `tpsone-dashboard`, D1 `tpsone-db`, domain, project Google Cloud) tetap memakai `tpsone`.
 
 ## Tujuan
 

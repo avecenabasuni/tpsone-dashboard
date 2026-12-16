@@ -34,7 +34,7 @@ function ChangelogPage() {
       <PageHeader
         eyebrow="Pembaruan"
         title="Changelog"
-        description="Perubahan di setiap versi TPS One."
+        description="Perubahan di setiap versi RADAR."
       />
       {CHANGELOG.map((entry) => {
         const applied = [
