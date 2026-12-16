@@ -47,7 +47,7 @@ export function buildSystemPrompt(input: {
   /** Tenant_Akses dan Pilihan_Tenant giliran ini (`ctx.tenants`). */
   tenants: TenantScope;
 }): string {
-  return `Kamu adalah asisten untuk dashboard TPS One milik tim Technical Product Specialist (TPS) Berca. Kamu membantu menjawab pertanyaan tentang funnel project, aktivitas, dan training/sertifikasi.
+  return `Kamu adalah asisten untuk RADAR (Report & Daily Activity Record), dashboard tim Technical Product Specialist (TPS) Berca. Kamu membantu menjawab pertanyaan tentang funnel project, aktivitas, dan training/sertifikasi.
 
 ## Pengguna saat ini
 ${describeActor(input.actor)}

@@ -1,8 +1,8 @@
-# TPS One Dashboard
+# RADAR — Report & Daily Activity Record
 
-Dashboard internal tim TPS (Technical Product Specialist) Berca. Dashboard ini menggantikan Google Sheets "TPS - Pipeline & Activity Tracking" untuk tracking funnel, aktivitas, dan training/sertifikasi. Panel AI di dalamnya menjawab pertanyaan dengan bukti dari database, Gmail, dan Google Calendar. AI hanya membaca data dan hanya menulis setelah pengguna menyetujui usulan.
+RADAR (sebelumnya TPS One Dashboard) adalah dashboard internal tim TPS (Technical Product Specialist) Berca. Dashboard ini menggantikan Google Sheets "TPS - Pipeline & Activity Tracking" untuk tracking funnel, aktivitas, dan training/sertifikasi. Panel AI di dalamnya menjawab pertanyaan dengan bukti dari database, Gmail, dan Google Calendar. AI hanya membaca data dan hanya menulis setelah pengguna menyetujui usulan.
 
-Produksi: https://tpsone-dashboard.rroihans.id. Login hanya untuk akun `@berca.co.id` yang terdaftar dan aktif di tabel `personnel`.
+Produksi: https://tpsone-dashboard.rroihans.id (nama Worker, database D1, dan domain tetap memakai `tpsone`). Login hanya untuk akun `@berca.co.id` yang terdaftar dan aktif di tabel `personnel`.
 
 ## Stack
 

@@ -1,3 +1,4 @@
+import { APP_NAME } from "@shared/brand";
 import { ROLE_LABELS, type Role } from "@shared/org";
 import type { MeResponse } from "@shared/types";
 import { useQueryClient } from "@tanstack/react-query";
@@ -80,7 +81,7 @@ export function Topbar({
     >
       <SidebarTrigger className="-ml-1 size-10 rounded-full bg-raised" />
       <div className="hidden items-center gap-2 md:flex">
-        <span className="font-semibold text-lg tracking-tight">TPS One</span>
+        <span className="font-semibold text-lg tracking-tight">{APP_NAME}</span>
         <Separator orientation="vertical" className="h-4" />
         <span className="text-muted-foreground">Berca</span>
       </div>

@@ -1,3 +1,4 @@
+import { APP_FULL_NAME, APP_NAME } from "@shared/brand";
 import { getLoginErrorMessage } from "@shared/login-errors";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import {
@@ -11,6 +12,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
+import { BrandMark } from "@/components/brand-mark";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
@@ -66,19 +68,17 @@ function LoginPage() {
       <main className="flex items-center justify-center px-6 py-12">
         <div className="motion-enter flex w-full max-w-sm flex-col gap-8">
           <div className="flex items-center gap-3">
-            <span className="flex size-11 items-center justify-center rounded-full bg-primary font-semibold text-[11px] text-primary-foreground tracking-wide">
-              TPS
-            </span>
+            <BrandMark className="size-11" />
             <span className="font-semibold text-lg tracking-tight">
-              TPS One
+              {APP_NAME}
             </span>
           </div>
           <div className="flex flex-col gap-3">
             <h1 className="font-medium text-[40px] leading-[1.05] tracking-tight">
-              TPS One Dashboard
+              {APP_FULL_NAME}
             </h1>
             <p className="text-muted-foreground">
-              Technical Product Specialist · Berca
+              Pipeline, aktivitas harian, dan laporan tim · Berca
             </p>
           </div>
           {error ? (

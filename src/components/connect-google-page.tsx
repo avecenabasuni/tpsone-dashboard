@@ -61,12 +61,12 @@ export function ConnectGooglePage({
         </div>
         <p className="text-sm">
           {reconnect
-            ? "Koneksi Gmail dan Google Calendar akun kantor Anda terputus. Hubungkan ulang untuk lanjut memakai TPS One."
-            : "Sebelum memakai TPS One, hubungkan Gmail dan Google Calendar akun kantor Anda."}
+            ? "Koneksi Gmail dan Google Calendar akun kantor Anda terputus. Hubungkan ulang untuk lanjut memakai RADAR."
+            : "Sebelum memakai RADAR, hubungkan Gmail dan Google Calendar akun kantor Anda."}
         </p>
         <ul className="list-disc space-y-1 pl-5 text-muted-foreground text-sm">
           <li>
-            AI di TPS One membaca email dan kalender Anda untuk mencocokkan
+            AI di RADAR membaca email dan kalender Anda untuk mencocokkan
             aktivitas dengan data project.
           </li>
           <li>
@@ -74,7 +74,7 @@ export function ConnectGooglePage({
             serta event kalender di akun kerja Anda. Setiap akses dicatat.
           </li>
           <li>
-            Akses hanya baca. TPS One tidak mengirim, mengubah, atau menghapus
+            Akses hanya baca. RADAR tidak mengirim, mengubah, atau menghapus
             email dan event.
           </li>
           <li>Pilih akun Google yang sama dengan email login di atas.</li>

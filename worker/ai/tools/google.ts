@@ -57,14 +57,14 @@ const RECONNECT = toolFailure(
 function memberNotConnected(name: string): ToolFailure {
   return toolFailure(
     "member_google_not_connected",
-    `${name} belum menghubungkan Google Workspace. Datanya bisa dibaca setelah ${name} login ke TPS One dan menghubungkan akunnya.`,
+    `${name} belum menghubungkan Google Workspace. Datanya bisa dibaca setelah ${name} login ke RADAR dan menghubungkan akunnya.`,
   );
 }
 
 function memberReconnect(name: string): ToolFailure {
   return toolFailure(
     "member_google_reconnect_required",
-    `Koneksi Google ${name} terputus. Datanya bisa dibaca lagi setelah ${name} login ke TPS One dan menghubungkan ulang.`,
+    `Koneksi Google ${name} terputus. Datanya bisa dibaca lagi setelah ${name} login ke RADAR dan menghubungkan ulang.`,
   );
 }
 
