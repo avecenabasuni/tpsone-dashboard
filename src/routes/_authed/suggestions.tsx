@@ -61,8 +61,9 @@ function SuggestionsPage() {
   const list = useQuery(suggestionsQueryOptions(search.status));
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-8">
       <PageHeader
+        eyebrow="Masukan"
         title="Saran"
         description="Saran dari pengguna dashboard. Ubah status setelah saran ditinjau atau diterapkan."
       />

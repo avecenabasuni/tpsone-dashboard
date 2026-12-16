@@ -13,6 +13,7 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart";
+import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { weekLabel } from "@/lib/week-label";
 
 const config = {
@@ -32,6 +33,7 @@ export function ActivityTrendChart({
 }: {
   productivity: ReportSummary["productivity"];
 }) {
+  const reducedMotion = usePrefersReducedMotion();
   const data = productivity.weeks.map((week, index) => ({
     label: weekLabel(week),
     total: productivity.series.reduce(
@@ -50,7 +52,7 @@ export function ActivityTrendChart({
         data={data}
         margin={{ left: -16, right: 8, top: 20 }}
       >
-        <CartesianGrid vertical={false} />
+        <CartesianGrid vertical={false} strokeDasharray="3 4" />
         <XAxis
           dataKey="label"
           tickLine={false}
@@ -62,8 +64,11 @@ export function ActivityTrendChart({
         <Bar
           dataKey="total"
           fill="var(--color-total)"
-          radius={[4, 4, 0, 0]}
-          maxBarSize={32}
+          radius={[10, 10, 10, 10]}
+          maxBarSize={28}
+          isAnimationActive={!reducedMotion}
+          animationDuration={640}
+          animationEasing="ease-out"
         >
           {showLabels ? (
             <LabelList

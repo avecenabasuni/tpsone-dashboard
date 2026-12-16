@@ -10,14 +10,28 @@ export function ExpiryBadge({ status }: { status: ExpiryStatus | null }) {
     return null;
   }
   if (status === "expired") {
-    return <Badge variant="destructive">{EXPIRY_LABELS.expired}</Badge>;
+    return (
+      <Badge
+        variant="outline"
+        className="border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200"
+      >
+        {EXPIRY_LABELS.expired}
+      </Badge>
+    );
   }
   if (status === "expiring") {
     return (
-      <Badge className="bg-amber-500 text-white hover:bg-amber-500/90">
+      <Badge
+        variant="outline"
+        className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"
+      >
         {EXPIRY_LABELS.expiring}
       </Badge>
     );
   }
-  return <Badge variant="secondary">{EXPIRY_LABELS.valid}</Badge>;
+  return (
+    <Badge variant="outline" className="bg-raised">
+      {EXPIRY_LABELS.valid}
+    </Badge>
+  );
 }

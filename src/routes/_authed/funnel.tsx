@@ -176,14 +176,14 @@ function FunnelPage() {
     search.q;
 
   return (
-    <div className="flex flex-col gap-6 md:h-[calc(100svh-6.5rem)]">
+    <div className="flex flex-col gap-6 md:h-[calc(100svh-9rem)]">
       <PageHeader
+        eyebrow="Pipeline"
         title="Funnel"
         description="Project yang ditangani tim TPS."
         actions={
           creatableTenants(me, "can_create").length > 0 ? (
             <Button
-              size="sm"
               onClick={() => {
                 setEditing(null);
                 setFormOpen(true);

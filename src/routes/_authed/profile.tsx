@@ -47,8 +47,9 @@ function ProfilePage() {
   }, [connectError, navigate]);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-8">
       <PageHeader
+        eyebrow="Akun"
         title="Profil Saya"
         description="Profil dan produk diatur oleh admin dan manager."
       />

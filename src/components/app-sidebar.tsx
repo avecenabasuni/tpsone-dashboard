@@ -46,17 +46,23 @@ export function AppSidebar({ permissions }: { permissions: Permissions }) {
 
   return (
     <>
-      <Sidebar collapsible="icon">
-        <SidebarHeader>
+      <Sidebar collapsible="icon" className="group-data-[side=left]:border-r-0">
+        <SidebarHeader className="pt-4">
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton size="lg" asChild>
+              <SidebarMenuButton
+                size="lg"
+                asChild
+                className="hover:bg-transparent group-data-[collapsible=icon]:size-12!"
+              >
                 <Link to="/">
-                  <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary font-semibold text-primary-foreground text-xs">
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-[11px] text-primary-foreground tracking-wide">
                     TPS
                   </div>
                   <div className="flex flex-col leading-tight group-data-[collapsible=icon]:hidden">
-                    <span className="font-semibold">TPS One</span>
+                    <span className="font-semibold text-base text-foreground tracking-tight">
+                      TPS One
+                    </span>
                     <span className="text-muted-foreground text-xs">Berca</span>
                   </div>
                 </Link>
@@ -65,9 +71,9 @@ export function AppSidebar({ permissions }: { permissions: Permissions }) {
           </SidebarMenu>
         </SidebarHeader>
         <SidebarContent>
-          <SidebarGroup>
+          <SidebarGroup className="pt-4">
             <SidebarGroupContent>
-              <SidebarMenu>
+              <SidebarMenu className="gap-2">
                 {items.map((item) => {
                   const isNew = item.to === "/changelog" && changelogIsNew;
                   return (
@@ -102,7 +108,7 @@ export function AppSidebar({ permissions }: { permissions: Permissions }) {
             </SidebarGroupContent>
           </SidebarGroup>
         </SidebarContent>
-        <SidebarFooter>
+        <SidebarFooter className="pb-4">
           <SidebarMenu>
             <SidebarMenuItem>
               <SidebarMenuButton

@@ -105,12 +105,13 @@ function CertificationsPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-8">
       <PageHeader
+        eyebrow="Kompetensi"
         title="Training dan sertifikasi"
         description="Training dan sertifikasi TPS beserta masa berlakunya."
         actions={
-          <Button size="sm" onClick={openCreate}>
+          <Button onClick={openCreate}>
             <Plus />
             Tambah
           </Button>
@@ -170,86 +171,88 @@ function CertificationsPage() {
         />
       </div>
 
-      {list.isPending ? <Skeleton className="h-64" /> : null}
+      {list.isPending ? <Skeleton className="h-64 rounded-xl" /> : null}
       {list.isError ? (
         <QueryError error={list.error} onRetry={() => void list.refetch()} />
       ) : null}
 
       {list.data ? (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              {multiTenant ? <TableHead>Tim</TableHead> : null}
-              <TableHead>TPS</TableHead>
-              <TableHead>Penerbit</TableHead>
-              <TableHead>Nama</TableHead>
-              <TableHead>Tipe</TableHead>
-              <TableHead>Produk</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Tanggal</TableHead>
-              <TableHead>Expiry</TableHead>
-              <TableHead className="w-24" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {list.data.items.map((cert) => (
-              <TableRow key={cert.id}>
-                {multiTenant ? (
-                  <TableCell>
-                    {cert.tenants.map((tenant) => tenant.name).join(", ") ||
-                      "—"}
-                  </TableCell>
-                ) : null}
-                <TableCell>{cert.personnel.short_name}</TableCell>
-                <TableCell>{cert.issuer}</TableCell>
-                <TableCell className="max-w-xs whitespace-normal">
-                  {cert.name}
-                </TableCell>
-                <TableCell>{KIND_LABELS[cert.kind]}</TableCell>
-                <TableCell>{cert.product?.name ?? "—"}</TableCell>
-                <TableCell>{STATUS_LABELS[cert.status]}</TableCell>
-                <TableCell className="tabular-nums">
-                  {formatTanggal(cert.date)}
-                </TableCell>
-                <TableCell>
-                  <div className="flex items-center gap-2">
-                    {cert.expiry ? (
-                      <span className="tabular-nums">
-                        {formatTanggal(cert.expiry)}
-                      </span>
-                    ) : null}
-                    <ExpiryBadge status={cert.expiry_status} />
-                  </div>
-                </TableCell>
-                <TableCell>
-                  {cert.can_edit ? (
-                    <div className="flex justify-end gap-1">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Ubah ${cert.name}`}
-                        onClick={() => {
-                          setEditing(cert);
-                          setFormOpen(true);
-                        }}
-                      >
-                        <Pencil />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Hapus ${cert.name}`}
-                        onClick={() => setDeleting(cert)}
-                      >
-                        <Trash2 />
-                      </Button>
-                    </div>
-                  ) : null}
-                </TableCell>
+        <div className="motion-enter rounded-xl bg-card px-2 pb-2">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                {multiTenant ? <TableHead>Tim</TableHead> : null}
+                <TableHead>TPS</TableHead>
+                <TableHead>Penerbit</TableHead>
+                <TableHead>Nama</TableHead>
+                <TableHead>Tipe</TableHead>
+                <TableHead>Produk</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Tanggal</TableHead>
+                <TableHead>Expiry</TableHead>
+                <TableHead className="w-24" />
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {list.data.items.map((cert) => (
+                <TableRow key={cert.id}>
+                  {multiTenant ? (
+                    <TableCell>
+                      {cert.tenants.map((tenant) => tenant.name).join(", ") ||
+                        "—"}
+                    </TableCell>
+                  ) : null}
+                  <TableCell>{cert.personnel.short_name}</TableCell>
+                  <TableCell>{cert.issuer}</TableCell>
+                  <TableCell className="max-w-xs whitespace-normal">
+                    {cert.name}
+                  </TableCell>
+                  <TableCell>{KIND_LABELS[cert.kind]}</TableCell>
+                  <TableCell>{cert.product?.name ?? "—"}</TableCell>
+                  <TableCell>{STATUS_LABELS[cert.status]}</TableCell>
+                  <TableCell className="tabular-nums">
+                    {formatTanggal(cert.date)}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-2">
+                      {cert.expiry ? (
+                        <span className="tabular-nums">
+                          {formatTanggal(cert.expiry)}
+                        </span>
+                      ) : null}
+                      <ExpiryBadge status={cert.expiry_status} />
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    {cert.can_edit ? (
+                      <div className="flex justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Ubah ${cert.name}`}
+                          onClick={() => {
+                            setEditing(cert);
+                            setFormOpen(true);
+                          }}
+                        >
+                          <Pencil />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Hapus ${cert.name}`}
+                          onClick={() => setDeleting(cert)}
+                        >
+                          <Trash2 />
+                        </Button>
+                      </div>
+                    ) : null}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       ) : null}
 
       {list.data && list.data.items.length >= CERTIFICATION_LIST_LIMIT ? (

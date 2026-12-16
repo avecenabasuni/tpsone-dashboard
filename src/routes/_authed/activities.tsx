@@ -85,13 +85,14 @@ function ActivitiesPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-8">
       <PageHeader
+        eyebrow="Catatan kerja"
         title="Aktivitas"
         description="Catatan kerja TPS di luar funnel, seperti extra miles dan pekerjaan out of scope."
         actions={
           creatableTenants(me, "can_create").length > 0 ? (
-            <Button size="sm" onClick={() => setQuickAddOpen(true)}>
+            <Button onClick={() => setQuickAddOpen(true)}>
               <Plus />
               Catat aktivitas
             </Button>
@@ -157,7 +158,7 @@ function ActivitiesPage() {
         </FilterField>
       </div>
 
-      {activities.isPending ? <Skeleton className="h-64" /> : null}
+      {activities.isPending ? <Skeleton className="h-64 rounded-xl" /> : null}
       {activities.isError ? (
         <QueryError
           error={activities.error}
@@ -166,64 +167,66 @@ function ActivitiesPage() {
       ) : null}
 
       {activities.data ? (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Tanggal</TableHead>
-              {multiTenant ? <TableHead>Tim</TableHead> : null}
-              <TableHead>TPS</TableHead>
-              <TableHead>Tipe</TableHead>
-              <TableHead>Ringkasan</TableHead>
-              <TableHead className="w-24" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {activities.data.items.map((activity) => (
-              <TableRow key={activity.id}>
-                <TableCell className="tabular-nums">
-                  {formatTanggal(activity.date)}
-                </TableCell>
-                {multiTenant ? (
-                  <TableCell>{activity.tenant.name}</TableCell>
-                ) : null}
-                <TableCell>
-                  {activity.personnel.short_name}
-                  {activity.source === "ai" ? (
-                    <span className="ml-1 text-muted-foreground text-xs">
-                      AI
-                    </span>
-                  ) : null}
-                </TableCell>
-                <TableCell>{activity.type.name}</TableCell>
-                <TableCell className="max-w-md whitespace-pre-wrap">
-                  {activity.summary}
-                </TableCell>
-                <TableCell>
-                  {activity.can_edit ? (
-                    <div className="flex justify-end gap-1">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Ubah aktivitas"
-                        onClick={() => setEditing(activity)}
-                      >
-                        <Pencil />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Hapus aktivitas"
-                        onClick={() => setDeleting(activity)}
-                      >
-                        <Trash2 />
-                      </Button>
-                    </div>
-                  ) : null}
-                </TableCell>
+        <div className="motion-enter rounded-xl bg-card px-2 pb-2">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Tanggal</TableHead>
+                {multiTenant ? <TableHead>Tim</TableHead> : null}
+                <TableHead>TPS</TableHead>
+                <TableHead>Tipe</TableHead>
+                <TableHead>Ringkasan</TableHead>
+                <TableHead className="w-24" />
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {activities.data.items.map((activity) => (
+                <TableRow key={activity.id}>
+                  <TableCell className="tabular-nums">
+                    {formatTanggal(activity.date)}
+                  </TableCell>
+                  {multiTenant ? (
+                    <TableCell>{activity.tenant.name}</TableCell>
+                  ) : null}
+                  <TableCell>
+                    {activity.personnel.short_name}
+                    {activity.source === "ai" ? (
+                      <span className="ml-1 text-muted-foreground text-xs">
+                        AI
+                      </span>
+                    ) : null}
+                  </TableCell>
+                  <TableCell>{activity.type.name}</TableCell>
+                  <TableCell className="max-w-md whitespace-pre-wrap">
+                    {activity.summary}
+                  </TableCell>
+                  <TableCell>
+                    {activity.can_edit ? (
+                      <div className="flex justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="Ubah aktivitas"
+                          onClick={() => setEditing(activity)}
+                        >
+                          <Pencil />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="Hapus aktivitas"
+                          onClick={() => setDeleting(activity)}
+                        >
+                          <Trash2 />
+                        </Button>
+                      </div>
+                    ) : null}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       ) : null}
 
       {activities.data &&

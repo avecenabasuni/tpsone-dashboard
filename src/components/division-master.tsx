@@ -175,7 +175,7 @@ export function DivisionMaster() {
       ) : isError ? (
         <QueryError error={error} onRetry={() => void refetch()} />
       ) : (
-        <div className="rounded-md border">
+        <div className="rounded-xl bg-card px-2 pb-2">
           <Table>
             <TableHeader>
               <TableRow>

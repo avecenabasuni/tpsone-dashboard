@@ -156,7 +156,7 @@ export default function ChatPanel({ open, onOpenChange }: ChatPanelProps) {
     <aside
       aria-label="Asisten AI"
       className={cn(
-        "flex-col border-l bg-background",
+        "flex-col bg-card",
         "fixed inset-0 z-50 lg:sticky lg:inset-auto lg:top-0 lg:z-auto lg:h-svh lg:w-96 lg:shrink-0",
         open ? "flex" : "hidden",
       )}
@@ -421,7 +421,7 @@ function ChatSession({
             </div>
           ) : null}
           {error ? (
-            <div className="flex flex-col gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
+            <div className="flex flex-col gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
               <p className="text-destructive">{chatErrorMessage(error)}</p>
               <div>
                 <Button

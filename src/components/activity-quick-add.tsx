@@ -115,7 +115,7 @@ export function ActivityQuickAdd({
 
   return (
     <form
-      className="flex flex-col gap-3 rounded-md border p-3"
+      className="flex flex-col gap-3 rounded-lg bg-raised p-4"
       onSubmit={handleSubmit(onSubmit)}
     >
       <div className="grid grid-cols-2 gap-3">

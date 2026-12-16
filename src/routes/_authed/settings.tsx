@@ -61,8 +61,8 @@ function SettingsPage() {
 
   if (!permissions.manageProducts && !permissions.manageSettings) {
     return (
-      <div className="flex flex-col gap-6">
-        <PageHeader title="Settings" />
+      <div className="flex flex-col gap-8">
+        <PageHeader eyebrow="Administrasi" title="Settings" />
         <p className="text-muted-foreground text-sm">
           Anda tidak memiliki akses ke halaman ini.
         </p>
@@ -91,11 +91,12 @@ function SettingsPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
+        eyebrow="Administrasi"
         title="Settings"
         description="Master Data: produk, divisi sales, customer, dan sales."
         actions={
           permissions.manageTenants ? (
-            <Button asChild size="sm" variant="outline">
+            <Button asChild variant="outline">
               <Link to="/settings/tenants">
                 <Users />
                 Settings &gt; Tim

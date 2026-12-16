@@ -299,13 +299,13 @@ export function CustomerSalesMaster({ kind }: { kind: Kind }) {
       ) : isError ? (
         <QueryError error={error} onRetry={() => void refetch()} />
       ) : data.length === 0 ? (
-        <p className="rounded-lg border border-dashed p-8 text-center text-muted-foreground text-sm">
+        <p className="rounded-xl border border-foreground/15 border-dashed p-8 text-center text-muted-foreground text-sm">
           {q
             ? "Tidak ada entri yang cocok."
             : `Belum ada ${LABELS[kind].noun}.`}
         </p>
       ) : (
-        <div className="rounded-md border">
+        <div className="rounded-xl bg-card px-2 pb-2">
           <Table>
             <TableHeader>
               <TableRow>

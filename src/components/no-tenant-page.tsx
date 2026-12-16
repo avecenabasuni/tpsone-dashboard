@@ -27,8 +27,10 @@ export function NoTenantPage({ me }: { me: MeResponse }) {
   return (
     <main className="flex min-h-svh flex-col items-center justify-center gap-6 p-6 text-center">
       <div className="flex max-w-md flex-col items-center gap-2">
-        <Users className="size-8 text-muted-foreground" />
-        <h1 className="font-semibold text-xl">
+        <span className="mb-2 flex size-14 items-center justify-center rounded-full bg-raised">
+          <Users className="size-6" />
+        </span>
+        <h1 className="font-medium text-2xl tracking-tight">
           Belum terdaftar di tim mana pun. Hubungi admin.
         </h1>
         <p className="text-muted-foreground text-sm">{me.actor.email}</p>

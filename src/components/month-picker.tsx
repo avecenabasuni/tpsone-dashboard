@@ -1,5 +1,6 @@
 import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
+import { SegmentedControl } from "@/components/segmented-control";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -7,7 +8,6 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   ALL_MONTHS,
   currentMonth,
@@ -16,6 +16,11 @@ import {
   shiftMonth,
 } from "@/lib/report-month";
 import { cn } from "@/lib/utils";
+
+const PERIOD_OPTIONS: { value: "month" | "all"; label: string }[] = [
+  { value: "month", label: "Per bulan" },
+  { value: "all", label: "Semua" },
+];
 
 const MONTH_SHORT = [
   "Jan",
@@ -66,26 +71,21 @@ export function MonthPicker({
 
   return (
     <div className={cn("flex flex-wrap items-center gap-2", className)}>
-      <ToggleGroup
-        type="single"
-        variant="outline"
+      <SegmentedControl
+        size="default"
         value={isAll ? "all" : "month"}
-        onValueChange={(next) => {
-          if (next === "month") onChange(current);
-          if (next === "all") onChange(ALL_MONTHS);
-        }}
-        aria-label="Periode laporan"
-      >
-        <ToggleGroupItem value="month">Per bulan</ToggleGroupItem>
-        <ToggleGroupItem value="all">Semua</ToggleGroupItem>
-      </ToggleGroup>
+        onChange={(next) => onChange(next === "all" ? ALL_MONTHS : current)}
+        options={PERIOD_OPTIONS}
+        label="Periode laporan"
+      />
 
       {isAll ? null : (
-        <div className="flex min-w-0 flex-1 items-center rounded-md border shadow-xs sm:flex-none">
+        // Pill hitam: panah di kiri-kanan, bulan aktif di pill putih.
+        <div className="flex w-full min-w-0 items-center gap-1 rounded-full bg-primary p-1 text-primary-foreground sm:w-auto">
           <Button
             variant="ghost"
             size="icon"
-            className="rounded-r-none"
+            className="size-8 text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
             aria-label="Bulan sebelumnya"
             disabled={value <= oldest}
             onClick={() => onChange(shiftMonth(value, -1))}
@@ -96,7 +96,7 @@ export function MonthPicker({
             <PopoverTrigger asChild>
               <Button
                 variant="ghost"
-                className="min-w-0 flex-1 rounded-none border-x"
+                className="h-8 min-w-0 flex-1 bg-primary-foreground text-primary hover:bg-primary-foreground/90 hover:text-primary"
                 aria-label="Pilih bulan"
               >
                 <Calendar />
@@ -144,7 +144,7 @@ export function MonthPicker({
           <Button
             variant="ghost"
             size="icon"
-            className="rounded-l-none"
+            className="size-8 text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
             aria-label="Bulan berikutnya"
             disabled={value >= current}
             onClick={() => onChange(shiftMonth(value, 1))}

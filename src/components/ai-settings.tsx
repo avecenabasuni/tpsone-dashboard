@@ -286,7 +286,7 @@ function AiUsageTable() {
           Belum ada pemakaian AI bulan ini.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-md border">
+        <div className="overflow-x-auto rounded-xl bg-card px-2 pb-2">
           <Table>
             <TableHeader>
               <TableRow>

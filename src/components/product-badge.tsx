@@ -23,12 +23,16 @@ export function ProductBadge({
   return (
     <Badge
       variant="outline"
-      className={cn("gap-1.5 font-normal", label && "opacity-60", className)}
+      className={cn(
+        "gap-1.5 bg-raised font-normal",
+        label && "opacity-60",
+        className,
+      )}
       title={label ? `${name} (${label})` : name}
     >
       <span
         aria-hidden
-        className="size-2 shrink-0 rounded-full"
+        className="size-2 shrink-0 rounded-[2px]"
         style={{ backgroundColor: color }}
       />
       {name}
@@ -39,9 +43,5 @@ export function ProductBadge({
 
 /** Badge "Bundle" untuk project dengan 2 produk atau lebih. */
 export function BundleBadge() {
-  return (
-    <Badge variant="secondary" className="font-normal">
-      Bundle
-    </Badge>
-  );
+  return <Badge className="font-normal">Bundle</Badge>;
 }

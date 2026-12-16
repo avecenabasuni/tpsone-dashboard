@@ -81,7 +81,7 @@ function StackedBar({
   return (
     <div className="flex min-w-0 items-center gap-1.5">
       <div
-        className="flex h-3 overflow-hidden rounded-sm"
+        className="motion-grow-x flex h-3 gap-0.5 overflow-hidden rounded-full"
         style={{ width: `calc((100% - 2rem) * ${ratio})` }}
       >
         {segments
@@ -107,7 +107,7 @@ function StackedBar({
 
 function Tile({ label, value }: { label: string; value: number }) {
   return (
-    <div className="flex flex-col gap-0.5 rounded-lg bg-muted p-3">
+    <div className="flex flex-col gap-1 rounded-lg bg-raised p-4">
       <span className="text-muted-foreground text-xs">{label}</span>
       <span className="font-semibold text-lg tabular-nums">{value}</span>
     </div>

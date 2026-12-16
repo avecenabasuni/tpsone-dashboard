@@ -15,7 +15,7 @@ export function QueryError({
   return (
     <div
       role="alert"
-      className="flex min-w-0 flex-col items-start gap-2 rounded-md border border-destructive/40 p-4 text-sm"
+      className="flex min-w-0 flex-col items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-sm"
     >
       <p className="break-words text-destructive">{errorMessage(error)}</p>
       <Button variant="outline" size="sm" onClick={onRetry}>

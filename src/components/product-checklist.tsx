@@ -39,7 +39,7 @@ export function ProductChecklist({
   }
 
   return (
-    <div className="grid max-h-56 gap-2 overflow-y-auto rounded-md border p-3 sm:grid-cols-2">
+    <div className="grid max-h-56 gap-2 overflow-y-auto rounded-lg bg-raised p-3 sm:grid-cols-2">
       {visible.map((product) => {
         const id = `${idPrefix}-${product.id}`;
         return (

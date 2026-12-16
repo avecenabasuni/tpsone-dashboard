@@ -8,7 +8,7 @@ import type {
   ReportTenantBreakdownRow,
 } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { ActivityTrendChart } from "@/components/activity-trend-chart";
 import { AttentionCard } from "@/components/attention-card";
 import { BreakdownChart } from "@/components/breakdown-chart";
@@ -55,8 +55,8 @@ function Delta({
     <span
       className={cn(
         "text-xs tabular-nums",
-        value > 0 && "text-emerald-600",
-        value < 0 && "text-destructive",
+        value > 0 && "text-positive",
+        value < 0 && "text-negative",
         value === 0 && "text-muted-foreground",
       )}
     >
@@ -68,68 +68,99 @@ function Delta({
 function KpiCard({
   label,
   value,
+  unit,
   delta,
   deltaPercent,
   extra,
+  index,
 }: {
   label: string;
   value: ReactNode;
+  unit?: string;
   delta: number | null;
   deltaPercent?: boolean;
   extra?: ReactNode;
+  /** Urutan kartu, untuk jeda animasi masuk yang bertahap. */
+  index: number;
 }) {
   return (
-    <Card className="min-w-0">
-      <CardContent className="flex min-w-0 flex-col gap-1 p-4">
-        <span className="text-muted-foreground text-xs">{label}</span>
-        <span className="font-semibold text-2xl tabular-nums">{value}</span>
-        {extra}
+    <div
+      className="motion-enter motion-lift flex min-w-0 flex-col justify-between gap-4 rounded-xl bg-card p-5 md:p-6"
+      style={{ "--enter-delay": `${80 + index * 40}ms` } as CSSProperties}
+    >
+      <span className="text-[13px] text-muted-foreground leading-tight">
+        {label}
+      </span>
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="flex items-baseline gap-1">
+            <span className="font-light text-[40px] tabular-nums leading-none tracking-tight">
+              {value}
+            </span>
+            {unit ? (
+              <span className="text-muted-foreground text-sm">{unit}</span>
+            ) : null}
+          </span>
+          {extra}
+        </div>
         <Delta value={delta} percent={deltaPercent} />
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }
 
 function KpiGrid({ kpi, delta }: { kpi: ReportKpi; delta: ReportKpi | null }) {
-  const winRate =
-    kpi.win_rate === null ? "–" : `${(kpi.win_rate * 100).toFixed(0)}%`;
+  const winRate = kpi.win_rate === null ? "–" : (kpi.win_rate * 100).toFixed(0);
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+    <div className="grid grid-cols-2 gap-4 md:grid-cols-4 xl:grid-cols-[repeat(5,minmax(0,1fr))_minmax(0,1.7fr)_minmax(0,1fr)]">
       <KpiCard
+        index={0}
         label="Projects Handled"
         value={kpi.projects_handled}
+        unit="project"
         delta={delta?.projects_handled ?? null}
       />
       <KpiCard
+        index={1}
         label="Close Won"
         value={kpi.close_won}
         delta={delta?.close_won ?? null}
       />
       <KpiCard
+        index={2}
         label="Close Lost"
         value={kpi.close_lost}
         delta={delta?.close_lost ?? null}
       />
-      <KpiCard label="POC" value={kpi.poc} delta={delta?.poc ?? null} />
       <KpiCard
+        index={3}
+        label="POC"
+        value={kpi.poc}
+        delta={delta?.poc ?? null}
+      />
+      <KpiCard
+        index={4}
         label="Bundle"
         value={kpi.bundle}
         delta={delta?.bundle ?? null}
       />
       <KpiCard
+        index={5}
         label="Pipeline"
         value={kpi.pipeline_count}
         delta={delta?.pipeline_count ?? null}
         extra={
-          <span className="flex flex-col text-muted-foreground text-xs">
+          <span className="flex min-w-0 flex-col text-muted-foreground text-xs tabular-nums leading-snug">
             <span>{formatRupiah(kpi.pipeline_value_idr)}</span>
             <span>{formatUsd(kpi.pipeline_value_usd)}</span>
           </span>
         }
       />
       <KpiCard
+        index={6}
         label="Win Rate"
         value={winRate}
+        unit={kpi.win_rate === null ? undefined : "%"}
         delta={delta?.win_rate ?? null}
         deltaPercent
       />
@@ -154,7 +185,7 @@ function FunnelCard({
 }) {
   const [view, setView] = useState<ChartOrTable>("chart");
   return (
-    <Card className="min-w-0 lg:h-[460px]">
+    <Card className="motion-enter min-w-0 lg:h-[460px] [--enter-delay:40ms]">
       <ReportCardHeader
         title="Funnel"
         subtitle={subtitle}
@@ -201,7 +232,7 @@ function BreakdownCells({
         ) : (
           <TableCell key={key} className="p-px">
             <div
-              className="rounded px-2 py-1 text-center tabular-nums"
+              className="motion-fade rounded-sm px-2 py-1.5 text-center tabular-nums"
               style={heatStyle(row.stages[key], heatMax)}
             >
               {row.stages[key]}
@@ -357,7 +388,7 @@ function BreakdownCard({
 }) {
   const [view, setView] = useState<BreakdownView>("chart");
   return (
-    <Card className="min-w-0">
+    <Card className="motion-enter min-w-0">
       <ReportCardHeader
         title="Breakdown per TPS"
         subtitle={subtitle}
@@ -428,7 +459,7 @@ function ProductivityHeatmap({
                     className="p-px"
                   >
                     <div
-                      className="rounded px-2 py-1 text-center tabular-nums"
+                      className="motion-fade rounded-sm px-2 py-1.5 text-center tabular-nums"
                       style={heatStyle(count, max)}
                     >
                       {count}
@@ -457,7 +488,7 @@ function CertRecapCard({
 }) {
   const [view, setView] = useState<ChartOrTable>("chart");
   return (
-    <Card className="min-w-0">
+    <Card className="motion-enter min-w-0">
       <ReportCardHeader
         title="Rekap training dan sertifikasi"
         actions={
@@ -598,9 +629,9 @@ export function ReportView({
     );
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <PageHeader title={title} description={description} />
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <PageHeader eyebrow="Laporan" title={title} description={description} />
         <MonthPicker
           value={month}
           onChange={onMonthChange}
@@ -612,15 +643,15 @@ export function ReportView({
         <QueryError error={query.error} onRetry={() => void query.refetch()} />
       ) : null}
       {query.isPending ? (
-        <div className="flex flex-col gap-6">
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Skeleton className="h-24" />
-            <Skeleton className="h-24" />
-            <Skeleton className="h-24" />
-            <Skeleton className="h-24" />
+        <div className="flex flex-col gap-8">
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+            <Skeleton className="h-36 rounded-xl" />
+            <Skeleton className="h-36 rounded-xl" />
+            <Skeleton className="h-36 rounded-xl" />
+            <Skeleton className="h-36 rounded-xl" />
           </div>
-          <Skeleton className="h-80" />
-          <Skeleton className="h-64" />
+          <Skeleton className="h-80 rounded-xl" />
+          <Skeleton className="h-64 rounded-xl" />
         </div>
       ) : null}
 
@@ -639,7 +670,7 @@ export function ReportView({
             <TenantKpiTable rows={report.by_tenant} />
           ) : null}
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid gap-6 lg:grid-cols-2">
             <FunnelCard
               funnel={report.funnel}
               handled={report.kpi.projects_handled}
@@ -658,7 +689,7 @@ export function ReportView({
             }
           />
 
-          <Card className="min-w-0">
+          <Card className="motion-enter min-w-0">
             <ReportCardHeader
               title="Produktivitas"
               subtitle={

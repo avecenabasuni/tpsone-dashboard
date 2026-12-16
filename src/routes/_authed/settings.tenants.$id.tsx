@@ -188,7 +188,7 @@ function TenantMembersPage() {
   );
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-8">
       <div>
         <Button asChild variant="ghost" size="sm">
           <Link to="/settings/tenants">
@@ -198,15 +198,12 @@ function TenantMembersPage() {
         </Button>
       </div>
       <PageHeader
+        eyebrow="Administrasi"
         title={tenant ? `Anggota ${tenant.name}` : "Anggota tim"}
         description="Anggota aktif dan nonaktif, peran Admin Tim, dan produk yang dipegang di tim ini."
         actions={
           archived ? null : (
-            <Button
-              size="sm"
-              disabled={!tenant}
-              onClick={() => setAdding(true)}
-            >
+            <Button disabled={!tenant} onClick={() => setAdding(true)}>
               <Plus />
               Tambah anggota
             </Button>
@@ -239,7 +236,7 @@ function TenantMembersPage() {
                 description="Tambahkan anggota lewat tombol Tambah anggota."
               />
             ) : (
-              <div className="rounded-md border">
+              <div className="rounded-xl bg-card px-2 pb-2">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -317,7 +314,7 @@ function TenantMembersPage() {
                 Tidak ada anggota nonaktif.
               </p>
             ) : (
-              <div className="rounded-md border">
+              <div className="rounded-xl bg-card px-2 pb-2">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -781,7 +778,7 @@ function StepLine({ label, state }: { label: string; state: StepState }) {
             ? "Tidak dijalankan"
             : "Gagal";
   return (
-    <li className="flex flex-col gap-1 rounded-md border p-3">
+    <li className="flex flex-col gap-1 rounded-lg bg-raised p-4">
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm">{label}</span>
         <Badge

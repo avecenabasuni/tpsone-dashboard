@@ -49,8 +49,10 @@ export function ConnectGooglePage({
     <main className="flex min-h-svh flex-col items-center justify-center p-6">
       <div className="flex max-w-md flex-col gap-4">
         <div className="flex flex-col items-center gap-2 text-center">
-          <Mail className="size-8 text-muted-foreground" />
-          <h1 className="font-semibold text-xl">
+          <span className="mb-2 flex size-14 items-center justify-center rounded-full bg-raised">
+            <Mail className="size-6" />
+          </span>
+          <h1 className="font-medium text-2xl tracking-tight">
             {reconnect
               ? "Hubungkan ulang Google Workspace"
               : "Hubungkan Google Workspace"}

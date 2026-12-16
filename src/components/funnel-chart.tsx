@@ -29,6 +29,7 @@ import {
   VizLegend,
 } from "@/components/viz";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { STAGE_COLOR, STAGE_PHASE } from "@/lib/report-stages";
 
 const config = {
@@ -66,7 +67,7 @@ function FunnelTooltip({
   const item = payload?.[0]?.payload as FunnelItem | undefined;
   if (!active || !item) return null;
   return (
-    <div className="grid min-w-[10rem] gap-1 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl">
+    <div className="grid min-w-[10rem] gap-1 rounded-md bg-popover px-3 py-2 text-popover-foreground text-xs shadow-popover">
       <div className="font-medium">{item.label}</div>
       <div className="text-muted-foreground">{STAGE_PHASE[item.stage]}</div>
       <div className="flex justify-between gap-4">
@@ -96,6 +97,7 @@ export function FunnelChart({
 }) {
   const isMobile = useIsMobile();
   const lostStripe = useLostStripe();
+  const reducedMotion = usePrefersReducedMotion();
   return (
     <div className="flex flex-col gap-3">
       <ChartContainer config={config} className="aspect-auto h-64 w-full">
@@ -106,7 +108,7 @@ export function FunnelChart({
           margin={{ left: 0, right: 28 }}
         >
           <LostStripeDefs id={lostStripe.id} />
-          <CartesianGrid horizontal={false} />
+          <CartesianGrid horizontal={false} strokeDasharray="3 4" />
           <YAxis
             type="category"
             dataKey="label"
@@ -124,7 +126,14 @@ export function FunnelChart({
             cursor={false}
             content={(props) => <FunnelTooltip {...props} handled={handled} />}
           />
-          <Bar dataKey="count" radius={[0, 4, 4, 0]} maxBarSize={20}>
+          <Bar
+            dataKey="count"
+            radius={[0, 10, 10, 0]}
+            maxBarSize={20}
+            isAnimationActive={!reducedMotion}
+            animationDuration={640}
+            animationEasing="ease-out"
+          >
             {funnel.map((item) => (
               <Cell
                 key={item.stage}

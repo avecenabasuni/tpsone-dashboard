@@ -122,8 +122,9 @@ function TeamPage() {
       .map((m) => m.tenant);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-8">
       <PageHeader
+        eyebrow="Organisasi"
         title="Tim"
         description="Anggota tim TPS beserta jabatan dan produk yang dipegang."
         actions={
@@ -144,7 +145,7 @@ function TeamPage() {
                   Tampilkan nonaktif
                 </Label>
               </div>
-              <Button size="sm" onClick={() => setCreateOpen(true)}>
+              <Button onClick={() => setCreateOpen(true)}>
                 <Plus />
                 Tambah personnel
               </Button>

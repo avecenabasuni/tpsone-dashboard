@@ -30,8 +30,9 @@ function ChangelogPage() {
   const suggestions = implemented.data ?? [];
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-8">
       <PageHeader
+        eyebrow="Pembaruan"
         title="Changelog"
         description="Perubahan di setiap versi TPS One."
       />
@@ -58,7 +59,7 @@ function ChangelogPage() {
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
               {entry.highlight ? (
-                <div className="flex flex-col items-start gap-2 rounded-md border border-primary/30 bg-primary/5 p-3">
+                <div className="flex flex-col items-start gap-2 rounded-lg bg-raised p-4">
                   <Badge
                     className={
                       entry === latestHighlighted

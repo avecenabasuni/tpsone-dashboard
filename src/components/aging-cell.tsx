@@ -17,7 +17,7 @@ export function AgingCell({
   return (
     <span
       className={cn(
-        "inline-block rounded px-1.5 py-0.5 tabular-nums",
+        "inline-block rounded-full px-2 py-0.5 tabular-nums",
         flag &&
           "bg-red-100 font-medium text-red-700 dark:bg-red-950 dark:text-red-300",
       )}

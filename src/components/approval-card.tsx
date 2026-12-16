@@ -70,7 +70,7 @@ function ApprovalDetail({
   const stageLabel = stageOf(input.stage).label;
 
   return (
-    <div className="min-w-0 space-y-3 rounded-md border bg-background p-3 text-sm">
+    <div className="min-w-0 space-y-3 rounded-lg bg-raised p-4 text-sm">
       <p className="font-medium">Usulan stage</p>
 
       {project.isPending ? (

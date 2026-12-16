@@ -14,7 +14,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 
 const MAX_ITEMS = 8;
-const AMBER = "#eda100";
+// Kartu ini memakai permukaan hero (gradien teal): bar dan teks berwarna putih.
+const BAR_FILL = "rgb(255 255 255 / 0.92)";
 
 type Attention = {
   stale: ReportAttentionProject[];
@@ -43,18 +44,18 @@ function AttentionRow({
   value: ReactNode;
 }) {
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-sm sm:grid-cols-[minmax(0,1fr)_90px_92px]">
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-lg bg-white/10 px-3.5 py-2.5 text-sm transition-colors duration-150 ease-enterprise hover:bg-white/16 sm:grid-cols-[minmax(0,1fr)_90px_92px]">
       <span className="col-start-1 row-start-1 flex min-w-0 items-baseline gap-1.5">
         <span className="truncate font-medium">{name}</span>
         {owner ? (
-          <span className="shrink-0 text-muted-foreground text-xs">
+          <span className="shrink-0 rounded-full bg-white/16 px-2 py-px text-white/85 text-xs">
             {owner}
           </span>
         ) : null}
       </span>
-      <span className="col-span-2 row-start-2 h-1.5 overflow-hidden rounded-full bg-muted sm:col-span-1 sm:col-start-2 sm:row-start-1">
+      <span className="col-span-2 row-start-2 h-1.5 overflow-hidden rounded-full bg-white/25 sm:col-span-1 sm:col-start-2 sm:row-start-1">
         <span
-          className="block h-full rounded-full"
+          className="motion-grow-x block h-full rounded-full"
           style={{
             ...barStyle,
             width: `${Math.min(100, Math.max(0, barWidth))}%`,
@@ -70,19 +71,20 @@ function AttentionRow({
 
 function Footer({ left, right }: { left: string; right: ReactNode }) {
   return (
-    <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2 text-muted-foreground text-xs">
+    <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2 text-white/80 text-xs">
       <span>{left}</span>
       {right}
     </div>
   );
 }
 
-const linkClass = "font-medium text-foreground hover:underline";
+const linkClass =
+  "font-medium text-white underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-white";
 // Di lg kartu bertinggi tetap; daftar bisa di-scroll jika tidak muat.
 const listClass = "flex min-h-0 flex-col gap-2 overflow-y-auto";
 
 function Empty() {
-  return <p className="text-muted-foreground text-sm">Tidak ada.</p>;
+  return <p className="text-sm text-white/80">Tidak ada.</p>;
 }
 
 function StaleTab({
@@ -151,7 +153,7 @@ function StaleTab({
   return (
     <>
       {scoped ? null : (
-        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+        <div className="-mx-1 flex shrink-0 gap-1.5 overflow-x-auto px-1 py-0.5">
           <Chip
             active={activeOwner === null}
             onClick={() => setOwner(null)}
@@ -176,7 +178,7 @@ function StaleTab({
             name={item.customer_name}
             owner={scoped ? undefined : item.owner_short_name}
             barWidth={relativeWidth(item.days, maxDays)}
-            barStyle={{ background: AMBER }}
+            barStyle={{ background: BAR_FILL }}
             value={`${item.days} hari`}
           />
         ))}
@@ -208,10 +210,10 @@ function Chip({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs transition-colors",
+        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs transition-colors duration-150 ease-enterprise focus-visible:outline-2 focus-visible:outline-white",
         active
-          ? "border-primary bg-primary text-primary-foreground"
-          : "bg-background hover:bg-accent",
+          ? "border-white bg-white text-[#111]"
+          : "border-white/35 text-white hover:bg-white/14",
       )}
     >
       {label}
@@ -240,7 +242,7 @@ function PocTab({
             name={item.customer_name}
             owner={scoped ? undefined : item.owner_short_name}
             barWidth={relativeWidth(item.days, maxDays)}
-            barStyle={{ background: AMBER }}
+            barStyle={{ background: BAR_FILL }}
             value={`${item.days} hari`}
           />
         ))}
@@ -285,11 +287,11 @@ function CertTab({
               name={item.name}
               owner={scoped ? undefined : item.personnel_short_name}
               barWidth={(1 - left / EXPIRY_WARN_DAYS) * 100}
-              barStyle={{ background: "var(--viz-lost)" }}
+              barStyle={{ background: BAR_FILL }}
               value={
                 <span className="flex flex-col leading-tight">
                   <span>{formatTanggal(item.expiry)}</span>
-                  <span className="text-muted-foreground text-xs">
+                  <span className="text-white/75 text-xs">
                     {left} hari lagi
                   </span>
                 </span>
@@ -314,7 +316,7 @@ function TabLabel({ label, count }: { label: string; count: number }) {
   return (
     <>
       {label}
-      <Badge variant="secondary" className="px-1.5 tabular-nums">
+      <Badge className="bg-current/15 px-1.5 text-current tabular-nums">
         {count}
       </Badge>
     </>
@@ -331,25 +333,28 @@ export function AttentionCard({
 }) {
   const scoped = tps !== undefined;
   const tabContent = "flex min-h-0 flex-col gap-3";
+  // Tab di atas gradien: aktif = pill putih, sisanya teks putih.
+  const triggerClass =
+    "flex-none text-white/85 hover:text-white focus-visible:ring-white/60 group-data-[variant=default]/tabs-list:data-[state=active]:bg-white group-data-[variant=default]/tabs-list:data-[state=active]:text-[#111] dark:text-white/85";
   return (
-    <Card className="min-w-0 lg:h-[460px]">
+    <Card className="surface-hero motion-enter min-w-0 lg:h-[460px] [--enter-delay:80ms] [&_[data-slot=card-header]_p]:text-white/80">
       <ReportCardHeader
         title="Perlu perhatian"
         subtitle="Diurutkan dari yang paling lama"
       />
       <CardContent className="flex min-h-0 flex-1 flex-col">
         <Tabs defaultValue="stale" className="min-h-0 flex-1 gap-3">
-          <TabsList className="h-auto max-w-full justify-start overflow-x-auto rounded-full">
-            <TabsTrigger value="stale" className="flex-none rounded-full">
+          <TabsList className="h-auto max-w-full justify-start overflow-x-auto rounded-full bg-white/10 text-white">
+            <TabsTrigger value="stale" className={triggerClass}>
               <TabLabel label="Perlu diupdate" count={attention.stale.length} />
             </TabsTrigger>
-            <TabsTrigger value="poc" className="flex-none rounded-full">
+            <TabsTrigger value="poc" className={triggerClass}>
               <TabLabel
                 label="POC terlalu lama"
                 count={attention.poc_too_long.length}
               />
             </TabsTrigger>
-            <TabsTrigger value="certs" className="flex-none rounded-full">
+            <TabsTrigger value="certs" className={triggerClass}>
               <TabLabel
                 label={`Sertifikasi expired ≤${EXPIRY_WARN_DAYS} hari`}
                 count={attention.expiring_certs.length}

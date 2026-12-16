@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@ai-sdk/react": "^4.0.167",
+    "@fontsource-variable/urbanist": "^5.3.1",
     "@hono/zod-validator": "^0.9.1",
     "@hookform/resolvers": "^7.0.2",
     "@openrouter/ai-sdk-provider": "^3.1.0",

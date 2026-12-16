@@ -266,7 +266,7 @@ export function ProductMaster() {
       ) : isError ? (
         <QueryError error={error} onRetry={() => void refetch()} />
       ) : data.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed p-10 text-center">
+        <div className="flex flex-col items-center gap-3 rounded-xl border border-foreground/15 border-dashed p-10 text-center">
           <Package className="size-8 text-muted-foreground" />
           <div className="flex flex-col gap-1">
             <p className="font-medium">Belum ada produk</p>
@@ -283,7 +283,7 @@ export function ProductMaster() {
           ) : null}
         </div>
       ) : (
-        <div className="rounded-md border">
+        <div className="rounded-xl bg-card px-2 pb-2">
           <Table>
             <TableHeader>
               <TableRow>

@@ -172,13 +172,13 @@ export function EvidenceCard({ evidence }: { evidence: Evidence }) {
     </>
   );
   const className =
-    "flex w-full min-w-0 flex-col gap-1 rounded-md border bg-background p-2.5 text-left";
+    "flex w-full min-w-0 flex-col gap-1 rounded-lg bg-raised p-3 text-left";
   return evidence.link ? (
     <a
       href={evidence.link}
       target="_blank"
       rel="noopener noreferrer"
-      className={`${className} hover:bg-muted/50`}
+      className={`${className} hover:bg-raised/70`}
     >
       {body}
     </a>

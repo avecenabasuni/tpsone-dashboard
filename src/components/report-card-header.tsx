@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
+import { SegmentedControl } from "@/components/segmented-control";
 import { CardHeader, CardTitle } from "@/components/ui/card";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 /** Header kartu laporan: judul, subjudul opsional, dan aksi di kanan (turun ke bawah di layar sempit). */
 export function ReportCardHeader({
@@ -13,11 +13,11 @@ export function ReportCardHeader({
   actions?: ReactNode;
 }) {
   return (
-    <CardHeader className="flex flex-wrap items-start justify-between gap-2">
+    <CardHeader className="flex flex-wrap items-start justify-between gap-3">
       <div className="flex min-w-0 flex-col gap-1">
-        <CardTitle className="text-base">{title}</CardTitle>
+        <CardTitle className="text-xl">{title}</CardTitle>
         {subtitle ? (
-          <p className="text-muted-foreground text-xs">{subtitle}</p>
+          <p className="text-muted-foreground text-sm">{subtitle}</p>
         ) : null}
       </div>
       {actions}
@@ -38,25 +38,11 @@ export function ViewToggle<T extends string>({
   label: string;
 }) {
   return (
-    <ToggleGroup
-      type="single"
-      variant="outline"
-      size="sm"
+    <SegmentedControl
       value={value}
-      onValueChange={(next) => {
-        if (next) onChange(next as T);
-      }}
-      aria-label={label}
-    >
-      {options.map((option) => (
-        <ToggleGroupItem
-          key={option.value}
-          value={option.value}
-          className="text-xs"
-        >
-          {option.label}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
+      onChange={onChange}
+      options={options}
+      label={label}
+    />
   );
 }

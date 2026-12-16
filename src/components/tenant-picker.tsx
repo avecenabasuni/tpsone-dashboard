@@ -54,7 +54,7 @@ export function TenantPicker({ tenants }: { tenants: MeResponse["tenants"] }) {
     const name = access[0]?.name;
     return name ? (
       <span
-        className="max-w-32 truncate px-2 text-muted-foreground text-xs"
+        className="inline-flex h-10 max-w-40 items-center truncate rounded-full bg-raised px-4 font-medium text-sm"
         title={name}
       >
         {name}
@@ -100,11 +100,10 @@ export function TenantPicker({ tenants }: { tenants: MeResponse["tenants"] }) {
         <Button
           type="button"
           variant="outline"
-          size="sm"
           role="combobox"
           aria-expanded={open}
           aria-label="Pilih tim"
-          className="max-w-44 justify-between gap-2 font-normal"
+          className="max-w-52 justify-between gap-2"
         >
           <Users />
           <span className="truncate">{selectionLabel(access, selected)}</span>

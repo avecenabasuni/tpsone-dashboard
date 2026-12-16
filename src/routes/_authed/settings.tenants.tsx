@@ -125,15 +125,13 @@ function TenantList() {
   });
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-8">
       <PageHeader
+        eyebrow="Administrasi"
         title="Tim"
         description="Kelola tim (Tenant): buat, ganti nama, arsip, aktifkan kembali, dan hapus permanen."
         actions={
-          <Button
-            size="sm"
-            onClick={() => setNameDialog({ open: true, tenant: null })}
-          >
+          <Button onClick={() => setNameDialog({ open: true, tenant: null })}>
             <Plus />
             Buat tim
           </Button>
@@ -150,7 +148,7 @@ function TenantList() {
           description="Buat tim pertama lewat tombol Buat tim."
         />
       ) : (
-        <div className="rounded-md border">
+        <div className="rounded-xl bg-card px-2 pb-2">
           <Table>
             <TableHeader>
               <TableRow>
@@ -446,7 +444,7 @@ function ReactivateDialog({
               ini akan dinonaktifkan dan produknya di tim ini dilepas. Project
               open mereka tetap ada; alihkan lewat ganti pemilik sesudahnya.
             </p>
-            <div className="max-h-64 overflow-y-auto rounded-md border">
+            <div className="max-h-64 overflow-y-auto rounded-lg bg-raised px-2">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -584,7 +582,7 @@ function DeleteDialog({
           />
         ) : (
           <div className="flex flex-col gap-4">
-            <div className="rounded-md border">
+            <div className="rounded-xl bg-card px-2 pb-2">
               <Table>
                 <TableBody>
                   {DELETE_COUNT_LABELS.map(({ key, label }) => (

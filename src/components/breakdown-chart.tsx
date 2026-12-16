@@ -19,6 +19,7 @@ import {
   VizLegend,
 } from "@/components/viz";
 import { useMultiTenant } from "@/hooks/use-multi-tenant";
+import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 
 const config = {
   open: { label: "Masih jalan" },
@@ -71,7 +72,7 @@ function SegmentTooltip({
   if (!active || !entry || !datum) return null;
   const key = String(entry.dataKey ?? "");
   return (
-    <div className="grid min-w-[10rem] gap-1 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl">
+    <div className="grid min-w-[10rem] gap-1 rounded-md bg-popover px-3 py-2 text-popover-foreground text-xs shadow-popover">
       <div className="font-medium">{datum.name}</div>
       <div className="flex justify-between gap-4">
         <span className="text-muted-foreground">
@@ -121,6 +122,7 @@ export function BreakdownChart({
       };
     });
   const lostStripe = useLostStripe();
+  const reducedMotion = usePrefersReducedMotion();
 
   return (
     <div className="flex flex-col gap-3">
@@ -139,7 +141,7 @@ export function BreakdownChart({
           margin={{ left: 0, right: 12, top: 0, bottom: 0 }}
         >
           <LostStripeDefs id={lostStripe.id} />
-          <CartesianGrid horizontal={false} />
+          <CartesianGrid horizontal={false} strokeDasharray="3 4" />
           <YAxis
             yAxisId="name"
             type="category"
@@ -175,6 +177,9 @@ export function BreakdownChart({
             stackId="tps"
             fill="var(--viz-in)"
             maxBarSize={20}
+            isAnimationActive={!reducedMotion}
+            animationDuration={640}
+            animationEasing="ease-out"
           />
           <Bar
             yAxisId="name"
@@ -182,13 +187,20 @@ export function BreakdownChart({
             stackId="tps"
             fill="var(--viz-won)"
             maxBarSize={20}
+            isAnimationActive={!reducedMotion}
+            animationDuration={640}
+            animationEasing="ease-out"
           />
           <Bar
             yAxisId="name"
             dataKey="lost"
             stackId="tps"
             fill={lostStripe.fill}
+            radius={[0, 10, 10, 0]}
             maxBarSize={20}
+            isAnimationActive={!reducedMotion}
+            animationDuration={640}
+            animationEasing="ease-out"
           >
             <LabelList
               dataKey="handled"

@@ -176,7 +176,7 @@ function ProjectSummary({ project }: { project: ProjectDetailView }) {
         </Field>
       </dl>
       {project.notes ? (
-        <p className="whitespace-pre-wrap rounded-md border bg-muted/40 p-3">
+        <p className="whitespace-pre-wrap rounded-lg bg-raised p-4">
           {project.notes}
         </p>
       ) : null}
@@ -220,7 +220,7 @@ function ProjectTimeline({ project }: { project: ProjectDetailView }) {
 
 function StageEntry({ stage }: { stage: ProjectStageView }) {
   return (
-    <div className="flex items-center justify-between gap-2 rounded-md border p-3">
+    <div className="flex items-center justify-between gap-2 rounded-lg bg-raised p-3">
       <StageChip stage={stage.stage} />
       <span className="text-muted-foreground text-xs tabular-nums">
         {formatTanggal(stage.date)}

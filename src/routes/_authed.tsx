@@ -46,6 +46,14 @@ export const Route = createFileRoute("/_authed")({
   component: AuthedLayout,
 });
 
+/**
+ * Rail ikon jadi tampilan awal. Pilihan pengguna disimpan komponen sidebar di
+ * cookie `sidebar_state`, jadi sidebar yang pernah dibuka tetap terbuka.
+ */
+function sidebarDefaultOpen(): boolean {
+  return document.cookie.split("; ").includes("sidebar_state=true");
+}
+
 function AuthedLayout() {
   const { me } = Route.useRouteContext();
   const selection = useSyncExternalStore(subscribeSelection, selectionKey);
@@ -73,7 +81,7 @@ function AuthedLayout() {
 
   return (
     <TooltipProvider delayDuration={300}>
-      <SidebarProvider>
+      <SidebarProvider defaultOpen={sidebarDefaultOpen()}>
         <AppSidebar permissions={me.permissions} />
         {/* min-w-0: tanpa ini flex item ikut melebar selebar tabel lebar (Funnel),
             sehingga seluruh halaman ter-scroll, bukan hanya tabelnya. */}
@@ -86,7 +94,7 @@ function AuthedLayout() {
               setChatOpen(true);
             }}
           />
-          <main className="flex-1 px-4 py-6 md:px-6">
+          <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-4 pb-12 md:px-8">
             {/* key: halaman dipasang ulang saat Pilihan_Tenant berubah, supaya
                 query key (yang diawali selectionKey) dihitung ulang. */}
             <Fragment key={selection}>

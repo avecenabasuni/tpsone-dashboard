@@ -21,7 +21,9 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useScrolled } from "@/hooks/use-scrolled";
 import { authClient } from "@/lib/auth-client";
+import { cn } from "@/lib/utils";
 
 const ROLE_LABELS: Record<Role, string> = {
   staff: "Staff",
@@ -68,29 +70,42 @@ export function Topbar({
   }
 
   const isDark = resolvedTheme === "dark";
+  const scrolled = useScrolled();
 
   return (
-    <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur">
-      <SidebarTrigger className="-ml-1" />
-      <Separator orientation="vertical" className="mr-1 h-4" />
+    // Latar topbar hampir solid + blur supaya konten tidak tembus saat
+    // di-scroll; garis bawah baru muncul setelah halaman bergeser.
+    <header
+      data-scrolled={scrolled}
+      className={cn(
+        "sticky top-0 z-20 flex h-16 shrink-0 items-center gap-3 bg-(--topbar) px-4 backdrop-blur-xl backdrop-saturate-150 md:h-20 md:px-8",
+        "after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border after:opacity-0 after:transition-opacity after:duration-240 after:ease-enterprise data-[scrolled=true]:after:opacity-100",
+      )}
+    >
+      <SidebarTrigger className="-ml-1 size-10 rounded-full bg-raised" />
+      <div className="hidden items-center gap-2 md:flex">
+        <span className="font-semibold text-lg tracking-tight">TPS One</span>
+        <Separator orientation="vertical" className="h-4" />
+        <span className="text-muted-foreground">Berca</span>
+      </div>
       <Button
         variant="outline"
-        size="sm"
-        className="w-full max-w-64 justify-start text-muted-foreground"
+        aria-label="Cari halaman"
+        className="w-10 justify-center px-0 text-muted-foreground sm:w-full sm:max-w-72 sm:justify-start sm:px-5 md:ml-4"
         onClick={onOpenPalette}
       >
         <Search />
-        <span>Cari halaman...</span>
-        <kbd className="ml-auto rounded border bg-muted px-1.5 font-mono text-[10px]">
+        <span className="hidden sm:inline">Cari halaman...</span>
+        <kbd className="ml-auto hidden rounded-full sm:inline bg-muted px-2 py-0.5 font-medium font-sans text-[11px]">
           Ctrl K
         </kbd>
       </Button>
-      <div className="ml-auto flex items-center gap-1">
+      <div className="ml-auto flex items-center gap-2">
         <TenantPicker tenants={me.tenants} />
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
-              variant="ghost"
+              variant="outline"
               size="icon"
               aria-label="Ganti tema"
               onClick={() => setTheme(isDark ? "light" : "dark")}
@@ -105,7 +120,7 @@ export function Topbar({
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
-              variant="ghost"
+              variant="outline"
               size="icon"
               aria-label="Asisten AI"
               onClick={onOpenChat}
@@ -117,13 +132,8 @@ export function Topbar({
         </Tooltip>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="rounded-full"
-              aria-label="Menu pengguna"
-            >
-              <span className="flex size-8 items-center justify-center rounded-full bg-muted font-medium text-xs">
+            <Button variant="outline" size="icon" aria-label="Menu pengguna">
+              <span className="font-semibold text-xs">
                 {initials(actor.fullName)}
               </span>
             </Button>

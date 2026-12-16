@@ -1,35 +1,51 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "@fontsource-variable/urbanist";
 /* Kelas Tailwind yang dipakai Streamdown (respons chat AI). */
 @source "../node_modules/streamdown/dist/*.js";
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * Design system "Enterprise Rounded": kanvas abu hangat, permukaan lembut
+ * tanpa border keras, kontrol berbentuk pill, dan satu permukaan gradien teal
+ * (`.surface-hero`) per halaman untuk insight utama.
+ */
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
+  --radius: 1.5rem;
+  --background: #e9e9e7;
+  --foreground: #111111;
+  --card: #f4f4f2;
+  --card-foreground: #111111;
+  --popover: #ffffff;
+  --popover-foreground: #111111;
+  --primary: #111111;
+  --primary-foreground: #ffffff;
+  --secondary: #ffffff;
+  --secondary-foreground: #111111;
+  --muted: #e3e3e0;
+  --muted-foreground: #5f5f5c;
+  --accent: #ffffff;
+  --accent-foreground: #111111;
+  --destructive: #d92d20;
+  --border: rgb(0 0 0 / 0.08);
+  --input: rgb(0 0 0 / 0.14);
+  --ring: #111111;
+  /* Permukaan di atas kartu: input, pill, sel aktif. */
+  --raised: #ffffff;
+  --positive: #13795b;
+  --negative: #c2410c;
+  --warning: #a15c00;
+  /* Teks putih kecil di atas gradien ≥ 4.5:1 di setiap titik. */
+  --hero-from: #3d6b63;
+  --hero-via: #17706a;
+  --hero-to: #0f5f73;
+  --hero-foreground: #ffffff;
+  --chart-1: #2a78d6;
+  --chart-2: #1baf7a;
+  --chart-3: #6250d6;
+  --chart-4: #eda100;
+  --chart-5: #e34948;
   /* Warna grafik laporan (sudah divalidasi untuk buta warna). */
   --viz-above: #2a78d6;
   --viz-in: #1baf7a;
@@ -37,61 +53,80 @@
   --viz-won: #008300;
   --viz-lost: #e34948;
   --viz-seq: #2a78d6;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: #e9e9e7;
+  --sidebar-foreground: #111111;
+  --sidebar-primary: #111111;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #ffffff;
+  --sidebar-accent-foreground: #111111;
+  --sidebar-border: rgb(0 0 0 / 0.08);
+  --sidebar-ring: #111111;
+  --topbar: rgb(233 233 231 / 0.92);
+  --shadow-soft: 0 8px 24px rgb(0 0 0 / 0.06);
+  --shadow-popover: 0 12px 32px rgb(0 0 0 / 0.12);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
+  --background: #141414;
+  --foreground: #f2f2f2;
+  --card: #1e1e1e;
+  --card-foreground: #f2f2f2;
+  --popover: #242424;
+  --popover-foreground: #f2f2f2;
+  --primary: #f2f2f2;
+  --primary-foreground: #111111;
+  --secondary: #2a2a2a;
+  --secondary-foreground: #f2f2f2;
+  --muted: #2a2a2a;
+  --muted-foreground: #a3a3a3;
+  --accent: #2a2a2a;
+  --accent-foreground: #f2f2f2;
+  --destructive: #f0614f;
+  --border: rgb(255 255 255 / 0.08);
+  --input: rgb(255 255 255 / 0.16);
+  --ring: #f2f2f2;
+  --raised: #2a2a2a;
+  --positive: #3cc48f;
+  --negative: #f08a5d;
+  --warning: #f0b43c;
+  --hero-from: #2f5a54;
+  --hero-via: #145a55;
+  --hero-to: #0d4b5c;
+  --hero-foreground: #ffffff;
+  --chart-1: #3987e5;
+  --chart-2: #199e70;
+  --chart-3: #9085e9;
+  --chart-4: #f0b43c;
+  --chart-5: #e66767;
   --viz-above: #3987e5;
   --viz-in: #199e70;
   --viz-commit: #9085e9;
   --viz-won: #0ca30c;
   --viz-lost: #e66767;
   --viz-seq: #3987e5;
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --sidebar: #141414;
+  --sidebar-foreground: #f2f2f2;
+  --sidebar-primary: #f2f2f2;
+  --sidebar-primary-foreground: #111111;
+  --sidebar-accent: #2a2a2a;
+  --sidebar-accent-foreground: #f2f2f2;
+  --sidebar-border: rgb(255 255 255 / 0.08);
+  --sidebar-ring: #f2f2f2;
+  --topbar: rgb(20 20 20 / 0.92);
+  --shadow-soft: 0 8px 24px rgb(0 0 0 / 0.35);
+  --shadow-popover: 0 12px 32px rgb(0 0 0 / 0.5);
 }
 
 @theme inline {
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
+  --font-sans:
+    "Urbanist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    sans-serif;
+  --ease-enterprise: cubic-bezier(0.22, 1, 0.36, 1);
+  --radius-sm: calc(var(--radius) - 12px);
+  --radius-md: calc(var(--radius) - 8px);
+  --radius-lg: calc(var(--radius) - 4px);
   --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -110,6 +145,11 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-raised: var(--raised);
+  --color-positive: var(--positive);
+  --color-negative: var(--negative);
+  --color-warning: var(--warning);
+  --color-hero-foreground: var(--hero-foreground);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -123,14 +163,99 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --shadow-soft: var(--shadow-soft);
+  --shadow-popover: var(--shadow-popover);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background font-sans text-foreground;
+  }
+  /* Transisi default yang tenang untuk semua elemen interaktif. */
+  button,
+  a,
+  [role="tab"],
+  [role="menuitem"] {
+    transition-timing-function: var(--ease-enterprise);
+  }
+}
+
+/* Permukaan gradien teal untuk satu insight utama per halaman. */
+.surface-hero {
+  background: linear-gradient(
+    135deg,
+    var(--hero-from) 0%,
+    var(--hero-via) 48%,
+    var(--hero-to) 100%
+  );
+  color: var(--hero-foreground);
+}
+
+/*
+ * Sistem motion: satu easing, 150ms hover/press, 240ms perubahan state,
+ * ~500ms animasi masuk. Hanya transform dan opacity. Animasi memakai
+ * fill-mode `backwards` supaya setelah selesai tidak mengunci transform
+ * (efek hover tetap jalan).
+ */
+@keyframes enter-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes enter-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .motion-enter {
+    animation: enter-up 520ms var(--ease-enterprise) var(--enter-delay, 0ms)
+      backwards;
+  }
+  .motion-fade {
+    animation: enter-fade 420ms var(--ease-enterprise) var(--enter-delay, 0ms)
+      backwards;
+  }
+  .motion-grow-x {
+    transform-origin: left center;
+    animation: grow-x 720ms var(--ease-enterprise) var(--enter-delay, 0ms)
+      backwards;
+  }
+  .motion-grow-y {
+    transform-origin: center bottom;
+    animation: grow-y 720ms var(--ease-enterprise) var(--enter-delay, 0ms)
+      backwards;
+  }
+  .motion-lift {
+    transition:
+      transform 150ms var(--ease-enterprise),
+      box-shadow 240ms var(--ease-enterprise);
+  }
+  .motion-lift:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-soft);
+  }
+  .motion-press:active {
+    transform: scale(0.98);
   }
 }
 
@@ -138,38 +263,16 @@
 .changelog-new-badge {
   background-image: linear-gradient(
     110deg,
-    #7c3aed 0%,
-    #2563eb 45%,
-    #06b6d4 100%
+    var(--hero-from) 0%,
+    var(--hero-via) 50%,
+    var(--hero-to) 100%
   );
   background-size: 200% 100%;
-  box-shadow: 0 1px 6px rgb(79 70 229 / 0.35);
-  animation: changelog-new-shift 4s ease-in-out infinite;
-}
-.changelog-new-badge::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    100deg,
-    transparent 30%,
-    rgb(255 255 255 / 0.55) 50%,
-    transparent 70%
-  );
-  transform: translateX(-120%);
-  animation: changelog-new-shine 3s ease-in-out infinite;
+  animation: changelog-new-shift 6s var(--ease-enterprise) infinite;
 }
 .changelog-new-dot {
-  background-image: linear-gradient(135deg, #7c3aed, #06b6d4);
+  background: var(--hero-via);
   box-shadow: 0 0 0 2px var(--sidebar);
-}
-.changelog-new-dot::after {
-  content: "";
-  position: absolute;
-  inset: -3px;
-  border-radius: 9999px;
-  border: 2px solid #6366f1;
-  animation: changelog-new-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
 @keyframes changelog-new-shift {
   0%,
@@ -180,31 +283,8 @@
     background-position: 100% 50%;
   }
 }
-@keyframes changelog-new-shine {
-  0%,
-  55% {
-    transform: translateX(-120%);
-  }
-  85%,
-  100% {
-    transform: translateX(120%);
-  }
-}
-@keyframes changelog-new-ping {
-  0% {
-    transform: scale(0.6);
-    opacity: 0.9;
-  }
-  80%,
-  100% {
-    transform: scale(1.6);
-    opacity: 0;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  .changelog-new-badge,
-  .changelog-new-badge::after,
-  .changelog-new-dot::after {
+  .changelog-new-badge {
     animation: none;
   }
 }
