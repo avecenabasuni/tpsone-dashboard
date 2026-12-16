@@ -1,6 +1,12 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import type { Actor, TenantRole, TenantScope } from "../../shared/types";
+import { ROLES, type Role } from "../../shared/org";
+import type {
+  Actor,
+  OrgScope,
+  TenantRole,
+  TenantScope,
+} from "../../shared/types";
 import {
   canAccessThread,
   canAssignOwner,
@@ -22,106 +28,115 @@ import {
 } from "../../worker/policy";
 import { buildMe } from "../../worker/services/me";
 
-// Kolom Authorization Matrix (design.md multi-tenant). `outsider` = bukan
-// Anggota aktif Tenant itu dan bukan Admin_Global (data Tenant itu tidak
-// terlihat, tetapi fungsi policy tetap harus menolak).
-type Column = "staff" | "manager" | "tenant_admin" | "global" | "outsider";
+// Model referensi RBAC hierarki, ditulis terpisah dari `policy.ts`:
+// - Admin (role `admin`): semua hak di setiap Tenant.
+// - Data bisnis: pemilik atau atasannya; non-admin wajib Anggota Tenant data,
+//   kecuali GM yang bekerja lintas departemen.
+// - Master data Tenant: Admin_Tenant, atau manager/GM yang Anggota.
+// - Google: diri sendiri, atau bawahan non-admin yang aktif di pilihan.
+type Relation = "self" | "subordinate" | "other";
 
-function columnOf(actor: Actor, role: TenantRole): Column {
-  if (actor.isAdmin) return "global";
-  if (role === "tenant_admin") return "tenant_admin";
-  if (role === "member") return actor.role === "manager" ? "manager" : "staff";
-  return "outsider";
-}
+const OWNER_ID: Record<Relation, string> = {
+  self: "psn_actor",
+  subordinate: "psn_bawahan",
+  other: "psn_lain",
+};
 
-type Row = Record<Column, boolean>;
-const row = (
-  staff: boolean,
-  manager: boolean,
-  tenantAdmin: boolean,
-  global: boolean,
-  outsider: boolean,
-): Row => ({ staff, manager, tenant_admin: tenantAdmin, global, outsider });
-
-/** Tabel referensi yang ditulis dari Authorization Matrix. */
-const MATRIX = {
-  // Project, stage, aktivitas: data milik sendiri.
-  editOwn: row(true, true, true, true, false),
-  // Project, stage, aktivitas: data milik orang lain di Tenant itu.
-  editOthers: row(false, true, true, true, false),
-  // Produk dan penugasan produk.
-  manageProducts: row(false, true, true, true, false),
-  // Kelola data milik siapa pun (flag `manage_records`).
-  manageRecords: row(false, true, true, true, false),
-  // Tambah data di Tenant itu (Field_Tenant).
-  createIn: row(true, true, true, true, false),
-  // Hak global: Tenant, keanggotaan, personnel, merge, divisi, settings, saran.
-  globalOnly: row(false, false, false, true, false),
-  // Tipe aktivitas: tambah (pilih terbuka untuk semua, Req 5.6).
-  addActivityType: row(false, false, false, true, false),
-} as const;
-
-const actorArb = fc.record({
-  role: fc.constantFrom("staff" as const, "manager" as const),
-  isAdmin: fc.boolean(),
-});
-const roleArb = fc.constantFrom<TenantRole>("none", "member", "tenant_admin");
-
-function makeActor(role: "staff" | "manager", isAdmin: boolean): Actor {
+function makeActor(role: Role): Actor {
   return {
-    personnelId: "psn_actor",
+    personnelId: OWNER_ID.self,
     userId: "usr_actor",
     email: "actor@berca.co.id",
     fullName: "Actor",
     shortName: "Actor",
     role,
-    isAdmin,
+    isAdmin: role === "admin",
   };
 }
 
-describe("model policy per Tenant", () => {
-  // Feature: multi-tenant, Property 3: Model policy per Tenant
-  it("setiap fungsi policy sama dengan tabel referensi Authorization Matrix", () => {
+function orgOf(hasSubordinate: boolean): OrgScope {
+  const subordinateIds = hasSubordinate ? [OWNER_ID.subordinate] : [];
+  return {
+    reach: { kind: "ids", ids: [OWNER_ID.self, ...subordinateIds] },
+    subordinateIds,
+  };
+}
+
+function expectedRecordEdit(
+  role: Role,
+  tenantRole: TenantRole,
+  relation: Relation,
+  hasSubordinate: boolean,
+): boolean {
+  if (role === "admin") return true;
+  if (tenantRole === "none" && role !== "gm") return false;
+  return relation === "self" || (relation === "subordinate" && hasSubordinate);
+}
+
+function expectedManageMaster(role: Role, tenantRole: TenantRole): boolean {
+  return (
+    role === "admin" ||
+    tenantRole === "tenant_admin" ||
+    (tenantRole === "member" && (role === "manager" || role === "gm"))
+  );
+}
+
+const roleArb = fc.constantFrom(...ROLES);
+const tenantRoleArb = fc.constantFrom<TenantRole>(
+  "none",
+  "member",
+  "tenant_admin",
+);
+const relationArb = fc.constantFrom<Relation>("self", "subordinate", "other");
+
+describe("model policy RBAC hierarki per Tenant", () => {
+  it("setiap fungsi policy sama dengan model referensi", () => {
     fc.assert(
       fc.property(
-        actorArb,
         roleArb,
+        tenantRoleArb,
+        relationArb,
         fc.boolean(),
-        fc.array(roleArb, { maxLength: 3 }),
+        fc.array(tenantRoleArb, { maxLength: 3 }),
         fc.boolean(),
-        fc.boolean(),
-        fc.constantFrom<"staff" | "manager">("staff", "manager"),
         fc.boolean(),
         (
-          a,
           role,
-          ownsData,
+          tenantRole,
+          relation,
+          hasSubordinate,
           ownerRoles,
-          targetIsSelf,
           activeInSelection,
-          targetRole,
           targetIsAdmin,
         ) => {
-          const actor = makeActor(a.role, a.isAdmin);
-          const column = columnOf(actor, role);
-          const ownerId = ownsData ? actor.personnelId : "psn_lain";
-          const edit = ownsData ? MATRIX.editOwn : MATRIX.editOthers;
+          const actor = makeActor(role);
+          const org = orgOf(hasSubordinate);
+          const ownerId = OWNER_ID[relation];
+          const edit = expectedRecordEdit(
+            role,
+            tenantRole,
+            relation,
+            hasSubordinate,
+          );
 
-          expect(canEditProject(actor, role, { ownerId })).toBe(edit[column]);
-          expect(canEditActivity(actor, role, { personnelId: ownerId })).toBe(
-            edit[column],
+          expect(canEditProject(actor, tenantRole, org, { ownerId })).toBe(
+            edit,
           );
-          expect(canAssignOwner(actor, role, ownerId)).toBe(edit[column]);
-          expect(canManageProducts(actor, role)).toBe(
-            MATRIX.manageProducts[column],
+          expect(
+            canEditActivity(actor, tenantRole, org, { personnelId: ownerId }),
+          ).toBe(edit);
+          expect(canAssignOwner(actor, tenantRole, org, ownerId)).toBe(edit);
+          expect(canManageProducts(actor, tenantRole)).toBe(
+            expectedManageMaster(role, tenantRole),
           );
-          expect(canManageTenantRecords(actor, role)).toBe(
-            MATRIX.manageRecords[column],
+          expect(canManageTenantRecords(actor, tenantRole)).toBe(
+            expectedManageMaster(role, tenantRole),
           );
-          expect(canCreateInTenant(actor, role)).toBe(MATRIX.createIn[column]);
+          expect(canCreateInTenant(actor, tenantRole)).toBe(
+            role === "admin" || role === "gm" || tenantRole !== "none",
+          );
 
-          // Hak global tidak bergantung pada peran di Tenant.
-          const global = MATRIX.globalOnly[actor.isAdmin ? "global" : "staff"];
+          // Hak global hanya admin, apa pun peran di Tenant.
           for (const fn of [
             canManageTenants,
             canManageUsers,
@@ -129,64 +144,64 @@ describe("model policy per Tenant", () => {
             canManageSuggestions,
             canRenameOrMergeMaster,
             canManageDivisions,
+            canManageActivityTypes,
           ]) {
-            expect(fn(actor)).toBe(global);
+            expect(fn(actor)).toBe(role === "admin");
           }
-          // Tipe aktivitas: hanya kolom Admin_Global, termasuk Admin_Tenant
-          // dan manager yang ditolak.
-          expect(canManageActivityTypes(actor)).toBe(
-            MATRIX.addActivityType[column],
-          );
 
-          // Sertifikasi: milik sendiri, Admin_Global, atau pengelola di salah
-          // satu Tenant tempat sertifikasi pemilik itu terlihat.
+          // Sertifikasi: milik sendiri, admin, atau atasan yang boleh
+          // mengelola data di salah satu Tenant tempat sertifikasi terlihat.
           const certExpected =
-            ownsData ||
-            actor.isAdmin ||
-            ownerRoles.some((r) => MATRIX.manageRecords[columnOf(actor, r)]);
+            relation === "self" ||
+            role === "admin" ||
+            ownerRoles.some((r) =>
+              expectedRecordEdit(role, r, relation, hasSubordinate),
+            );
           expect(
-            canEditCertification(actor, ownerRoles, { personnelId: ownerId }),
+            canEditCertification(actor, ownerRoles, org, {
+              personnelId: ownerId,
+            }),
           ).toBe(certExpected);
 
-          // Google: diri sendiri, atau manager untuk staff (bukan
-          // Admin_Global) yang Anggota aktif Tenant terpilih. Memakai `role`
-          // actor, bukan `isAdmin` actor atau Admin_Tenant.
           const target = {
-            email: targetIsSelf ? "ACTOR@berca.co.id" : "lain@berca.co.id",
+            personnelId: ownerId,
+            email:
+              relation === "self"
+                ? "ACTOR@berca.co.id"
+                : `${ownerId}@berca.co.id`,
             activeInSelection,
-            role: targetRole,
             isAdmin: targetIsAdmin,
           };
           const googleExpected =
-            targetIsSelf ||
-            (actor.role === "manager" &&
+            relation === "self" ||
+            (relation === "subordinate" &&
+              hasSubordinate &&
               activeInSelection &&
-              targetRole === "staff" &&
               !targetIsAdmin);
-          expect(canReadCalendarOf(actor, target)).toBe(googleExpected);
-          expect(canFilterMailboxBy(actor, target)).toBe(googleExpected);
+          expect(canReadCalendarOf(actor, org, target)).toBe(googleExpected);
+          expect(canFilterMailboxBy(actor, org, target)).toBe(googleExpected);
 
           // Chat thread: hanya pemilik.
           expect(canAccessThread(actor, { personnelId: ownerId })).toBe(
-            ownsData,
+            relation === "self",
           );
         },
       ),
-      { numRuns: 100 },
+      { numRuns: 200 },
     );
   });
 
-  // Feature: multi-tenant, Property 3: Model policy per Tenant
   it("flag per Tenant di /api/me sama dengan fungsi policy", () => {
     const ids = ["tnt_a", "tnt_b", "tnt_c"];
     fc.assert(
       fc.property(
-        actorArb,
+        roleArb,
+        fc.boolean(),
         fc.uniqueArray(fc.constantFrom(...ids), { minLength: 1 }),
-        fc.array(roleArb, { minLength: 3, maxLength: 3 }),
+        fc.array(tenantRoleArb, { minLength: 3, maxLength: 3 }),
         fc.nat(),
-        (a, accessIds, roles, pick) => {
-          const actor = makeActor(a.role, a.isAdmin);
+        (role, hasSubordinate, accessIds, roles, pick) => {
+          const actor = makeActor(role);
           const memberships = accessIds.flatMap((id, i) => {
             const r = roles[i] ?? "none";
             return r === "none"
@@ -199,35 +214,36 @@ describe("model policy per Tenant", () => {
             selected,
             memberships,
           };
-          const me = buildMe(actor, scope);
+          const org = orgOf(hasSubordinate);
+          const me = buildMe(actor, scope, org);
           expect(me.tenants.selected).toEqual(selected);
           for (const entry of me.tenants.access) {
             const m = memberships.find((x) => x.tenantId === entry.id);
-            const role: TenantRole = !m
+            const tenantRole: TenantRole = !m
               ? "none"
               : m.isTenantAdmin
                 ? "tenant_admin"
                 : "member";
-            expect(entry.role).toBe(role);
+            expect(entry.role).toBe(tenantRole);
             expect(entry.manage_records).toBe(
-              canManageTenantRecords(actor, role),
+              canManageTenantRecords(actor, tenantRole),
             );
-            expect(entry.manage_products).toBe(canManageProducts(actor, role));
-            expect(entry.can_create).toBe(canCreateInTenant(actor, role));
+            expect(entry.manage_products).toBe(
+              canManageProducts(actor, tenantRole),
+            );
+            expect(entry.can_create).toBe(canCreateInTenant(actor, tenantRole));
           }
           const chosen = me.tenants.access.filter((t) =>
             selected.includes(t.id),
           );
-          expect(me.permissions.manageAllRecords).toBe(
-            chosen.some((t) => t.manage_records),
+          expect(me.permissions.manageTeamRecords).toBe(
+            role === "admin" || hasSubordinate,
           );
           expect(me.permissions.manageProducts).toBe(
             chosen.some((t) => t.manage_products),
           );
-          expect(me.permissions.manageTenants).toBe(actor.isAdmin);
-          expect(me.permissions.manageActivityTypes).toBe(
-            canManageActivityTypes(actor),
-          );
+          expect(me.permissions.manageTenants).toBe(role === "admin");
+          expect(me.org.subordinate_ids).toEqual(org.subordinateIds);
         },
       ),
       { numRuns: 100 },

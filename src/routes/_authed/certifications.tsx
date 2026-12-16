@@ -45,6 +45,7 @@ import {
   certificationsQueryOptions,
 } from "@/lib/certifications";
 import { personnelQueryOptions } from "@/lib/master-data";
+import { canSeeDataOf } from "@/lib/me";
 import { queryKeys } from "@/lib/query-keys";
 
 /** Filter di URL. Nilai kosong atau `all` berarti tanpa filter. */
@@ -124,10 +125,12 @@ function CertificationsPage() {
           value={search.tps}
           onChange={(value) => setFilter("tps", value)}
           allLabel="Semua TPS"
-          options={(personnel.data ?? []).map((person) => ({
-            value: person.id,
-            label: person.short_name,
-          }))}
+          options={(personnel.data ?? [])
+            .filter((person) => canSeeDataOf(me, person.id))
+            .map((person) => ({
+              value: person.id,
+              label: person.short_name,
+            }))}
         />
         <FilterSelect
           label="Penerbit"

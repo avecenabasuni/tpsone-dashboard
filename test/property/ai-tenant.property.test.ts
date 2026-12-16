@@ -12,7 +12,7 @@ import { reportSummary } from "../../worker/services/reports";
 import { loadTeam } from "../../worker/services/team";
 import { createTestActor, type TestActor } from "../helpers/create-test-actor";
 import { d1Runs } from "../helpers/fc-runs";
-import { createServiceCtxForTest } from "../helpers/service-ctx";
+import { createServiceCtxForTest, orgScopeFor } from "../helpers/service-ctx";
 import { insertTenant } from "../helpers/tenant-fixtures";
 
 const execOptions = { toolCallId: "test", messages: [] } as never;
@@ -182,9 +182,15 @@ describe("rekap AI sama dengan dashboard", () => {
             isTenantAdmin: false,
           })),
         };
+        // Manager membawahi semua staff dataset, jadi jangkauannya mencakup
+        // seluruh data di Tenant terpilih.
         const ctx = createServiceCtxForTest(manager.actor, {
           tenants: scope,
           source: "ai",
+          org: orgScopeFor(
+            manager.actor,
+            staffs.map((s) => s.actor.personnelId),
+          ),
         });
         const team = await loadTeam(ctx);
         const tools = createDbTools(ctx, team);

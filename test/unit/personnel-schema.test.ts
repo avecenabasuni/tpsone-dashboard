@@ -98,7 +98,7 @@ describe("personnelCreateSchema", () => {
     }
   });
 
-  it("is_admin default false dan title kosong disimpan sebagai null", () => {
+  it("supervisor_id default null dan title kosong disimpan sebagai null", () => {
     const result = personnelCreateSchema.safeParse({
       ...baseCreate,
       role: "manager",
@@ -107,9 +107,25 @@ describe("personnelCreateSchema", () => {
 
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data.is_admin).toBe(false);
+      expect(result.data.supervisor_id).toBeNull();
       expect(result.data.title).toBeNull();
     }
+  });
+
+  it.each(["staff", "spv", "manager", "gm", "admin"])(
+    "role %s diterima",
+    (role) => {
+      const result = personnelCreateSchema.safeParse({ ...baseCreate, role });
+      expect(result.success).toBe(true);
+    },
+  );
+
+  it("role di luar jenjang ditolak", () => {
+    const result = personnelCreateSchema.safeParse({
+      ...baseCreate,
+      role: "director",
+    });
+    expect(result.success).toBe(false);
   });
 });
 

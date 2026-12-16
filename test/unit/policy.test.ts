@@ -1,90 +1,211 @@
 import { describe, expect, it } from "vitest";
-import type { Actor, Role } from "../../shared/types";
+import type { Role } from "../../shared/org";
+import type { Actor, OrgScope, TenantRole } from "../../shared/types";
 import {
   canAssignOwner,
+  canCreateInTenant,
+  canEditActivity,
+  canEditCertification,
   canEditProject,
   canManageDivisions,
+  canManageOthers,
   canManageProducts,
   canManageSettings,
   canManageTenantRecords,
   canManageUsers,
+  canReadCalendarOf,
   canRenameOrMergeMaster,
 } from "../../worker/policy";
 
-function makeActor(role: Role, isAdmin: boolean): Actor {
+function makeActor(role: Role, personnelId = "psn_self"): Actor {
   return {
-    personnelId: "psn_test",
-    userId: "usr_test",
-    email: "tes@berca.co.id",
+    personnelId,
+    userId: `usr_${personnelId}`,
+    email: `${personnelId}@berca.co.id`,
     fullName: "Tes Pengguna",
     shortName: "Tes",
     role,
-    isAdmin,
+    isAdmin: role === "admin",
   };
 }
 
-// Di Tahap_1 setiap personnel aktif adalah Anggota (bukan Admin_Tenant) TPS 1,
-// jadi peran di Tenant pemilik data selalu `member`. Model lengkap per Tenant
-// diuji di `policy-tenant.test.ts`.
-const role = "member" as const;
+function org(subordinateIds: string[] = []): OrgScope {
+  return { reach: { kind: "ids", ids: subordinateIds }, subordinateIds };
+}
 
-describe("matriks izin (design.md, Authorization Matrix)", () => {
-  it("staff non-admin tidak punya izin apa pun", () => {
-    const actor = makeActor("staff", false);
-    expect(canManageProducts(actor, role)).toBe(false);
-    expect(canManageDivisions(actor)).toBe(false);
-    expect(canManageUsers(actor)).toBe(false);
-    expect(canManageSettings(actor)).toBe(false);
+const member: TenantRole = "member";
+
+describe("matriks izin aplikasi", () => {
+  it.each<[Role, boolean]>([
+    ["staff", false],
+    ["spv", false],
+    ["manager", false],
+    ["gm", false],
+    ["admin", true],
+  ])("%s: kelola user, settings, divisi, merge = %s", (role, expected) => {
+    const actor = makeActor(role);
+    expect(canManageUsers(actor)).toBe(expected);
+    expect(canManageSettings(actor)).toBe(expected);
+    expect(canManageDivisions(actor)).toBe(expected);
+    expect(canRenameOrMergeMaster(actor)).toBe(expected);
   });
 
-  it("manager non-admin hanya boleh mengelola produk", () => {
-    const actor = makeActor("manager", false);
-    expect(canManageProducts(actor, role)).toBe(true);
-    expect(canManageDivisions(actor)).toBe(false);
-    expect(canManageUsers(actor)).toBe(false);
-    expect(canManageSettings(actor)).toBe(false);
+  it.each<[Role, boolean]>([
+    ["staff", false],
+    ["spv", false],
+    ["manager", true],
+    ["gm", true],
+    ["admin", true],
+  ])("%s Anggota: kelola produk Tenant = %s", (role, expected) => {
+    const actor = makeActor(role);
+    expect(canManageProducts(actor, member)).toBe(expected);
+    expect(canManageTenantRecords(actor, member)).toBe(expected);
   });
 
-  it("admin ber-role staff boleh semua, termasuk mengelola produk", () => {
-    const actor = makeActor("staff", true);
-    expect(canManageProducts(actor, role)).toBe(true);
-    expect(canManageDivisions(actor)).toBe(true);
-    expect(canManageUsers(actor)).toBe(true);
-    expect(canManageSettings(actor)).toBe(true);
+  it("manager bukan Anggota tidak mengelola produk Tenant itu", () => {
+    expect(canManageProducts(makeActor("manager"), "none")).toBe(false);
   });
 
-  it("manager yang juga admin boleh semua", () => {
-    const actor = makeActor("manager", true);
-    expect(canManageProducts(actor, role)).toBe(true);
-    expect(canManageDivisions(actor)).toBe(true);
-    expect(canManageUsers(actor)).toBe(true);
+  it("Admin_Tenant mengelola produk walaupun ber-role staff", () => {
+    expect(canManageProducts(makeActor("staff"), "tenant_admin")).toBe(true);
   });
 });
 
-describe("izin project dan master data", () => {
-  const project = { ownerId: "psn_test" };
-  const othersProject = { ownerId: "psn_lain" };
+describe("matriks data bisnis per hierarki", () => {
+  // spv → staff_a, staff_b; manager → spv (dan turunannya); staff_x tim lain.
+  const cases: {
+    name: string;
+    actor: Actor;
+    scope: OrgScope;
+    own: boolean;
+    subordinate: boolean;
+    peer: boolean;
+  }[] = [
+    {
+      name: "staff",
+      actor: makeActor("staff", "staff_a"),
+      scope: org(),
+      own: true,
+      subordinate: false,
+      peer: false,
+    },
+    {
+      name: "SPV",
+      actor: makeActor("spv", "spv"),
+      scope: org(["staff_a", "staff_b"]),
+      own: true,
+      subordinate: true,
+      peer: false,
+    },
+    {
+      name: "manager",
+      actor: makeActor("manager", "mgr"),
+      scope: org(["spv", "staff_a", "staff_b"]),
+      own: true,
+      subordinate: true,
+      peer: false,
+    },
+    {
+      name: "GM",
+      actor: makeActor("gm", "gm"),
+      scope: org(["mgr", "spv", "staff_a", "staff_b"]),
+      own: true,
+      subordinate: true,
+      peer: false,
+    },
+  ];
 
-  it("staff non-admin hanya mengedit project sendiri dan tidak bisa merge", () => {
-    const actor = makeActor("staff", false);
-    expect(canEditProject(actor, role, project)).toBe(true);
-    expect(canEditProject(actor, role, othersProject)).toBe(false);
-    expect(canAssignOwner(actor, role, "psn_test")).toBe(true);
-    expect(canAssignOwner(actor, role, "psn_lain")).toBe(false);
-    expect(canManageTenantRecords(actor, role)).toBe(false);
-    expect(canRenameOrMergeMaster(actor)).toBe(false);
+  it.each(cases)("$name: sendiri/bawahan/tim lain", (c) => {
+    const ownId = c.actor.personnelId;
+    const check = (ownerId: string) => ({
+      project: canEditProject(c.actor, member, c.scope, { ownerId }),
+      activity: canEditActivity(c.actor, member, c.scope, {
+        personnelId: ownerId,
+      }),
+      cert: canEditCertification(c.actor, [member], c.scope, {
+        personnelId: ownerId,
+      }),
+      assign: canAssignOwner(c.actor, member, c.scope, ownerId),
+    });
+    const all = (value: boolean) => ({
+      project: value,
+      activity: value,
+      cert: value,
+      assign: value,
+    });
+    expect(check(ownId)).toEqual(all(c.own));
+    expect(check("staff_b")).toEqual(all(c.subordinate));
+    expect(check("staff_x")).toEqual(all(c.peer));
   });
 
-  it("manager mengedit project siapa pun tetapi tidak bisa merge master", () => {
-    const actor = makeActor("manager", false);
-    expect(canEditProject(actor, role, othersProject)).toBe(true);
-    expect(canAssignOwner(actor, role, "psn_lain")).toBe(true);
-    expect(canRenameOrMergeMaster(actor)).toBe(false);
+  it("admin mengelola data siapa pun, juga di Tenant non-Anggota", () => {
+    const actor = makeActor("admin");
+    expect(canEditProject(actor, "none", org(), { ownerId: "staff_x" })).toBe(
+      true,
+    );
+    expect(canAssignOwner(actor, "none", org(), "staff_x")).toBe(true);
+    expect(canCreateInTenant(actor, "none")).toBe(true);
   });
 
-  it("admin ber-role staff mengedit semua project dan boleh merge", () => {
-    const actor = makeActor("staff", true);
-    expect(canEditProject(actor, role, othersProject)).toBe(true);
-    expect(canRenameOrMergeMaster(actor)).toBe(true);
+  it("GM mengelola bawahan di departemen tempat ia bukan Anggota", () => {
+    const actor = makeActor("gm", "gm");
+    const scope = org(["staff_b"]);
+    expect(canEditProject(actor, "none", scope, { ownerId: "staff_b" })).toBe(
+      true,
+    );
+    expect(canCreateInTenant(actor, "none")).toBe(true);
+  });
+
+  it("SPV bukan Anggota Tenant data tidak bisa mengubah data bawahannya di sana", () => {
+    const actor = makeActor("spv", "spv");
+    expect(
+      canEditProject(actor, "none", org(["staff_b"]), { ownerId: "staff_b" }),
+    ).toBe(false);
+    expect(canCreateInTenant(actor, "none")).toBe(false);
+  });
+
+  it("memilih pemilik lain hanya untuk yang punya bawahan atau admin", () => {
+    expect(canManageOthers(makeActor("staff"), org())).toBe(false);
+    expect(canManageOthers(makeActor("manager"), org())).toBe(false);
+    expect(canManageOthers(makeActor("spv"), org(["staff_a"]))).toBe(true);
+    expect(canManageOthers(makeActor("admin"), org())).toBe(true);
+  });
+});
+
+describe("kalender dan mailbox", () => {
+  const target = (personnelId: string, isAdmin = false) => ({
+    personnelId,
+    email: `${personnelId}@berca.co.id`,
+    activeInSelection: true,
+    isAdmin,
+  });
+
+  it("diri sendiri selalu boleh", () => {
+    const actor = makeActor("staff", "staff_a");
+    expect(canReadCalendarOf(actor, org(), target("staff_a"))).toBe(true);
+  });
+
+  it("atasan boleh bawahannya, tidak boleh orang lain", () => {
+    const actor = makeActor("spv", "spv");
+    const scope = org(["staff_a"]);
+    expect(canReadCalendarOf(actor, scope, target("staff_a"))).toBe(true);
+    expect(canReadCalendarOf(actor, scope, target("staff_x"))).toBe(false);
+  });
+
+  it("akun admin tidak bisa dibaca orang lain", () => {
+    const actor = makeActor("gm", "gm");
+    expect(canReadCalendarOf(actor, org(["adm"]), target("adm", true))).toBe(
+      false,
+    );
+  });
+
+  it("target di luar Tenant terpilih ditolak", () => {
+    const actor = makeActor("spv", "spv");
+    expect(
+      canReadCalendarOf(actor, org(["staff_a"]), {
+        ...target("staff_a"),
+        activeInSelection: false,
+      }),
+    ).toBe(false);
   });
 });

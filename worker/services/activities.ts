@@ -25,15 +25,17 @@ import { chunkRows } from "../db/bulk";
 import { type Db, schema } from "../db/client";
 import { AppError } from "../errors";
 import {
+  canAssignOwner,
   canCreateInTenant,
   canEditActivity,
-  canManageTenantRecords,
+  canManageOthers,
 } from "../policy";
 import { assertActivityTypeExists } from "./activity-types";
 import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
 import {
   assertActiveMember,
+  inReach,
   inSelectedTenants,
   type NoTenantUpdate,
   ofTenant,
@@ -145,6 +147,7 @@ async function toViews(
       can_edit: canEditActivity(
         ctx.actor,
         roleIn(ctx, activity.tenantId),
+        ctx.org,
         activity,
       ),
       created_at: activity.createdAt,
@@ -159,7 +162,11 @@ async function getActivityView(
 ): Promise<ActivityView> {
   const [row] = await selectActivities(ctx.db)
     .where(
-      and(eq(activities.id, id), inSelectedTenants(ctx, activities.tenantId)),
+      and(
+        eq(activities.id, id),
+        inSelectedTenants(ctx, activities.tenantId),
+        inReach(ctx, activities.personnelId),
+      ),
     )
     .limit(1);
   if (!row) {
@@ -181,6 +188,7 @@ async function loadActivity(ctx: ServiceCtx, id: string) {
     where: and(
       eq(activities.id, id),
       inSelectedTenants(ctx, activities.tenantId),
+      inReach(ctx, activities.personnelId),
     ),
   });
   if (!row) {
@@ -199,6 +207,7 @@ export async function listActivities(
   }
   const where = and(
     inSelectedTenants(ctx, activities.tenantId),
+    inReach(ctx, activities.personnelId),
     query.tps ? eq(activities.personnelId, query.tps) : undefined,
     query.type ? eq(activities.typeId, query.type) : undefined,
     query.from ? gte(activities.date, query.from) : undefined,
@@ -225,11 +234,17 @@ export async function createActivity(
     );
   }
 
-  // Staff: personnel selalu dirinya, apa pun nilai yang dikirim client.
+  // Tanpa bawahan: personnel selalu dirinya, apa pun nilai yang dikirim client.
   let personnelId = ctx.actor.personnelId;
-  if (canManageTenantRecords(ctx.actor, role)) {
+  if (canManageOthers(ctx.actor, ctx.org)) {
     if (!input.personnel_id) {
       throw invalid("personnel_id", "Personnel wajib dipilih.");
+    }
+    if (!canAssignOwner(ctx.actor, role, ctx.org, input.personnel_id)) {
+      throw invalid(
+        "personnel_id",
+        "Personnel harus Anda sendiri atau bawahan Anda.",
+      );
     }
     personnelId = input.personnel_id;
   }
@@ -289,7 +304,9 @@ export async function updateActivity(
   patch: ActivityUpdateInput,
 ): Promise<ActivityView> {
   const current = await loadActivity(ctx, id);
-  if (!canEditActivity(ctx.actor, roleIn(ctx, current.tenantId), current)) {
+  if (
+    !canEditActivity(ctx.actor, roleIn(ctx, current.tenantId), ctx.org, current)
+  ) {
     throw new AppError(
       "forbidden",
       "Anda hanya dapat mengubah aktivitas milik sendiri.",
@@ -348,7 +365,9 @@ export async function deleteActivity(
   id: string,
 ): Promise<{ id: string }> {
   const current = await loadActivity(ctx, id);
-  if (!canEditActivity(ctx.actor, roleIn(ctx, current.tenantId), current)) {
+  if (
+    !canEditActivity(ctx.actor, roleIn(ctx, current.tenantId), ctx.org, current)
+  ) {
     throw new AppError(
       "forbidden",
       "Anda hanya dapat menghapus aktivitas milik sendiri.",

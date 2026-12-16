@@ -1,6 +1,7 @@
 // Tipe bersama browser dan Worker. Agnostik runtime: hanya tipe.
 
 import type { ExpiryStatus } from "./expiry";
+import type { OrgReach, Role } from "./org";
 import type {
   CertificationKind,
   CertificationStatus,
@@ -14,7 +15,16 @@ import type {
 import type { SuggestionStatus } from "./schemas/suggestion";
 import type { StageKey } from "./stages";
 
-export type Role = "staff" | "manager";
+export type { Role };
+
+/**
+ * Jangkauan organisasi actor untuk satu request, disusun `withSession`.
+ * `subordinateIds` = semua bawahan (langsung dan tidak langsung), tanpa actor.
+ */
+export type OrgScope = {
+  reach: OrgReach;
+  subordinateIds: readonly string[];
+};
 
 /**
  * Identitas pengguna yang sedang bertindak, dibentuk server dari session
@@ -115,8 +125,11 @@ export type Permissions = {
   manageSettings: boolean;
   manageProducts: boolean;
   manageDivisions: boolean;
-  /** Ubah project, stage, aktivitas, dan sertifikasi milik siapa pun. */
-  manageAllRecords: boolean;
+  /**
+   * Mencatat dan mengubah project, stage, aktivitas, dan sertifikasi milik
+   * bawahan (punya bawahan di struktur organisasi, atau admin).
+   */
+  manageTeamRecords: boolean;
   /** Rename dan merge customer/sales. */
   mergeMasterData: boolean;
   /** Lihat daftar saran dan ubah statusnya. */
@@ -127,7 +140,7 @@ export type Permissions = {
 export type TenantAccessView = TenantRef & {
   /** Peran actor di Tenant itu. Admin_Global yang bukan Anggota: `none`. */
   role: TenantRole;
-  /** `canManageTenantRecords`: kelola data milik siapa pun di Tenant itu. */
+  /** `canManageTenantRecords`: kelola master data Tenant itu. */
   manage_records: boolean;
   /** `canManageProducts`: kelola produk dan penugasan produk Tenant itu. */
   manage_products: boolean;
@@ -142,8 +155,8 @@ export type MeResponse = {
     "personnelId" | "email" | "fullName" | "shortName" | "role" | "isAdmin"
   >;
   /**
-   * `manageProducts` dan `manageAllRecords` bernilai true jika berlaku di
-   * minimal satu Tenant terpilih. Tombol per baris memakai `can_edit` dari
+   * `manageProducts` bernilai true jika berlaku di minimal satu Tenant
+   * terpilih. Tombol per baris memakai `can_edit` dari
    * server atau flag per Tenant di `tenants.access`.
    */
   permissions: Permissions & {
@@ -156,6 +169,11 @@ export type MeResponse = {
     access: TenantAccessView[];
     /** Pilihan tersimpan setelah dibersihkan (Req 9.4, 9.5). Kosong jika access kosong. */
     selected: string[];
+  };
+  /** Posisi actor di struktur organisasi, untuk membatasi pilihan di form. */
+  org: {
+    /** Semua bawahan (langsung dan tidak langsung). Admin: kosong. */
+    subordinate_ids: string[];
   };
 };
 
@@ -316,7 +334,10 @@ export type PersonnelView = {
   short_name: string;
   title: string | null;
   role: Role;
+  /** Sama dengan `role === "admin"`; dipertahankan untuk kompatibilitas klien. */
   is_admin: boolean;
+  /** Atasan langsung, atau `null`. */
+  supervisor_id: string | null;
   active: boolean;
   /** `true` jika personnel sudah tertaut ke akun login (email tidak bisa diubah). */
   linked: boolean;

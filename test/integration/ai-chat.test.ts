@@ -15,7 +15,7 @@ import {
   toolCallStep,
   toolCallsStep,
 } from "../helpers/mock-model";
-import { firstTenantScope } from "../helpers/service-ctx";
+import { firstTenantScope, orgScopeFor } from "../helpers/service-ctx";
 import { AUTH_WARMUP_TIMEOUT_MS, warmUpAuth } from "../helpers/warm-up-auth";
 
 beforeAll(warmUpAuth, AUTH_WARMUP_TIMEOUT_MS);
@@ -46,6 +46,7 @@ function makeCtx(actor: TestActor, now = Date.now()): ServiceCtx {
     source: "manual",
     now,
     tenants: firstTenantScope(),
+    org: orgScopeFor(actor.actor),
   };
 }
 

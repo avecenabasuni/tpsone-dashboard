@@ -37,6 +37,7 @@ import {
   personnelQueryOptions,
   productsQueryOptions,
 } from "@/lib/master-data";
+import { canSeeDataOf } from "@/lib/me";
 import { pageWindow } from "@/lib/page-window";
 import { type FunnelFilters, projectsQueryOptions } from "@/lib/projects";
 import { queryKeys } from "@/lib/query-keys";
@@ -212,7 +213,7 @@ function FunnelPage() {
           value={search.tps}
           onChange={(tps) => setFilter({ tps })}
           options={personnel
-            .filter((p) => p.role === "staff")
+            .filter((p) => p.role === "staff" && canSeeDataOf(me, p.id))
             .map((p) => ({ value: p.id, label: p.short_name }))}
         />
         <FilterSelect

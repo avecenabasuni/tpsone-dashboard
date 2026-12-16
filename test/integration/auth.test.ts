@@ -57,12 +57,13 @@ describe("GET /api/me dengan session sah", () => {
       role: "staff",
       isAdmin: false,
     });
+    expect(body.org).toEqual({ subordinate_ids: [] });
     expect(body.permissions).toEqual({
       manageUsers: false,
       manageSettings: false,
       manageProducts: false,
       manageDivisions: false,
-      manageAllRecords: false,
+      manageTeamRecords: false,
       mergeMasterData: false,
       manageSuggestions: false,
       // Field baru multi-tenant (Req 4.8, 5.7). Field lama tidak berubah nilainya.
@@ -71,8 +72,8 @@ describe("GET /api/me dengan session sah", () => {
     });
   });
 
-  it("memisahkan role dari flag admin (admin ber-role staff)", async () => {
-    const admin = await createTestActor({ role: "staff", isAdmin: true });
+  it("memisahkan role admin dari role manager tanpa bawahan", async () => {
+    const admin = await createTestActor({ role: "admin", isAdmin: true });
     const manager = await createTestActor({ role: "manager" });
 
     const adminBody = (await (await getMe(admin.cookie)).json()) as MeResponse;
@@ -80,13 +81,13 @@ describe("GET /api/me dengan session sah", () => {
       await getMe(manager.cookie)
     ).json()) as MeResponse;
 
-    expect(adminBody.actor).toMatchObject({ role: "staff", isAdmin: true });
+    expect(adminBody.actor).toMatchObject({ role: "admin", isAdmin: true });
     expect(adminBody.permissions).toEqual({
       manageUsers: true,
       manageSettings: true,
       manageProducts: true,
       manageDivisions: true,
-      manageAllRecords: true,
+      manageTeamRecords: true,
       mergeMasterData: true,
       manageSuggestions: true,
       manageTenants: true,
@@ -101,7 +102,7 @@ describe("GET /api/me dengan session sah", () => {
       manageSettings: false,
       manageProducts: true,
       manageDivisions: false,
-      manageAllRecords: true,
+      manageTeamRecords: false,
       mergeMasterData: false,
       manageSuggestions: false,
       manageTenants: false,
@@ -162,8 +163,21 @@ describe("GET /api/me dengan session sah", () => {
     expect(response.status).toBe(200);
     const body = (await response.json()) as MeResponse;
     expect(body.tenants).toEqual({ access: [], selected: [] });
-    expect(body.permissions.manageAllRecords).toBe(false);
+    expect(body.permissions.manageTeamRecords).toBe(false);
     expect(body.permissions.manageProducts).toBe(false);
+  });
+
+  it("manager dengan bawahan: manageTeamRecords true dan org memuat id bawahan", async () => {
+    const manager = await createTestActor({ role: "manager" });
+    const staff = await createTestActor({
+      role: "staff",
+      supervisorId: manager.actor.personnelId,
+    });
+
+    const body = (await (await getMe(manager.cookie)).json()) as MeResponse;
+
+    expect(body.permissions.manageTeamRecords).toBe(true);
+    expect(body.org).toEqual({ subordinate_ids: [staff.actor.personnelId] });
   });
 
   it("tidak membocorkan user id internal atau token", async () => {

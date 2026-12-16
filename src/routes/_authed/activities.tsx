@@ -44,6 +44,7 @@ import {
   activityTypesQueryOptions,
 } from "@/lib/activities";
 import { personnelQueryOptions } from "@/lib/master-data";
+import { canSeeDataOf } from "@/lib/me";
 import { creatableTenants } from "@/lib/tenant-create";
 
 /** Filter di URL. Nilai kosong atau `all` berarti tanpa filter. */
@@ -111,11 +112,13 @@ function ActivitiesPage() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={ALL}>Semua TPS</SelectItem>
-              {(personnel.data ?? []).map((person) => (
-                <SelectItem key={person.id} value={person.id}>
-                  {person.short_name}
-                </SelectItem>
-              ))}
+              {(personnel.data ?? [])
+                .filter((person) => canSeeDataOf(me, person.id))
+                .map((person) => (
+                  <SelectItem key={person.id} value={person.id}>
+                    {person.short_name}
+                  </SelectItem>
+                ))}
             </SelectContent>
           </Select>
         </FilterField>

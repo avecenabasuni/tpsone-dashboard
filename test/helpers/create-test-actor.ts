@@ -15,7 +15,10 @@ import { getDb, schema } from "../../worker/db/client";
 
 export type TestActorOptions = {
   role?: Role;
+  /** `true` = role `admin` (menimpa `role`). */
   isAdmin?: boolean;
+  /** Atasan langsung (`personnel.supervisor_id`). */
+  supervisorId?: string;
   /** `false` membuat personnel nonaktif sejak awal. Default `true`. */
   active?: boolean;
   /** Awalan email, default unik per pemanggilan. Domain selalu berca.co.id. */
@@ -82,8 +85,8 @@ export async function createTestActor(
   options: TestActorOptions = {},
 ): Promise<TestActor> {
   counter += 1;
-  const role = options.role ?? "staff";
-  const isAdmin = options.isAdmin ?? false;
+  const role: Role = options.isAdmin ? "admin" : (options.role ?? "staff");
+  const isAdmin = role === "admin";
   const active = options.active ?? true;
   const prefix = options.emailPrefix ?? `tes.${role}${counter}`;
   const email = `${prefix}@berca.co.id`;
@@ -105,6 +108,7 @@ export async function createTestActor(
     shortName,
     role,
     isAdmin,
+    supervisorId: options.supervisorId ?? null,
     active,
     userId: user.id,
   });

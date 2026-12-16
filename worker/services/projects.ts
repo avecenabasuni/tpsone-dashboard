@@ -56,7 +56,7 @@ import {
   canAssignOwner,
   canCreateInTenant,
   canEditProject,
-  canManageTenantRecords,
+  canManageOthers,
 } from "../policy";
 import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
@@ -64,6 +64,7 @@ import { loadSettings } from "./settings";
 import { stageSyncStatements, toStageConflict } from "./stage-rules";
 import {
   assertActiveMember,
+  inReach,
   inSelectedTenants,
   type NoTenantUpdate,
   ofTenant,
@@ -263,7 +264,7 @@ function toView(
       },
       aging.thresholds.poc_warn_days,
     ),
-    can_edit: canEditProject(ctx.actor, roleIn(ctx, p.tenantId), p),
+    can_edit: canEditProject(ctx.actor, roleIn(ctx, p.tenantId), ctx.org, p),
     created_at: p.createdAt,
     updated_at: p.updatedAt,
   };
@@ -282,6 +283,7 @@ export async function loadActiveProject(
       eq(projects.id, id),
       isNull(projects.deletedAt),
       inSelectedTenants(ctx, projects.tenantId),
+      inReach(ctx, projects.ownerId),
     ),
   });
   if (!row) {
@@ -324,6 +326,7 @@ export async function getProject(
         eq(projects.id, id),
         isNull(projects.deletedAt),
         inSelectedTenants(ctx, projects.tenantId),
+        inReach(ctx, projects.ownerId),
       ),
     )
     .limit(1);
@@ -399,6 +402,7 @@ export async function listProjects(
   const where = and(
     isNull(projects.deletedAt),
     inSelectedTenants(ctx, projects.tenantId),
+    inReach(ctx, projects.ownerId),
     query.tps ? eq(projects.ownerId, query.tps) : undefined,
     query.division ? eq(projects.salesDivisionId, query.division) : undefined,
     statusCondition(query.status, aging),
@@ -538,11 +542,17 @@ export async function createProject(
     );
   }
 
-  // Staff: pemilik selalu dirinya, apa pun nilai yang dikirim client.
+  // Tanpa bawahan: pemilik selalu dirinya, apa pun nilai yang dikirim client.
   let ownerId = ctx.actor.personnelId;
-  if (canManageTenantRecords(ctx.actor, role)) {
+  if (canManageOthers(ctx.actor, ctx.org)) {
     if (!input.owner_id) {
       throw invalid("owner_id", "Pemilik project wajib dipilih.");
+    }
+    if (!canAssignOwner(ctx.actor, role, ctx.org, input.owner_id)) {
+      throw invalid(
+        "owner_id",
+        "Pemilik harus Anda sendiri atau bawahan Anda.",
+      );
     }
     ownerId = input.owner_id;
   }
@@ -648,7 +658,7 @@ export async function updateProject(
 ): Promise<ProjectView> {
   const current = await loadActiveProject(ctx, id);
   const role = roleIn(ctx, current.tenantId);
-  if (!canEditProject(ctx.actor, role, current)) {
+  if (!canEditProject(ctx.actor, role, ctx.org, current)) {
     throw new AppError(
       "forbidden",
       "Anda hanya dapat mengubah project milik sendiri.",
@@ -659,10 +669,10 @@ export async function updateProject(
   const next: NoTenantUpdate<Partial<NewProject>> = {};
 
   if (patch.owner_id !== undefined && patch.owner_id !== current.ownerId) {
-    if (!canAssignOwner(ctx.actor, role, patch.owner_id)) {
+    if (!canAssignOwner(ctx.actor, role, ctx.org, patch.owner_id)) {
       throw new AppError(
         "forbidden",
-        "Hanya manager atau admin yang dapat mengganti pemilik project.",
+        "Pemilik baru harus Anda sendiri atau bawahan Anda.",
       );
     }
     await assertActiveMember(ctx, current.tenantId, patch.owner_id, {
@@ -826,7 +836,9 @@ export async function deleteProject(
   id: string,
 ): Promise<{ id: string }> {
   const current = await loadActiveProject(ctx, id);
-  if (!canEditProject(ctx.actor, roleIn(ctx, current.tenantId), current)) {
+  if (
+    !canEditProject(ctx.actor, roleIn(ctx, current.tenantId), ctx.org, current)
+  ) {
     throw new AppError(
       "forbidden",
       "Anda hanya dapat menghapus project milik sendiri.",

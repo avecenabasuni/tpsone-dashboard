@@ -26,7 +26,7 @@ import {
   expectCacheConsistent,
   jakartaOffset,
 } from "../helpers/project-fixtures";
-import { firstTenantScope } from "../helpers/service-ctx";
+import { firstTenantScope, orgScopeFor } from "../helpers/service-ctx";
 import { AUTH_WARMUP_TIMEOUT_MS, warmUpAuth } from "../helpers/warm-up-auth";
 
 beforeAll(warmUpAuth, AUTH_WARMUP_TIMEOUT_MS);
@@ -38,6 +38,7 @@ function ctxFor(actor: TestActor): ServiceCtx {
     source: "manual",
     now: Date.now(),
     tenants: firstTenantScope(),
+    org: orgScopeFor(actor.actor),
   };
 }
 

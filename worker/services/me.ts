@@ -6,6 +6,7 @@
 import type {
   Actor,
   MeResponse,
+  OrgScope,
   TenantAccessView,
   TenantScope,
 } from "../../shared/types";
@@ -13,6 +14,7 @@ import {
   canCreateInTenant,
   canManageActivityTypes,
   canManageDivisions,
+  canManageOthers,
   canManageProducts,
   canManageSettings,
   canManageSuggestions,
@@ -23,7 +25,11 @@ import {
 } from "../policy";
 import { roleInScope } from "./tenant-scope";
 
-export function buildMe(actor: Actor, scope: TenantScope): MeResponse {
+export function buildMe(
+  actor: Actor,
+  scope: TenantScope,
+  org: OrgScope,
+): MeResponse {
   const access: TenantAccessView[] = scope.access.map((tenant) => {
     const role = roleInScope(scope, tenant.id);
     return {
@@ -52,12 +58,13 @@ export function buildMe(actor: Actor, scope: TenantScope): MeResponse {
       // Untuk menu: berlaku di minimal satu Tenant terpilih.
       manageProducts: selected.some((t) => t.manage_products),
       manageDivisions: canManageDivisions(actor),
-      manageAllRecords: selected.some((t) => t.manage_records),
+      manageTeamRecords: canManageOthers(actor, org),
       mergeMasterData: canRenameOrMergeMaster(actor),
       manageSuggestions: canManageSuggestions(actor),
       manageTenants: canManageTenants(actor),
       manageActivityTypes: canManageActivityTypes(actor),
     },
     tenants: { access, selected: scope.selected },
+    org: { subordinate_ids: [...org.subordinateIds] },
   };
 }

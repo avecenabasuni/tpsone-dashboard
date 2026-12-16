@@ -9,7 +9,7 @@ import { addDays, type IsoDate, jakartaDayStartMs } from "../../shared/dates";
 import { schema } from "../db/client";
 import type { AuditAction } from "./audit";
 import type { ServiceCtx } from "./context";
-import { inSelectedTenantsAudit } from "./tenant-scope";
+import { inReach, inSelectedTenantsAudit } from "./tenant-scope";
 
 const { auditLog } = schema;
 
@@ -61,6 +61,8 @@ export async function summarizeRecentChanges(
       },
       TENANT_ENTITIES,
     ),
+    // Hanya perubahan oleh orang dalam jangkauan organisasi actor.
+    inReach(ctx, auditLog.actorPersonnelId),
   ];
   if (input.actorId) filters.push(eq(auditLog.actorPersonnelId, input.actorId));
 

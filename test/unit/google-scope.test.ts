@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { Actor, Role } from "../../shared/types";
+import type { Role } from "../../shared/org";
+import type { Actor, OrgScope } from "../../shared/types";
 import {
   resolveCalendarTarget,
   resolveMailboxTarget,
   type TeamMember,
 } from "../../worker/google/scope";
 
-function actor(role: Role, isAdmin = false): Actor {
+function actor(role: Role): Actor {
   return {
     personnelId: "psn_me",
     userId: "usr_me",
@@ -14,9 +15,20 @@ function actor(role: Role, isAdmin = false): Actor {
     fullName: "Rizki Saya",
     shortName: "Rizki",
     role,
-    isAdmin,
+    isAdmin: role === "admin",
   };
 }
+
+/** Actor tanpa bawahan. */
+const solo: OrgScope = {
+  reach: { kind: "ids", ids: ["psn_me"] },
+  subordinateIds: [],
+};
+/** Atasan Virgo dan akun admin (data tidak valid: admin tetap tidak boleh dibaca). */
+const lead: OrgScope = {
+  reach: { kind: "ids", ids: ["psn_me", "psn_virgo", "psn_admin"] },
+  subordinateIds: ["psn_virgo", "psn_admin"],
+};
 
 const team: TeamMember[] = [
   {
@@ -49,33 +61,36 @@ const team: TeamMember[] = [
   {
     id: "psn_admin",
     email: "admin@berca.co.id",
-    fullName: "Admin Staff",
+    fullName: "Admin Aplikasi",
     shortName: "Admin",
-    role: "staff",
+    role: "admin",
     userId: "usr_admin",
     isAdmin: true,
   },
 ];
 
-const STAFF_ONLY =
-  "Manager hanya bisa membaca email dan kalender staff di tim yang dipilih.";
+const SUBORDINATE_ONLY =
+  "Anda hanya bisa membaca email dan kalender bawahan Anda di tim yang dipilih.";
 
 describe("resolveCalendarTarget", () => {
   it("tanpa person_email atau email sendiri → primary", () => {
-    expect(resolveCalendarTarget(actor("staff"), undefined, team)).toEqual({
+    expect(
+      resolveCalendarTarget(actor("staff"), solo, undefined, team),
+    ).toEqual({
       ok: true,
       calendarId: "primary",
       fullName: "Rizki Saya",
       owner: null,
     });
     expect(
-      resolveCalendarTarget(actor("staff"), "RIZKI@berca.co.id", team),
+      resolveCalendarTarget(actor("staff"), solo, "RIZKI@berca.co.id", team),
     ).toMatchObject({ ok: true, calendarId: "primary" });
   });
 
   it("staff menargetkan orang lain ditolak", () => {
     const result = resolveCalendarTarget(
       actor("staff"),
+      solo,
       "sandika.virgo@berca.co.id",
       team,
     );
@@ -86,20 +101,22 @@ describe("resolveCalendarTarget", () => {
     });
   });
 
-  it("staff dengan isAdmin tetap ditolak untuk orang lain", () => {
+  it("admin tanpa bawahan tetap ditolak untuk orang lain", () => {
     expect(
       resolveCalendarTarget(
-        actor("staff", true),
+        actor("admin"),
+        solo,
         "sandika.virgo@berca.co.id",
         team,
       ),
     ).toMatchObject({ ok: false, code: "forbidden" });
   });
 
-  it("manager boleh personnel aktif; email dinormalisasi lowercase", () => {
+  it("atasan boleh bawahannya; email dinormalisasi lowercase", () => {
     expect(
       resolveCalendarTarget(
         actor("manager"),
+        lead,
         "Sandika.VIRGO@berca.co.id",
         team,
       ),
@@ -113,7 +130,7 @@ describe("resolveCalendarTarget", () => {
 
   it("manager menargetkan email asing atau nonaktif (tidak di team) ditolak", () => {
     expect(
-      resolveCalendarTarget(actor("manager"), "orang@gmail.com", team),
+      resolveCalendarTarget(actor("manager"), lead, "orang@gmail.com", team),
     ).toEqual({
       ok: false,
       code: "forbidden",
@@ -121,52 +138,60 @@ describe("resolveCalendarTarget", () => {
     });
   });
 
-  it("manager menargetkan manager lain ditolak", () => {
+  it("atasan menargetkan orang di luar bawahannya ditolak", () => {
     expect(
-      resolveCalendarTarget(actor("manager"), "boss@berca.co.id", team),
-    ).toEqual({ ok: false, code: "forbidden", message: STAFF_ONLY });
+      resolveCalendarTarget(actor("manager"), lead, "boss@berca.co.id", team),
+    ).toEqual({ ok: false, code: "forbidden", message: SUBORDINATE_ONLY });
   });
 
-  it("manager menargetkan staff Admin_Global ditolak", () => {
+  it("akun admin tidak bisa dibaca walaupun tercatat sebagai bawahan", () => {
     expect(
-      resolveCalendarTarget(actor("manager"), "admin@berca.co.id", team),
-    ).toEqual({ ok: false, code: "forbidden", message: STAFF_ONLY });
+      resolveCalendarTarget(actor("manager"), lead, "admin@berca.co.id", team),
+    ).toEqual({ ok: false, code: "forbidden", message: SUBORDINATE_ONLY });
   });
 });
 
 describe("resolveMailboxTarget", () => {
   it("diri sendiri → owner null", () => {
-    expect(resolveMailboxTarget(actor("staff"), undefined, team)).toEqual({
-      ok: true,
-      owner: null,
-    });
+    expect(resolveMailboxTarget(actor("staff"), solo, undefined, team)).toEqual(
+      {
+        ok: true,
+        owner: null,
+      },
+    );
   });
 
   it("staff menargetkan orang lain ditolak", () => {
     expect(
       resolveMailboxTarget(
-        actor("staff", true),
+        actor("admin"),
+        solo,
         "sandika.virgo@berca.co.id",
         team,
       ),
     ).toMatchObject({ ok: false, code: "forbidden" });
   });
 
-  it("manager → owner = anggota aktif (email beda huruf tetap cocok)", () => {
+  it("atasan → owner = bawahan (email beda huruf tetap cocok)", () => {
     expect(
-      resolveMailboxTarget(actor("manager"), "SANDIKA.virgo@berca.co.id", team),
+      resolveMailboxTarget(
+        actor("manager"),
+        lead,
+        "SANDIKA.virgo@berca.co.id",
+        team,
+      ),
     ).toEqual({ ok: true, owner: team[1] });
   });
 
   it("manager → email asing ditolak", () => {
     expect(
-      resolveMailboxTarget(actor("manager"), "x@y.com", team),
+      resolveMailboxTarget(actor("manager"), lead, "x@y.com", team),
     ).toMatchObject({ ok: false, code: "forbidden" });
   });
 
   it("manager menargetkan manager lain ditolak", () => {
     expect(
-      resolveMailboxTarget(actor("manager"), "boss@berca.co.id", team),
+      resolveMailboxTarget(actor("manager"), lead, "boss@berca.co.id", team),
     ).toMatchObject({ ok: false, code: "forbidden" });
   });
 });

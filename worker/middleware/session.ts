@@ -1,10 +1,11 @@
 import { createMiddleware } from "hono/factory";
+import { computeOrgReach, descendantsOf } from "../../shared/org";
 import {
   TENANT_FORBIDDEN_MESSAGE,
   TENANT_HEADER_INVALID_MESSAGE,
 } from "../../shared/schemas/tenant";
 import { TENANT_HEADER } from "../../shared/tenant";
-import type { Actor, TenantScope } from "../../shared/types";
+import type { Actor, OrgScope, TenantScope } from "../../shared/types";
 import { getDb } from "../db/client";
 import { AppError } from "../errors";
 import { loadSessionData, type SessionData } from "../services/personnel-auth";
@@ -20,6 +21,8 @@ export type SessionVariables = {
   actor: Actor;
   /** Tenant_Akses, Pilihan_Tenant, dan keanggotaan actor untuk request ini. */
   tenants: TenantScope;
+  /** Jangkauan organisasi actor (RBAC hierarki). */
+  org: OrgScope;
 };
 
 /**
@@ -39,14 +42,14 @@ function ignoresTenantHeader(path: string): boolean {
 function buildTenantScope(
   path: string,
   rawHeader: string | undefined,
-  data: SessionData & { isAdmin: boolean },
+  data: SessionData & { allTenants: boolean },
 ): TenantScope {
   const memberships = data.memberships.map((m) => ({
     tenantId: m.tenantId,
     isTenantAdmin: m.isTenantAdmin,
   }));
   const access = computeAccess({
-    isAdmin: data.isAdmin,
+    isAdmin: data.allTenants,
     tenants: data.activeTenants.map((t) => ({ ...t, status: "active" })),
     memberships: memberships.map((m) => ({
       tenantId: m.tenantId,
@@ -105,13 +108,20 @@ export const withSession = createMiddleware<{
     throw new AppError("unauthorized", "Akun Anda dinonaktifkan.");
   }
 
+  const isAdmin = person.role === "admin";
   c.set(
     "tenants",
     buildTenantScope(c.req.path, c.req.header(TENANT_HEADER), {
-      isAdmin: person.isAdmin,
+      // Admin dan GM boleh memilih semua Tenant aktif.
+      allTenants: isAdmin || person.role === "gm",
       ...data,
     }),
   );
+
+  c.set("org", {
+    reach: computeOrgReach(person, data.orgNodes),
+    subordinateIds: descendantsOf(person.id, data.orgNodes),
+  });
 
   c.set("actor", {
     personnelId: person.id,
@@ -120,7 +130,7 @@ export const withSession = createMiddleware<{
     fullName: person.fullName,
     shortName: person.shortName,
     role: person.role,
-    isAdmin: person.isAdmin,
+    isAdmin,
   });
 
   await next();

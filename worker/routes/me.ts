@@ -12,7 +12,7 @@ import { replaceTenantSelection } from "../services/tenant-selection-store";
  * rute di bawah `/api/me` tidak membaca header `X-Tenant-Ids`.
  */
 export const meRoutes = new Hono<AppEnv>()
-  .get("/", (c) => c.json(buildMe(c.var.actor, c.var.tenants)))
+  .get("/", (c) => c.json(buildMe(c.var.actor, c.var.tenants, c.var.org)))
   .put(
     "/tenant-selection",
     validate("json", tenantSelectionBodySchema),

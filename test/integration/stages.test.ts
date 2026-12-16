@@ -96,19 +96,33 @@ describe("POST /api/projects/:id/stages", () => {
     expect(detail.stages).toHaveLength(1);
   });
 
-  it("staff lain dibalas 403 dan tidak menulis apa pun", async () => {
-    const { project } = await createOwnedProject();
+  it("staff lain dibalas 404 (di luar jangkauan) dan tidak menulis apa pun", async () => {
+    const { staff, project } = await createOwnedProject();
     const other = await createTestActor({ role: "staff" });
 
     const response = await addStage(other, project.id, { stage: "poc" });
 
-    expect(response.status).toBe(403);
-    expect((await readDetail(other, project.id)).stages).toHaveLength(0);
+    expect(response.status).toBe(404);
+    expect((await readDetail(staff, project.id)).stages).toHaveLength(0);
   });
 
-  it("manager boleh menambah stage ke project siapa pun", async () => {
+  it("manager yang bukan atasan pemilik tidak bisa menambah stage", async () => {
     const { staff, project } = await createOwnedProject();
     const manager = await createTestActor({ role: "manager" });
+
+    const response = await addStage(manager, project.id, { stage: "poc" });
+
+    expect(response.status).toBe(404);
+    expect((await readDetail(staff, project.id)).stages).toHaveLength(0);
+  });
+
+  it("atasan boleh menambah stage ke project bawahan", async () => {
+    const manager = await createTestActor({ role: "manager" });
+    const owner = await createTestActor({
+      role: "staff",
+      supervisorId: manager.actor.personnelId,
+    });
+    const { staff, project } = await createOwnedProject({ actor: owner });
 
     const response = await addStage(manager, project.id, { stage: "sizing" });
 
@@ -264,7 +278,7 @@ describe("DELETE /api/projects/:id/stages/:stageId", () => {
     expect(deleted?.changesJson).toContain("sizing");
   });
 
-  it("staff lain dibalas 403 dan stage tetap ada", async () => {
+  it("staff lain dibalas 404 (di luar jangkauan) dan stage tetap ada", async () => {
     const { staff, project } = await createOwnedProject();
     await addStage(staff, project.id, { stage: "sizing" });
     const stageId = stageIdOf(await readDetail(staff, project.id), "sizing");
@@ -272,7 +286,7 @@ describe("DELETE /api/projects/:id/stages/:stageId", () => {
 
     const response = await deleteStage(other, project.id, stageId);
 
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(404);
     expect((await readDetail(staff, project.id)).stages).toHaveLength(1);
   });
 });

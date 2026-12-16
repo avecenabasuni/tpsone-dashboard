@@ -2,15 +2,19 @@
 // sebelum Google dipanggil.
 //
 // `team` adalah hasil `loadTeam`: Anggota aktif Tenant di Pilihan_Tenant.
-// Staff hanya boleh dirinya sendiri; manager boleh dirinya sendiri dan
-// Anggota aktif Tenant terpilih (lewat `policy.ts`). Target lain ditolak
-// sebelum Google dipanggil.
+// Setiap orang boleh dirinya sendiri; atasan (SPV, manager, GM) juga boleh
+// bawahannya di rantai organisasi yang ada di `team` (lewat `policy.ts`).
+// Target lain ditolak sebelum Google dipanggil.
 //
-// Manager membaca mailbox dan kalender `primary` anggota memakai token Google
+// Atasan membaca mailbox dan kalender `primary` anggota memakai token Google
 // milik anggota itu (design.md keputusan #6), jadi hasil resolve menyebut
 // `owner` (anggota pemilik data) atau `null` untuk data actor sendiri.
-import type { Actor, Role } from "../../shared/types";
-import { canFilterMailboxBy, canReadCalendarOf } from "../policy";
+import type { Actor, OrgScope, Role } from "../../shared/types";
+import {
+  canFilterMailboxBy,
+  canReadCalendarOf,
+  type GoogleTarget,
+} from "../policy";
 
 export type TeamMember = {
   id: string;
@@ -32,8 +36,8 @@ export type ScopeDenied = {
 
 const SELF_ONLY_MESSAGE =
   "Anda hanya bisa mengakses kalender dan email milik sendiri.";
-const STAFF_ONLY_MESSAGE =
-  "Manager hanya bisa membaca email dan kalender staff di tim yang dipilih.";
+const SUBORDINATE_ONLY_MESSAGE =
+  "Anda hanya bisa membaca email dan kalender bawahan Anda di tim yang dipilih.";
 
 type Resolved =
   | { kind: "self" }
@@ -42,17 +46,10 @@ type Resolved =
 
 function resolveTarget(
   actor: Actor,
+  org: OrgScope,
   personEmail: string | undefined,
   team: TeamMember[],
-  allowed: (
-    actor: Actor,
-    target: {
-      email: string;
-      activeInSelection: boolean;
-      role: Role;
-      isAdmin: boolean;
-    },
-  ) => boolean,
+  allowed: (actor: Actor, org: OrgScope, target: GoogleTarget) => boolean,
 ): Resolved {
   const email = personEmail?.trim().toLowerCase();
   if (!email || email === actor.email.toLowerCase()) return { kind: "self" };
@@ -71,10 +68,10 @@ function resolveTarget(
   // `team` hanya berisi personnel aktif (Anggota aktif Tenant terpilih sejak
   // `loadTeam` difilter per Tenant).
   if (
-    !allowed(actor, {
+    !allowed(actor, org, {
+      personnelId: member.id,
       email: member.email,
       activeInSelection: true,
-      role: member.role,
       isAdmin: member.isAdmin,
     })
   ) {
@@ -84,7 +81,9 @@ function resolveTarget(
         ok: false,
         code: "forbidden",
         message:
-          actor.role === "manager" ? STAFF_ONLY_MESSAGE : SELF_ONLY_MESSAGE,
+          org.subordinateIds.length > 0
+            ? SUBORDINATE_ONLY_MESSAGE
+            : SELF_ONLY_MESSAGE,
       },
     };
   }
@@ -93,6 +92,7 @@ function resolveTarget(
 
 export function resolveCalendarTarget(
   actor: Actor,
+  org: OrgScope,
   personEmail: string | undefined,
   team: TeamMember[],
 ):
@@ -103,7 +103,13 @@ export function resolveCalendarTarget(
       owner: TeamMember | null;
     }
   | ScopeDenied {
-  const resolved = resolveTarget(actor, personEmail, team, canReadCalendarOf);
+  const resolved = resolveTarget(
+    actor,
+    org,
+    personEmail,
+    team,
+    canReadCalendarOf,
+  );
   if (resolved.kind === "denied") return resolved.denied;
   if (resolved.kind === "self") {
     return {
@@ -124,10 +130,17 @@ export function resolveCalendarTarget(
 /** `owner: null` = mailbox actor sendiri; `owner: member` = mailbox anggota itu. */
 export function resolveMailboxTarget(
   actor: Actor,
+  org: OrgScope,
   personEmail: string | undefined,
   team: TeamMember[],
 ): { ok: true; owner: TeamMember | null } | ScopeDenied {
-  const resolved = resolveTarget(actor, personEmail, team, canFilterMailboxBy);
+  const resolved = resolveTarget(
+    actor,
+    org,
+    personEmail,
+    team,
+    canFilterMailboxBy,
+  );
   if (resolved.kind === "denied") return resolved.denied;
   if (resolved.kind === "self") return { ok: true, owner: null };
   return { ok: true, owner: resolved.member };

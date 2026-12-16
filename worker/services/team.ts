@@ -5,7 +5,13 @@ import type { TenantRef } from "../../shared/types";
 import { schema } from "../db/client";
 import type { TeamMember } from "../google/scope";
 import type { ServiceCtx } from "./context";
-import { activeMembersOf, inSelectedTenants, inTenants } from "./tenant-scope";
+import {
+  activeMembersOf,
+  hideAdminsFromNonAdmin,
+  inReach,
+  inSelectedTenants,
+  inTenants,
+} from "./tenant-scope";
 
 export type TeamPerson = TeamMember & {
   /** Nama produk aktif yang dipegang di Tenant terpilih. */
@@ -39,6 +45,9 @@ export async function loadTeam(ctx: ServiceCtx): Promise<TeamPerson[]> {
         and(
           eq(personnel.active, true),
           sql`${personnel.id} IN ${activeMembersOf(selected)}`,
+          hideAdminsFromNonAdmin(ctx, personnel.id),
+          // AI hanya mengenal orang dalam jangkauan organisasi actor.
+          inReach(ctx, personnel.id),
         ),
       )
       .orderBy(asc(personnel.fullName)),

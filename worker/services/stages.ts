@@ -49,7 +49,9 @@ function assertNotFuture(date: string, now: number): void {
 /** Project yang boleh diubah stage-nya oleh actor. */
 async function loadEditableProject(ctx: ServiceCtx, projectId: string) {
   const project = await loadActiveProject(ctx, projectId);
-  if (!canEditProject(ctx.actor, roleIn(ctx, project.tenantId), project)) {
+  if (
+    !canEditProject(ctx.actor, roleIn(ctx, project.tenantId), ctx.org, project)
+  ) {
     throw new AppError(
       "forbidden",
       "Anda hanya dapat mengubah stage project milik sendiri.",

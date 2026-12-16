@@ -38,8 +38,8 @@ async function createSales(actor: TestActor, name: string, divisionId: string) {
 }
 
 /** Staff dengan dua produk aktif. */
-async function staffWithProducts() {
-  const staff = await createTestActor({ role: "staff" });
+async function staffWithProducts(supervisorId?: string) {
+  const staff = await createTestActor({ role: "staff", supervisorId });
   const veeam = await insertProduct({ name: `Veeam ${staff.actor.shortName}` });
   const trellix = await insertProduct({
     name: `Trellix ${staff.actor.shortName}`,
@@ -163,9 +163,10 @@ describe("POST /api/projects", () => {
     expect(response.status).toBe(400);
   });
 
-  it("manager wajib memilih pemilik staff aktif", async () => {
+  it("atasan wajib memilih pemilik dari dirinya atau bawahan aktif", async () => {
     const manager = await createTestActor({ role: "manager" });
-    const { staff, veeam } = await staffWithProducts();
+    const { staff, veeam } = await staffWithProducts(manager.actor.personnelId);
+    const outsider = await staffWithProducts();
     const customer = await createCustomer(manager, "Bukit Asam");
 
     const missing = await createProject(manager, {
@@ -183,6 +184,16 @@ describe("POST /api/projects", () => {
       product_ids: [veeam],
     });
     expect(managerOwner.status).toBe(400);
+
+    const outOfTree = await createProject(manager, {
+      customer_id: customer.id,
+      owner_id: outsider.staff.actor.personnelId,
+      product_ids: [outsider.veeam],
+    });
+    expect(outOfTree.status).toBe(400);
+    expect((await readJson<ErrorBody>(outOfTree)).error.fields).toHaveProperty(
+      "owner_id",
+    );
 
     const ok = await createProject(manager, {
       customer_id: customer.id,
@@ -265,8 +276,8 @@ describe("POST /api/projects", () => {
 });
 
 describe("PATCH dan DELETE /api/projects/:id", () => {
-  async function seedProject() {
-    const { staff, veeam, trellix } = await staffWithProducts();
+  async function seedProject(supervisorId?: string) {
+    const { staff, veeam, trellix } = await staffWithProducts(supervisorId);
     const customer = await createCustomer(staff, "Fastrata Buana");
     const project = await readJson<ProjectView>(
       await createProject(staff, {
@@ -281,27 +292,48 @@ describe("PATCH dan DELETE /api/projects/:id", () => {
     const { project } = await seedProject();
     const other = await createTestActor({ role: "staff" });
 
+    // Project orang lain di luar jangkauan staff: tidak terlihat (404).
     const response = await api("PATCH", `/projects/${project.id}`, {
       cookie: other.cookie,
       body: { deal_value: 1 },
     });
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(404);
 
-    const detail = await readJson<ProjectView>(
-      await api("GET", `/projects/${project.id}`, { cookie: other.cookie }),
-    );
-    expect(detail.can_edit).toBe(false);
-    expect(detail.deal_value).toBe(0);
+    const detail = await api("GET", `/projects/${project.id}`, {
+      cookie: other.cookie,
+    });
+    expect(detail.status).toBe(404);
 
     const del = await api("DELETE", `/projects/${project.id}`, {
       cookie: other.cookie,
     });
-    expect(del.status).toBe(403);
+    expect(del.status).toBe(404);
+
+    const afterwards = await getDb(env).query.projects.findFirst({
+      where: (p, { eq }) => eq(p.id, project.id),
+    });
+    expect(afterwards?.dealValue).toBe(0);
   });
 
-  it("manager mengedit project siapa pun dibalas 200", async () => {
+  it("manager yang bukan atasan pemilik tidak bisa mengedit atau menghapus project", async () => {
     const { project } = await seedProject();
     const manager = await createTestActor({ role: "manager" });
+
+    const patched = await api("PATCH", `/projects/${project.id}`, {
+      cookie: manager.cookie,
+      body: { deal_value: 1 },
+    });
+    expect(patched.status).toBe(404);
+
+    const del = await api("DELETE", `/projects/${project.id}`, {
+      cookie: manager.cookie,
+    });
+    expect(del.status).toBe(404);
+  });
+
+  it("atasan mengedit project bawahan dibalas 200", async () => {
+    const manager = await createTestActor({ role: "manager" });
+    const { project } = await seedProject(manager.actor.personnelId);
 
     const response = await api("PATCH", `/projects/${project.id}`, {
       cookie: manager.cookie,
@@ -393,14 +425,19 @@ describe("PATCH dan DELETE /api/projects/:id", () => {
     expect(body.is_bundle).toBe(true);
   });
 
-  it("manager mengganti pemilik, produk lama tetap ada walau tidak dipegang pemilik baru", async () => {
-    const { veeam, trellix, project } = await seedProject();
-    const other = await createTestActor({ role: "staff" });
+  it("atasan mengganti pemilik, produk lama tetap ada walau tidak dipegang pemilik baru", async () => {
+    const manager = await createTestActor({ role: "manager" });
+    const { veeam, trellix, project } = await seedProject(
+      manager.actor.personnelId,
+    );
+    const other = await createTestActor({
+      role: "staff",
+      supervisorId: manager.actor.personnelId,
+    });
     const rubrik = await insertProduct({
       name: `Rubrik ${other.actor.shortName}`,
     });
     await assignProducts(other.actor.personnelId, [rubrik]);
-    const manager = await createTestActor({ role: "manager" });
 
     const changed = await api("PATCH", `/projects/${project.id}`, {
       cookie: manager.cookie,
@@ -485,8 +522,9 @@ describe("PATCH dan DELETE /api/projects/:id", () => {
 
 describe("GET /api/projects", () => {
   it("filter TPS, produk, divisi, status, pencarian customer, dan pagination", async () => {
-    const a = await staffWithProducts();
-    const b = await staffWithProducts();
+    const boss = await createTestActor({ role: "manager" });
+    const a = await staffWithProducts(boss.actor.personnelId);
+    const b = await staffWithProducts(boss.actor.personnelId);
     const salesCi = await createSales(a.staff, "Tiffany", "div_ci");
     const bukit = await createCustomer(a.staff, "PT Bukit Asam Tbk");
     const fastrata = await createCustomer(a.staff, "Fastrata Buana");
@@ -507,7 +545,7 @@ describe("GET /api/projects", () => {
 
     const get = async (query: string) =>
       readJson<ProjectListResponse>(
-        await api("GET", `/projects${query}`, { cookie: a.staff.cookie }),
+        await api("GET", `/projects${query}`, { cookie: boss.cookie }),
       );
 
     expect((await get("")).total).toBe(3);
@@ -529,7 +567,36 @@ describe("GET /api/projects", () => {
     expect(page.page).toBe(2);
 
     const staffB = await get(`?tps=${b.staff.actor.personnelId}`);
-    expect(staffB.items[0]?.can_edit).toBe(false);
+    expect(staffB.items[0]?.can_edit).toBe(true);
+  });
+
+  it("staff hanya melihat project miliknya sendiri", async () => {
+    const a = await staffWithProducts();
+    const b = await staffWithProducts();
+    const customer = await createCustomer(a.staff, "Pelanggan Terbatas");
+    await createProject(a.staff, {
+      customer_id: customer.id,
+      product_ids: [a.veeam],
+    });
+    await createProject(b.staff, {
+      customer_id: customer.id,
+      product_ids: [b.veeam],
+    });
+
+    const list = await readJson<ProjectListResponse>(
+      await api("GET", "/projects", { cookie: a.staff.cookie }),
+    );
+    expect(list.total).toBe(1);
+    expect(
+      list.items.every((p) => p.owner.id === a.staff.actor.personnelId),
+    ).toBe(true);
+
+    const foreign = await readJson<ProjectListResponse>(
+      await api("GET", `/projects?tps=${b.staff.actor.personnelId}`, {
+        cookie: a.staff.cookie,
+      }),
+    );
+    expect(foreign.total).toBe(0);
   });
 
   it("pencarian panjang (multi-byte) tidak membuat query gagal", async () => {

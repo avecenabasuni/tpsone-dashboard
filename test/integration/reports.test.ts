@@ -15,7 +15,7 @@ import {
 import { addStage } from "../helpers/project-fixtures";
 import { buildFixture, createProjectFor } from "../helpers/report-fixture";
 import { assignProducts, insertProduct } from "../helpers/seed-data";
-import { firstTenantScope } from "../helpers/service-ctx";
+import { firstTenantScope, orgScopeFor } from "../helpers/service-ctx";
 import { AUTH_WARMUP_TIMEOUT_MS, warmUpAuth } from "../helpers/warm-up-auth";
 
 beforeAll(warmUpAuth, AUTH_WARMUP_TIMEOUT_MS);
@@ -261,8 +261,14 @@ describe("GET /api/reports/summary untuk satu TPS", () => {
 
   it("Perlu diupdate diurutkan dari yang paling lama dan membawa owner_id", async () => {
     const viewer = await createTestActor({ role: "manager" });
-    const staffA = await createTestActor({ role: "staff" });
-    const staffB = await createTestActor({ role: "staff" });
+    const staffA = await createTestActor({
+      role: "staff",
+      supervisorId: viewer.actor.personnelId,
+    });
+    const staffB = await createTestActor({
+      role: "staff",
+      supervisorId: viewer.actor.personnelId,
+    });
     const productA = await insertProduct();
     const productB = await insertProduct();
     await assignProducts(staffA.actor.personnelId, [productA]);
@@ -346,7 +352,10 @@ describe("GET /api/reports/summary: batas created_at dan Management View", () =>
 
   it("Management View memuat personnel nonaktif hanya jika punya data di periode", async () => {
     const viewer = await createTestActor({ role: "manager" });
-    const staff = await createTestActor({ role: "staff" });
+    const staff = await createTestActor({
+      role: "staff",
+      supervisorId: viewer.actor.personnelId,
+    });
     const productId = await insertProduct();
     await assignProducts(staff.actor.personnelId, [productId]);
     const projectId = await createProjectFor(staff, [productId]);
@@ -394,6 +403,7 @@ describe("jumlah query D1 reportSummary (Task 13.3)", () => {
           source: "manual",
           now: Date.parse("2026-05-31T17:30:00Z"),
           tenants: firstTenantScope(),
+          org: orgScopeFor(staff.actor),
         },
         { month },
       );

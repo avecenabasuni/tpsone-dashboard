@@ -10,6 +10,7 @@
 // Tabel Better Auth (user, session, account, verification) ada di auth-schema.ts.
 import { sql } from "drizzle-orm";
 import {
+  type AnySQLiteColumn,
   index,
   integer,
   primaryKey,
@@ -18,6 +19,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+import { ROLES } from "../../shared/org";
 import {
   CERTIFICATION_KINDS,
   CERTIFICATION_STATUSES,
@@ -30,23 +32,36 @@ import { user } from "./auth-schema";
  * Anggota tim TPS. Dipetakan ke akun Better Auth lewat `userId` saat login
  * pertama. Hanya personnel aktif ber-email `@berca.co.id` yang boleh masuk.
  */
-export const personnel = sqliteTable("personnel", {
-  id: text("id").primaryKey(),
-  email: text("email").notNull().unique(),
-  fullName: text("full_name").notNull(),
-  shortName: text("short_name").notNull(),
-  title: text("title"),
-  role: text("role", { enum: ["staff", "manager"] }).notNull(),
-  isAdmin: integer("is_admin", { mode: "boolean" }).notNull().default(false),
-  active: integer("active", { mode: "boolean" }).notNull().default(true),
-  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
-  createdAt: integer("created_at")
-    .notNull()
-    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
-  updatedAt: integer("updated_at")
-    .notNull()
-    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
-});
+export const personnel = sqliteTable(
+  "personnel",
+  {
+    id: text("id").primaryKey(),
+    email: text("email").notNull().unique(),
+    fullName: text("full_name").notNull(),
+    shortName: text("short_name").notNull(),
+    title: text("title"),
+    /** Jenjang organisasi, lihat `shared/org.ts`. */
+    role: text("role", { enum: ROLES }).notNull(),
+    /**
+     * Legacy: selalu sama dengan `role = 'admin'` sejak migrasi 0020. Ditulis
+     * service supaya kueri lama tetap konsisten; keputusan izin memakai `role`.
+     */
+    isAdmin: integer("is_admin", { mode: "boolean" }).notNull().default(false),
+    /** Atasan langsung. Kosong untuk GM, admin, dan personnel tanpa atasan. */
+    supervisorId: text("supervisor_id").references(
+      (): AnySQLiteColumn => personnel.id,
+    ),
+    active: integer("active", { mode: "boolean" }).notNull().default(true),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: integer("created_at")
+      .notNull()
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
+    updatedAt: integer("updated_at")
+      .notNull()
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
+  },
+  (table) => [index("personnel_supervisor_idx").on(table.supervisorId)],
+);
 
 export type Personnel = typeof personnel.$inferSelect;
 export type NewPersonnel = typeof personnel.$inferInsert;

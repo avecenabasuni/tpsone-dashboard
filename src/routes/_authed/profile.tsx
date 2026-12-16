@@ -72,7 +72,7 @@ function ProfilePage() {
               <dt className="text-muted-foreground">Jabatan</dt>
               <dd>{profile.title ?? "—"}</dd>
               <dt className="text-muted-foreground">Role</dt>
-              <dd>{roleLabel(profile.role, profile.is_admin)}</dd>
+              <dd>{roleLabel(profile.role)}</dd>
               <dt className="text-muted-foreground">Produk</dt>
               <dd className="flex flex-wrap gap-1.5">
                 {profile.products.length === 0 ? (
