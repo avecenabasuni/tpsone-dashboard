@@ -98,6 +98,8 @@ Aplikasi tidak meminta scope tulis ke Gmail atau Calendar. Jika admin Workspace 
 
 ## Alur rilis
 
+Deploy otomatis (staging setelah CI hijau, production manual dengan approval) dijelaskan di `docs/DEPLOY-CLOUDFLARE.md`. Langkah manual di bawah tetap berlaku jika deploy dilakukan dari laptop.
+
 1. Pastikan `npm run typecheck`, `npm run lint`, `npm run build`, dan `npm test` lulus, lalu CI hijau.
 2. Catat bookmark Time Travel sebelum migrasi remote. Bookmark dipakai untuk memulihkan database jika migrasi gagal:
 
@@ -133,6 +135,7 @@ Aplikasi tidak meminta scope tulis ke Gmail atau Calendar. Jika admin Workspace 
 - `docs/metrics.md`: definisi metrik (aging, BANT, stage, dan rekap).
 - `docs/OPERATIONS.md`: jumlah query D1 per request, batas platform Workers Free, dan langkah pemantauan CPU time dan Error 1102.
 - `docs/SMOKE-TEST.md`: checklist smoke test per role sebelum dan sesudah rilis.
+- `docs/DEPLOY-CLOUDFLARE.md`: setup staging, deploy otomatis dari GitHub Actions, backup harian ke R2, dan pemulihan.
 
 ## Roadmap
 
@@ -143,7 +146,6 @@ Dari `design.md` (Future Roadmap). Belum masuk MVP:
 - Sinkronisasi email harian dengan klasifikasi ke project dan usulan aktivitas yang perlu disetujui.
 - Pencarian semantik project dengan Cloudflare Vectorize.
 - Cache laporan dengan KV atau Cache API.
-- Environment staging dan deploy otomatis dari GitHub (Workers Builds).
 - Halaman audit log untuk admin.
 - Tool AI `log_activity` dengan bukti dari Gmail dan Calendar, serta bukti untuk stage.
 - Mapping vendor ke customer dari sheet Legend.
