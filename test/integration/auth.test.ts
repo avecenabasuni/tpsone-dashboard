@@ -11,6 +11,7 @@ import { onError } from "../../worker/middleware/error";
 import { requestId } from "../../worker/middleware/request-id";
 import { withSession } from "../../worker/middleware/session";
 import {
+  canAddProduct,
   canCreateInTenant,
   canManageProducts,
   canManageTenantRecords,
@@ -138,6 +139,7 @@ describe("GET /api/me dengan session sah", () => {
             role: c.role,
             manage_records: c.records,
             manage_products: c.records,
+            add_products: true,
             can_create: c.create,
           },
         ],
@@ -152,6 +154,7 @@ describe("GET /api/me dengan session sah", () => {
         canManageProducts(c.actor.actor, roleOf),
       );
       expect(entry?.can_create).toBe(canCreateInTenant(c.actor.actor, roleOf));
+      expect(entry?.add_products).toBe(canAddProduct(c.actor.actor, roleOf));
     }
   });
 

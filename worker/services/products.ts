@@ -14,7 +14,7 @@ import type { ProductView } from "../../shared/types";
 import { type Db, schema } from "../db/client";
 import { isForeignKeyError, isUniqueConstraintError } from "../db/errors";
 import { AppError } from "../errors";
-import { canManageProducts } from "../policy";
+import { canAddProduct, canManageProducts } from "../policy";
 import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
 import {
@@ -248,18 +248,45 @@ export async function listProducts(
   return rows.map(toView);
 }
 
+/**
+ * Saran nama produk saat menambah produk: nama produk aktif di semua tim aktif,
+ * unik tanpa beda huruf besar/kecil. Hanya nama dan warna, tanpa info tim.
+ */
+export async function listProductNameSuggestions(
+  ctx: ServiceCtx,
+): Promise<{ name: string; color: string }[]> {
+  const rows = await ctx.db
+    .select({ name: products.name, color: products.color })
+    .from(products)
+    .innerJoin(tenants, eq(tenants.id, products.tenantId))
+    .where(and(eq(products.active, true), eq(tenants.status, "active")))
+    .orderBy(asc(products.createdAt));
+  const byName = new Map<string, { name: string; color: string }>();
+  for (const row of rows) {
+    const key = row.name.toLowerCase();
+    if (!byName.has(key)) byName.set(key, row);
+  }
+  return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export async function createProduct(
   ctx: ServiceCtx,
   input: ProductCreateInput,
 ): Promise<ProductView> {
   const tenantId = resolveWriteTenant(ctx, input.tenant_id);
-  assertCanManageProducts(ctx, tenantId);
+  if (!canAddProduct(ctx.actor, roleIn(ctx, tenantId))) {
+    throw new AppError(
+      "forbidden",
+      "Hanya anggota tim ini yang dapat menambah produk.",
+    );
+  }
   await assertNameAvailable(ctx.db, tenantId, input.name);
+  const { name } = input;
   const id = crypto.randomUUID();
   await writeProducts(ctx.db, [
     ctx.db.insert(products).values({
       id,
-      name: input.name,
+      name,
       color: input.color,
       active: true,
       createdAt: ctx.now,
@@ -267,7 +294,7 @@ export async function createProduct(
       tenantId,
     }),
     auditStatement(ctx, tenantId, "product", id, "create", {
-      after: { name: input.name, color: input.color, active: true },
+      after: { name, color: input.color, active: true },
     }),
   ]);
   return toView(await loadRow(ctx, id));

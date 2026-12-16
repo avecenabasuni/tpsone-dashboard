@@ -13,6 +13,7 @@ import { createServiceCtx } from "../services/context";
 import {
   createProduct,
   deleteProduct,
+  listProductNameSuggestions,
   listProducts,
   updateProduct,
 } from "../services/products";
@@ -24,6 +25,10 @@ export const productRoutes = new Hono<AppEnv>()
       activeOnly: active,
       tenantId,
     });
+    return c.json(items);
+  })
+  .get("/suggestions", async (c) => {
+    const items = await listProductNameSuggestions(createServiceCtx(c));
     return c.json(items);
   })
   .post("/", validate("json", productCreateSchema), async (c) => {
