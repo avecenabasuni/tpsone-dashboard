@@ -115,9 +115,10 @@ function SettingsPage() {
             })
           }
         >
-          <TabsList className="h-auto max-w-full flex-wrap justify-start">
+          {/* Satu baris yang bisa digeser di layar kecil, bukan pecah ke baris baru. */}
+          <TabsList className="max-w-full justify-start overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {available.map((key) => (
-              <TabsTrigger key={key} value={key}>
+              <TabsTrigger key={key} value={key} className="flex-none">
                 {TAB_LABELS[key]}
               </TabsTrigger>
             ))}

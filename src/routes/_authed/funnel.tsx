@@ -94,7 +94,7 @@ function FilterSelect({
       value={value ?? ALL}
       onValueChange={(next) => onChange(next === ALL ? undefined : next)}
     >
-      <SelectTrigger className="w-40" aria-label={label}>
+      <SelectTrigger className="w-full sm:w-40" aria-label={label}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -197,8 +197,8 @@ function FunnelPage() {
         }
       />
 
-      <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <div className="relative w-full max-w-64">
+      <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+        <div className="relative col-span-2 w-full sm:max-w-64">
           <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
           <Input
             className="pl-8"
@@ -258,7 +258,7 @@ function FunnelPage() {
             })
           }
         >
-          <SelectTrigger className="w-48" aria-label="Urutkan">
+          <SelectTrigger className="w-full sm:w-48" aria-label="Urutkan">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -273,6 +273,7 @@ function FunnelPage() {
           <Button
             variant="ghost"
             size="sm"
+            className="col-span-2 justify-self-start"
             onClick={() => {
               setQInput("");
               void navigate({ search: { sort: search.sort } });

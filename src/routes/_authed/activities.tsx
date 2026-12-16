@@ -101,7 +101,7 @@ function ActivitiesPage() {
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <FilterField label="TPS">
           <Select
             value={search.tps ?? ALL}
@@ -170,7 +170,52 @@ function ActivitiesPage() {
       ) : null}
 
       {activities.data ? (
-        <div className="motion-enter rounded-xl bg-card px-2 pb-2">
+        <ul className="motion-enter flex flex-col gap-2 lg:hidden">
+          {activities.data.items.map((activity) => (
+            <li key={activity.id} className="rounded-2xl bg-card p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-medium">{activity.type.name}</p>
+                  <p className="text-muted-foreground text-xs tabular-nums">
+                    {formatTanggal(activity.date)} ·{" "}
+                    {activity.personnel.short_name}
+                    {activity.source === "ai" ? " · AI" : ""}
+                    {multiTenant ? ` · ${activity.tenant.name}` : ""}
+                  </p>
+                </div>
+                {activity.can_edit ? (
+                  <div className="-mt-1 -mr-2 flex shrink-0 gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Ubah aktivitas"
+                      onClick={() => setEditing(activity)}
+                    >
+                      <Pencil />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Hapus aktivitas"
+                      onClick={() => setDeleting(activity)}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+              {activity.summary ? (
+                <p className="mt-2 line-clamp-4 whitespace-pre-wrap text-sm">
+                  {activity.summary}
+                </p>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {activities.data ? (
+        <div className="motion-enter hidden rounded-xl bg-card px-2 pb-2 lg:block">
           <Table>
             <TableHeader>
               <TableRow>
