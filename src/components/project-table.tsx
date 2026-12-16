@@ -55,33 +55,9 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
     helper.display({
       id: "actions",
       header: () => <span className="sr-only">Aksi</span>,
-      cell: ({ row }) =>
-        // Tombol hanya untuk yang diizinkan; server tetap menegakkan aturan.
-        row.original.can_edit ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-8"
-                aria-label={`Aksi untuk ${row.original.customer.name}`}
-              >
-                <MoreHorizontal />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              <DropdownMenuItem onSelect={() => actions.onEdit(row.original)}>
-                Edit
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                variant="destructive"
-                onSelect={() => actions.onDelete(row.original)}
-              >
-                Hapus
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : null,
+      cell: ({ row }) => (
+        <ProjectActionsMenu project={row.original} actions={actions} />
+      ),
       meta: {
         className:
           "w-12 min-w-12 max-w-12 bg-card transition-colors duration-150 ease-enterprise group-hover/row:bg-raised md:sticky md:left-0 md:z-10",
@@ -260,7 +236,126 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
   ]);
 }
 
-/** Tabel Funnel (TanStack Table). Data sudah dipaginasi server. Header dan kolom Aksi, TPS, Customer, Produk sticky di md ke atas; container ini yang scroll. */
+/** Menu Edit/Hapus project; hanya untuk yang diizinkan (server tetap menegakkan). */
+function ProjectActionsMenu({
+  project,
+  actions,
+  align = "start",
+}: {
+  project: ProjectView;
+  actions: ProjectTableActions;
+  align?: "start" | "end";
+}) {
+  if (!project.can_edit) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-8 shrink-0"
+          aria-label={`Aksi untuk ${project.customer.name}`}
+        >
+          <MoreHorizontal />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align={align}>
+        <DropdownMenuItem onSelect={() => actions.onEdit(project)}>
+          Edit
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          variant="destructive"
+          onSelect={() => actions.onDelete(project)}
+        >
+          Hapus
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
+ * Funnel di layar kecil: satu kartu per project dengan data yang paling sering
+ * dicek (stage, nilai, aging). Detail lengkap ada di drawer project.
+ */
+function ProjectCardList({
+  data,
+  actions,
+  showTenant,
+}: {
+  data: ProjectView[];
+  actions: ProjectTableActions;
+  showTenant: boolean;
+}) {
+  return (
+    <ul className="flex flex-col gap-2 lg:hidden">
+      {data.map((project) => (
+        <li key={project.id} className="rounded-2xl bg-card p-4">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <Button
+                variant="link"
+                className="block h-auto max-w-full truncate p-0 text-left font-medium text-base"
+                onClick={() => actions.onOpen(project)}
+              >
+                {project.customer.name}
+              </Button>
+              <p className="truncate text-muted-foreground text-xs">
+                {project.owner.short_name}
+                {showTenant ? ` · ${project.tenant.name}` : ""}
+                {project.sales_division
+                  ? ` · ${project.sales_division.code}`
+                  : ""}
+              </p>
+            </div>
+            <ProjectActionsMenu
+              project={project}
+              actions={actions}
+              align="end"
+            />
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            <StageChip stage={project.current_stage} />
+            {project.is_closed ? (
+              <Badge variant="outline">Closed</Badge>
+            ) : (
+              <Badge variant="secondary">Open</Badge>
+            )}
+            {project.products.map((product) => (
+              <ProductBadge
+                key={product.id}
+                name={product.name}
+                color={product.color}
+                active={product.active}
+              />
+            ))}
+            {project.is_bundle ? <BundleBadge /> : null}
+          </div>
+          <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+            <div>
+              <dt className="text-muted-foreground text-xs">Deal Value</dt>
+              <dd className="tabular-nums">
+                {formatDealValue(project.deal_value, project.deal_currency)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground text-xs">Last Update</dt>
+              <dd className="flex items-center gap-1.5 whitespace-nowrap">
+                {formatTanggal(project.last_update)}
+                <AgingCell
+                  value={project.days_since_update}
+                  flag={project.is_stale}
+                />
+              </dd>
+            </div>
+          </dl>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Tabel Funnel (TanStack Table). Data sudah dipaginasi server. Header dan kolom Aksi, TPS, Customer, Produk sticky di md ke atas; container ini yang scroll. Di bawah lg diganti kartu. */
 export function ProjectTable({
   data,
   actions,
@@ -277,48 +372,51 @@ export function ProjectTable({
   });
 
   return (
-    <div className="min-h-0 flex-1 overflow-auto rounded-xl bg-card px-2 pb-2">
-      <table
-        data-slot="table"
-        className="w-full caption-bottom border-separate border-spacing-0 text-sm"
-      >
-        <TableHeader className="sticky top-0 z-20 bg-card">
-          {table.getHeaderGroups().map((group) => (
-            <TableRow key={group.id}>
-              {group.headers.map((header) => (
-                <TableHead
-                  key={header.id}
-                  className={cn(
-                    "whitespace-nowrap border-b",
-                    header.column.columnDef.meta?.className,
-                  )}
-                >
-                  {header.isPlaceholder ? null : (
-                    <table.FlexRender header={header} />
-                  )}
-                </TableHead>
-              ))}
-            </TableRow>
-          ))}
-        </TableHeader>
-        <TableBody>
-          {table.getRowModel().rows.map((row) => (
-            <TableRow key={row.id}>
-              {row.getAllCells().map((cell) => (
-                <TableCell
-                  key={cell.id}
-                  className={cn(
-                    "border-b",
-                    cell.column.columnDef.meta?.className,
-                  )}
-                >
-                  <table.FlexRender cell={cell} />
-                </TableCell>
-              ))}
-            </TableRow>
-          ))}
-        </TableBody>
-      </table>
-    </div>
+    <>
+      <ProjectCardList data={data} actions={actions} showTenant={multiTenant} />
+      <div className="hidden min-h-0 flex-1 overflow-auto rounded-xl bg-card px-2 pb-2 lg:block">
+        <table
+          data-slot="table"
+          className="w-full caption-bottom border-separate border-spacing-0 text-sm"
+        >
+          <TableHeader className="sticky top-0 z-20 bg-card">
+            {table.getHeaderGroups().map((group) => (
+              <TableRow key={group.id}>
+                {group.headers.map((header) => (
+                  <TableHead
+                    key={header.id}
+                    className={cn(
+                      "whitespace-nowrap border-b",
+                      header.column.columnDef.meta?.className,
+                    )}
+                  >
+                    {header.isPlaceholder ? null : (
+                      <table.FlexRender header={header} />
+                    )}
+                  </TableHead>
+                ))}
+              </TableRow>
+            ))}
+          </TableHeader>
+          <TableBody>
+            {table.getRowModel().rows.map((row) => (
+              <TableRow key={row.id}>
+                {row.getAllCells().map((cell) => (
+                  <TableCell
+                    key={cell.id}
+                    className={cn(
+                      "border-b",
+                      cell.column.columnDef.meta?.className,
+                    )}
+                  >
+                    <table.FlexRender cell={cell} />
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </table>
+      </div>
+    </>
   );
 }

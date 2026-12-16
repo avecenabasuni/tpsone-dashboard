@@ -119,7 +119,7 @@ function CertificationsPage() {
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <FilterSelect
           label="TPS"
           value={search.tps}
@@ -180,7 +180,78 @@ function CertificationsPage() {
       ) : null}
 
       {list.data ? (
-        <div className="motion-enter rounded-xl bg-card px-2 pb-2">
+        <ul className="motion-enter flex flex-col gap-2 lg:hidden">
+          {list.data.items.map((cert) => (
+            <li key={cert.id} className="rounded-2xl bg-card p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-medium">{cert.name}</p>
+                  <p className="text-muted-foreground text-xs">
+                    {cert.personnel.short_name} · {cert.issuer} ·{" "}
+                    {KIND_LABELS[cert.kind]}
+                    {multiTenant && cert.tenants.length > 0
+                      ? ` · ${cert.tenants.map((tenant) => tenant.name).join(", ")}`
+                      : ""}
+                  </p>
+                </div>
+                {cert.can_edit ? (
+                  <div className="-mt-1 -mr-2 flex shrink-0 gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Ubah ${cert.name}`}
+                      onClick={() => {
+                        setEditing(cert);
+                        setFormOpen(true);
+                      }}
+                    >
+                      <Pencil />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Hapus ${cert.name}`}
+                      onClick={() => setDeleting(cert)}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+              <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                <div>
+                  <dt className="text-muted-foreground text-xs">Status</dt>
+                  <dd>{STATUS_LABELS[cert.status]}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground text-xs">Tanggal</dt>
+                  <dd className="tabular-nums">{formatTanggal(cert.date)}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground text-xs">Produk</dt>
+                  <dd>{cert.product?.name ?? "—"}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground text-xs">Expiry</dt>
+                  <dd className="flex flex-wrap items-center gap-1.5">
+                    {cert.expiry ? (
+                      <span className="tabular-nums">
+                        {formatTanggal(cert.expiry)}
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                    <ExpiryBadge status={cert.expiry_status} />
+                  </dd>
+                </div>
+              </dl>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {list.data ? (
+        <div className="motion-enter hidden rounded-xl bg-card px-2 pb-2 lg:block">
           <Table>
             <TableHeader>
               <TableRow>

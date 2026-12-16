@@ -80,7 +80,7 @@ export function Topbar({
       )}
     >
       <SidebarTrigger className="-ml-1 size-10 rounded-full bg-raised" />
-      <div className="hidden items-center gap-2 md:flex">
+      <div className="hidden shrink-0 items-center gap-2 lg:flex">
         <span className="font-semibold text-lg tracking-tight">{APP_NAME}</span>
         <Separator orientation="vertical" className="h-4" />
         <span className="text-muted-foreground">Berca</span>
@@ -88,7 +88,7 @@ export function Topbar({
       <Button
         variant="outline"
         aria-label="Cari halaman"
-        className="w-10 justify-center px-0 text-muted-foreground sm:w-full sm:max-w-72 sm:justify-start sm:px-5 md:ml-4"
+        className="w-10 min-w-0 shrink justify-center px-0 text-muted-foreground sm:w-full sm:max-w-72 sm:justify-start sm:px-5 lg:ml-4"
         onClick={onOpenPalette}
       >
         <Search />
@@ -97,7 +97,7 @@ export function Topbar({
           Ctrl K
         </kbd>
       </Button>
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-2">
         <TenantPicker tenants={me.tenants} />
         <Tooltip>
           <TooltipTrigger asChild>
