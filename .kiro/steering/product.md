@@ -54,7 +54,7 @@ RBAC berjenjang (`shared/org.ts`, migrasi 0020). Atasan langsung disimpan di `pe
 ## Aturan bisnis inti
 
 - Login hanya dengan akun Google `@berca.co.id` yang terdaftar dan aktif di tabel `personnel`.
-- Staff wajib memegang minimal 1 produk. Penugasan produk hanya diatur oleh manager dan admin. Daftar produk mulai kosong dan dikelola lewat dashboard.
+- Staff wajib memegang minimal 1 produk. Setiap Anggota mengatur produk yang ia pegang dan boleh menambah produk baru ke katalog timnya (Profil Saya); produk orang lain serta ubah/nonaktifkan/hapus produk hanya oleh manager dan admin. Produk yang sama di divisi lain disamakan lewat nama (tanpa beda huruf besar/kecil).
 - Pilihan produk di project hanya produk yang sedang dipegang pemilik project. Produk lama yang sudah dilepas boleh tetap ada di project lama.
 - Customer dan sales boleh dibuat siapa pun lewat "cari atau tambah baru". Duplikat dicegah lewat `normalized_name`.
 - Close Won dan Close Lost saling eksklusif. Satu stage hanya tercatat sekali per project.
