@@ -148,6 +148,13 @@
       "when": 1797430234808,
       "tag": "0020_org_hierarchy",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1797438367361,
+      "tag": "0021_shared_deals",
+      "breakpoints": true
     }
   ]
 }

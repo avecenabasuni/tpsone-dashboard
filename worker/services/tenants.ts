@@ -223,7 +223,7 @@ async function readReactivation(
       wasTenantAdmin: member.isTenantAdmin,
       otherId: otherTenant.id,
       otherName: otherTenant.name,
-      openProjects: sql<number>`(SELECT count(*) FROM ${projects} WHERE ${projects.ownerId} = ${personnel.id} AND ${projects.tenantId} = ${tenants.id} AND ${projects.isClosed} = 0 AND ${projects.deletedAt} IS NULL)`,
+      openProjects: sql<number>`(SELECT count(*) FROM ${projects} JOIN project_divisions AS od ON od.project_id = ${projects.id} WHERE od.owner_id = ${personnel.id} AND od.tenant_id = ${tenants.id} AND ${projects.isClosed} = 0 AND ${projects.deletedAt} IS NULL)`,
     })
     .from(tenants)
     .leftJoin(

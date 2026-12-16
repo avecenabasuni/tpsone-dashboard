@@ -49,6 +49,14 @@ const REGISTRY: Record<
     module: projects,
     entries: {
       listProjects: { case: "Anti bocor: projects.ts", marker: '"/projects"' },
+      loadDivisionAccess: {
+        except:
+          "Membaca divisi untuk project yang sudah dimuat lewat projectVisible (cek izin edit), tidak mengembalikan data ke client.",
+      },
+      canEditLoadedProject: {
+        except:
+          "Cek izin untuk project yang sudah dimuat lewat loadActiveProject (scope), hasilnya boolean.",
+      },
       getProject: {
         case: "Anti bocor: projects.ts",
         marker: "detail project B dibalas 404",

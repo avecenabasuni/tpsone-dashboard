@@ -8,6 +8,7 @@ import {
   canEditActivity,
   canEditCertification,
   canEditProject,
+  canEditSharedProject,
   canManageDivisions,
   canManageOthers,
   canManageProducts,
@@ -234,5 +235,37 @@ describe("produk self-service", () => {
     expect(canSetProductsOf(makeActor("admin"), "none", "psn_other")).toBe(
       true,
     );
+  });
+});
+
+describe("canEditSharedProject", () => {
+  it("boleh jika actor pemilik atau atasan owner di salah satu divisi", () => {
+    const ps = makeActor("staff", "psn_ps");
+    const divisions = [
+      { role: "none" as const, ownerId: "psn_tps" },
+      { role: member, ownerId: "psn_ps" },
+    ];
+    expect(canEditSharedProject(ps, org(), divisions)).toBe(true);
+    const spv = makeActor("spv", "psn_spv");
+    expect(canEditSharedProject(spv, org(["psn_ps"]), divisions)).toBe(true);
+  });
+
+  it("ditolak jika divisi tempat actor menjadi owner bukan Tenant aksesnya", () => {
+    const ps = makeActor("staff", "psn_ps");
+    expect(
+      canEditSharedProject(ps, org(), [
+        { role: "none", ownerId: "psn_ps" },
+        { role: member, ownerId: "psn_lain" },
+      ]),
+    ).toBe(false);
+    expect(canEditSharedProject(ps, org(), [])).toBe(false);
+  });
+
+  it("admin selalu boleh", () => {
+    expect(
+      canEditSharedProject(makeActor("admin"), org(), [
+        { role: "none", ownerId: "psn_x" },
+      ]),
+    ).toBe(true);
   });
 });

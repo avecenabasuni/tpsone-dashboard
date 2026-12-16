@@ -345,6 +345,40 @@ export const projects = sqliteTable(
   ],
 );
 
+/**
+ * Divisi (Tenant) yang ikut memegang sebuah project, beserta owner-nya di
+ * divisi itu. Satu project bisa dipakai bersama beberapa divisi (contoh TPS dan
+ * PS untuk customer + produk yang sama); project terlihat di divisi mana pun
+ * yang punya baris di sini.
+ *
+ * Baris divisi asal (`projects.tenant_id`, owner `projects.owner_id`) dijaga
+ * trigger di migrasi 0021: dibuat saat project di-insert dan owner-nya ikut
+ * saat `projects.owner_id` berubah. Baris divisi lain ditulis service.
+ */
+export const projectDivisions = sqliteTable(
+  "project_divisions",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    tenantId: text("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => personnel.id),
+    joinedAt: integer("joined_at").notNull(),
+    joinedBy: text("joined_by").references(() => personnel.id),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.tenantId] }),
+    index("project_divisions_tenant_idx").on(table.tenantId),
+    index("project_divisions_owner_idx").on(table.ownerId),
+  ],
+);
+
+export type ProjectDivision = typeof projectDivisions.$inferSelect;
+
 /** Produk sebuah project. Bundle = 2 produk atau lebih. */
 export const projectProducts = sqliteTable(
   "project_products",

@@ -113,13 +113,15 @@ export function activeInOtherTenant(
   return sql`EXISTS (SELECT 1 FROM tenant_members AS om JOIN tenants AS ot ON ot.id = om.tenant_id WHERE om.personnel_id = ${personnelId} AND om.active = 1 AND ot.status = 'active' AND om.tenant_id <> ${tenantId})`;
 }
 
-/** Project open milik personnel di Tenant itu (Req 15.2). */
+/**
+ * Project open yang dipegang personnel sebagai owner divisi Tenant itu
+ * (Req 15.2), termasuk project bersama yang berasal dari divisi lain.
+ */
 function openProjectsCondition(personnelId: string, tenantId: string): SQL {
   return and(
-    eq(projects.ownerId, personnelId),
-    ofTenant(projects.tenantId, tenantId),
     eq(projects.isClosed, false),
     isNull(projects.deletedAt),
+    sql`EXISTS (SELECT 1 FROM project_divisions AS od WHERE od.project_id = ${projects.id} AND od.tenant_id = ${tenantId} AND od.owner_id = ${personnelId})`,
   ) as SQL;
 }
 

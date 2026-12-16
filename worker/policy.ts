@@ -137,6 +137,24 @@ export function canEditProject(
   return canManageRecordOf(actor, role, org, project.ownerId);
 }
 
+/** Peran actor di satu divisi project dan owner project di divisi itu. */
+export type ProjectDivisionAccess = { role: TenantRole; ownerId: string };
+
+/**
+ * Ubah atau hapus project yang bisa dipegang beberapa divisi: owner atau
+ * atasan owner di salah satu divisinya (dengan peran actor di divisi itu),
+ * atau Admin_Global.
+ */
+export function canEditSharedProject(
+  actor: Actor,
+  org: OrgScope,
+  divisions: ProjectDivisionAccess[],
+): boolean {
+  return divisions.some((division) =>
+    canEditProject(actor, division.role, org, division),
+  );
+}
+
 /** Ubah atau hapus aktivitas: pencatat, atasannya, atau Admin_Global. */
 export function canEditActivity(
   actor: Actor,
