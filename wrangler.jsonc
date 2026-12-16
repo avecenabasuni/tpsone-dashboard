@@ -1,5 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
+  // Konfigurasi top-level = production. Environment `staging` di bawah dipakai
+  // workflow `.github/workflows/deploy.yml` (lihat docs/DEPLOY-CLOUDFLARE.md).
   "name": "tpsone-dashboard",
   "main": "worker/index.ts",
   "compatibility_date": "2025-04-01",
@@ -7,6 +9,11 @@
   "assets": {
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
+  },
+  // Worker dijalankan dekat D1 (bukan dekat user) karena hampir setiap request
+  // melakukan beberapa query berurutan.
+  "placement": {
+    "mode": "smart"
   },
   "routes": [
     {
@@ -28,5 +35,35 @@
   "vars": {
     "BETTER_AUTH_URL": "https://tpsone-dashboard.rroihans.id",
     "ALLOWED_DOMAIN": "berca.co.id"
+  },
+  "env": {
+    "staging": {
+      "name": "tpsone-dashboard-staging",
+      "placement": {
+        "mode": "smart"
+      },
+      // Staging di subdomain workers.dev; tidak memakai custom domain produksi.
+      "workers_dev": true,
+      "routes": [],
+      "observability": {
+        "enabled": true
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "tpsone-db-staging",
+          // Diisi dengan ID dari `npx wrangler d1 create tpsone-db-staging
+          // --location apac` (langkah 2 di docs/DEPLOY-CLOUDFLARE.md). Selama
+          // masih nol, job deploy staging berhenti di langkah "Cek konfigurasi".
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "vars": {
+        // Diganti dengan URL workers.dev staging setelah deploy pertama.
+        "BETTER_AUTH_URL": "https://tpsone-dashboard-staging.workers.dev",
+        "ALLOWED_DOMAIN": "berca.co.id"
+      }
+    }
   }
 }

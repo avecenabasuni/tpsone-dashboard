@@ -1,0 +1,124 @@
+name: Deploy
+
+# Staging: otomatis setelah CI hijau di main.
+# Production: manual (Actions > Deploy > Run workflow > production), lewat
+# GitHub Environment `production` yang wajib di-approve reviewer.
+# Setup secret dan environment: docs/DEPLOY-CLOUDFLARE.md.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Environment tujuan
+        type: choice
+        options: [staging, production]
+        default: staging
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.event.inputs.target || 'staging' }}
+  cancel-in-progress: false
+
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+jobs:
+  staging:
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'staging')
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Cek konfigurasi
+        id: check
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::Secret CLOUDFLARE_API_TOKEN/CLOUDFLARE_ACCOUNT_ID belum diisi; deploy staging dilewati."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          elif grep -q '"00000000-0000-0000-0000-000000000000"' wrangler.jsonc; then
+            echo "::warning::database_id staging di wrangler.jsonc masih placeholder; deploy staging dilewati."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node.js
+        if: steps.check.outputs.ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        if: steps.check.outputs.ready == 'true'
+        run: npm ci
+
+      - name: Build (env staging)
+        if: steps.check.outputs.ready == 'true'
+        run: npm run build
+        env:
+          CLOUDFLARE_ENV: staging
+
+      # Build di atas menulis config hasil build (env staging), jadi perintah
+      # wrangler berikut otomatis menyasar Worker dan D1 staging.
+      - name: Migrasi D1 staging
+        if: steps.check.outputs.ready == 'true'
+        run: npx wrangler d1 migrations apply DB --remote
+
+      - name: Deploy staging
+        if: steps.check.outputs.ready == 'true'
+        run: npx wrangler deploy
+
+      - name: Health check
+        if: steps.check.outputs.ready == 'true' && vars.STAGING_URL != ''
+        run: curl --fail --silent --show-error --retry 5 --retry-delay 3 "${{ vars.STAGING_URL }}/api/health"
+
+  production:
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'production'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_URL }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build (production)
+        run: npm run build
+
+      # Bookmark dicatat di log job sebagai titik restore jika migrasi gagal:
+      # npx wrangler d1 time-travel restore tpsone-db --bookmark=<bookmark>
+      - name: Catat bookmark Time Travel
+        run: npx wrangler d1 time-travel info tpsone-db
+
+      - name: Migrasi D1 production
+        run: npx wrangler d1 migrations apply DB --remote
+
+      - name: Deploy production
+        run: npx wrangler deploy
+
+      - name: Health check
+        if: vars.PRODUCTION_URL != ''
+        run: curl --fail --silent --show-error --retry 5 --retry-delay 3 "${{ vars.PRODUCTION_URL }}/api/health"
