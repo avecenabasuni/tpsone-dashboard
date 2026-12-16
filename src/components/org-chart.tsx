@@ -76,7 +76,10 @@ function OrgBranch({ node, depth }: { node: OrgNode; depth: number }) {
 export function OrgChart({ people }: { people: PersonnelView[] }) {
   const tree = buildOrgTree(people);
   return (
-    <ul aria-label="Struktur organisasi" className="flex flex-col gap-2">
+    <ul
+      aria-label="Struktur organisasi"
+      className="flex max-w-4xl flex-col gap-2"
+    >
       {tree.map((node) => (
         <OrgBranch key={node.person.id} node={node} depth={0} />
       ))}

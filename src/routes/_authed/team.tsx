@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
+import { OrgChart } from "@/components/org-chart";
 import { PageHeader } from "@/components/page-header";
 import {
   PersonnelCreateDialog,
@@ -15,6 +16,7 @@ import {
 } from "@/components/personnel-dialogs";
 import { ProductBadge } from "@/components/product-badge";
 import { QueryError } from "@/components/query-error";
+import { SegmentedControl } from "@/components/segmented-control";
 import { roleLabel } from "@/components/topbar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -44,6 +46,7 @@ import { getSelected, subscribeSelection } from "@/lib/tenant-selection";
 
 const searchSchema = z.object({
   inactive: z.boolean().optional().catch(undefined),
+  view: z.enum(["cards", "org"]).optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/_authed/team")({
@@ -53,7 +56,7 @@ export const Route = createFileRoute("/_authed/team")({
 
 function TeamPage() {
   const { me } = Route.useRouteContext();
-  const { inactive } = Route.useSearch();
+  const { inactive, view = "cards" } = Route.useSearch();
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
   const selected = useSyncExternalStore(
@@ -136,7 +139,10 @@ function TeamPage() {
                   checked={includeInactive}
                   onCheckedChange={(checked) =>
                     void navigate({
-                      search: { inactive: checked ? true : undefined },
+                      search: (prev) => ({
+                        ...prev,
+                        inactive: checked ? true : undefined,
+                      }),
                       replace: true,
                     })
                   }
@@ -152,6 +158,24 @@ function TeamPage() {
             </>
           ) : null
         }
+      />
+
+      <SegmentedControl
+        label="Tampilan tim"
+        value={view}
+        onChange={(next) =>
+          void navigate({
+            search: (prev) => ({
+              ...prev,
+              view: next === "cards" ? undefined : next,
+            }),
+            replace: true,
+          })
+        }
+        options={[
+          { value: "cards", label: "Kartu" },
+          { value: "org", label: "Struktur" },
+        ]}
       />
 
       {personnelQuery.isPending ? (
@@ -170,6 +194,8 @@ function TeamPage() {
           title="Belum ada personnel."
           description="Admin bisa menambahkan personnel lewat tombol tambah di halaman ini."
         />
+      ) : view === "org" ? (
+        <OrgChart people={personnelQuery.data} />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {personnelQuery.data.map((person) => (

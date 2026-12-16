@@ -68,6 +68,17 @@ describe("buildOrgTree", () => {
     expect(countDescendants(tree[0] as OrgNode)).toBe(5);
   });
 
+  it("admin di luar jenjang ditampilkan paling akhir", () => {
+    const tree = buildOrgTree([
+      person("adm", "admin", null),
+      person("gm", "gm", null),
+    ]);
+    expect(shape(tree)).toEqual([
+      ["gm", []],
+      ["adm", []],
+    ]);
+  });
+
   it("atasan yang tidak terlihat membuat bawahannya menjadi akar", () => {
     const tree = buildOrgTree([
       person("spv", "spv", "mgr_tersembunyi"),

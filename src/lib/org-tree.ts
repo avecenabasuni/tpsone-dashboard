@@ -8,8 +8,13 @@ export type OrgNode = {
   reports: OrgNode[];
 };
 
+/** Admin di luar jenjang, jadi ditampilkan paling akhir. */
+function displayRank(person: PersonnelView): number {
+  return person.role === "admin" ? 0 : roleRank(person.role);
+}
+
 function byRankThenName(a: PersonnelView, b: PersonnelView): number {
-  const byRank = roleRank(b.role) - roleRank(a.role);
+  const byRank = displayRank(b) - displayRank(a);
   if (byRank !== 0) return byRank;
   return a.full_name.localeCompare(b.full_name, "id");
 }
