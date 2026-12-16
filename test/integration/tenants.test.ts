@@ -26,7 +26,7 @@ function uniqueName(label = "Tim"): string {
 }
 
 async function createAdmin(): Promise<TestActor> {
-  return createTestActor({ role: "staff", isAdmin: true, memberships: [] });
+  return createTestActor({ role: "admin", isAdmin: true, memberships: [] });
 }
 
 async function createTenantVia(admin: TestActor, name: string) {
@@ -308,6 +308,11 @@ describe("POST /api/tenants/:id/archive", () => {
       await createTenantVia(admin, uniqueName("Keluar")),
     );
     const side = await buildTenantSide(created.id);
+    // Manager atasan pemilik project, supaya project terbaca sebelum arsip.
+    await getDb(env)
+      .update(schema.personnel)
+      .set({ supervisorId: side.manager.actor.personnelId })
+      .where(eq(schema.personnel.id, side.staff1.actor.personnelId));
     // Admin_Global juga Anggota supaya terlihat bahwa arsip mengeluarkannya.
     await addMembership(admin.actor.personnelId, created.id);
 

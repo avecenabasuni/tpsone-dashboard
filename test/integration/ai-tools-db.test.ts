@@ -11,7 +11,11 @@ import { reportSummary } from "../../worker/services/reports";
 import { loadTeam } from "../../worker/services/team";
 import { createTestActor } from "../helpers/create-test-actor";
 import { buildFixture } from "../helpers/report-fixture";
-import { firstTenantScope } from "../helpers/service-ctx";
+import {
+  firstTenantScope,
+  loadOrgScope,
+  orgScopeFor,
+} from "../helpers/service-ctx";
 import { AUTH_WARMUP_TIMEOUT_MS, warmUpAuth } from "../helpers/warm-up-auth";
 
 beforeAll(warmUpAuth, AUTH_WARMUP_TIMEOUT_MS);
@@ -27,6 +31,7 @@ async function setup() {
     source: "ai",
     now: Date.now(),
     tenants: firstTenantScope(),
+    org: orgScopeFor(fixture.staff.actor),
   };
   const team = await loadTeam(ctx);
   const tools = createDbTools(ctx, team);
@@ -208,14 +213,18 @@ describe("tool recent_changes", () => {
 
   /** Tools dengan `now` tetap, supaya rentang tanggal tidak tercampur data test lain. */
   async function setupAt(nowIso: string, budget?: TurnBudget) {
-    const a = await createTestActor({ role: "staff" });
-    const b = await createTestActor({ role: "staff" });
+    const a = await createTestActor({ role: "manager" });
+    const b = await createTestActor({
+      role: "staff",
+      supervisorId: a.actor.personnelId,
+    });
     const ctx: ServiceCtx = {
       db: getDb(env),
       actor: a.actor,
       source: "ai",
       now: Date.parse(nowIso),
       tenants: firstTenantScope(),
+      org: await loadOrgScope(a.actor),
     };
     const team = await loadTeam(ctx);
     const tools = createDbTools(ctx, team, { budget });

@@ -26,6 +26,42 @@ export function inTenants(column: SQLiteColumn, tenantIds: string[]): SQL {
   return sql`${column} IN (SELECT value FROM json_each(${JSON.stringify(tenantIds)}))`;
 }
 
+/**
+ * Filter jangkauan organisasi (RBAC hierarki): `column` berisi ID personnel
+ * pemilik data dan harus masuk jangkauan actor. `undefined` = tanpa batas
+ * (admin), sehingga aman dipakai langsung di `and(...)`.
+ * - GM: semua kecuali milik admin.
+ * - Staff/SPV/manager: diri sendiri dan seluruh bawahan.
+ */
+export function inReach(
+  ctx: ServiceCtx,
+  column: SQLiteColumn,
+): SQL | undefined {
+  const reach = ctx.org.reach;
+  switch (reach.kind) {
+    case "all":
+      return undefined;
+    case "non_admin":
+      return reach.adminIds.length === 0
+        ? undefined
+        : sql`${column} NOT IN (SELECT value FROM json_each(${JSON.stringify(reach.adminIds)}))`;
+    case "ids":
+      return sql`${column} IN (SELECT value FROM json_each(${JSON.stringify(reach.ids)}))`;
+  }
+}
+
+/**
+ * Personnel ber-role `admin` hanya terlihat oleh admin. `column` berisi ID
+ * personnel; `undefined` untuk admin.
+ */
+export function hideAdminsFromNonAdmin(
+  ctx: ServiceCtx,
+  column: SQLiteColumn,
+): SQL | undefined {
+  if (ctx.actor.isAdmin) return undefined;
+  return sql`${column} NOT IN (SELECT ap.id FROM personnel AS ap WHERE ap.role = 'admin')`;
+}
+
 /** `column` ada di Pilihan_Tenant request ini. */
 export function inSelectedTenants(ctx: ServiceCtx, column: SQLiteColumn): SQL {
   return inTenants(column, ctx.tenants.selected);

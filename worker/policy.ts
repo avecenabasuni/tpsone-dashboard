@@ -6,9 +6,14 @@
 // Model per Tenant (design.md multi-tenant, "Policy dan Authorization Matrix"):
 // masukan fungsi data adalah actor, peran actor di Tenant pemilik data
 // (`TenantRole`, dari `roleIn` di `services/tenant-scope.ts`), dan data.
-// Admin_Global (`isAdmin`) punya semua hak manager dan Admin_Tenant di setiap
-// Tenant aktif, walaupun bukan Anggota (peran `none`).
-import type { Actor, Role, TenantRole } from "../shared/types";
+// Admin_Global (`isAdmin`, role `admin`) punya semua hak di setiap Tenant
+// aktif, walaupun bukan Anggota (peran `none`).
+//
+// RBAC hierarki (`shared/org.ts`): data bisnis (project, stage, aktivitas,
+// sertifikasi) hanya boleh diubah pemiliknya atau atasannya (SPV, manager, GM
+// di rantai atasan). Jangkauan baca diterapkan di query lewat `inReach`.
+import { roleRank } from "../shared/org";
+import type { Actor, OrgScope, TenantRole } from "../shared/types";
 
 // --- Hak global (hanya Admin_Global) -------------------------------------
 
@@ -50,8 +55,8 @@ export function canManageDivisions(actor: Actor): boolean {
 // --- Hak per Tenant -------------------------------------------------------
 
 /**
- * Kelola data bisnis milik siapa pun di Tenant itu (Req 4.3, 4.4, 4.6):
- * Admin_Global, Admin_Tenant Tenant itu, atau manager yang Anggota aktifnya.
+ * Kelola master data Tenant (produk dan penugasan produk): Admin_Global,
+ * Admin_Tenant Tenant itu, atau manager/GM yang Anggota aktifnya.
  */
 export function canManageTenantRecords(
   actor: Actor,
@@ -60,7 +65,7 @@ export function canManageTenantRecords(
   return (
     actor.isAdmin ||
     role === "tenant_admin" ||
-    (actor.role === "manager" && role !== "none")
+    (role !== "none" && roleRank(actor.role) >= roleRank("manager"))
   );
 }
 
@@ -69,45 +74,68 @@ export function canManageProducts(actor: Actor, role: TenantRole): boolean {
   return canManageTenantRecords(actor, role);
 }
 
-/** Ubah atau hapus project: pengelola Tenant, atau pemilik yang Anggota aktif. */
+/**
+ * Actor bekerja lintas departemen walaupun bukan Anggota Tenant itu:
+ * Admin_Global dan GM (Tenant_Akses keduanya semua Tenant aktif).
+ */
+function spansAllTenants(actor: Actor): boolean {
+  return actor.isAdmin || actor.role === "gm";
+}
+
+/**
+ * Kelola data bisnis milik `ownerId` di Tenant dengan peran `role`:
+ * Admin_Global, pemiliknya sendiri, atau atasannya di rantai organisasi.
+ * Selain GM, actor non-admin wajib Anggota aktif Tenant data itu.
+ */
+export function canManageRecordOf(
+  actor: Actor,
+  role: TenantRole,
+  org: OrgScope,
+  ownerId: string,
+): boolean {
+  if (actor.isAdmin) return true;
+  if (role === "none" && !spansAllTenants(actor)) return false;
+  return ownerId === actor.personnelId || org.subordinateIds.includes(ownerId);
+}
+
+/** Actor punya bawahan (atau admin), jadi boleh memilih pemilik data selain dirinya. */
+export function canManageOthers(actor: Actor, org: OrgScope): boolean {
+  return actor.isAdmin || org.subordinateIds.length > 0;
+}
+
+/** Ubah atau hapus project: pemilik, atasannya, atau Admin_Global. */
 export function canEditProject(
   actor: Actor,
   role: TenantRole,
+  org: OrgScope,
   project: { ownerId: string },
 ): boolean {
-  return (
-    canManageTenantRecords(actor, role) ||
-    (role !== "none" && project.ownerId === actor.personnelId)
-  );
+  return canManageRecordOf(actor, role, org, project.ownerId);
 }
 
-/** Ubah atau hapus aktivitas: pengelola Tenant, atau pencatatnya yang Anggota aktif. */
+/** Ubah atau hapus aktivitas: pencatat, atasannya, atau Admin_Global. */
 export function canEditActivity(
   actor: Actor,
   role: TenantRole,
+  org: OrgScope,
   activity: { personnelId: string },
 ): boolean {
-  return (
-    canManageTenantRecords(actor, role) ||
-    (role !== "none" && activity.personnelId === actor.personnelId)
-  );
+  return canManageRecordOf(actor, role, org, activity.personnelId);
 }
 
-/** Tetapkan pemilik project. Staff non-pengelola hanya boleh dirinya sendiri. */
+/** Tetapkan pemilik data: diri sendiri, bawahan, atau siapa pun untuk admin. */
 export function canAssignOwner(
   actor: Actor,
   role: TenantRole,
+  org: OrgScope,
   personnelId: string,
 ): boolean {
-  return (
-    canManageTenantRecords(actor, role) ||
-    (role !== "none" && personnelId === actor.personnelId)
-  );
+  return canManageRecordOf(actor, role, org, personnelId);
 }
 
 /** Tambah data di Tenant itu (pilihan Field_Tenant, Req 7.2). */
 export function canCreateInTenant(actor: Actor, role: TenantRole): boolean {
-  return actor.isAdmin || role !== "none";
+  return spansAllTenants(actor) || role !== "none";
 }
 
 /**
@@ -119,51 +147,54 @@ export function canCreateInTenant(actor: Actor, role: TenantRole): boolean {
 export function canEditCertification(
   actor: Actor,
   ownerRoles: readonly TenantRole[],
+  org: OrgScope,
   certification: { personnelId: string },
 ): boolean {
   return (
     certification.personnelId === actor.personnelId ||
-    actor.isAdmin ||
-    ownerRoles.some((role) => canManageTenantRecords(actor, role))
+    ownerRoles.some((role) =>
+      canManageRecordOf(actor, role, org, certification.personnelId),
+    ) ||
+    actor.isAdmin
   );
 }
 
 // --- Google dan chat ------------------------------------------------------
 
+/** Target pembacaan kalender/mailbox. */
+export type GoogleTarget = {
+  personnelId: string;
+  email: string;
+  activeInSelection: boolean;
+  isAdmin: boolean;
+};
+
 /**
- * Kalender: diri sendiri, atau manager untuk staff (bukan Admin_Global) yang
- * Anggota aktif Tenant terpilih (Req 10.9). Aturan memakai `role` actor, bukan
- * `isAdmin` actor atau Admin_Tenant.
+ * Kalender: diri sendiri, atau atasan (SPV, manager, GM) untuk bawahannya di
+ * rantai organisasi yang Anggota aktif Tenant terpilih (Req 10.9). Akun admin
+ * tidak pernah bisa dibaca orang lain. Admin_Global tidak mendapat hak ini
+ * karena role-nya, hanya untuk bawahannya sendiri (biasanya tidak ada).
  */
 export function canReadCalendarOf(
   actor: Actor,
-  target: {
-    email: string;
-    activeInSelection: boolean;
-    role: Role;
-    isAdmin: boolean;
-  },
+  org: OrgScope,
+  target: GoogleTarget,
 ): boolean {
   if (target.email.toLowerCase() === actor.email.toLowerCase()) return true;
   return (
-    actor.role === "manager" &&
     target.activeInSelection &&
-    target.role === "staff" &&
-    !target.isAdmin
+    !target.isAdmin &&
+    org.subordinateIds.includes(target.personnelId)
   );
 }
 
 /** Filter mailbox mengikuti aturan yang sama dengan kalender. */
 export function canFilterMailboxBy(
   actor: Actor,
-  target: {
-    email: string;
-    activeInSelection: boolean;
-    role: Role;
-    isAdmin: boolean;
-  },
+  org: OrgScope,
+  target: GoogleTarget,
 ): boolean {
-  return canReadCalendarOf(actor, target);
+  return canReadCalendarOf(actor, org, target);
 }
 
 /** Akses thread chat AI: hanya pemilik, termasuk untuk manager dan admin. */

@@ -39,6 +39,7 @@ import { api } from "@/lib/api";
 import { unwrap } from "@/lib/api-error";
 import { certificationIssuersQueryOptions } from "@/lib/certifications";
 import { personnelQueryOptions, productsQueryOptions } from "@/lib/master-data";
+import { canAssignTo } from "@/lib/me";
 import { queryKeys } from "@/lib/query-keys";
 import { applyServerError, FormField } from "./form-field";
 import { IssuerCombobox } from "./issuer-combobox";
@@ -147,7 +148,7 @@ export function CertFormDialog({
   me: MeResponse;
 }) {
   const queryClient = useQueryClient();
-  const canPickPersonnel = me.permissions.manageAllRecords;
+  const canPickPersonnel = me.permissions.manageTeamRecords;
   const personnel = useQuery({
     ...personnelQueryOptions(false),
     enabled: open && canPickPersonnel,
@@ -262,11 +263,13 @@ export function CertFormDialog({
                     <SelectValue placeholder="Pilih personnel" />
                   </SelectTrigger>
                   <SelectContent>
-                    {(personnel.data ?? []).map((person) => (
-                      <SelectItem key={person.id} value={person.id}>
-                        {person.full_name}
-                      </SelectItem>
-                    ))}
+                    {(personnel.data ?? [])
+                      .filter((person) => canAssignTo(me, person.id))
+                      .map((person) => (
+                        <SelectItem key={person.id} value={person.id}>
+                          {person.full_name}
+                        </SelectItem>
+                      ))}
                   </SelectContent>
                 </Select>
               )}

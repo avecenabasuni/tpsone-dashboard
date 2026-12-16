@@ -169,9 +169,12 @@ describe("POST /api/activities", () => {
     expect(after).not.toHaveProperty("project_id");
   });
 
-  it("manager mencatat untuk personnel yang dipilih", async () => {
-    const staff = await createTestActor({ role: "staff" });
+  it("atasan mencatat untuk bawahan yang dipilih", async () => {
     const manager = await createTestActor({ role: "manager" });
+    const staff = await createTestActor({
+      role: "staff",
+      supervisorId: manager.actor.personnelId,
+    });
 
     const response = await createActivity(manager, {
       personnel_id: staff.actor.personnelId,
@@ -185,8 +188,32 @@ describe("POST /api/activities", () => {
     expect(created.personnel.id).toBe(staff.actor.personnelId);
   });
 
-  it("manager tanpa personnel_id dibalas 400 dengan field personnel_id", async () => {
+  it("atasan memilih personnel di luar bawahannya dibalas 400 dengan field personnel_id", async () => {
     const manager = await createTestActor({ role: "manager" });
+    await createTestActor({
+      role: "staff",
+      supervisorId: manager.actor.personnelId,
+    });
+    const outsider = await createTestActor({ role: "staff" });
+
+    const response = await createActivity(manager, {
+      personnel_id: outsider.actor.personnelId,
+      type_id: "call",
+      date: jakartaToday(),
+      summary: "Personnel di luar bawahan",
+    });
+
+    expect(response.status).toBe(400);
+    const body = await readJson<ErrorBody>(response);
+    expect(body.error.fields).toHaveProperty("personnel_id");
+  });
+
+  it("atasan tanpa personnel_id dibalas 400 dengan field personnel_id", async () => {
+    const manager = await createTestActor({ role: "manager" });
+    await createTestActor({
+      role: "staff",
+      supervisorId: manager.actor.personnelId,
+    });
 
     const response = await createActivity(manager, {
       type_id: "call",
@@ -197,6 +224,22 @@ describe("POST /api/activities", () => {
     expect(response.status).toBe(400);
     const body = await readJson<ErrorBody>(response);
     expect(body.error.fields).toHaveProperty("personnel_id");
+  });
+
+  it("manager tanpa bawahan selalu mencatat untuk dirinya sendiri", async () => {
+    const manager = await createTestActor({ role: "manager" });
+    const other = await createTestActor({ role: "staff" });
+
+    const response = await createActivity(manager, {
+      personnel_id: other.actor.personnelId,
+      type_id: "call",
+      date: jakartaToday(),
+      summary: "Tanpa bawahan",
+    });
+
+    expect(response.status).toBe(201);
+    const created = await readJson<ActivityView>(response);
+    expect(created.personnel.id).toBe(manager.actor.personnelId);
   });
 
   it("tanggal di masa depan dibalas 400 dengan field date", async () => {
@@ -262,22 +305,26 @@ describe("PATCH dan DELETE /api/activities/:id", () => {
     const activity = await recordAs(staff, jakartaToday());
     const otherStaff = await createTestActor({ role: "staff" });
 
+    // Aktivitas orang lain di luar jangkauan staff: tidak terlihat (404).
     const patched = await api("PATCH", `/activities/${activity.id}`, {
       cookie: otherStaff.cookie,
       body: { summary: "Diubah orang lain" },
     });
-    expect(patched.status).toBe(403);
+    expect(patched.status).toBe(404);
 
     const deleted = await api("DELETE", `/activities/${activity.id}`, {
       cookie: otherStaff.cookie,
     });
-    expect(deleted.status).toBe(403);
+    expect(deleted.status).toBe(404);
   });
 
-  it("pemilik dan manager boleh mengubah aktivitas, termasuk tipenya", async () => {
-    const staff = await createTestActor({ role: "staff" });
-    const activity = await recordAs(staff, jakartaToday());
+  it("pemilik dan atasan boleh mengubah aktivitas, termasuk tipenya", async () => {
     const manager = await createTestActor({ role: "manager" });
+    const staff = await createTestActor({
+      role: "staff",
+      supervisorId: manager.actor.personnelId,
+    });
+    const activity = await recordAs(staff, jakartaToday());
 
     const patched = await api("PATCH", `/activities/${activity.id}`, {
       cookie: manager.cookie,
@@ -295,6 +342,23 @@ describe("PATCH dan DELETE /api/activities/:id", () => {
       before: { type_id: "extra_miles" },
       after: { type_id: "out_of_scope" },
     });
+  });
+
+  it("manager yang bukan atasan pemilik tidak bisa mengubah aktivitas", async () => {
+    const staff = await createTestActor({ role: "staff" });
+    const activity = await recordAs(staff, jakartaToday());
+    const manager = await createTestActor({ role: "manager" });
+
+    const patched = await api("PATCH", `/activities/${activity.id}`, {
+      cookie: manager.cookie,
+      body: { summary: "Bukan atasan" },
+    });
+
+    expect(patched.status).toBe(404);
+    const row = await getDb(env).query.activities.findFirst({
+      where: (a, { eq }) => eq(a.id, activity.id),
+    });
+    expect(row?.summary).toBe("Catatan");
   });
 
   it("mengubah ke type_id yang tidak ada dibalas 400", async () => {

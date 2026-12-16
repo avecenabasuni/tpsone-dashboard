@@ -2,6 +2,7 @@
 //
 // Berjalan sebelum ada actor, jadi tidak memakai `ServiceCtx`.
 import { and, eq, inArray } from "drizzle-orm";
+import type { OrgNode } from "../../shared/org";
 import { type Db, schema } from "../db/client";
 import type { Personnel } from "../db/schema";
 
@@ -39,6 +40,8 @@ export type SessionData = {
   activeTenants: { id: string; name: string }[];
   /** Pilihan_Tenant tersimpan (belum dibersihkan). */
   storedSelection: string[];
+  /** Semua personnel (aktif dan nonaktif) untuk menghitung jangkauan organisasi. */
+  orgNodes: OrgNode[];
 };
 
 /**
@@ -56,37 +59,48 @@ export async function loadSessionData(
     .from(personnel)
     .where(eq(personnel.userId, userId));
 
-  const [people, memberships, activeTenants, selections] = await db.batch([
-    db.select().from(personnel).where(eq(personnel.userId, userId)).limit(1),
-    db
-      .select({
-        tenantId: tenantMembers.tenantId,
-        isTenantAdmin: tenantMembers.isTenantAdmin,
-      })
-      .from(tenantMembers)
-      .innerJoin(tenants, eq(tenants.id, tenantMembers.tenantId))
-      .where(
-        and(
-          inArray(tenantMembers.personnelId, personnelIdOfUser),
-          eq(tenantMembers.active, true),
-          eq(tenants.status, "active"),
+  const [people, memberships, activeTenants, selections, orgNodes] =
+    await db.batch([
+      db.select().from(personnel).where(eq(personnel.userId, userId)).limit(1),
+      db
+        .select({
+          tenantId: tenantMembers.tenantId,
+          isTenantAdmin: tenantMembers.isTenantAdmin,
+        })
+        .from(tenantMembers)
+        .innerJoin(tenants, eq(tenants.id, tenantMembers.tenantId))
+        .where(
+          and(
+            inArray(tenantMembers.personnelId, personnelIdOfUser),
+            eq(tenantMembers.active, true),
+            eq(tenants.status, "active"),
+          ),
         ),
-      ),
-    db
-      .select({ id: tenants.id, name: tenants.name })
-      .from(tenants)
-      .where(eq(tenants.status, "active")),
-    db
-      .select({ tenantId: personnelTenantSelections.tenantId })
-      .from(personnelTenantSelections)
-      .where(inArray(personnelTenantSelections.personnelId, personnelIdOfUser)),
-  ]);
+      db
+        .select({ id: tenants.id, name: tenants.name })
+        .from(tenants)
+        .where(eq(tenants.status, "active")),
+      db
+        .select({ tenantId: personnelTenantSelections.tenantId })
+        .from(personnelTenantSelections)
+        .where(
+          inArray(personnelTenantSelections.personnelId, personnelIdOfUser),
+        ),
+      db
+        .select({
+          id: personnel.id,
+          supervisorId: personnel.supervisorId,
+          role: personnel.role,
+        })
+        .from(personnel),
+    ]);
 
   return {
     person: people[0] ?? null,
     memberships,
     activeTenants,
     storedSelection: selections.map((s) => s.tenantId),
+    orgNodes,
   };
 }
 

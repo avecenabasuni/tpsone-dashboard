@@ -1,6 +1,7 @@
 // Anggota satu Tenant (Admin_Global): anggota aktif dan nonaktif, tambah
 // anggota, Admin Tim, nonaktifkan, aktifkan kembali, dan wizard pindah tim.
 // Server tetap menegakkan izin dan semua aturan keanggotaan.
+import { ROLE_LABELS } from "@shared/org";
 import { STAFF_PRODUCT_MESSAGE } from "@shared/schemas/personnel";
 import type {
   PersonnelView,
@@ -95,8 +96,6 @@ export const Route = createFileRoute("/_authed/settings/tenants/$id")({
   },
   component: TenantMembersPage,
 });
-
-const ROLE_LABELS = { staff: "Staff (TPS)", manager: "Manager" } as const;
 
 function addMember(
   tenantId: string,

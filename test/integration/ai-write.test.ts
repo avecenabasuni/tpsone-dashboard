@@ -5,6 +5,7 @@ import { convertArrayToReadableStream, MockLanguageModelV4 } from "ai/test";
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ChatRequest } from "../../shared/schemas/chat";
+import type { OrgScope } from "../../shared/types";
 import { handleChat } from "../../worker/ai/chat";
 import { getDb, schema } from "../../worker/db/client";
 import { AppError } from "../../worker/errors";
@@ -26,7 +27,11 @@ import {
   readDetail,
 } from "../helpers/project-fixtures";
 import { allAuditRows } from "../helpers/seed-data";
-import { firstTenantScope } from "../helpers/service-ctx";
+import {
+  firstTenantScope,
+  loadOrgScope,
+  orgScopeFor,
+} from "../helpers/service-ctx";
 import { AUTH_WARMUP_TIMEOUT_MS, warmUpAuth } from "../helpers/warm-up-auth";
 
 beforeAll(warmUpAuth, AUTH_WARMUP_TIMEOUT_MS);
@@ -52,13 +57,18 @@ async function setSetting(
     });
 }
 
-function makeCtx(actor: TestActor, db = getDb(env)): ServiceCtx {
+function makeCtx(
+  actor: TestActor,
+  db = getDb(env),
+  org: OrgScope = orgScopeFor(actor.actor),
+): ServiceCtx {
   return {
     db,
     actor: actor.actor,
     source: "manual",
     now: Date.now(),
     tenants: firstTenantScope(),
+    org,
   };
 }
 
@@ -114,6 +124,7 @@ async function requestStage(
   actor: TestActor,
   threadId: string,
   calls: [projectId: string, stage: string, date: string][],
+  org?: OrgScope,
 ) {
   const { model } = scriptedModel([
     toolCallsStep(
@@ -124,7 +135,7 @@ async function requestStage(
     ),
   ]);
   const { text } = await runBody(
-    makeCtx(actor),
+    makeCtx(actor, getDb(env), org),
     userTurn(threadId, "update project"),
     model,
   );
@@ -336,7 +347,7 @@ describe("usulan add_stage dengan approval", () => {
     expect(JSON.stringify(second.prompts[0])).toContain('"execution-denied"');
   });
 
-  it("(5) staff menyetujui usulan untuk project staff lain → forbidden, tanpa penulisan", async () => {
+  it("(5) staff menyetujui usulan untuk project staff lain → not_found (di luar jangkauan), tanpa penulisan", async () => {
     const owner = await createOwnedProject();
     const other = await createTestActor({ role: "staff" });
     await setSetting(other, "ai_model", "vendor/model-tes");
@@ -356,21 +367,29 @@ describe("usulan add_stage dengan approval", () => {
 
     expect(await stageRows(owner.project.id)).toHaveLength(0);
     const [part] = toolPartsOf(await lastAssistant(threadId));
-    expect(part?.output).toMatchObject({ ok: false, code: "forbidden" });
+    expect(part?.output).toMatchObject({ ok: false, code: "not_found" });
   });
 
-  it("(6) manager menyetujui usulan untuk project staff mana pun → berhasil", async () => {
-    const owner = await createOwnedProject();
+  it("(6) atasan menyetujui usulan untuk project bawahannya → berhasil", async () => {
     const manager = await createTestActor({ role: "manager" });
+    const subordinate = await createTestActor({
+      role: "staff",
+      supervisorId: manager.actor.personnelId,
+    });
+    const owner = await createOwnedProject({ actor: subordinate });
+    const org = await loadOrgScope(manager.actor);
     await setSetting(manager, "ai_model", "vendor/model-tes");
     const threadId = crypto.randomUUID();
-    await requestStage(manager, threadId, [
-      [owner.project.id, "presentation", jakartaToday()],
-    ]);
+    await requestStage(
+      manager,
+      threadId,
+      [[owner.project.id, "presentation", jakartaToday()]],
+      org,
+    );
     const [approvalId] = await pendingApprovalIds(threadId);
 
     await runBody(
-      makeCtx(manager),
+      makeCtx(manager, getDb(env), org),
       approvalBody(threadId, [
         { approval_id: approvalId ?? "", approved: true },
       ]),

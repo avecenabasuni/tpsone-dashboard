@@ -22,7 +22,11 @@ import list from "../fixtures/google/messages-list.json";
 import { createTestActor, type TestActor } from "../helpers/create-test-actor";
 import { readRefreshToken, seedGoogleAccount } from "../helpers/google-account";
 import { scriptedModel, textStep, toolCallStep } from "../helpers/mock-model";
-import { firstTenantScope } from "../helpers/service-ctx";
+import {
+  firstTenantScope,
+  loadOrgScope,
+  orgScopeFor,
+} from "../helpers/service-ctx";
 import { AUTH_WARMUP_TIMEOUT_MS, warmUpAuth } from "../helpers/warm-up-auth";
 
 beforeAll(warmUpAuth, AUTH_WARMUP_TIMEOUT_MS);
@@ -62,13 +66,14 @@ function mockGoogle(options: MockOptions = {}) {
   });
 }
 
-function makeCtx(t: TestActor): ServiceCtx {
+function makeCtx(t: TestActor, org = orgScopeFor(t.actor)): ServiceCtx {
   return {
     db: getDb(env),
     actor: t.actor,
     source: "ai",
     now: Date.now(),
     tenants: firstTenantScope(),
+    org,
   };
 }
 
@@ -103,8 +108,10 @@ async function setup(role: "staff" | "manager" = "manager") {
     role: "staff",
     fullName: "Sandika Virgo",
     shortName: "Virgo",
+    // Hanya atasan langsung (manager) yang boleh membaca mailbox/kalender Virgo.
+    supervisorId: role === "manager" ? actor.actor.personnelId : undefined,
   });
-  const ctx = makeCtx(actor);
+  const ctx = makeCtx(actor, await loadOrgScope(actor.actor));
   const team = await loadTeam(ctx);
   const budget = new TurnBudget();
   const tools = createGoogleTools({ ctx, env, team, budget });
@@ -259,8 +266,7 @@ describe("search_email", () => {
     expect(result).toEqual({
       ok: false,
       code: "forbidden",
-      message:
-        "Manager hanya bisa membaca email dan kalender staff di tim yang dipilih.",
+      message: `Email ${boss.actor.email} bukan anggota aktif tim yang dipilih.`,
     });
     expect(spy).not.toHaveBeenCalled();
     expect(budget.googleUsed).toBe(0);
@@ -540,6 +546,7 @@ describe("rantai chat dengan bukti (Task 11.5)", () => {
       role: "staff",
       fullName: "Sandika Virgo",
       shortName: "Virgo",
+      supervisorId: manager.actor.personnelId,
     });
     await seedGoogleAccount(manager.actor.userId);
     await seedGoogleAccount(virgo.actor.userId);
@@ -579,7 +586,10 @@ describe("rantai chat dengan bukti (Task 11.5)", () => {
 
     const pending: Promise<unknown>[] = [];
     const response = await handleChat({
-      ctx: { ...makeCtx(manager), source: "manual" },
+      ctx: {
+        ...makeCtx(manager, await loadOrgScope(manager.actor)),
+        source: "manual",
+      },
       env,
       body: {
         thread_id: crypto.randomUUID(),

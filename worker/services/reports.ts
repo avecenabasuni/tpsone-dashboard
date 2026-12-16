@@ -8,8 +8,13 @@
 // Dashboard Saya memakai `tps` = actor dan hanya menghitung Tenant terpilih
 // tempat actor menjadi Anggota aktif (MT-11). Management View memakai `tps`
 // kosong (semua personnel di Tenant terpilih).
+//
+// Semua baris dibatasi jangkauan organisasi actor (`inReach`): staff hanya
+// dirinya, SPV/manager timnya, GM semua kecuali admin. `tps` di luar
+// jangkauan menghasilkan laporan kosong, bukan data orang lain.
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { todayJakarta } from "../../shared/dates";
+import { reachIncludes } from "../../shared/org";
 import type { ReportSummaryQuery } from "../../shared/schemas/report";
 import type { ReportSummary, TenantRef } from "../../shared/types";
 import { schema } from "../db/client";
@@ -26,6 +31,7 @@ import {
 import { loadSettings } from "./settings";
 import {
   activeMembershipsInSelection,
+  inReach,
   inSelectedTenants,
   inVisibleCertOwners,
   selectedMemberTenantIds,
@@ -90,6 +96,7 @@ export async function reportSummary(
         and(
           isNull(projects.deletedAt),
           inSelectedTenants(scopeCtx, projects.tenantId),
+          inReach(ctx, projects.ownerId),
         ),
       ),
     ctx.db
@@ -107,7 +114,12 @@ export async function reportSummary(
         date: activities.date,
       })
       .from(activities)
-      .where(inSelectedTenants(scopeCtx, activities.tenantId)),
+      .where(
+        and(
+          inSelectedTenants(scopeCtx, activities.tenantId),
+          inReach(ctx, activities.personnelId),
+        ),
+      ),
     ctx.db
       .select({
         id: certifications.id,
@@ -119,7 +131,12 @@ export async function reportSummary(
         expiry: certifications.expiry,
       })
       .from(certifications)
-      .where(inVisibleCertOwners(scopeCtx, certifications.personnelId)),
+      .where(
+        and(
+          inVisibleCertOwners(scopeCtx, certifications.personnelId),
+          inReach(ctx, certifications.personnelId),
+        ),
+      ),
     ctx.db
       .select({
         id: personnel.id,
@@ -128,7 +145,8 @@ export async function reportSummary(
         active: personnel.active,
         role: personnel.role,
       })
-      .from(personnel),
+      .from(personnel)
+      .where(inReach(ctx, personnel.id)),
     activeMembershipsInSelection(scopeCtx),
     visibleCertOwnerTenants(scopeCtx),
   ]);
@@ -147,7 +165,9 @@ export async function reportSummary(
       activities: activityRows as ReportActivityRow[],
       certs: certRows as ReportCertRowInput[],
       personnel: personRows as ReportPersonRow[],
-      activeMembers: members as ReportMemberRow[],
+      activeMembers: (members as ReportMemberRow[]).filter((member) =>
+        reachIncludes(ctx.org.reach, member.personnelId),
+      ),
       certOwnerTenants: certOwners as ReportMemberRow[],
     },
     query.month,

@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
-import type { Actor } from "../../shared/types";
+import type { Actor, OrgScope } from "../../shared/types";
 import {
   resolveCalendarTarget,
   resolveMailboxTarget,
@@ -9,7 +9,7 @@ import {
 
 const ACTOR_EMAIL = "Actor.Self@berca.co.id";
 
-function makeActor(role: "staff" | "manager", isAdmin: boolean): Actor {
+function makeActor(role: "staff" | "manager"): Actor {
   return {
     personnelId: "psn_actor",
     userId: "usr_actor",
@@ -17,7 +17,14 @@ function makeActor(role: "staff" | "manager", isAdmin: boolean): Actor {
     fullName: "Actor Uji",
     shortName: "Uji",
     role,
-    isAdmin,
+    isAdmin: false,
+  };
+}
+
+function orgWith(subordinateIds: string[]): OrgScope {
+  return {
+    reach: { kind: "ids", ids: ["psn_actor", ...subordinateIds] },
+    subordinateIds,
   };
 }
 
@@ -25,10 +32,9 @@ type TargetKind = "empty" | "self" | "selected" | "other_tenant" | "foreign";
 
 describe("target Google per Tenant terpilih", () => {
   // Feature: multi-tenant, Property 16: Target Google dibatasi Anggota aktif Tenant terpilih
-  it("diizinkan jika dan hanya jika target = actor, atau manager dengan target Anggota aktif Tenant terpilih; Google tidak dipanggil untuk target ditolak", () => {
+  it("diizinkan jika dan hanya jika target = actor, atau bawahan yang Anggota aktif Tenant terpilih; Google tidak dipanggil untuk target ditolak", () => {
     fc.assert(
       fc.property(
-        fc.constantFrom("staff" as const, "manager" as const),
         fc.boolean(),
         fc.integer({ min: 0, max: 5 }),
         fc.integer({ min: 0, max: 5 }),
@@ -41,7 +47,7 @@ describe("target Google per Tenant terpilih", () => {
         ),
         fc.integer({ min: 0, max: 5 }),
         fc.boolean(),
-        (role, isAdmin, selectedCount, otherCount, kind, pick, upper) => {
+        (isLead, selectedCount, otherCount, kind, pick, upper) => {
           const member = (prefix: string, i: number): TeamMember => ({
             id: `psn_${prefix}${i}`,
             email: `${prefix}${i}@berca.co.id`,
@@ -71,7 +77,7 @@ describe("target Google per Tenant terpilih", () => {
           } else if (kind === "selected" && team.length > 0) {
             const email = team[pick % team.length]?.email ?? "";
             target = upper ? email.toUpperCase() : email;
-            allowedExpected = role === "manager";
+            allowedExpected = isLead;
           } else if (kind === "other_tenant" && others.length > 0) {
             target = others[pick % others.length]?.email;
             allowedExpected = false;
@@ -81,9 +87,14 @@ describe("target Google per Tenant terpilih", () => {
           }
 
           const fetchSpy = vi.fn();
-          const actor = makeActor(role, isAdmin);
-          const calendar = resolveCalendarTarget(actor, target, team);
-          const mailbox = resolveMailboxTarget(actor, target, team);
+          const actor = makeActor(isLead ? "manager" : "staff");
+          // Atasan membawahi semua orang, termasuk personnel Tenant lain:
+          // yang tidak ada di `team` tetap ditolak.
+          const org = orgWith(
+            isLead ? [...team, ...others].map((person) => person.id) : [],
+          );
+          const calendar = resolveCalendarTarget(actor, org, target, team);
+          const mailbox = resolveMailboxTarget(actor, org, target, team);
           if (calendar.ok) fetchSpy();
           if (mailbox.ok) fetchSpy();
 
@@ -102,8 +113,15 @@ describe("target Google per Tenant terpilih", () => {
   });
 
   it("personnel Tenant lain ditolak dengan pesan tim terpilih", () => {
-    const manager = makeActor("manager", false);
-    expect(resolveCalendarTarget(manager, "b.staff@berca.co.id", [])).toEqual({
+    const manager = makeActor("manager");
+    expect(
+      resolveCalendarTarget(
+        manager,
+        orgWith(["psn_b"]),
+        "b.staff@berca.co.id",
+        [],
+      ),
+    ).toEqual({
       ok: false,
       code: "forbidden",
       message:

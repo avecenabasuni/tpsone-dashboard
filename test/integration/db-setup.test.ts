@@ -12,7 +12,7 @@ describe("setup database test", () => {
     const byEmail = new Map(rows.map((row) => [row.email, row]));
 
     expect(byEmail.get("rizki.soeharto@berca.co.id")).toMatchObject({
-      role: "staff",
+      role: "admin",
       isAdmin: true,
       active: true,
     });

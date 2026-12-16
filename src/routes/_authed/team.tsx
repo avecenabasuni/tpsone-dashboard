@@ -224,9 +224,7 @@ function TeamPage() {
               </CardHeader>
               <CardContent className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge variant="secondary">
-                    {roleLabel(person.role, person.is_admin)}
-                  </Badge>
+                  <Badge variant="secondary">{roleLabel(person.role)}</Badge>
                   {person.active ? null : (
                     <Badge variant="outline">Nonaktif</Badge>
                   )}

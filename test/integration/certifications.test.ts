@@ -115,9 +115,12 @@ describe("POST /api/certifications", () => {
     expect(response.status).toBe(201);
   });
 
-  it("manager tanpa personnel_id dibalas 400, dan dengan personnel_id dicatat untuk personnel itu", async () => {
+  it("atasan tanpa personnel_id dibalas 400, dan dengan personnel_id bawahan dicatat untuk bawahan itu", async () => {
     const manager = await createTestActor({ role: "manager" });
-    const staff = await createTestActor({ role: "staff" });
+    const staff = await createTestActor({
+      role: "staff",
+      supervisorId: manager.actor.personnelId,
+    });
 
     const missing = await createCert(manager, validBody());
     expect(missing.status).toBe(400);
@@ -166,12 +169,43 @@ describe("PATCH dan DELETE /api/certifications/:id", () => {
       cookie: other.cookie,
       body: { name: "Diubah orang lain" },
     });
-    expect(patched.status).toBe(403);
+    // Sertifikasi orang lain di luar jangkauan staff: tidak terlihat (404).
+    expect(patched.status).toBe(404);
 
     const deleted = await api("DELETE", `/certifications/${cert.id}`, {
       cookie: other.cookie,
     });
-    expect(deleted.status).toBe(403);
+    expect(deleted.status).toBe(404);
+  });
+
+  it("manager tanpa bawahan selalu mencatat untuk dirinya sendiri", async () => {
+    const manager = await createTestActor({ role: "manager" });
+    const other = await createTestActor({ role: "staff" });
+
+    const response = await createCert(
+      manager,
+      validBody({ personnel_id: other.actor.personnelId }),
+    );
+
+    expect(response.status).toBe(201);
+    const created = await readJson<CertificationView>(response);
+    expect(created.personnel.id).toBe(manager.actor.personnelId);
+  });
+
+  it("atasan memilih personnel di luar bawahannya dibalas 403", async () => {
+    const manager = await createTestActor({ role: "manager" });
+    await createTestActor({
+      role: "staff",
+      supervisorId: manager.actor.personnelId,
+    });
+    const outsider = await createTestActor({ role: "staff" });
+
+    const response = await createCert(
+      manager,
+      validBody({ personnel_id: outsider.actor.personnelId }),
+    );
+
+    expect(response.status).toBe(403);
   });
 
   it("pemilik yang mengubah status ke nilai yang tidak sesuai tipe dibalas 400", async () => {
@@ -200,9 +234,12 @@ describe("PATCH dan DELETE /api/certifications/:id", () => {
     expect(response.status).toBe(400);
   });
 
-  it("manager boleh mengubah lalu menghapus sertifikasi siapa pun", async () => {
-    const staff = await createTestActor({ role: "staff" });
+  it("atasan boleh mengubah lalu menghapus sertifikasi bawahan", async () => {
     const manager = await createTestActor({ role: "manager" });
+    const staff = await createTestActor({
+      role: "staff",
+      supervisorId: manager.actor.personnelId,
+    });
     const cert = await createOk(staff, {});
 
     const patched = await api("PATCH", `/certifications/${cert.id}`, {
@@ -216,6 +253,23 @@ describe("PATCH dan DELETE /api/certifications/:id", () => {
       cookie: manager.cookie,
     });
     expect(deleted.status).toBe(200);
+  });
+
+  it("manager yang bukan atasan pemilik tidak bisa mengubah sertifikasi", async () => {
+    const staff = await createTestActor({ role: "staff" });
+    const manager = await createTestActor({ role: "manager" });
+    const cert = await createOk(staff, {});
+
+    const patched = await api("PATCH", `/certifications/${cert.id}`, {
+      cookie: manager.cookie,
+      body: { name: "Bukan atasan" },
+    });
+
+    expect(patched.status).toBe(404);
+    const deleted = await api("DELETE", `/certifications/${cert.id}`, {
+      cookie: manager.cookie,
+    });
+    expect(deleted.status).toBe(404);
   });
 
   it("sertifikasi yang tidak ada dibalas 404", async () => {

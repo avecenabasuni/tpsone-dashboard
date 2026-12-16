@@ -12,13 +12,20 @@ Spec lengkap: `.kiro/specs/tpsone-dashboard/` (requirements.md, design.md, tasks
 
 ## Pengguna dan role
 
-| Role              | Siapa                        | Inti hak akses                                                                                     |
-| ----------------- | ---------------------------- | -------------------------------------------------------------------------------------------------- |
-| `staff`           | Anggota tim TPS              | Melihat semua data, mengedit data milik sendiri saja                                               |
-| `manager`         | Atasan tim TPS (bos)         | Melihat dan mengedit semua data, mengelola produk dan penugasan produk staff                       |
-| `is_admin` (flag) | Developer/pengelola aplikasi | Semua hak manager, ditambah kelola user, rename/merge master data, sales division, dan settings AI |
+RBAC berjenjang (`shared/org.ts`, migrasi 0020). Atasan langsung disimpan di `personnel.supervisor_id`; jangkauan = diri sendiri dan seluruh bawahan (langsung maupun tidak langsung).
 
-Role (`staff`/`manager`) dan `is_admin` adalah atribut terpisah. Admin bisa ber-role `staff`, dan tetap muncul di laporan sebagai TPS.
+| Role      | Siapa                         | Inti hak akses                                                                                         |
+| --------- | ----------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `staff`   | Anggota tim (TPS/PS)          | Melihat dan mengedit data milik sendiri saja                                                           |
+| `spv`     | Supervisor                    | Melihat dan mengedit data timnya (bawahan langsung dan tidak langsung)                                 |
+| `manager` | Manager departemen            | Seperti SPV untuk semua orang di bawahnya, ditambah kelola produk dan penugasan produk departemennya   |
+| `gm`      | General Manager               | Melihat semua departemen (kecuali data admin), mengedit data bawahannya, akses semua Tenant aktif      |
+| `admin`   | Developer/pengelola aplikasi  | Semua hak: kelola user, master data, divisi, settings AI. Tidak punya atasan dan tidak terlihat oleh non-admin |
+
+- Departemen (TPS, PS) = Tenant. GM dan admin punya Tenant_Akses ke semua Tenant aktif.
+- Atasan wajib personnel aktif non-admin dengan jenjang lebih tinggi; tidak boleh siklus.
+- Kolom `is_admin` hanya cerminan `role = 'admin'` (legacy); keputusan izin memakai `role`.
+- Filter jangkauan baca hanya lewat `inReach` dan `hideAdminsFromNonAdmin` di `worker/services/tenant-scope.ts`; aturan tulis hanya di `worker/policy.ts`.
 
 ## Istilah domain
 
@@ -50,15 +57,15 @@ Role (`staff`/`manager`) dan `is_admin` adalah atribut terpisah. Admin bisa ber-
 - Customer dan sales boleh dibuat siapa pun lewat "cari atau tambah baru". Duplikat dicegah lewat `normalized_name`.
 - Close Won dan Close Lost saling eksklusif. Satu stage hanya tercatat sekali per project.
 - Nilai turunan (aging, last update, rekap) dihitung otomatis, bukan diinput.
-- Staff wajib CC manager di semua email kerja, dan manager punya akses ke kalender staff. Karena itu AI milik manager bisa mencari bukti aktivitas staff di mailbox manager sendiri.
-- AI hanya membaca mailbox dan kalender milik pengguna yang login (manager juga kalender staff). AI tidak pernah menulis data tanpa persetujuan pengguna.
+- Staff wajib CC atasan di semua email kerja, dan atasan punya akses ke kalender bawahan. Karena itu AI milik atasan (SPV, manager, GM) bisa mencari bukti aktivitas bawahannya.
+- AI hanya membaca mailbox dan kalender milik pengguna yang login, atau milik bawahannya di rantai organisasi. AI tidak pernah menulis data tanpa persetujuan pengguna.
 - Semua penulisan data tercatat di `audit_log` dengan source `manual` atau `ai`.
 
 ## Tim yang diketahui
 
 | Nama                  | Email                        | Role          | Catatan                                       |
 | --------------------- | ---------------------------- | ------------- | --------------------------------------------- |
-| Rizki Roihan Soeharto | rizki.soeharto@berca.co.id   | staff + admin | Seed. Produk diatur lewat dashboard           |
+| Rizki Roihan Soeharto | rizki.soeharto@berca.co.id   | admin         | Seed. Sejak migrasi 0020 role `admin`         |
 | Rizki Ardiansyah      | rizki.ardiansyah@berca.co.id | manager       | Seed                                          |
 
 TPS lain dari sheet ditambahkan admin lewat UI (email belum diketahui): M. Syawalludin, Zoni Chandra, Sandika Virgo (panggilan "Virgo"), B Gunawan, Endra YP, Imam CS, M. Adenan.

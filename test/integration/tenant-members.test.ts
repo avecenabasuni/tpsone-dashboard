@@ -34,6 +34,17 @@ async function adminActor(): Promise<TestActor> {
   return createTestActor({ role: "manager", isAdmin: true });
 }
 
+/** Jadikan `supervisorId` atasan langsung `personnelId` (hierarki RBAC). */
+async function linkSupervisor(
+  personnelId: string,
+  supervisorId: string,
+): Promise<void> {
+  await getDb(env)
+    .update(schema.personnel)
+    .set({ supervisorId })
+    .where(eq(schema.personnel.id, personnelId));
+}
+
 async function newTenantSide(): Promise<TenantSide> {
   return buildTenantSide(await insertTenant());
 }
@@ -312,6 +323,7 @@ describe("nonaktifkan keanggotaan (Req 2.7, 2.8, 2.9, 15.2)", () => {
     const admin = await adminActor();
     const b = await newTenantSide();
     const target = b.tenantAdmin.actor.personnelId;
+    await linkSupervisor(target, b.manager.actor.personnelId);
     const db = getDb(env);
     const activityId = `act_tm_${crypto.randomUUID().slice(0, 8)}`;
     await db.insert(schema.activities).values({
@@ -497,6 +509,7 @@ describe("resign dan ubah role (Req 2.4, 15.4, 15.5)", () => {
     const admin = await adminActor();
     const b = await newTenantSide();
     const owner = b.staff1.actor.personnelId;
+    await linkSupervisor(owner, b.manager.actor.personnelId);
 
     const response = await api("PATCH", `/personnel/${owner}`, {
       cookie: admin.cookie,

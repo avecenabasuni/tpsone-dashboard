@@ -50,7 +50,7 @@ describe("seed master data (Requirement 4.1, 4.2)", () => {
 
     expect(rows).toHaveLength(2);
     expect(admin).toMatchObject({
-      role: "staff",
+      role: "admin",
       isAdmin: true,
       active: true,
       userId: null,

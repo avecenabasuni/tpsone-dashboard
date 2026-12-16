@@ -221,6 +221,7 @@ export function createGoogleTools(options: GoogleToolOptions) {
         runTool("search_email", requestId, async () => {
           const scope = resolveMailboxTarget(
             ctx.actor,
+            ctx.org,
             input.person_email,
             team,
           );
@@ -303,6 +304,7 @@ export function createGoogleTools(options: GoogleToolOptions) {
         runTool("read_email", requestId, async () => {
           const scope = resolveMailboxTarget(
             ctx.actor,
+            ctx.org,
             input.person_email,
             team,
           );
@@ -375,6 +377,7 @@ export function createGoogleTools(options: GoogleToolOptions) {
           }
           const scope = resolveCalendarTarget(
             ctx.actor,
+            ctx.org,
             input.person_email,
             team,
           );

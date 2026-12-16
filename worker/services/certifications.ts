@@ -45,10 +45,11 @@ import {
 import type { CertificationView, TenantRef } from "../../shared/types";
 import { type Db, schema } from "../db/client";
 import { AppError } from "../errors";
-import { canEditCertification, canManageTenantRecords } from "../policy";
+import { canEditCertification, canManageOthers } from "../policy";
 import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
 import {
+  inReach,
   inSelectedTenants,
   inVisibleCertOwners,
   roleIn,
@@ -175,7 +176,12 @@ function toView(
     date: cert.date,
     expiry: cert.expiry,
     expiry_status: expiryStatus(cert.expiry, todayJakarta(ctx.now)),
-    can_edit: canEditCertification(ctx.actor, ownerRoles(ctx, tenantIds), cert),
+    can_edit: canEditCertification(
+      ctx.actor,
+      ownerRoles(ctx, tenantIds),
+      ctx.org,
+      cert,
+    ),
     tenants: tenantRefs(ctx, tenantIds),
     created_at: cert.createdAt,
     updated_at: cert.updatedAt,
@@ -198,7 +204,13 @@ async function selectVisible(
       : [asc(certifications.expiry), asc(certifications.name)];
   const [rows, pairs] = await ctx.db.batch([
     selectCertifications(ctx.db)
-      .where(and(inVisibleCertOwners(ctx, certifications.personnelId), where))
+      .where(
+        and(
+          inVisibleCertOwners(ctx, certifications.personnelId),
+          inReach(ctx, certifications.personnelId),
+          where,
+        ),
+      )
       .orderBy(...order)
       .limit(options.limit),
     visibleCertOwnerTenants(ctx),
@@ -215,6 +227,7 @@ async function loadVisible(ctx: ServiceCtx, id: string) {
         and(
           eq(certifications.id, id),
           inVisibleCertOwners(ctx, certifications.personnelId),
+          inReach(ctx, certifications.personnelId),
         ),
       )
       .limit(1),
@@ -370,17 +383,20 @@ export async function listIssuers(ctx: ServiceCtx): Promise<string[]> {
   const rows = await ctx.db
     .selectDistinct({ issuer: certifications.issuer })
     .from(certifications)
-    .where(inVisibleCertOwners(ctx, certifications.personnelId))
+    .where(
+      and(
+        inVisibleCertOwners(ctx, certifications.personnelId),
+        inReach(ctx, certifications.personnelId),
+      ),
+    )
     .orderBy(asc(certifications.issuer))
     .limit(ISSUER_SUGGESTION_LIMIT);
   return rows.map((row) => row.issuer);
 }
 
-/** Actor mengelola data di minimal satu Tenant terpilih. */
+/** Actor boleh mencatat untuk orang lain (punya bawahan, atau admin). */
 function managesAnySelected(ctx: ServiceCtx): boolean {
-  return ctx.tenants.selected.some((tenantId) =>
-    canManageTenantRecords(ctx.actor, roleIn(ctx, tenantId)),
-  );
+  return canManageOthers(ctx.actor, ctx.org);
 }
 
 /** Mencatat training atau sertifikasi. */
@@ -403,9 +419,14 @@ export async function createCertification(
       throw invalid("personnel_id", "Personnel tidak ditemukan atau nonaktif.");
     }
     if (
-      !canEditCertification(ctx.actor, ownerRoles(ctx, owner.tenantIds), {
-        personnelId,
-      })
+      !canEditCertification(
+        ctx.actor,
+        ownerRoles(ctx, owner.tenantIds),
+        ctx.org,
+        {
+          personnelId,
+        },
+      )
     ) {
       throw new AppError(
         "forbidden",
@@ -462,7 +483,12 @@ export async function updateCertification(
   const loaded = await loadVisible(ctx, id);
   const current = loaded.row.certification;
   if (
-    !canEditCertification(ctx.actor, ownerRoles(ctx, loaded.tenantIds), current)
+    !canEditCertification(
+      ctx.actor,
+      ownerRoles(ctx, loaded.tenantIds),
+      ctx.org,
+      current,
+    )
   ) {
     throw new AppError(
       "forbidden",
@@ -541,7 +567,12 @@ export async function deleteCertification(
   const loaded = await loadVisible(ctx, id);
   const current = loaded.row.certification;
   if (
-    !canEditCertification(ctx.actor, ownerRoles(ctx, loaded.tenantIds), current)
+    !canEditCertification(
+      ctx.actor,
+      ownerRoles(ctx, loaded.tenantIds),
+      ctx.org,
+      current,
+    )
   ) {
     throw new AppError(
       "forbidden",

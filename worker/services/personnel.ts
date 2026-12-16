@@ -38,6 +38,7 @@ import { AppError } from "../errors";
 import { canManageProducts, canManageUsers } from "../policy";
 import { auditStatement, guardedAuditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
+import { assertValidOrgPosition } from "./org-structure";
 import { findPersonnelByEmail } from "./personnel-auth";
 import {
   activeMembershipsInActiveTenants,
@@ -52,6 +53,7 @@ import {
 import {
   activeMembersOf,
   assertTenantSelected,
+  hideAdminsFromNonAdmin,
   inTenants,
   membersOf,
   ofTenant,
@@ -175,7 +177,8 @@ function toView(
     short_name: row.shortName,
     title: row.title,
     role: row.role,
-    is_admin: row.isAdmin,
+    is_admin: row.role === "admin",
+    supervisor_id: row.supervisorId,
     active: row.active,
     linked: row.userId !== null,
     memberships: memberships.map(({ tenant, active, is_tenant_admin }) => ({
@@ -332,6 +335,7 @@ export async function listPersonnel(
           memberCondition,
           options.includeInactive ? undefined : eq(personnel.active, true),
           options.role ? eq(personnel.role, options.role) : undefined,
+          hideAdminsFromNonAdmin(ctx, personnel.id),
         ),
       )
       .orderBy(asc(personnel.fullName)),
@@ -381,6 +385,11 @@ export async function createPersonnel(
   }
 
   const id = crypto.randomUUID();
+  await assertValidOrgPosition(ctx.db, {
+    id,
+    role: input.role,
+    supervisorId: input.supervisor_id,
+  });
   const now = ctx.now;
   const row: NewPersonnel = {
     id,
@@ -389,7 +398,8 @@ export async function createPersonnel(
     shortName: input.short_name,
     title: input.title ?? null,
     role: input.role,
-    isAdmin: input.is_admin,
+    isAdmin: input.role === "admin",
+    supervisorId: input.supervisor_id,
     active: true,
     createdAt: now,
     updatedAt: now,
@@ -416,7 +426,7 @@ export async function createPersonnel(
       short_name: input.short_name,
       title: row.title,
       role: input.role,
-      is_admin: input.is_admin,
+      supervisor_id: input.supervisor_id,
       active: true,
       product_ids: input.product_ids,
     },
@@ -509,11 +519,30 @@ export async function updatePersonnel(
     }
   }
 
+  // Posisi di struktur organisasi: admin tidak punya atasan, jadi atasan
+  // dilepas otomatis saat role berubah menjadi admin.
+  const nextRole = patch.role ?? current.role;
+  const nextSupervisorId =
+    nextRole === "admin"
+      ? null
+      : patch.supervisor_id !== undefined
+        ? patch.supervisor_id
+        : current.supervisorId;
+  if (nextRole !== current.role || nextSupervisorId !== current.supervisorId) {
+    await assertValidOrgPosition(ctx.db, {
+      id,
+      role: nextRole,
+      supervisorId: nextSupervisorId,
+    });
+  }
+
   // Ditentukan dari patch, bukan dari `current`, karena `current` bisa sudah
   // basi saat batch dijalankan (misalnya target baru saja dipromosikan admin).
-  // Patch tanpa `false` di salah satu field ini tidak bisa mengurangi admin.
+  // Patch yang tidak mengubah role ke non-admin atau menonaktifkan tidak bisa
+  // mengurangi admin.
   const mayRemoveActiveAdmin =
-    patch.is_admin === false || patch.active === false;
+    (patch.role !== undefined && patch.role !== "admin") ||
+    patch.active === false;
 
   // Hanya field yang benar-benar berubah yang ditulis dan dicatat di audit.
   const updates: Partial<NewPersonnel> = {};
@@ -537,7 +566,16 @@ export async function updatePersonnel(
   track("title", "title", current.title, patch.title);
   track("email", "email", current.email, patch.email);
   track("role", "role", current.role, patch.role);
-  track("is_admin", "isAdmin", current.isAdmin, patch.is_admin);
+  if (patch.role !== undefined && patch.role !== current.role) {
+    // Kolom legacy mengikuti role; tidak dicatat terpisah di audit.
+    updates.isAdmin = patch.role === "admin";
+  }
+  track(
+    "supervisor_id",
+    "supervisorId",
+    current.supervisorId,
+    nextSupervisorId,
+  );
   track("active", "active", current.active, patch.active);
 
   if (Object.keys(updates).length === 0) {

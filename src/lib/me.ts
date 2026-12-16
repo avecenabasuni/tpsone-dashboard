@@ -1,3 +1,4 @@
+import type { MeResponse } from "@shared/types";
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { api } from "./api";
 import { queryKeys } from "./query-keys";
@@ -47,4 +48,30 @@ export async function saveTenantSelection(
   const { selected } = await res.json();
   setSelected(selected);
   await queryClient.invalidateQueries();
+}
+
+/**
+ * Personnel yang boleh dipilih actor sebagai pemilik data di form: dirinya
+ * dan bawahannya (admin: siapa pun). Server menegakkan aturan yang sama.
+ */
+export function canAssignTo(
+  me: Pick<MeResponse, "actor" | "org">,
+  personnelId: string,
+): boolean {
+  return (
+    me.actor.isAdmin ||
+    personnelId === me.actor.personnelId ||
+    me.org.subordinate_ids.includes(personnelId)
+  );
+}
+
+/**
+ * Personnel yang datanya terlihat oleh actor, untuk opsi filter: GM melihat
+ * semua yang tampil di daftar personnel, selain itu sama dengan `canAssignTo`.
+ */
+export function canSeeDataOf(
+  me: Pick<MeResponse, "actor" | "org">,
+  personnelId: string,
+): boolean {
+  return me.actor.role === "gm" || canAssignTo(me, personnelId);
 }

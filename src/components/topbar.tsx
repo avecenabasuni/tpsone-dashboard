@@ -1,4 +1,5 @@
-import type { MeResponse, Role } from "@shared/types";
+import { ROLE_LABELS, type Role } from "@shared/org";
+import type { MeResponse } from "@shared/types";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { LogOut, Moon, Search, Sparkles, Sun, User } from "lucide-react";
@@ -25,13 +26,8 @@ import { useScrolled } from "@/hooks/use-scrolled";
 import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 
-const ROLE_LABELS: Record<Role, string> = {
-  staff: "Staff",
-  manager: "Manager",
-};
-
-export function roleLabel(role: Role, isAdmin: boolean): string {
-  return isAdmin ? `${ROLE_LABELS[role]} · Admin` : ROLE_LABELS[role];
+export function roleLabel(role: Role): string {
+  return ROLE_LABELS[role];
 }
 
 function initials(name: string): string {
@@ -145,7 +141,7 @@ export function Topbar({
                 {actor.email}
               </span>
               <span className="font-normal text-muted-foreground text-xs">
-                {roleLabel(actor.role, actor.isAdmin)}
+                {roleLabel(actor.role)}
               </span>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />

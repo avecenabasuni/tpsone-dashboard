@@ -42,6 +42,7 @@ import {
   TENANT_AUDIT_ENTITIES,
 } from "../fixtures/migration-0018";
 import { ORIGIN } from "../helpers/api";
+import { orgScopeFor } from "../helpers/service-ctx";
 import { AUTH_WARMUP_TIMEOUT_MS, warmUpAuth } from "../helpers/warm-up-auth";
 
 beforeAll(warmUpAuth, AUTH_WARMUP_TIMEOUT_MS);
@@ -259,7 +260,7 @@ const seedAdmin: Actor = {
   email: "rizki.soeharto@berca.co.id",
   fullName: "Rizki Roihan Soeharto",
   shortName: "Rizki",
-  role: "staff",
+  role: "admin",
   isAdmin: true,
 };
 
@@ -275,6 +276,7 @@ function tps1Ctx(): ServiceCtx {
       selected: [FIRST_TENANT_ID],
       memberships: [{ tenantId: FIRST_TENANT_ID, isTenantAdmin: false }],
     },
+    org: orgScopeFor(seedAdmin),
   };
 }
 
@@ -325,6 +327,27 @@ function pickReport(summary: ReportSummary): ExpectedReport {
   };
 }
 
+/**
+ * Fixture mencatat admin seed sebagai staff. Setelah hierarki RBAC (migrasi
+ * 0020) dia ber-role admin, sehingga tidak lagi punya baris per-personnel di
+ * tabel laporan (hanya role staff). Total dan KPI tidak berubah.
+ */
+function withoutSeedAdminRows(expected: ExpectedReport): ExpectedReport {
+  const notAdmin = (row: { id: string }) => row.id !== PERSON.rizki;
+  return {
+    ...expected,
+    breakdown: {
+      ...expected.breakdown,
+      rows: expected.breakdown.rows.filter(notAdmin),
+    },
+    series: expected.series.filter(notAdmin),
+    cert_recap: {
+      ...expected.cert_recap,
+      rows: expected.cert_recap.rows.filter(notAdmin),
+    },
+  };
+}
+
 describe("migrasi 0018: angka laporan dengan Pilihan_Tenant [TPS 1] sama dengan sebelum migrasi (Req 8.11, 18.8)", () => {
   it.each([
     ["ALL", EXPECTED_ALL],
@@ -335,7 +358,7 @@ describe("migrasi 0018: angka laporan dengan Pilihan_Tenant [TPS 1] sama dengan 
     async (month, expected) => {
       const summary = await reportSummary(tps1Ctx(), { month });
       expect(summary.month).toBe(month);
-      expect(pickReport(summary)).toEqual(expected);
+      expect(pickReport(summary)).toEqual(withoutSeedAdminRows(expected));
       // Panel "Perlu perhatian" tidak bergantung periode.
       expect(summary.attention).toEqual(EXPECTED_ATTENTION);
     },

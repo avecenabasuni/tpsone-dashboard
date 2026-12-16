@@ -128,7 +128,7 @@ describe("PATCH /api/projects/:id dengan stage_keys", () => {
     expect(detail.current_stage).toBeNull();
   });
 
-  it("staff lain dibalas 403", async () => {
+  it("staff lain dibalas 404 karena project di luar jangkauannya", async () => {
     const { project } = await createOwnedProject();
     const other = await createTestActor({ role: "staff" });
 
@@ -136,7 +136,7 @@ describe("PATCH /api/projects/:id dengan stage_keys", () => {
       stage_keys: ["poc"],
     });
 
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(404);
   });
 
   it("project yang sudah dihapus dibalas 404", async () => {

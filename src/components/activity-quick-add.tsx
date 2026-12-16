@@ -20,7 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import { personnelQueryOptions } from "@/lib/master-data";
-import { meQueryOptions } from "@/lib/me";
+import { canAssignTo, meQueryOptions } from "@/lib/me";
 import { queryKeys } from "@/lib/query-keys";
 import { useTenantField } from "@/lib/tenant-create";
 import type { EntityOption } from "./entity-combobox";
@@ -58,7 +58,7 @@ export function ActivityQuickAdd({
 }) {
   const queryClient = useQueryClient();
   const me = useQuery(meQueryOptions);
-  const canPickPersonnel = me.data?.permissions.manageAllRecords ?? false;
+  const canPickPersonnel = me.data?.permissions.manageTeamRecords ?? false;
   const tenantField = useTenantField(me.data, "can_create");
   const personnel = useQuery({
     ...personnelQueryOptions(false, tenantField.tenantId ?? undefined),
@@ -152,11 +152,15 @@ export function ActivityQuickAdd({
                     <SelectItem value={NONE} disabled>
                       Pilih personnel
                     </SelectItem>
-                    {(personnel.data ?? []).map((person) => (
-                      <SelectItem key={person.id} value={person.id}>
-                        {person.full_name}
-                      </SelectItem>
-                    ))}
+                    {(personnel.data ?? [])
+                      .filter(
+                        (person) => me.data && canAssignTo(me.data, person.id),
+                      )
+                      .map((person) => (
+                        <SelectItem key={person.id} value={person.id}>
+                          {person.full_name}
+                        </SelectItem>
+                      ))}
                   </SelectContent>
                 </Select>
               )}

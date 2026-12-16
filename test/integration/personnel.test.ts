@@ -47,9 +47,9 @@ describe("GET /api/personnel (Requirement 3.8)", () => {
     const team = await listTeam(staff.cookie);
 
     const ids = team.map((person) => person.id);
-    expect(ids).toEqual(
-      expect.arrayContaining([SEED_ADMIN_ID, SEED_MANAGER_ID]),
-    );
+    expect(ids).toContain(SEED_MANAGER_ID);
+    // Personnel ber-role admin disembunyikan dari non-admin.
+    expect(ids).not.toContain(SEED_ADMIN_ID);
     const manager = team.find((person) => person.id === SEED_MANAGER_ID);
     expect(manager?.product_ids).toEqual([product]);
     expect(manager?.products[0]).toMatchObject({ name: "Veeam", active: true });
@@ -371,7 +371,7 @@ describe("PATCH /api/personnel/:id (Requirement 2.2, 3.2, 3.7, 3.10)", () => {
     const selfId = admin.actor.personnelId;
     const auditBefore = (await auditRowsFor("personnel", selfId)).length;
 
-    for (const body of [{ active: false }, { is_admin: false }]) {
+    for (const body of [{ active: false }, { role: "manager" }]) {
       const response = await api("PATCH", `/personnel/${selfId}`, {
         cookie: admin.cookie,
         body,
@@ -396,7 +396,7 @@ describe("PATCH /api/personnel/:id (Requirement 2.2, 3.2, 3.7, 3.10)", () => {
 
     const response = await api("PATCH", `/personnel/${targetId}`, {
       cookie: actingAdmin.cookie,
-      body: { is_admin: false },
+      body: { role: "manager" },
     });
 
     expect(response.status).toBe(200);
@@ -407,8 +407,8 @@ describe("PATCH /api/personnel/:id (Requirement 2.2, 3.2, 3.7, 3.10)", () => {
     expect(updates).toHaveLength(1);
     expect(updates[0]?.source).toBe("manual");
     expect(JSON.parse(updates[0]?.changesJson ?? "{}")).toEqual({
-      before: { is_admin: true },
-      after: { is_admin: false },
+      before: { role: "admin" },
+      after: { role: "manager" },
     });
   });
 

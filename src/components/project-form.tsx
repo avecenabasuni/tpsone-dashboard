@@ -50,6 +50,7 @@ import {
   divisionsQueryOptions,
   personnelQueryOptions,
 } from "@/lib/master-data";
+import { canAssignTo } from "@/lib/me";
 import { projectDetailQueryOptions } from "@/lib/projects";
 import { queryKeys } from "@/lib/query-keys";
 import { useTenantField } from "@/lib/tenant-create";
@@ -175,7 +176,7 @@ function ProjectFormContent({
   me: MeResponse;
 }) {
   const queryClient = useQueryClient();
-  const canPickOwner = me.permissions.manageAllRecords;
+  const canPickOwner = me.permissions.manageTeamRecords;
   const selfId = me.actor.personnelId;
   // Field_Tenant hanya di form tambah. Opsi pemilik dan produk dimuat untuk
   // Tenant yang dipilih di field itu.
@@ -191,9 +192,10 @@ function ProjectFormContent({
     ...divisionsQueryOptions,
     enabled: open,
   });
-  const staffOptions = personnel.filter((p) => p.role === "staff");
-  const defaultOwner =
-    project?.owner.id ?? (me.actor.role === "staff" ? selfId : "");
+  const staffOptions = personnel.filter(
+    (p) => p.role === "staff" && canAssignTo(me, p.id),
+  );
+  const defaultOwner = project?.owner.id ?? (canPickOwner ? "" : selfId);
 
   const form = useForm<FormInput, unknown, FormOutput>({
     resolver: zodResolver(projectCreateSchema),

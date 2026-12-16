@@ -50,9 +50,9 @@ import {
   insertProduct,
   personnelProductIds,
 } from "../helpers/seed-data";
-import { createServiceCtxForTest } from "../helpers/service-ctx";
+import { createServiceCtxForTest, loadOrgScope } from "../helpers/service-ctx";
 import {
-  buildTwoTenantFixture,
+  buildTwoTenantFixture as buildTwoTenantFixtureBase,
   insertTenant,
   moveMembership,
   resignPersonnel,
@@ -63,6 +63,31 @@ import {
 import { AUTH_WARMUP_TIMEOUT_MS, warmUpAuth } from "../helpers/warm-up-auth";
 
 beforeAll(warmUpAuth, AUTH_WARMUP_TIMEOUT_MS);
+
+/** Jadikan manager sisi itu atasan langsung semua staff di sisinya (RBAC hierarki). */
+async function superviseSide(side: TenantSide): Promise<void> {
+  const db = getDb(env);
+  for (const person of [side.staff1, side.staff2, side.tenantAdmin]) {
+    await db
+      .update(schema.personnel)
+      .set({ supervisorId: side.manager.actor.personnelId })
+      .where(eq(schema.personnel.id, person.actor.personnelId));
+  }
+}
+
+/**
+ * Dua Tenant seperti fixture dasar, tetapi manager tiap sisi menjadi atasan
+ * staff sisinya, sehingga manager melihat seluruh data tenantnya sendiri
+ * (staff hanya melihat datanya sendiri). Aturan anti bocor tidak berubah.
+ */
+async function buildTwoTenantFixture(
+  options: Parameters<typeof buildTwoTenantFixtureBase>[0] = {},
+) {
+  const sides = await buildTwoTenantFixtureBase(options);
+  await superviseSide(sides.a);
+  await superviseSide(sides.b);
+  return sides;
+}
 
 /** App kecil yang hanya memasang `withSession`, untuk membaca `TenantScope`. */
 const scopeApp = new Hono<AppEnv>()
@@ -301,7 +326,8 @@ describe("Anti bocor: projects.ts", () => {
         await api("GET", "/projects", opts),
       );
       const ids = list.items.map((item) => item.id);
-      expect(ids).toContain(a.projectId);
+      // Admin_Tenant ber-role staff hanya melihat project miliknya sendiri.
+      if (actor !== a.tenantAdmin) expect(ids).toContain(a.projectId);
       expect(ids).not.toContain(b.projectId);
 
       const byOwnerB = await readJson<ProjectListResponse>(
@@ -411,10 +437,8 @@ describe("Anti bocor: projects.ts", () => {
       ...scoped(a.manager, a.tenantId),
       body: { owner_id: b.staff1.actor.personnelId },
     });
-    expect(ownerB.status).toBe(400);
-    expect((await readJson<ErrorBody>(ownerB)).error.fields).toHaveProperty(
-      "owner_id",
-    );
+    // Owner B bukan bawahan manager A, jadi ditolak oleh aturan hierarki (403).
+    expect(ownerB.status).toBe(403);
 
     const productB = await api("PATCH", `/projects/${a.projectId}`, {
       ...scoped(a.manager, a.tenantId),
@@ -514,7 +538,8 @@ describe("Anti bocor: activities.ts", () => {
         await api("GET", "/activities", opts),
       );
       const ids = list.items.map((item) => item.id);
-      expect(ids).toContain(a.activityId);
+      // Admin_Tenant ber-role staff hanya melihat aktivitas miliknya sendiri.
+      if (actor !== a.tenantAdmin) expect(ids).toContain(a.activityId);
       expect(ids).not.toContain(b.activityId);
 
       const byPersonnelB = await readJson<{ items: ActivityView[] }>(
@@ -1013,7 +1038,9 @@ describe("Anti bocor: team.ts", () => {
   it("loadTeam dengan pilihan [A] tanpa Anggota B, produk, dan Tenant B", async () => {
     const { a, b } = await buildTwoTenantFixture();
     const before = await snapshotSide(b);
-    const ctx = createServiceCtxForTest(a.manager.actor);
+    const ctx = createServiceCtxForTest(a.manager.actor, {
+      org: await loadOrgScope(a.manager.actor),
+    });
     expect(ctx.tenants.selected).toEqual([a.tenantId]);
 
     const team = await loadTeam(ctx);
@@ -1047,6 +1074,14 @@ describe("Anti bocor: team.ts", () => {
     });
     await assignProducts(shared.actor.personnelId, [a.productId], a.tenantId);
     await assignProducts(shared.actor.personnelId, [b.productId], b.tenantId);
+    // Manager bersama menjadi atasan staff kedua Tenant, supaya keduanya terjangkau.
+    for (const staff of [a.staff1, b.staff1]) {
+      await getDb(env)
+        .update(schema.personnel)
+        .set({ supervisorId: shared.actor.personnelId })
+        .where(eq(schema.personnel.id, staff.actor.personnelId));
+    }
+    const sharedOrg = await loadOrgScope(shared.actor);
     const rows = await getDb(env)
       .select({ id: schema.tenants.id, name: schema.tenants.name })
       .from(schema.tenants)
@@ -1059,7 +1094,10 @@ describe("Anti bocor: team.ts", () => {
     });
 
     const only = await loadTeam(
-      createServiceCtxForTest(shared.actor, { tenants: scope([a.tenantId]) }),
+      createServiceCtxForTest(shared.actor, {
+        tenants: scope([a.tenantId]),
+        org: sharedOrg,
+      }),
     );
     const onlyShared = only.find((p) => p.id === shared.actor.personnelId);
     expect(onlyShared?.tenants.map((t) => t.id)).toEqual([a.tenantId]);
@@ -1069,6 +1107,7 @@ describe("Anti bocor: team.ts", () => {
     const both = await loadTeam(
       createServiceCtxForTest(shared.actor, {
         tenants: scope([a.tenantId, b.tenantId]),
+        org: sharedOrg,
       }),
     );
     const bothShared = both.find((p) => p.id === shared.actor.personnelId);
@@ -1118,12 +1157,20 @@ async function insertCertification(
 async function buildCertificationFixture() {
   const { a, b } = await buildTwoTenantFixture();
   const expiry = jakartaOffset(10);
+  // Manager A atasan semua personnel tambahan, supaya yang tersembunyi hanya
+  // karena aturan Tenant (bukan karena di luar jangkauan organisasi).
+  const underManagerA = (personnelId: string) =>
+    getDb(env)
+      .update(schema.personnel)
+      .set({ supervisorId: a.manager.actor.personnelId })
+      .where(eq(schema.personnel.id, personnelId));
 
   const resignedB = await createTestActor({
     role: "staff",
     memberships: [{ tenantId: b.tenantId }],
   });
   await resignPersonnel(resignedB.actor.personnelId);
+  await underManagerA(resignedB.actor.personnelId);
 
   const movedToB = await createTestActor({
     role: "staff",
@@ -1131,6 +1178,7 @@ async function buildCertificationFixture() {
   });
   await moveMembership(movedToB.actor.personnelId, a.tenantId, b.tenantId);
   await resignPersonnel(movedToB.actor.personnelId);
+  await underManagerA(movedToB.actor.personnelId);
 
   const movedToA = await createTestActor({
     role: "staff",
@@ -1138,6 +1186,7 @@ async function buildCertificationFixture() {
   });
   await moveMembership(movedToA.actor.personnelId, b.tenantId, a.tenantId);
   await resignPersonnel(movedToA.actor.personnelId);
+  await underManagerA(movedToA.actor.personnelId);
 
   const certA = await insertCertification(a.staff1.actor.personnelId, {
     expiry,
@@ -1179,14 +1228,23 @@ describe("Anti bocor: certifications.ts", () => {
         await api("GET", "/certifications", opts),
       );
       const ids = list.items.map((item) => item.id);
-      expect(ids).toContain(fx.a.certificationId);
-      expect(ids).toContain(fx.certA.id);
-      expect(ids.filter((id) => id === fx.certMovedToA.id)).toHaveLength(1);
+      // Staff hanya melihat sertifikasi miliknya; manager A dan admin melihat semua A.
+      const seesOwn = actor !== fx.a.tenantAdmin;
+      const seesAll = actor === fx.a.manager || actor === adminA;
+      if (seesOwn) {
+        expect(ids).toContain(fx.a.certificationId);
+        expect(ids).toContain(fx.certA.id);
+      }
+      expect(ids.filter((id) => id === fx.certMovedToA.id)).toHaveLength(
+        seesAll ? 1 : 0,
+      );
       for (const id of hiddenIds) expect(ids).not.toContain(id);
       const movedToA = list.items.find(
         (item) => item.id === fx.certMovedToA.id,
       );
-      expect(movedToA?.tenants.map((t) => t.id)).toEqual([fx.a.tenantId]);
+      if (seesAll) {
+        expect(movedToA?.tenants.map((t) => t.id)).toEqual([fx.a.tenantId]);
+      }
 
       const byOwnerB = await readJson<CertificationListResponse>(
         await api(
@@ -1198,18 +1256,20 @@ describe("Anti bocor: certifications.ts", () => {
       expect(byOwnerB.items).toHaveLength(0);
 
       const expiring = await listExpiringCertifications(
-        createServiceCtxForTest(actor.actor),
+        createServiceCtxForTest(actor.actor, {
+          org: await loadOrgScope(actor.actor),
+        }),
         { withinDays: 30, limit: 100 },
       );
       const expiringIds = expiring.map((item) => item.id);
-      expect(expiringIds).toContain(fx.certA.id);
-      expect(expiringIds).toContain(fx.certMovedToA.id);
+      if (seesOwn) expect(expiringIds).toContain(fx.certA.id);
+      if (seesAll) expect(expiringIds).toContain(fx.certMovedToA.id);
       for (const id of hiddenIds) expect(expiringIds).not.toContain(id);
 
       const issuers = await readJson<string[]>(
         await api("GET", "/certifications/issuers", opts),
       );
-      expect(issuers).toContain(fx.certMovedToA.issuer);
+      if (seesAll) expect(issuers).toContain(fx.certMovedToA.issuer);
       for (const cert of fx.hidden) expect(issuers).not.toContain(cert.issuer);
     }
 
@@ -1259,14 +1319,18 @@ describe("Anti bocor: certifications.ts", () => {
 
     for (const actor of [a.manager, a.tenantAdmin, adminA]) {
       const opts = scoped(actor, a.tenantId);
-      const forB = await api("POST", "/certifications", {
-        ...opts,
-        body: { ...body, personnel_id: b.staff1.actor.personnelId },
-      });
-      expect(forB.status).toBe(400);
-      expect((await readJson<ErrorBody>(forB)).error.fields).toHaveProperty(
-        "personnel_id",
-      );
+      // Staff (Admin_Tenant) tidak bisa memilih personnel lain; personnel_id
+      // diabaikan dan sertifikasi jadi milik dirinya, jadi tidak menyentuh B.
+      if (actor !== a.tenantAdmin) {
+        const forB = await api("POST", "/certifications", {
+          ...opts,
+          body: { ...body, personnel_id: b.staff1.actor.personnelId },
+        });
+        expect(forB.status).toBe(400);
+        expect((await readJson<ErrorBody>(forB)).error.fields).toHaveProperty(
+          "personnel_id",
+        );
+      }
 
       const productB = await api("POST", "/certifications", {
         ...opts,
@@ -1295,6 +1359,10 @@ describe("Anti bocor: certifications.ts", () => {
     const { a, b } = await buildTwoTenantFixture();
     // Staff B punya sertifikasi dengan produk B, lalu pindah ke A.
     const mover = b.staff2;
+    await getDb(env)
+      .update(schema.personnel)
+      .set({ supervisorId: a.manager.actor.personnelId })
+      .where(eq(schema.personnel.id, mover.actor.personnelId));
     const cert = await insertCertification(mover.actor.personnelId, {
       productId: b.productId,
     });
@@ -1367,7 +1435,8 @@ describe("Anti bocor: reports.ts", () => {
       a.tenantAdmin.actor.personnelId,
     ].sort();
 
-    for (const actor of [a.staff1, a.manager, a.tenantAdmin, adminA]) {
+    // Manager A (atasan staff A) dan admin melihat seluruh dataset A.
+    for (const actor of [a.manager, adminA]) {
       const opts = scoped(actor, a.tenantId);
 
       const all = await reportVia(opts, "month=ALL");
@@ -1427,6 +1496,25 @@ describe("Anti bocor: reports.ts", () => {
       );
       expect(mayStaffB.kpi.projects_handled).toBe(0);
       expect(mayStaffB.breakdown.rows).toEqual([]);
+    }
+
+    // Staff hanya melihat datanya sendiri: tidak ada angka B, dan tps B kosong.
+    for (const [actor, ownProjects] of [
+      [a.staff1, 1],
+      [a.tenantAdmin, 0],
+    ] as const) {
+      const opts = scoped(actor, a.tenantId);
+      const own = await reportVia(opts, "month=ALL");
+      expect(own.kpi.projects_handled).toBe(ownProjects);
+      expect(own.breakdown.total.projects_handled).toBe(ownProjects);
+      const byStaffB = await reportVia(
+        opts,
+        `month=ALL&tps=${b.staff1.actor.personnelId}`,
+      );
+      expect(byStaffB.kpi.projects_handled).toBe(0);
+      expect(byStaffB.breakdown.rows).toEqual([]);
+      expect(byStaffB.cert_recap.total.certification).toBe(0);
+      expect(byStaffB.attention.stale).toEqual([]);
     }
 
     // Dengan kedua Tenant dipilih, angka B ikut terhitung (kontrol).
@@ -1581,7 +1669,8 @@ describe("Anti bocor: customers.ts dan sales-people.ts", () => {
         ),
       );
       const ids = projects.items.map((item) => item.id);
-      expect(ids).toContain(projectA);
+      // Admin_Tenant ber-role staff tidak melihat project milik staff lain.
+      if (actor !== a.tenantAdmin) expect(ids).toContain(projectA);
       expect(ids).not.toContain(projectB);
     }
 
@@ -1872,7 +1961,9 @@ describe("Anti bocor: recent-changes.ts", () => {
     ).toBe(201);
 
     const rows = await summarizeRecentChanges(
-      createServiceCtxForTest(a.manager.actor),
+      createServiceCtxForTest(a.manager.actor, {
+        org: await loadOrgScope(a.manager.actor),
+      }),
       { from: today, to: today },
     );
     const actors = new Set(rows.map((row) => row.actorId));
@@ -1885,9 +1976,11 @@ describe("Anti bocor: recent-changes.ts", () => {
     );
     expect(aRows.map((row) => row.entity)).toEqual(["activity"]);
 
-    // Pilihan [A, B]: entri B ikut dihitung.
+    // Pilihan [A, B] oleh GM (jangkauan semua non-admin): entri B ikut dihitung.
+    const gm = await createTestActor({ role: "gm" });
     const both = await summarizeRecentChanges(
-      createServiceCtxForTest(a.manager.actor, {
+      createServiceCtxForTest(gm.actor, {
+        org: await loadOrgScope(gm.actor),
         tenants: {
           access: [],
           selected: [a.tenantId, b.tenantId],
@@ -1921,14 +2014,15 @@ function aiScope(selected: string[], memberOf: string[] = selected) {
   return scope;
 }
 
-function aiCtx(
+async function aiCtx(
   actor: TestActor,
   selected: string[],
   memberOf?: string[],
-): ServiceCtx {
+): Promise<ServiceCtx> {
   return createServiceCtxForTest(actor.actor, {
     source: "ai",
     tenants: aiScope(selected, memberOf),
+    org: await loadOrgScope(actor.actor),
   });
 }
 
@@ -2038,7 +2132,7 @@ async function stagesOf(projectId: string) {
 describe("Anti bocor: ai/tools/db.ts", () => {
   it("search_projects dan get_project: tanpa data B, tps_email dan produk B tidak ditemukan", async () => {
     const { a, b } = await buildTwoTenantFixture();
-    const ctx = aiCtx(a.manager, [a.tenantId]);
+    const ctx = await aiCtx(a.manager, [a.tenantId]);
     const tools = createDbTools(ctx, await loadTeam(ctx));
     const before = await snapshotSide(b);
 
@@ -2087,7 +2181,7 @@ describe("Anti bocor: ai/tools/db.ts", () => {
 
   it("funnel_summary dan cert_summary: sama dengan dashboard A, tps_email staff B tidak ditemukan", async () => {
     const { a, b } = await buildTwoTenantFixture();
-    const ctx = aiCtx(a.manager, [a.tenantId]);
+    const ctx = await aiCtx(a.manager, [a.tenantId]);
     const tools = createDbTools(ctx, await loadTeam(ctx));
     const dashboard = await reportSummary(ctx, { month: "ALL" });
 
@@ -2140,7 +2234,7 @@ describe("Anti bocor: ai/tools/db.ts", () => {
     });
     expect(created.status).toBe(201);
 
-    const ctx = aiCtx(a.manager, [a.tenantId]);
+    const ctx = await aiCtx(a.manager, [a.tenantId]);
     const tools = createDbTools(ctx, await loadTeam(ctx));
     const result = await tools.recent_changes.execute?.({}, execOptions);
     expect(result).toMatchObject({ ok: true });
@@ -2162,7 +2256,7 @@ describe("Anti bocor: ai/tools/write.ts", () => {
     const { a, b } = await buildTwoTenantFixture();
     await setAiModel(a.manager);
     const before = await snapshotSide(b);
-    const ctx = aiCtx(a.manager, [a.tenantId]);
+    const ctx = await aiCtx(a.manager, [a.tenantId]);
 
     const part = await proposeAndApprove(ctx, ctx, b.projectId);
 
@@ -2178,8 +2272,14 @@ describe("Anti bocor: ai/tools/write.ts", () => {
       memberships: [{ tenantId: a.tenantId }, { tenantId: b.tenantId }],
     });
     await setAiModel(both);
-    const wide = aiCtx(both, [a.tenantId, b.tenantId]);
-    const narrow = aiCtx(both, [a.tenantId], [a.tenantId, b.tenantId]);
+    // Manager dua Tenant ini atasan staff B, supaya project B terjangkau
+    // dan yang diuji murni aturan Pilihan_Tenant.
+    await getDb(env)
+      .update(schema.personnel)
+      .set({ supervisorId: both.actor.personnelId })
+      .where(eq(schema.personnel.id, b.staff1.actor.personnelId));
+    const wide = await aiCtx(both, [a.tenantId, b.tenantId]);
+    const narrow = await aiCtx(both, [a.tenantId], [a.tenantId, b.tenantId]);
 
     // Diusulkan saat B terpilih, tetapi approval datang dengan pilihan [A].
     const denied = await proposeAndApprove(wide, narrow, b.projectId);
@@ -2206,7 +2306,7 @@ describe("Anti bocor: ai/tools/write.ts", () => {
     await setAiModel(both);
     const threadId = crypto.randomUUID();
     await runChat(
-      aiCtx(both, [a.tenantId], [a.tenantId, b.tenantId]),
+      await aiCtx(both, [a.tenantId], [a.tenantId, b.tenantId]),
       chatUserTurn(threadId, "halo"),
       scriptedModel([textStep("Halo.")]).model,
     );
@@ -2238,7 +2338,7 @@ describe("Anti bocor: ai/tools/google.ts", () => {
   it("list_events dan search_email dengan person_email staff B ditolak tanpa fetch Google", async () => {
     const { a, b } = await buildTwoTenantFixture();
     await seedGoogleAccount(a.manager.actor.userId);
-    const ctx = aiCtx(a.manager, [a.tenantId]);
+    const ctx = await aiCtx(a.manager, [a.tenantId]);
     const budget = new TurnBudget();
     const tools = createGoogleTools({
       ctx,

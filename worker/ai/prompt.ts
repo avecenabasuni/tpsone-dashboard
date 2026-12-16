@@ -1,13 +1,12 @@
 // System prompt chat AI. Fungsi murni: tidak membaca DB atau waktu.
+import { ROLE_LABELS } from "../../shared/org";
 import { STAGES } from "../../shared/stages";
 import type { Actor, TenantScope } from "../../shared/types";
 import type { TeamPerson } from "../services/team";
 
-const ROLE_LABEL = { staff: "staff", manager: "manager" } as const;
-
 function describeActor(actor: Actor): string {
   const admin = actor.isAdmin ? ", admin aplikasi" : "";
-  return `${actor.fullName} (${actor.shortName}), email ${actor.email}, role ${ROLE_LABEL[actor.role]}${admin}`;
+  return `${actor.fullName} (${actor.shortName}), email ${actor.email}, role ${ROLE_LABELS[actor.role]}${admin}`;
 }
 
 function describeTeam(team: TeamPerson[]): string {
@@ -22,7 +21,7 @@ function describeTeam(team: TeamPerson[]): string {
         person.tenants.length > 0
           ? person.tenants.map((tenant) => tenant.name).join(", ")
           : "-";
-      return `- ${person.fullName} (panggilan: ${person.shortName}), ${person.email}, ${ROLE_LABEL[person.role]}, tim: ${tenantList}, produk: ${productList}`;
+      return `- ${person.fullName} (panggilan: ${person.shortName}), ${person.email}, ${ROLE_LABELS[person.role]}, tim: ${tenantList}, produk: ${productList}`;
     })
     .join("\n");
 }

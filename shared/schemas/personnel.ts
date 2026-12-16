@@ -5,6 +5,7 @@
 // `product_ids`). Penugasan produk tidak diubah lewat PATCH; `product_ids`
 // hanya diterima saat create.
 import { z } from "zod";
+import { ROLES } from "../org";
 
 /** Batas jumlah produk per personnel pada satu request. */
 export const MAX_PRODUCT_IDS = 50;
@@ -48,9 +49,17 @@ const titleSchema = z
   .nullable()
   .optional();
 
-const roleSchema = z.enum(["staff", "manager"], {
-  error: "Role harus staff atau manager.",
+const roleSchema = z.enum(ROLES, {
+  error: "Role harus staff, spv, manager, gm, atau admin.",
 });
+
+/** Atasan langsung. `null` = tanpa atasan (GM, admin, atau belum diatur). */
+const supervisorIdSchema = z
+  .string({ error: "Atasan tidak valid." })
+  .trim()
+  .min(1, { error: "Atasan tidak valid." })
+  .max(64, { error: "Atasan tidak valid." })
+  .nullable();
 
 export const productIdsSchema = z
   .array(z.string().min(1, { error: "ID produk tidak valid." }), {
@@ -85,9 +94,7 @@ export const personnelCreateSchema = z
     title: titleSchema,
     email: bercaEmailSchema,
     role: roleSchema,
-    is_admin: z
-      .boolean({ error: "is_admin harus true atau false." })
-      .default(false),
+    supervisor_id: supervisorIdSchema.default(null),
     tenant_id: tenantIdFieldSchema.optional(),
     product_ids: productIdsSchema.default([]),
   })
@@ -116,9 +123,7 @@ export const personnelUpdateSchema = z
     title: titleSchema,
     email: bercaEmailSchema.optional(),
     role: roleSchema.optional(),
-    is_admin: z
-      .boolean({ error: "is_admin harus true atau false." })
-      .optional(),
+    supervisor_id: supervisorIdSchema.optional(),
     active: z.boolean({ error: "active harus true atau false." }).optional(),
     product_ids: z
       .unknown()

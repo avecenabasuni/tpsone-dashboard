@@ -70,7 +70,7 @@ const seedAdmin: Actor = {
   email: "rizki.soeharto@berca.co.id",
   fullName: "Rizki Roihan Soeharto",
   shortName: "Roihan",
-  role: "staff",
+  role: "admin",
   isAdmin: true,
 };
 

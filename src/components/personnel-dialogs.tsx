@@ -1,5 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
+  canSupervise,
+  HIERARCHY_ROLES,
+  ROLE_LABELS,
+  ROLES,
+  type Role,
+} from "@shared/org";
+import {
   personnelCreateSchema,
   personnelUpdateSchema,
   STAFF_PRODUCT_MESSAGE,
@@ -14,7 +21,6 @@ import { FormDialog } from "@/components/form-dialog";
 import { QueryError } from "@/components/query-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   DialogClose,
   DialogDescription,
@@ -23,7 +29,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -35,7 +40,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { unwrap } from "@/lib/api-error";
 import { queryKeys } from "@/lib/query-keys";
-import { tenantProductsQueryOptions } from "@/lib/tenants";
+import {
+  allPersonnelQueryOptions,
+  tenantProductsQueryOptions,
+} from "@/lib/tenants";
 import { applyServerError, FormField } from "./form-field";
 import { ProductChecklist } from "./product-checklist";
 
@@ -49,26 +57,97 @@ function useInvalidatePersonnel() {
   };
 }
 
+const ROLE_HINTS: Record<Role, string> = {
+  staff: "Melihat dan mengubah data milik sendiri.",
+  spv: "Mengelola data timnya (bawahan langsung dan tidak langsung).",
+  manager: "Mengelola data semua orang di bawahnya.",
+  gm: "Melihat semua departemen, mengelola data bawahannya.",
+  admin:
+    "Pengelola aplikasi: semua hak, tidak terlihat oleh pengguna non-admin.",
+};
+
+function isRole(value: string): value is Role {
+  return (ROLES as readonly string[]).includes(value);
+}
+
 function RoleSelect({
   id,
   value,
   onChange,
 }: {
   id: string;
-  value: string | undefined;
-  onChange: (value: "staff" | "manager") => void;
+  value: Role | undefined;
+  onChange: (value: Role) => void;
 }) {
   return (
     <Select
       value={value}
-      onValueChange={(next) => onChange(next as "staff" | "manager")}
+      onValueChange={(next) => {
+        if (isRole(next)) onChange(next);
+      }}
     >
       <SelectTrigger id={id} className="w-full">
         <SelectValue placeholder="Pilih role" />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="staff">Staff (TPS)</SelectItem>
-        <SelectItem value="manager">Manager</SelectItem>
+        {ROLES.map((role) => (
+          <SelectItem key={role} value={role}>
+            {ROLE_LABELS[role]}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+/** Nilai Select Atasan untuk "tanpa atasan" (Radix Select menolak string kosong). */
+const NO_SUPERVISOR = "none";
+
+/**
+ * Pilihan atasan langsung: personnel aktif non-admin dengan jenjang lebih
+ * tinggi dari `role`. Siklus dan aturan lain dicek ulang di server.
+ */
+function SupervisorSelect({
+  id,
+  role,
+  selfId,
+  value,
+  onChange,
+}: {
+  id: string;
+  role: Role | undefined;
+  selfId?: string;
+  value: string | null | undefined;
+  onChange: (value: string | null) => void;
+}) {
+  const peopleQuery = useQuery(allPersonnelQueryOptions);
+  const candidates = (peopleQuery.data ?? []).filter(
+    (person) =>
+      person.id !== selfId &&
+      role !== undefined &&
+      canSupervise(person.role, role),
+  );
+  const disabled = role === "admin" || peopleQuery.isPending;
+  return (
+    <Select
+      value={role === "admin" ? NO_SUPERVISOR : (value ?? NO_SUPERVISOR)}
+      onValueChange={(next) => onChange(next === NO_SUPERVISOR ? null : next)}
+      disabled={disabled}
+    >
+      <SelectTrigger id={id} className="w-full">
+        <SelectValue placeholder="Pilih atasan" />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={NO_SUPERVISOR}>Tanpa atasan</SelectItem>
+        {[...HIERARCHY_ROLES].reverse().map((group) =>
+          candidates
+            .filter((person) => person.role === group)
+            .map((person) => (
+              <SelectItem key={person.id} value={person.id}>
+                {person.full_name} · {ROLE_LABELS[person.role]}
+              </SelectItem>
+            )),
+        )}
       </SelectContent>
     </Select>
   );
@@ -80,7 +159,7 @@ const CREATE_FIELDS = [
   "title",
   "email",
   "role",
-  "is_admin",
+  "supervisor_id",
   "tenant_id",
   "product_ids",
 ] as const;
@@ -114,7 +193,7 @@ export function PersonnelCreateDialog({
       title: "",
       email: "",
       role: "staff",
-      is_admin: false,
+      supervisor_id: null,
       tenant_id: undefined,
       product_ids: [],
     },
@@ -210,7 +289,12 @@ export function PersonnelCreateDialog({
         >
           <Input id="pc-title" {...register("title")} />
         </FormField>
-        <FormField id="pc-role" label="Role" error={errors.role?.message}>
+        <FormField
+          id="pc-role"
+          label="Role"
+          error={errors.role?.message}
+          hint={role ? ROLE_HINTS[role] : undefined}
+        >
           <Controller
             control={control}
             name="role"
@@ -218,27 +302,33 @@ export function PersonnelCreateDialog({
               <RoleSelect
                 id="pc-role"
                 value={field.value}
+                onChange={(next) => {
+                  field.onChange(next);
+                  if (next === "admin") setValue("supervisor_id", null);
+                }}
+              />
+            )}
+          />
+        </FormField>
+        <FormField
+          id="pc-supervisor"
+          label="Atasan langsung"
+          error={errors.supervisor_id?.message}
+          className="sm:col-span-2"
+        >
+          <Controller
+            control={control}
+            name="supervisor_id"
+            render={({ field }) => (
+              <SupervisorSelect
+                id="pc-supervisor"
+                role={role}
+                value={field.value}
                 onChange={field.onChange}
               />
             )}
           />
         </FormField>
-        <div className="flex items-center gap-2 sm:col-span-2">
-          <Controller
-            control={control}
-            name="is_admin"
-            render={({ field }) => (
-              <Checkbox
-                id="pc-is-admin"
-                checked={field.value === true}
-                onCheckedChange={(checked) => field.onChange(checked === true)}
-              />
-            )}
-          />
-          <Label htmlFor="pc-is-admin" className="font-normal">
-            Admin aplikasi (kelola user, master data, dan settings)
-          </Label>
-        </div>
         <FormField
           id="pc-tenant"
           label="Tim (opsional)"
@@ -353,7 +443,7 @@ const EDIT_FIELDS = [
   "title",
   "email",
   "role",
-  "is_admin",
+  "supervisor_id",
 ] as const;
 
 /** Edit profil personnel (admin). Email terkunci jika akun sudah tertaut. */
@@ -369,9 +459,11 @@ export function PersonnelEditDialog({
   const form = useForm({
     resolver: zodResolver(personnelUpdateSchema),
   });
-  const { register, handleSubmit, reset, setError, control } = form;
+  const { register, handleSubmit, reset, setError, control, watch, setValue } =
+    form;
   const errors = form.formState.errors;
   const linked = person?.linked ?? false;
+  const role = watch("role");
 
   useEffect(() => {
     if (person) {
@@ -381,7 +473,7 @@ export function PersonnelEditDialog({
         title: person.title ?? "",
         email: person.email,
         role: person.role,
-        is_admin: person.is_admin,
+        supervisor_id: person.supervisor_id,
       });
     }
   }, [person, reset]);
@@ -465,7 +557,12 @@ export function PersonnelEditDialog({
         >
           <Input id="pe-title" {...register("title")} />
         </FormField>
-        <FormField id="pe-role" label="Role" error={errors.role?.message}>
+        <FormField
+          id="pe-role"
+          label="Role"
+          error={errors.role?.message}
+          hint={role ? ROLE_HINTS[role] : undefined}
+        >
           <Controller
             control={control}
             name="role"
@@ -473,27 +570,36 @@ export function PersonnelEditDialog({
               <RoleSelect
                 id="pe-role"
                 value={field.value}
+                onChange={(next) => {
+                  field.onChange(next);
+                  if (next === "admin") {
+                    setValue("supervisor_id", null, { shouldDirty: true });
+                  }
+                }}
+              />
+            )}
+          />
+        </FormField>
+        <FormField
+          id="pe-supervisor"
+          label="Atasan langsung"
+          error={errors.supervisor_id?.message}
+          className="sm:col-span-2"
+        >
+          <Controller
+            control={control}
+            name="supervisor_id"
+            render={({ field }) => (
+              <SupervisorSelect
+                id="pe-supervisor"
+                role={role}
+                selfId={person?.id}
+                value={field.value}
                 onChange={field.onChange}
               />
             )}
           />
         </FormField>
-        <div className="flex items-center gap-2 sm:col-span-2">
-          <Controller
-            control={control}
-            name="is_admin"
-            render={({ field }) => (
-              <Checkbox
-                id="pe-is-admin"
-                checked={field.value === true}
-                onCheckedChange={(checked) => field.onChange(checked === true)}
-              />
-            )}
-          />
-          <Label htmlFor="pe-is-admin" className="font-normal">
-            Admin aplikasi
-          </Label>
-        </div>
       </form>
       <DialogFooter>
         <DialogClose asChild>

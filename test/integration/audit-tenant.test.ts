@@ -2,6 +2,8 @@
 // "Audit dan recent_changes"). Data_Per_Tenant ditulis di Tenant B (bukan
 // Tenant_Pertama), supaya terbukti `tenant_id` audit mengikuti Tenant data,
 // bukan nilai tetap `tnt_tps1`.
+import { env } from "cloudflare:workers";
+import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { FIRST_TENANT_ID, TENANT_HEADER } from "../../shared/tenant";
 import type {
@@ -13,6 +15,7 @@ import type {
   ProjectView,
   SalesPersonView,
 } from "../../shared/types";
+import { getDb, schema } from "../../worker/db/client";
 import { api, readJson } from "../helpers/api";
 import { createTestActor, type TestActor } from "../helpers/create-test-actor";
 import { jakartaOffset } from "../helpers/project-fixtures";
@@ -58,8 +61,17 @@ async function salesIdFor(actor: TestActor, tenantId: string) {
   return result.item.id;
 }
 
+/** Tenant B; staff1 dan staff2 dijadikan bawahan langsung manager Tenant B. */
 async function tenantB(): Promise<TenantSide> {
-  return (await buildTwoTenantFixture()).b;
+  const { b } = await buildTwoTenantFixture();
+  const db = getDb(env);
+  for (const staff of [b.staff1, b.staff2]) {
+    await db
+      .update(schema.personnel)
+      .set({ supervisorId: b.manager.actor.personnelId })
+      .where(eq(schema.personnel.id, staff.actor.personnelId));
+  }
+  return b;
 }
 
 describe("Tenant audit per entitas", () => {

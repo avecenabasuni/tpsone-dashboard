@@ -7,7 +7,7 @@
 // `Date.now()`, supaya test deterministik. `createServiceCtx` adalah satu-satunya
 // tempat `Date.now()` boleh dipanggil.
 import type { Context } from "hono";
-import type { Actor, TenantScope } from "../../shared/types";
+import type { Actor, OrgScope, TenantScope } from "../../shared/types";
 import type { AppEnv } from "../app-env";
 import { type Db, getDb } from "../db/client";
 
@@ -25,6 +25,8 @@ export type ServiceCtx = {
    * Filter Tenant hanya lewat `tenant-scope.ts`.
    */
   tenants: TenantScope;
+  /** Jangkauan organisasi actor. Filter jangkauan hanya lewat `tenant-scope.ts`. */
+  org: OrgScope;
 };
 
 /** Membuat konteks service dari request Hono yang sudah lewat `withSession`. */
@@ -35,5 +37,6 @@ export function createServiceCtx(c: Context<AppEnv>): ServiceCtx {
     source: "manual",
     now: Date.now(),
     tenants: c.var.tenants,
+    org: c.var.org,
   };
 }
