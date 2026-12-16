@@ -34,6 +34,7 @@ import {
   inReach,
   inSelectedTenants,
   inVisibleCertOwners,
+  projectVisible,
   selectedMemberTenantIds,
   visibleCertOwnerTenants,
 } from "./tenant-scope";
@@ -93,11 +94,7 @@ export async function reportSummary(
       .from(projects)
       .innerJoin(customers, eq(customers.id, projects.customerId))
       .where(
-        and(
-          isNull(projects.deletedAt),
-          inSelectedTenants(scopeCtx, projects.tenantId),
-          inReach(ctx, projects.ownerId),
-        ),
+        and(isNull(projects.deletedAt), projectVisible(scopeCtx, projects.id)),
       ),
     ctx.db
       .select({
@@ -106,7 +103,8 @@ export async function reportSummary(
         date: projectStages.date,
       })
       .from(projectStages)
-      .where(inSelectedTenants(scopeCtx, projectStages.tenantId)),
+      // Stage project bersama dicap divisi asal; ikut terlihat lewat project-nya.
+      .where(projectVisible(scopeCtx, projectStages.projectId)),
     ctx.db
       .select({
         tenantId: activities.tenantId,

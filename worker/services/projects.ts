@@ -55,8 +55,9 @@ import { AppError } from "../errors";
 import {
   canAssignOwner,
   canCreateInTenant,
-  canEditProject,
+  canEditSharedProject,
   canManageOthers,
+  type ProjectDivisionAccess,
 } from "../policy";
 import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
@@ -64,10 +65,9 @@ import { loadSettings } from "./settings";
 import { stageSyncStatements, toStageConflict } from "./stage-rules";
 import {
   assertActiveMember,
-  inReach,
-  inSelectedTenants,
   type NoTenantUpdate,
   ofTenant,
+  projectVisible,
   resolveWriteTenant,
   roleIn,
 } from "./tenant-scope";
@@ -77,6 +77,7 @@ const {
   personnel,
   personnelProducts,
   products,
+  projectDivisions,
   projectProducts,
   projects,
   projectStages,
@@ -143,6 +144,48 @@ function selectProjects(db: Db) {
 type ProjectRow = Awaited<ReturnType<typeof selectProjects>>[number];
 type ProjectProductRow = PersonnelProduct & { projectId: string };
 
+/**
+ * Peran actor dan owner setiap divisi untuk sekumpulan project (sudah dimuat
+ * lewat scope), untuk `canEditSharedProject`. Tanpa N+1.
+ */
+export async function loadDivisionAccess(
+  ctx: ServiceCtx,
+  projectIds: string[],
+): Promise<Map<string, ProjectDivisionAccess[]>> {
+  const grouped = new Map<string, ProjectDivisionAccess[]>(
+    projectIds.map((id) => [id, []]),
+  );
+  for (const chunk of chunkRows(projectIds, 1)) {
+    const rows = await ctx.db
+      .select({
+        projectId: projectDivisions.projectId,
+        tenantId: projectDivisions.tenantId,
+        ownerId: projectDivisions.ownerId,
+      })
+      .from(projectDivisions)
+      .where(inArray(projectDivisions.projectId, chunk));
+    for (const row of rows) {
+      grouped
+        .get(row.projectId)
+        ?.push({ role: roleIn(ctx, row.tenantId), ownerId: row.ownerId });
+    }
+  }
+  return grouped;
+}
+
+/** `canEditSharedProject` untuk satu project yang sudah dimuat lewat scope. */
+export async function canEditLoadedProject(
+  ctx: ServiceCtx,
+  projectId: string,
+): Promise<boolean> {
+  const divisions = await loadDivisionAccess(ctx, [projectId]);
+  return canEditSharedProject(
+    ctx.actor,
+    ctx.org,
+    divisions.get(projectId) ?? [],
+  );
+}
+
 /** Produk untuk sekumpulan project. Satu query, tanpa N+1. */
 async function selectProjectProducts(
   ctx: ServiceCtx,
@@ -163,10 +206,10 @@ async function selectProjectProducts(
       .from(projectProducts)
       .innerJoin(products, eq(products.id, projectProducts.productId))
       .where(
-        and(
-          inArray(projectProducts.projectId, chunk),
-          inSelectedTenants(ctx, projectProducts.tenantId),
-        ),
+        // `chunk` berisi project yang sudah dimuat lewat `projectVisible`.
+        // Link produk tidak difilter tenant_id: link project bersama dicap
+        // divisi asal yang belum tentu ada di Pilihan_Tenant.
+        inArray(projectProducts.projectId, chunk),
       )
       .orderBy(asc(products.name));
     for (const { projectId, ...product } of rows) {
@@ -194,6 +237,7 @@ async function loadAgingContext(ctx: ServiceCtx): Promise<AgingContext> {
 function toView(
   row: ProjectRow,
   productList: PersonnelProduct[],
+  divisions: ProjectDivisionAccess[],
   ctx: ServiceCtx,
   aging: AgingContext,
 ): ProjectView {
@@ -264,7 +308,7 @@ function toView(
       },
       aging.thresholds.poc_warn_days,
     ),
-    can_edit: canEditProject(ctx.actor, roleIn(ctx, p.tenantId), ctx.org, p),
+    can_edit: canEditSharedProject(ctx.actor, ctx.org, divisions),
     created_at: p.createdAt,
     updated_at: p.updatedAt,
   };
@@ -282,8 +326,7 @@ export async function loadActiveProject(
     where: and(
       eq(projects.id, id),
       isNull(projects.deletedAt),
-      inSelectedTenants(ctx, projects.tenantId),
-      inReach(ctx, projects.ownerId),
+      projectVisible(ctx, projects.id),
     ),
   });
   if (!row) {
@@ -325,8 +368,7 @@ export async function getProject(
       and(
         eq(projects.id, id),
         isNull(projects.deletedAt),
-        inSelectedTenants(ctx, projects.tenantId),
-        inReach(ctx, projects.ownerId),
+        projectVisible(ctx, projects.id),
       ),
     )
     .limit(1);
@@ -334,9 +376,16 @@ export async function getProject(
     throw new AppError("not_found", "Project tidak ditemukan.");
   }
   const productMap = await selectProjectProducts(ctx, [id]);
+  const divisionMap = await loadDivisionAccess(ctx, [id]);
   const aging = await loadAgingContext(ctx);
   return {
-    ...toView(row, productMap.get(id) ?? [], ctx, aging),
+    ...toView(
+      row,
+      productMap.get(id) ?? [],
+      divisionMap.get(id) ?? [],
+      ctx,
+      aging,
+    ),
     stages: await loadProjectStages(ctx.db, id),
   };
 }
@@ -401,8 +450,7 @@ export async function listProjects(
   const term = query.q ? normalizeName(query.q) : "";
   const where = and(
     isNull(projects.deletedAt),
-    inSelectedTenants(ctx, projects.tenantId),
-    inReach(ctx, projects.ownerId),
+    projectVisible(ctx, projects.id),
     query.tps ? eq(projects.ownerId, query.tps) : undefined,
     query.division ? eq(projects.salesDivisionId, query.division) : undefined,
     statusCondition(query.status, aging),
@@ -439,10 +487,20 @@ export async function listProjects(
     ctx,
     rows.map((row) => row.project.id),
   );
+  const divisionMap = await loadDivisionAccess(
+    ctx,
+    rows.map((row) => row.project.id),
+  );
 
   return {
     items: rows.map((row) =>
-      toView(row, productMap.get(row.project.id) ?? [], ctx, aging),
+      toView(
+        row,
+        productMap.get(row.project.id) ?? [],
+        divisionMap.get(row.project.id) ?? [],
+        ctx,
+        aging,
+      ),
     ),
     total,
     page: query.page,
@@ -658,7 +716,7 @@ export async function updateProject(
 ): Promise<ProjectView> {
   const current = await loadActiveProject(ctx, id);
   const role = roleIn(ctx, current.tenantId);
-  if (!canEditProject(ctx.actor, role, ctx.org, current)) {
+  if (!(await canEditLoadedProject(ctx, id))) {
     throw new AppError(
       "forbidden",
       "Anda hanya dapat mengubah project milik sendiri.",
@@ -836,9 +894,7 @@ export async function deleteProject(
   id: string,
 ): Promise<{ id: string }> {
   const current = await loadActiveProject(ctx, id);
-  if (
-    !canEditProject(ctx.actor, roleIn(ctx, current.tenantId), ctx.org, current)
-  ) {
+  if (!(await canEditLoadedProject(ctx, id))) {
     throw new AppError(
       "forbidden",
       "Anda hanya dapat menghapus project milik sendiri.",

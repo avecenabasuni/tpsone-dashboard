@@ -35,7 +35,7 @@ export function inTenants(column: SQLiteColumn, tenantIds: string[]): SQL {
  */
 export function inReach(
   ctx: ServiceCtx,
-  column: SQLiteColumn,
+  column: SQLiteColumn | SQL,
 ): SQL | undefined {
   const reach = ctx.org.reach;
   switch (reach.kind) {
@@ -60,6 +60,20 @@ export function hideAdminsFromNonAdmin(
 ): SQL | undefined {
   if (ctx.actor.isAdmin) return undefined;
   return sql`${column} NOT IN (SELECT ap.id FROM personnel AS ap WHERE ap.role = 'admin')`;
+}
+
+/**
+ * Project (`projectIdColumn`) terlihat oleh actor: punya divisi di
+ * Pilihan_Tenant yang owner-nya masuk jangkauan actor (`inReach`). Project
+ * bersama terlihat dari setiap divisi yang ikut, dengan owner divisi itu.
+ * Pengganti `inSelectedTenants(projects.tenantId)` + `inReach(projects.ownerId)`.
+ */
+export function projectVisible(
+  ctx: ServiceCtx,
+  projectIdColumn: SQLiteColumn,
+): SQL {
+  const reach = inReach(ctx, sql`pd.owner_id`);
+  return sql`EXISTS (SELECT 1 FROM project_divisions AS pd WHERE pd.project_id = ${projectIdColumn} AND pd.tenant_id IN (SELECT value FROM json_each(${JSON.stringify(ctx.tenants.selected)}))${reach ? sql` AND ${reach}` : sql``})`;
 }
 
 /** `column` ada di Pilihan_Tenant request ini. */

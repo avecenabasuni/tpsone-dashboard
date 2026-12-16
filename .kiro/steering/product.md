@@ -28,6 +28,7 @@ RBAC berjenjang (`shared/org.ts`, migrasi 0020). Atasan langsung disimpan di `pe
 - Atasan wajib personnel aktif non-admin dengan jenjang lebih tinggi; tidak boleh siklus.
 - Kolom `is_admin` hanya cerminan `role = 'admin'` (legacy); keputusan izin memakai `role`.
 - Filter jangkauan baca hanya lewat `inReach` dan `hideAdminsFromNonAdmin` di `worker/services/tenant-scope.ts`; aturan tulis hanya di `worker/policy.ts`.
+- Deal bersama: satu project bisa dipegang beberapa divisi (`project_divisions`, owner per divisi). Baca project selalu lewat `projectVisible`; izin edit lewat `canEditSharedProject` (owner/atasan di salah satu divisi). Baris divisi asal dijaga trigger migrasi 0021.
 
 ## Istilah domain
 
