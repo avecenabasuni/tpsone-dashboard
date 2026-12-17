@@ -9,9 +9,14 @@ import {
   projectListQuerySchema,
   projectUpdateSchema,
 } from "../../shared/schemas/project";
+import {
+  importCommitSchema,
+  importPreviewSchema,
+} from "../../shared/schemas/project-import";
 import type { AppEnv } from "../app-env";
 import { validate } from "../middleware/validate";
 import { createServiceCtx } from "../services/context";
+import { commitImport, previewImport } from "../services/project-import";
 import {
   createProject,
   deleteProject,
@@ -28,6 +33,15 @@ export const projectRoutes = new Hono<AppEnv>()
     return c.json(
       await listProjects(createServiceCtx(c), c.req.valid("query")),
     );
+  })
+  // Import XLSX/CSV: pratinjau (tanpa menulis) lalu simpan per potongan.
+  .post("/import/preview", validate("json", importPreviewSchema), async (c) => {
+    return c.json(
+      await previewImport(createServiceCtx(c), c.req.valid("json")),
+    );
+  })
+  .post("/import/commit", validate("json", importCommitSchema), async (c) => {
+    return c.json(await commitImport(createServiceCtx(c), c.req.valid("json")));
   })
   // Didaftarkan sebelum "/:id" supaya tidak terbaca sebagai ID project.
   .get(
