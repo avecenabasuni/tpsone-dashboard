@@ -865,3 +865,30 @@ export const importIgnores = sqliteTable(
     ),
   ],
 );
+
+/**
+ * Tampilan tersimpan per user (filter, kolom, mode tampilan) untuk halaman
+ * seperti Funnel. Hanya milik pembuatnya.
+ */
+export const savedViews = sqliteTable(
+  "saved_views",
+  {
+    id: text("id").primaryKey(),
+    personnelId: text("personnel_id")
+      .notNull()
+      .references(() => personnel.id),
+    page: text("page", { enum: ["funnel"] }).notNull(),
+    name: text("name").notNull(),
+    /** Filter, kolom tersembunyi, dan mode tampilan (divalidasi zod). */
+    stateJson: text("state_json").notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("saved_views_owner_page_name_uq").on(
+      table.personnelId,
+      table.page,
+      table.name,
+    ),
+  ],
+);

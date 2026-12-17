@@ -30,6 +30,7 @@ import {
 import { MoreHorizontal } from "lucide-react";
 import { useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -607,38 +608,134 @@ function ProjectCardList({
   );
 }
 
+/** Kolom centang untuk bulk edit. Membaca seleksi lewat ref (kolom tetap stabil). */
+function selectColumn(
+  selectionRef: { current: ProjectSelection | undefined },
+  dataRef: { current: ProjectView[] },
+) {
+  return helper.display({
+    id: "select",
+    header: () => {
+      const selection = selectionRef.current;
+      const editable = dataRef.current
+        .filter((p) => p.can_edit)
+        .map((p) => p.id);
+      const all =
+        editable.length > 0 &&
+        editable.every((id) => selection?.selected.has(id));
+      return (
+        <Checkbox
+          checked={all}
+          disabled={editable.length === 0}
+          aria-label="Pilih semua deal di halaman ini"
+          onCheckedChange={(checked) =>
+            selection?.onToggleAll(editable, checked === true)
+          }
+        />
+      );
+    },
+    cell: ({ row }) => {
+      const project = row.original;
+      const selection = selectionRef.current;
+      return (
+        <Checkbox
+          checked={selection?.selected.has(project.id) ?? false}
+          disabled={!project.can_edit}
+          aria-label={`Pilih ${project.customer.name}`}
+          onCheckedChange={(checked) =>
+            selection?.onToggle(project.id, checked === true)
+          }
+        />
+      );
+    },
+    meta: {
+      className: "w-10 min-w-10 max-w-10",
+    },
+  });
+}
+
 /** Tabel Funnel (TanStack Table). Data sudah dipaginasi server. Header dan kolom Aksi, TPS, Customer, Produk sticky di md ke atas; container ini yang scroll. Di bawah lg diganti kartu. */
+/** Kolom yang bisa disembunyikan lewat pilihan kolom (Aksi/TPS/Customer selalu tampil). */
+export const FUNNEL_COLUMN_OPTIONS: { id: string; label: string }[] = [
+  { id: "products", label: "Produk" },
+  { id: "tenant", label: "Tim" },
+  { id: "sales", label: "Sales" },
+  { id: "division", label: "Divisi" },
+  { id: "deal_type", label: "Jenis Deal" },
+  { id: "target_close_month", label: "Target Close" },
+  { id: "deal_value", label: "Deal Value" },
+  { id: "distributor", label: "Distributor" },
+  { id: "deal_reg", label: "Deal Reg" },
+  { id: "bant_total", label: "BANT" },
+  { id: "priority", label: "Priority" },
+  { id: "poc_decision", label: "POC Decision" },
+  { id: "poc_start", label: "POC Start" },
+  { id: "poc_end", label: "POC End" },
+  { id: "current_stage", label: "Stage" },
+  { id: "first_activity", label: "First Activity" },
+  { id: "last_update", label: "Last Update" },
+  { id: "days_since_update", label: "Days Since Update" },
+  { id: "aging_card", label: "Aging Card" },
+  { id: "aging_poc", label: "Aging POC" },
+  { id: "poc_result", label: "Status POC" },
+  { id: "funnel_status", label: "Status" },
+];
+
+export type ProjectSelection = {
+  selected: ReadonlySet<string>;
+  onToggle: (id: string, checked: boolean) => void;
+  onToggleAll: (ids: string[], checked: boolean) => void;
+};
+
 export function ProjectTable({
   data,
   actions,
+  hiddenColumns = [],
+  selection,
 }: {
   data: ProjectView[];
   actions: ProjectTableActions;
+  /** ID kolom yang disembunyikan (lihat FUNNEL_COLUMN_OPTIONS). */
+  hiddenColumns?: readonly string[];
+  /** Pilih baris untuk bulk edit (hanya deal yang bisa diedit). */
+  selection?: ProjectSelection;
 }) {
   const multiTenant = useMultiTenant();
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const selectable = selection !== undefined;
+  const hiddenKey = hiddenColumns.join(",");
   // Kolom harus stabil: FlexRender memperlakukan fungsi cell sebagai komponen,
   // jadi definisi baru tiap render me-remount semua sel (editor terbuka hilang).
   // actions dibaca lewat ref supaya kolom tidak ikut berubah saat parent render.
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
   const hasPatch = actions.onPatch !== undefined;
-  const columns = useMemo(
-    () =>
-      buildColumns(
-        {
-          onOpen: (project) => actionsRef.current.onOpen(project),
-          onEdit: (project) => actionsRef.current.onEdit(project),
-          onDelete: (project) => actionsRef.current.onDelete(project),
-          onPatch: hasPatch
-            ? (project, patch) =>
-                actionsRef.current.onPatch?.(project, patch) ??
-                Promise.resolve()
-            : undefined,
-        },
-        multiTenant,
-      ),
-    [multiTenant, hasPatch],
-  );
+  const columns = useMemo(() => {
+    const base = buildColumns(
+      {
+        onOpen: (project) => actionsRef.current.onOpen(project),
+        onEdit: (project) => actionsRef.current.onEdit(project),
+        onDelete: (project) => actionsRef.current.onDelete(project),
+        onPatch: hasPatch
+          ? (project, patch) =>
+              actionsRef.current.onPatch?.(project, patch) ?? Promise.resolve()
+          : undefined,
+      },
+      multiTenant,
+    );
+    const hidden = new Set(hiddenKey ? hiddenKey.split(",") : []);
+    const visible = base.filter((column) => {
+      const id =
+        (column as { id?: string }).id ??
+        (column as { accessorKey?: string }).accessorKey;
+      return !id || !hidden.has(id);
+    });
+    if (!selectable) return visible;
+    return [selectColumn(selectionRef, dataRef), ...visible];
+  }, [multiTenant, hasPatch, hiddenKey, selectable]);
   const table = useTable({
     features,
     columns,

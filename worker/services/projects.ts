@@ -7,6 +7,7 @@
 //   sudah dilepas boleh tetap ada saat update.
 // - Ubah dan hapus lewat `canEditProject`. Hapus = soft delete.
 // - Project, produk, dan audit ditulis dalam satu `db.batch()`.
+
 import {
   and,
   asc,
@@ -49,9 +50,11 @@ import {
   type ProjectListQuery,
   type ProjectUpdateInput,
 } from "../../shared/schemas/project";
+import type { ProjectBulkUpdateInput } from "../../shared/schemas/saved-views";
 import { stageOf } from "../../shared/stages";
 import type { TenantDivision } from "../../shared/tenant";
 import type {
+  BulkResultItem,
   PersonnelProduct,
   ProjectCreateResponse,
   ProjectDetailView,
@@ -1525,4 +1528,38 @@ export async function leaveSharedProject(
     );
   }
   return getProject(ctx, copyId);
+}
+
+/**
+ * `POST /api/projects/bulk`: ubah beberapa deal sekaligus. Setiap deal lewat
+ * `updateProject` (izin, validasi, audit per deal); satu deal gagal tidak
+ * membatalkan yang lain.
+ */
+export async function bulkUpdateProjects(
+  ctx: ServiceCtx,
+  input: ProjectBulkUpdateInput,
+): Promise<{ items: BulkResultItem[] }> {
+  const items: BulkResultItem[] = [];
+  for (const id of input.ids) {
+    try {
+      await updateProject(ctx, id, input.patch);
+      items.push({ id, ok: true, error: null });
+    } catch (error) {
+      items.push({
+        id,
+        ok: false,
+        error: error instanceof AppError ? error.message : "Gagal disimpan.",
+      });
+      if (!(error instanceof AppError)) {
+        console.log(
+          JSON.stringify({
+            level: "error",
+            event: "bulk_update_failed",
+            projectId: id,
+          }),
+        );
+      }
+    }
+  }
+  return { items };
 }

@@ -1,5 +1,6 @@
 // Route project. Hanya definisi route, validasi (`validate`), dan pemanggilan
 // service. Tidak ada logika bisnis atau pengecekan role di sini.
+
 import { Hono } from "hono";
 import { idParamSchema } from "../../shared/schemas/common";
 import {
@@ -13,11 +14,13 @@ import {
   importCommitSchema,
   importPreviewSchema,
 } from "../../shared/schemas/project-import";
+import { projectBulkUpdateSchema } from "../../shared/schemas/saved-views";
 import type { AppEnv } from "../app-env";
 import { validate } from "../middleware/validate";
 import { createServiceCtx } from "../services/context";
 import { commitImport, previewImport } from "../services/project-import";
 import {
+  bulkUpdateProjects,
   createProject,
   deleteProject,
   getProject,
@@ -35,6 +38,9 @@ export const projectRoutes = new Hono<AppEnv>()
     );
   })
   // Import XLSX/CSV: pratinjau (tanpa menulis) lalu simpan per potongan.
+  .post("/bulk", validate("json", projectBulkUpdateSchema), async (c) =>
+    c.json(await bulkUpdateProjects(createServiceCtx(c), c.req.valid("json"))),
+  )
   .post("/import/preview", validate("json", importPreviewSchema), async (c) => {
     return c.json(
       await previewImport(createServiceCtx(c), c.req.valid("json")),

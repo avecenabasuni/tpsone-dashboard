@@ -22,6 +22,7 @@ import * as recentChanges from "../../worker/services/recent-changes";
 import * as reportAggregate from "../../worker/services/report-aggregate";
 import * as reports from "../../worker/services/reports";
 import * as salesPeople from "../../worker/services/sales-people";
+import * as savedViews from "../../worker/services/saved-views";
 import * as stageRules from "../../worker/services/stage-rules";
 import * as stages from "../../worker/services/stages";
 import * as suggestions from "../../worker/services/suggestions";
@@ -86,6 +87,10 @@ const REGISTRY: Record<
         except:
           "Memuat project lewat loadActiveProject (scope) dengan izin per divisi; 404/403/409 dicakup shared-deals-sync.test.ts.",
       },
+      bulkUpdateProjects: {
+        except:
+          "Hanya memanggil updateProject per id (scope tenant, izin edit, validasi, audit); deal di luar jangkauan gagal per item tanpa menyentuh data. Dicakup project-bulk.test.ts.",
+      },
       loadActiveProject: {
         except:
           "Helper by-id dalam scope; dipakai updateProject, deleteProject, dan stages.ts yang diuji 404 untuk project B.",
@@ -93,6 +98,27 @@ const REGISTRY: Record<
       loadProjectStages: {
         except:
           "Hanya dipanggil sesudah project dimuat lewat scope (getProject, updateProject, stages.ts).",
+      },
+    },
+  },
+  "services/saved-views.ts": {
+    module: savedViews,
+    entries: {
+      listSavedViews: {
+        except:
+          "Data pribadi actor sendiri: query selalu difilter personnel_id dari session, bukan input client, dan tidak membaca data per Tenant. Dicakup saved-views.test.ts.",
+      },
+      createSavedView: {
+        except:
+          "Data pribadi actor sendiri: personnel_id diisi dari session, bukan input client. Dicakup saved-views.test.ts.",
+      },
+      updateSavedView: {
+        except:
+          "Data pribadi actor sendiri: id dimuat bersama personnel_id actor, view user lain dibalas 404. Dicakup saved-views.test.ts.",
+      },
+      deleteSavedView: {
+        except:
+          "Data pribadi actor sendiri: id dimuat bersama personnel_id actor, view user lain dibalas 404. Dicakup saved-views.test.ts.",
       },
     },
   },
