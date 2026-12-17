@@ -79,7 +79,8 @@ export function Topbar({
         "after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border after:opacity-0 after:transition-opacity after:duration-240 after:ease-enterprise data-[scrolled=true]:after:opacity-100",
       )}
     >
-      <SidebarTrigger className="-ml-1 size-10 rounded-full bg-raised" />
+      {/* Desktop: tombol ciutkan ada di tengah tepi sidebar. */}
+      <SidebarTrigger className="-ml-1 size-10 rounded-full bg-raised md:hidden" />
       <div className="hidden shrink-0 items-center gap-2 lg:flex">
         <span className="font-semibold text-lg tracking-tight">{APP_NAME}</span>
         <Separator orientation="vertical" className="h-4" />

@@ -139,7 +139,7 @@ export function TenantPicker({ tenants }: { tenants: MeResponse["tenants"] }) {
               className={cn(
                 "h-8 rounded-lg px-2 font-medium text-xs transition-colors duration-150 ease-enterprise focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
                 preset.active
-                  ? "bg-primary text-primary-foreground"
+                  ? "bg-brand-gradient text-white"
                   : "text-muted-foreground hover:bg-card hover:text-foreground",
               )}
             >

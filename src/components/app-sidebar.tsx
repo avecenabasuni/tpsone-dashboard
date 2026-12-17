@@ -4,7 +4,7 @@ import { todayJakarta } from "@shared/dates";
 import type { Permissions } from "@shared/types";
 import { APP_VERSION } from "@shared/version";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { MessageSquarePlus, Sparkle } from "lucide-react";
+import { ChevronLeft, MessageSquarePlus, Sparkle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BrandMark } from "@/components/brand-mark";
 import { SuggestionDialog } from "@/components/suggestion-dialog";
@@ -129,6 +129,7 @@ export function AppSidebar({ permissions }: { permissions: Permissions }) {
           </span>
         </SidebarFooter>
         <SidebarRail />
+        <SidebarEdgeToggle />
       </Sidebar>
       {/* Di luar Sidebar: di mobile Sidebar berupa Sheet yang di-unmount saat
           ditutup, jadi dialog di dalamnya ikut hilang. */}
@@ -137,5 +138,31 @@ export function AppSidebar({ permissions }: { permissions: Permissions }) {
         onOpenChange={setSuggestionOpen}
       />
     </>
+  );
+}
+
+/**
+ * Tombol ciutkan/lebarkan sidebar di tengah tepi kanan sidebar (desktop).
+ * Di layar kecil sidebar berupa sheet yang dibuka dari tombol di topbar.
+ */
+function SidebarEdgeToggle() {
+  const { state, toggleSidebar } = useSidebar();
+  const expanded = state === "expanded";
+  return (
+    <button
+      type="button"
+      onClick={toggleSidebar}
+      aria-label={expanded ? "Ciutkan sidebar" : "Lebarkan sidebar"}
+      aria-expanded={expanded}
+      title={
+        expanded ? "Ciutkan sidebar (Ctrl+B)" : "Lebarkan sidebar (Ctrl+B)"
+      }
+      className="-right-3.5 -translate-y-1/2 absolute top-1/2 z-30 hidden size-7 items-center justify-center rounded-full bg-raised text-muted-foreground shadow-soft outline-none ring-1 ring-border backdrop-blur-md transition-[color,transform,box-shadow] duration-200 ease-enterprise hover:scale-105 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:flex"
+    >
+      <ChevronLeft
+        className={`size-4 transition-transform duration-300 ease-enterprise ${expanded ? "" : "rotate-180"}`}
+        aria-hidden="true"
+      />
+    </button>
   );
 }
