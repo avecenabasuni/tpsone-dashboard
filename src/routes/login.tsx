@@ -1,11 +1,14 @@
 import { APP_FULL_NAME, APP_NAME } from "@shared/brand";
 import { getLoginErrorMessage } from "@shared/login-errors";
+import { APP_VERSION } from "@shared/version";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import {
   Activity,
   Award,
   Filter,
+  Loader2,
   type LucideIcon,
+  ShieldCheck,
   Sparkles,
   TriangleAlert,
 } from "lucide-react";
@@ -13,6 +16,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { BrandMark } from "@/components/brand-mark";
+import { GoogleMark } from "@/components/login/google-mark";
+import { HeroWaves } from "@/components/login/hero-waves";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
@@ -36,12 +41,28 @@ export const Route = createFileRoute("/login")({
   component: LoginPage,
 });
 
-// Panel dekoratif di layar lebar: modul utama dashboard.
-const FEATURES: { icon: LucideIcon; title: string }[] = [
-  { icon: Filter, title: "Funnel" },
-  { icon: Activity, title: "Aktivitas" },
-  { icon: Award, title: "Training dan sertifikasi" },
-  { icon: Sparkles, title: "Asisten AI" },
+// Modul utama yang dirangkum di panel kanan (layar lebar).
+const FEATURES: { icon: LucideIcon; title: string; description: string }[] = [
+  {
+    icon: Filter,
+    title: "Funnel",
+    description: "Pipeline project per stage, dipakai bersama TPS dan PS.",
+  },
+  {
+    icon: Activity,
+    title: "Aktivitas",
+    description: "Catatan kerja harian, termasuk extra miles.",
+  },
+  {
+    icon: Award,
+    title: "Training dan sertifikasi",
+    description: "Rekap kompetensi tim beserta masa berlakunya.",
+  },
+  {
+    icon: Sparkles,
+    title: "Asisten AI",
+    description: "Tanya data dan catat aktivitas lewat percakapan.",
+  },
 ];
 
 function LoginPage() {
@@ -64,47 +85,107 @@ function LoginPage() {
   }
 
   return (
-    <div className="grid min-h-svh lg:grid-cols-2">
-      <main className="flex items-center justify-center px-6 py-12">
-        <div className="motion-enter flex w-full max-w-sm flex-col gap-8">
-          <div className="flex items-center gap-3">
-            <BrandMark className="size-11" />
-            <span className="font-semibold text-lg tracking-tight">
-              {APP_NAME}
-            </span>
-          </div>
-          <div className="flex flex-col gap-3">
-            <h1 className="font-medium text-[40px] leading-[1.05] tracking-tight">
-              {APP_FULL_NAME}
-            </h1>
-            <p className="text-muted-foreground">
-              Pipeline, aktivitas harian, dan laporan tim · Berca
-            </p>
-          </div>
-          {error ? (
-            <Alert variant="destructive" className="rounded-lg">
-              <TriangleAlert />
-              <AlertDescription>{getLoginErrorMessage(error)}</AlertDescription>
-            </Alert>
-          ) : null}
-          <Button size="lg" onClick={handleSignIn} disabled={pending}>
-            {pending ? "Mengalihkan ke Google..." : "Masuk dengan Google"}
-          </Button>
-        </div>
-      </main>
-      <div aria-hidden="true" className="hidden p-4 lg:block">
-        <div className="surface-hero motion-fade flex h-full flex-col justify-end gap-8 rounded-2xl p-10">
-          <ul className="grid max-w-lg grid-cols-2 gap-4">
-            {FEATURES.map(({ icon: Icon, title }) => (
-              <li
-                key={title}
-                className="flex flex-col gap-3 rounded-xl bg-white/12 p-5"
+    <div className="grid min-h-svh bg-background lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+      <div className="flex min-h-svh flex-col px-6 py-6 sm:px-10 lg:px-14">
+        <header className="flex items-center gap-3">
+          <BrandMark className="size-9" />
+          <span className="font-semibold tracking-tight">{APP_NAME}</span>
+          <span aria-hidden="true" className="h-4 w-px bg-border" />
+          <span className="text-muted-foreground text-sm">Berca</span>
+        </header>
+
+        <main className="flex flex-1 items-center py-12">
+          <div className="mx-auto flex w-full max-w-[400px] flex-col gap-8">
+            <div className="flex flex-col gap-3">
+              <p className="font-medium text-muted-foreground text-xs uppercase tracking-[0.18em]">
+                {APP_FULL_NAME}
+              </p>
+              <h1 className="font-medium text-[32px] leading-[1.1] tracking-tight">
+                Masuk ke {APP_NAME}
+              </h1>
+              <p className="text-muted-foreground text-sm leading-relaxed">
+                Pipeline, aktivitas harian, dan laporan tim dalam satu tempat.
+              </p>
+            </div>
+
+            {error ? (
+              <Alert variant="destructive" className="rounded-lg">
+                <TriangleAlert />
+                <AlertDescription>
+                  {getLoginErrorMessage(error)}
+                </AlertDescription>
+              </Alert>
+            ) : null}
+
+            <div className="flex flex-col gap-4">
+              <Button
+                variant="outline"
+                size="lg"
+                className="motion-press h-12 w-full gap-3 bg-card text-[15px]"
+                onClick={handleSignIn}
+                disabled={pending}
               >
-                <Icon className="size-5" />
-                <span className="font-medium">{title}</span>
-              </li>
-            ))}
-          </ul>
+                {pending ? (
+                  <Loader2 className="size-5 animate-spin" />
+                ) : (
+                  <GoogleMark className="size-5" />
+                )}
+                {pending
+                  ? "Mengalihkan ke Google..."
+                  : "Lanjutkan dengan Google"}
+              </Button>
+              <div className="flex gap-3 rounded-xl bg-raised p-4 text-sm">
+                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                <p className="text-muted-foreground leading-relaxed">
+                  Khusus personnel Berca yang terdaftar, dengan akun Google
+                  Workspace{" "}
+                  <span className="font-medium text-foreground">
+                    @berca.co.id
+                  </span>
+                  . Belum punya akses? Hubungi admin {APP_NAME} di tim Anda.
+                </p>
+              </div>
+            </div>
+          </div>
+        </main>
+
+        <footer className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground text-xs">
+          <span>© {new Date().getFullYear()} Berca</span>
+          <span className="tabular-nums">
+            {APP_NAME} v{APP_VERSION}
+          </span>
+        </footer>
+      </div>
+
+      <div aria-hidden="true" className="hidden p-3 lg:block">
+        <div className="surface-hero relative isolate flex h-full flex-col overflow-hidden rounded-[28px] p-12 xl:p-14">
+          <div className="relative z-10 flex max-w-xl flex-col gap-8 xl:gap-10">
+            <div className="flex flex-col gap-4">
+              <span className="w-fit rounded-full bg-white/12 px-3 py-1 font-medium text-xs tracking-wide">
+                {APP_NAME} · Berca
+              </span>
+              <p className="font-medium text-[34px] leading-[1.08] tracking-tight xl:text-[44px]">
+                Satu tampilan untuk pipeline, aktivitas, dan laporan tim.
+              </p>
+            </div>
+            <ul className="flex flex-col">
+              {FEATURES.map(({ icon: Icon, title, description }) => (
+                <li
+                  key={title}
+                  className="flex items-start gap-4 border-white/15 border-t py-3 last:border-b xl:py-4"
+                >
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/12">
+                    <Icon className="size-4" />
+                  </span>
+                  <span className="flex flex-col gap-0.5">
+                    <span className="font-medium">{title}</span>
+                    <span className="text-sm text-white/75">{description}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <HeroWaves />
         </div>
       </div>
     </div>
