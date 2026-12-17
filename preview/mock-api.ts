@@ -699,7 +699,7 @@ globalThis.fetch = async (input, init) => {
       if (method === "PATCH") { const s=findById(suggestions,id);Object.assign(s,{status:body.status,implemented_version:body.status==="implemented"?body.implemented_version:null,updated_at:Date.now()});return json(s); }
     }
     if (resource === "customers" || resource === "sales-people") {
-      const list = resource === "customers" ? customers : salesPeople;
+      const list: (CustomerView | SalesPersonView)[] = resource === "customers" ? customers : salesPeople;
       if (method === "GET") return json(search(list.filter((v)=>!("division" in v)||!q.get("division_id")||v.division.id===q.get("division_id")),q.get("q")));
       if (method === "POST" && !id) {
         const base = {id:uid(),name:body.name,normalized_name:String(body.name).toLowerCase(),created_at:Date.now(),updated_at:Date.now()};
