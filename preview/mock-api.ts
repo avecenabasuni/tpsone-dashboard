@@ -1,30 +1,151 @@
-// Synthetic fixtures for the standalone UI preview. Never imported by the production build.
-import { statusOfStage } from "../shared/funnel-status";
-import { STAGE_KEYS, STAGES, type StageKey } from "../shared/stages";
-import type { MeResponse, ProjectView, ReportSummary } from "../shared/types";
+// Synthetic fixtures for the standalone UI preview. Never imported by production.
+import { bantPocDecision, bantPriority } from "../shared/bant";
+import { expiryStatus } from "../shared/expiry";
+import { isClosedFunnelStatus, statusOfStage } from "../shared/funnel-status";
+import { STAGES, type StageKey } from "../shared/stages";
+import { TENANT_HEADER, type TenantDivision } from "../shared/tenant";
+import type {
+  ActivityTypeView,
+  ActivityView,
+  CertificationView,
+  DivisionView,
+  MeResponse,
+  PersonnelView,
+  ProductView,
+  ProjectDetailView,
+  ProjectView,
+  ReportCertCounts,
+  ReportKpi,
+  ReportSummary,
+  TenantAccessView,
+} from "../shared/types";
 
-const tenant = { id: "demo-team", name: "Demo Team" };
-const lead = {
-  id: "demo-0",
-  short_name: "Alex",
-  full_name: "Alex Demo",
-  active: true,
-};
-const people = [
-  lead,
-  ...["Morgan", "Taylor", "Jordan"].map((name, i) => ({
-    id: `demo-${i + 1}`,
+const teams: TenantAccessView[] = [
+  "TPS 1",
+  "TPS 2",
+  "PS 1",
+  "PS 2",
+  "PS 3",
+  "PS 4",
+].map((name, i) => ({
+  id: "demo-team-" + i,
+  name,
+  division: i < 2 ? "tps" : "ps",
+  role: "tenant_admin",
+  manage_records: true,
+  manage_products: true,
+  add_products: true,
+  can_create: true,
+}));
+const allIds = teams.map((team) => team.id);
+let selected = [...allIds];
+const now = new Date();
+const today = now.toISOString().slice(0, 10);
+const currentMonth = today.slice(0, 7);
+function monthOffset(month: string, offset: number) {
+  const base = /^\d{4}-\d{2}$/.test(month) ? month : currentMonth;
+  const date = new Date(base + "-01T00:00:00Z");
+  date.setUTCMonth(date.getUTCMonth() + offset);
+  return date.toISOString().slice(0, 7);
+}
+const months = Array.from({ length: 6 }, (_, i) =>
+  monthOffset(currentMonth, i - 5),
+);
+function day(month: string, value: number) {
+  const max = month === currentMonth ? Number(today.slice(8)) : 28;
+  return month + "-" + String(Math.min(max, value)).padStart(2, "0");
+}
+const stamp = (date: string) => Date.parse(date + "T00:00:00Z");
+const elapsed = (date: string) =>
+  Math.max(0, Math.floor((stamp(today) - stamp(date)) / 86400000));
+const products: ProductView[] = teams.flatMap((tenant, i) =>
+  ["Observability", "Cloud Platform", "Network Security", "Data Protection"]
+    .slice(i % 2, (i % 2) + 3)
+    .map((name, j) => ({
+      id: tenant.id + "-product-" + j,
+      name,
+      color: ["#6366f1", "#0ea5e9", "#14b8a6"][j],
+      active: true,
+      tenant,
+      created_at: 0,
+      updated_at: 0,
+    })),
+);
+const salesDivisions: DivisionView[] = ["ERI", "CI", "FSI", "ISD", "CME"].map(
+  (code, i) => ({ id: "demo-sales-" + i, code, name: code, active: true }),
+);
+function member(
+  id: string,
+  name: string,
+  membership: TenantAccessView[],
+  role: PersonnelView["role"],
+): PersonnelView {
+  const held = products.filter((p) =>
+    membership.some((t) => t.id === p.tenant.id),
+  );
+  return {
+    id,
+    email: id + "@example.invalid",
+    full_name: name + " Demo",
     short_name: name,
-    full_name: `${name} Demo`,
+    title: role === "admin" ? "Preview Administrator" : "Specialist",
+    role,
+    is_admin: role === "admin",
+    supervisor_id: null,
     active: true,
-  })),
+    linked: true,
+    memberships: membership.map((tenant) => ({
+      tenant,
+      active: true,
+      is_tenant_admin: role === "admin",
+    })),
+    product_ids: held.map((p) => p.id),
+    products: held,
+    created_at: 0,
+    updated_at: 0,
+  };
+}
+const admin = member("demo-admin", "Alex", teams, "admin");
+const names = [
+  "Raka",
+  "Nadia",
+  "Dimas",
+  "Sinta",
+  "Reno",
+  "Maya",
+  "Arif",
+  "Tara",
+  "Fajar",
+  "Lina",
+  "Rian",
+  "Nina",
+  "Bayu",
+  "Dara",
+  "Aldi",
+  "Rani",
+  "Rafi",
+  "Dina",
+  "Bima",
+  "Citra",
+  "Rizky",
+  "Ayu",
+  "Doni",
+  "Nara",
 ];
+const staff = teams.flatMap((team, i) =>
+  names
+    .slice(i * 4, i * 4 + 4)
+    .map((name, j) =>
+      member("demo-person-" + i + "-" + j, name, [team], "staff"),
+    ),
+);
+const people = [admin, ...staff];
 const me: MeResponse = {
   actor: {
-    personnelId: lead.id,
-    email: "demo@example.invalid",
-    fullName: "Alex Demo",
-    shortName: "Alex",
+    personnelId: admin.id,
+    email: admin.email,
+    fullName: admin.full_name,
+    shortName: admin.short_name,
     role: "admin",
     isAdmin: true,
   },
@@ -39,229 +160,475 @@ const me: MeResponse = {
     manageTenants: true,
     manageActivityTypes: true,
   },
-  tenants: {
-    access: [
-      {
-        ...tenant,
-        division: "tps",
-        role: "tenant_admin",
-        manage_records: true,
-        manage_products: true,
-        add_products: true,
-        can_create: true,
-      },
-    ],
-    selected: [tenant.id],
-  },
-  org: { subordinate_ids: people.slice(1).map((p) => p.id) },
+  tenants: { access: teams, selected },
+  org: { subordinate_ids: staff.map((p) => p.id) },
 };
-function kpi(n: number) {
+const teamPeople = (ids: string[]) =>
+  people.filter((p) => p.memberships.some((m) => ids.includes(m.tenant.id)));
+const matchProject = (p: ProjectView, ids: string[], owner?: string) =>
+  p.divisions.some(
+    (d) => ids.includes(d.tenant.id) && (!owner || d.owner.id === owner),
+  );
+const sectors = [
+  "Banking",
+  "Energy",
+  "Retail",
+  "Logistics",
+  "Healthcare",
+  "Manufacturing",
+  "Telecom",
+  "Education",
+  "Insurance",
+  "Technology",
+];
+const projects: ProjectDetailView[] = months.flatMap((month, mi) =>
+  teams.flatMap((tenant, ti) =>
+    Array.from({ length: 14 + ti * 2 + (mi % 3) * 2 }, (_, j) => {
+      const id = "demo-project-" + mi + "-" + ti + "-" + j;
+      const owner = j % 7 === 0 ? admin : staff[ti * 4 + (j % 4)];
+      const stage = STAGES[(j * 3 + ti + mi) % STAGES.length].key;
+      const status = j % 17 === 16 ? "dropped" : statusOfStage(stage);
+      const closed = isClosedFunnelStatus(status);
+      const date = day(month, 2 + ((j * 5 + ti) % 25));
+      const last = day(month, 5 + ((j * 7 + ti) % 24));
+      const aging = elapsed(last);
+      const held = products.filter((p) => p.tenant.id === tenant.id);
+      const chosen = j % 5 === 0 ? held.slice(0, 2) : [held[j % held.length]];
+      const sales = salesDivisions[(ti + j) % salesDivisions.length];
+      const score = ((j % 4) + 1) * 25;
+      const partner = teams[2 + (j % 4)];
+      const shared = ti < 2 && j % 7 === 0;
+      const stageKeys: StageKey[] = [
+        ...STAGES.filter(
+          (s) =>
+            s.order < STAGES.find((v) => v.key === stage)!.order &&
+            s.group !== "final",
+        ).map((s) => s.key),
+        stage,
+      ];
+      return {
+        id,
+        tenant,
+        customer: {
+          id: "demo-customer-" + ti + "-" + j,
+          name:
+            "Example " +
+            sectors[(j + ti) % sectors.length] +
+            " " +
+            String(ti * 30 + j + 1).padStart(3, "0"),
+        },
+        owner,
+        sales_person: { id: sales.id + "-person", name: "Sales " + sales.code },
+        sales_division: sales,
+        products: chosen,
+        product_ids: chosen.map((p) => p.id),
+        is_bundle: chosen.length > 1,
+        deal_value:
+          j % 6 === 0
+            ? 8000 + j * 950
+            : 90000000 + (j + 1) * (ti + 2) * 17000000,
+        deal_currency: j % 6 === 0 ? "USD" : "IDR",
+        bant_budget: score >= 25 ? 25 : 0,
+        bant_authority: score >= 50 ? 25 : 0,
+        bant_need: score >= 75 ? 25 : 0,
+        bant_timeline: score === 100 ? 25 : 0,
+        bant_total: score,
+        priority: bantPriority(score),
+        poc_decision: bantPocDecision(score),
+        poc_start: stage === "poc" ? date : null,
+        poc_end: null,
+        poc_result: null,
+        notes: "Synthetic opportunity for UI preview.",
+        current_stage: stage,
+        is_closed: closed,
+        funnel_status: status,
+        divisions: [
+          {
+            tenant,
+            division: tenant.division,
+            owner,
+            is_origin: true,
+            can_leave: false,
+          },
+          ...(shared
+            ? [
+                {
+                  tenant: partner,
+                  division: partner.division,
+                  owner: staff[(2 + (j % 4)) * 4],
+                  is_origin: false,
+                  can_leave: false,
+                },
+              ]
+            : []),
+        ],
+        first_activity: date < last ? date : last,
+        last_update: last,
+        days_since_update: aging,
+        closed_on: closed ? last : null,
+        aging_card: elapsed(date),
+        aging_poc: stage === "poc" ? elapsed(date) : null,
+        is_stale: !closed && aging > 14,
+        is_poc_too_long: !closed && stage === "poc" && elapsed(date) > 21,
+        can_edit: false,
+        can_delete: false,
+        created_at: stamp(date),
+        updated_at: stamp(last),
+        stages: stageKeys.map((key, i) => ({
+          id: id + "-stage-" + i,
+          stage: key,
+          date: last,
+        })),
+      };
+    }),
+  ),
+);
+const activityTypes: ActivityTypeView[] = [
+  "Customer meeting",
+  "Demo",
+  "POC",
+  "Technical discussion",
+  "Training",
+].map((name, i) => ({
+  id: "demo-type-" + i,
+  name,
+  normalized_name: name.toLowerCase(),
+}));
+const activities: ActivityView[] = months.flatMap((month, mi) =>
+  teams.flatMap((tenant, ti) =>
+    Array.from({ length: 24 + ti * 4 }, (_, j) => {
+      const type = activityTypes[(j + mi) % activityTypes.length];
+      const date = day(month, 1 + ((j * 3 + ti) % 28));
+      return {
+        id: "demo-activity-" + mi + "-" + ti + "-" + j,
+        personnel: j % 8 === 0 ? admin : staff[ti * 4 + (j % 4)],
+        type,
+        tenant,
+        date,
+        summary:
+          type.name +
+          " for synthetic " +
+          sectors[j % sectors.length] +
+          " project",
+        source: "manual",
+        evidence: [],
+        can_edit: false,
+        created_at: stamp(date),
+        updated_at: stamp(date),
+      };
+    }),
+  ),
+);
+const certifications: CertificationView[] = teams.flatMap((tenant, ti) =>
+  Array.from({ length: 10 + ti }, (_, j) => {
+    const date = day(months[3 + (j % 3)], 3 + j);
+    const expiry =
+      j % 2 === 0 ? day(monthOffset(currentMonth, j % 3), 25) : null;
+    const product = products.filter((p) => p.tenant.id === tenant.id)[j % 3];
+    return {
+      id: "demo-cert-" + ti + "-" + j,
+      personnel: j % 7 === 0 ? admin : staff[ti * 4 + (j % 4)],
+      issuer: "Example Academy",
+      product,
+      name: product.name + (j % 2 === 0 ? " Associate" : " Workshop"),
+      kind: j % 2 === 0 ? "certification" : "training",
+      status: j % 2 === 0 ? "pass" : j % 3 === 0 ? "ongoing" : "done",
+      date,
+      expiry,
+      expiry_status: expiryStatus(expiry, today),
+      can_edit: false,
+      tenants: [tenant],
+      created_at: stamp(date),
+      updated_at: stamp(date),
+    };
+  }),
+);
+function kpi(rows: ProjectDetailView[]): ReportKpi {
+  const open = rows.filter((p) => !p.is_closed);
+  const won = rows.filter((p) => p.funnel_status === "won").length;
+  const lost = rows.filter((p) => p.funnel_status === "lost").length;
   return {
-    projects_handled: n,
-    close_won: Math.round(n * 0.22),
-    close_lost: Math.round(n * 0.08),
-    poc: Math.round(n * 0.25),
-    bundle: 3,
-    pipeline_count: Math.round(n * 0.65),
-    pipeline_value_idr: n * 120_000_000,
-    pipeline_value_usd: n * 750,
-    win_rate: 0.73,
+    projects_handled: rows.length,
+    close_won: won,
+    close_lost: lost,
+    poc: rows.filter((p) => p.stages.some((s) => s.stage === "poc")).length,
+    bundle: rows.filter((p) => p.is_bundle).length,
+    pipeline_count: open.length,
+    pipeline_value_idr: open
+      .filter((p) => p.deal_currency === "IDR")
+      .reduce((sum, p) => sum + p.deal_value, 0),
+    pipeline_value_usd: open
+      .filter((p) => p.deal_currency === "USD")
+      .reduce((sum, p) => sum + p.deal_value, 0),
+    win_rate: won + lost ? won / (won + lost) : null,
   };
 }
-const STAGE_RATIO: Record<StageKey, number> = {
-  presentation: 1,
-  demo_solution: 0.8,
-  sizing: 0.6,
-  assessment: 0.5,
-  poc: 0.25,
-  tech_proposal: 0.3,
-  close_won: 0.22,
-  close_lost: 0.08,
+function stages(rows: ProjectDetailView[]): Record<StageKey, number> {
+  return Object.fromEntries(
+    STAGES.map((s) => [
+      s.key,
+      rows.filter((p) => p.stages.some((v) => v.stage === s.key)).length,
+    ]),
+  ) as Record<StageKey, number>;
+}
+const totalPerson = {
+  id: "total",
+  short_name: "Total",
+  full_name: "Total",
+  active: true,
 };
-function stages(n: number): Record<StageKey, number> {
-  const counts = { ...STAGE_RATIO };
-  for (const key of STAGE_KEYS) {
-    counts[key] = Math.max(1, Math.round(n * STAGE_RATIO[key]));
-  }
-  return counts;
-}
-function monthOffset(month: string, offset: number) {
-  const d = /^\d{4}-\d{2}$/.test(month)
-    ? new Date(month + "-01T00:00:00Z")
-    : new Date();
-  d.setUTCDate(1);
-  d.setUTCMonth(d.getUTCMonth() + offset);
-  return d.toISOString().slice(0, 7);
-}
-function report(url: URL): ReportSummary {
-  const month =
-    url.searchParams.get("month") || new Date().toISOString().slice(0, 7);
-  const scoped = url.searchParams.has("tps");
-  const members = scoped ? people.slice(0, 1) : people;
-  const n = scoped ? 12 : 48;
-  const counts = stages(n);
-  const cert = {
-    training: 3,
-    certification: 2,
-    training_planned: 1,
-    training_done: 2,
-    certification_planned: 1,
-    certification_passed: 1,
-    certification_failed: 0,
-    ongoing: 1,
+function certCounts(
+  personnel: ReportCertCounts["personnel"],
+  rows: CertificationView[],
+): ReportCertCounts {
+  const count = (kind: string, status?: string) =>
+    rows.filter((c) => c.kind === kind && (!status || c.status === status))
+      .length;
+  return {
+    personnel,
+    training: count("training"),
+    certification: count("certification"),
+    training_planned: count("training", "planned"),
+    training_done: count("training", "done"),
+    certification_planned: count("certification", "planned"),
+    certification_passed: count("certification", "pass"),
+    certification_failed: count("certification", "failed"),
+    ongoing: rows.filter((c) => c.status === "ongoing").length,
   };
+}
+function report(url: URL, ids: string[]): ReportSummary {
+  const month = url.searchParams.get("month") || currentMonth;
+  const owner = url.searchParams.get("tps") || undefined;
+  const scopeTeams = teams.filter((t) => ids.includes(t.id));
+  const members = teamPeople(ids).filter((p) => !owner || p.id === owner);
+  const inPeriod = (date: string, period: string) =>
+    period === "ALL" || date.startsWith(period);
+  const rowsFor = (scope: string[], period: string, person = owner) =>
+    projects.filter(
+      (p) =>
+        matchProject(p, scope, person) &&
+        inPeriod(p.first_activity ?? "", period),
+    );
+  const rows = rowsFor(ids, month);
+  const previous = monthOffset(month, -1);
+  const values = kpi(rows);
+  const old = kpi(rowsFor(ids, previous));
+  const delta = Object.fromEntries(
+    Object.keys(values).map((key) => {
+      const k = key as keyof ReportKpi;
+      return [
+        k,
+        values[k] === null || old[k] === null ? null : values[k] - old[k],
+      ];
+    }),
+  ) as ReportKpi;
+  const trend = (scope: string[]) =>
+    Array.from({ length: 6 }, (_, i) => {
+      const m = monthOffset(month, i - 5);
+      return { month: m, kpi: kpi(rowsFor(scope, m)) };
+    });
   const base = monthOffset(month, 0);
+  const weeks = [1, 8, 15, 22, 29]
+    .filter(
+      (d) =>
+        d <=
+        new Date(Number(base.slice(0, 4)), Number(base.slice(5)), 0).getDate(),
+    )
+    .map((d) => ({
+      start: base + "-" + String(d).padStart(2, "0"),
+      end:
+        base +
+        "-" +
+        String(
+          Math.min(
+            d + 6,
+            new Date(
+              Number(base.slice(0, 4)),
+              Number(base.slice(5)),
+              0,
+            ).getDate(),
+          ),
+        ).padStart(2, "0"),
+    }));
+  const acts = activities.filter(
+    (a) =>
+      ids.includes(a.tenant.id) &&
+      (!owner || a.personnel.id === owner) &&
+      inPeriod(a.date, month),
+  );
+  const certs = certifications.filter(
+    (c) =>
+      c.tenants.some((t) => ids.includes(t.id)) &&
+      (!owner || c.personnel.id === owner) &&
+      inPeriod(c.date, month),
+  );
+  const attention = (p: ProjectDetailView, days: number) => {
+    const person =
+      p.divisions.find(
+        (d) => ids.includes(d.tenant.id) && (!owner || d.owner.id === owner),
+      )?.owner ?? p.owner;
+    return {
+      id: p.id,
+      customer_name: p.customer.name,
+      owner_id: person.id,
+      owner_short_name: person.short_name,
+      days,
+    };
+  };
+  const staleRows = projects.filter(
+    (p) => matchProject(p, ids, owner) && p.is_stale,
+  );
+  const pocRows = projects.filter(
+    (p) => matchProject(p, ids, owner) && p.is_poc_too_long,
+  );
+  const byDivision = (["tps", "ps"] as TenantDivision[])
+    .map((division) => {
+      const group = scopeTeams.filter((t) => t.division === division);
+      const groupIds = group.map((t) => t.id);
+      return {
+        division,
+        tenants: group,
+        members: teamPeople(groupIds).filter((p) => !owner || p.id === owner)
+          .length,
+        stale: staleRows.filter((p) => matchProject(p, groupIds, owner)).length,
+        kpi: kpi(rowsFor(groupIds, month)),
+        trend: trend(groupIds),
+      };
+    })
+    .filter((d) => d.tenants.length > 0);
   return {
     month,
-    previous_month: monthOffset(month, -1),
-    kpi: kpi(n),
-    kpi_delta: { ...kpi(4), win_rate: 0.04 },
-    trend: Array.from({ length: 6 }, (_, i) => ({
-      month: monthOffset(month, i - 5),
-      kpi: kpi(Math.max(3, n - (5 - i) * 3)),
-    })),
+    previous_month: month === "ALL" ? null : previous,
+    kpi: values,
+    kpi_delta: month === "ALL" ? null : delta,
+    trend: trend(ids),
     funnel: STAGES.map((s) => ({
       stage: s.key,
       label: s.label,
-      count: counts[s.key],
+      count: stages(rows)[s.key],
     })),
-    by_tenant: null,
-    by_division: null,
+    by_tenant:
+      ids.length > 1
+        ? scopeTeams.map((tenant) => ({
+            tenant,
+            kpi: kpi(rowsFor([tenant.id], month)),
+          }))
+        : null,
+    by_division: byDivision.length > 1 ? byDivision : null,
     breakdown: {
-      rows: members.map((p) => ({
-        personnel: { ...p, active_member: true },
-        tenant,
-        projects_handled: 12,
-        stages: stages(12),
-      })),
+      rows: scopeTeams.flatMap((tenant) =>
+        members
+          .filter((p) => p.memberships.some((m) => m.tenant.id === tenant.id))
+          .map((p) => {
+            const own = rowsFor([tenant.id], month, p.id);
+            return {
+              personnel: { ...p, active_member: true },
+              tenant,
+              projects_handled: own.length,
+              stages: stages(own),
+            };
+          }),
+      ),
       total: {
-        personnel: {
-          id: "total",
-          short_name: "Total",
-          full_name: "Total",
-          active: true,
-        },
-        projects_handled: n,
-        stages: counts,
+        personnel: totalPerson,
+        projects_handled: rows.length,
+        stages: stages(rows),
       },
     },
     productivity: {
-      weeks: [1, 8, 15, 22].map((d) => ({
-        start: base + "-" + String(d).padStart(2, "0"),
-        end: base + "-" + String(d + 6).padStart(2, "0"),
-      })),
-      series: members.map((p, i) => ({
+      weeks,
+      series: members.map((p) => ({
         personnel_id: p.id,
         short_name: p.short_name,
-        counts: [6 + i, 10 - i, 8 + i, 12 - i],
+        counts: weeks.map(
+          (w) =>
+            acts.filter(
+              (a) =>
+                a.personnel.id === p.id && a.date >= w.start && a.date <= w.end,
+            ).length,
+        ),
       })),
     },
     cert_recap: {
-      rows: members.map((p) => ({ personnel: p, tenants: [tenant], ...cert })),
-      total: {
-        personnel: {
-          id: "total",
-          short_name: "Total",
-          full_name: "Total",
-          active: true,
-        },
-        training: cert.training * members.length,
-        certification: cert.certification * members.length,
-        training_planned: cert.training_planned * members.length,
-        training_done: cert.training_done * members.length,
-        certification_planned: cert.certification_planned * members.length,
-        certification_passed: cert.certification_passed * members.length,
-        certification_failed: cert.certification_failed * members.length,
-        ongoing: cert.ongoing * members.length,
-      },
+      rows: members.map((p) => ({
+        ...certCounts(
+          p,
+          certs.filter((c) => c.personnel.id === p.id),
+        ),
+        tenants: scopeTeams.filter((t) =>
+          p.memberships.some((m) => m.tenant.id === t.id),
+        ),
+      })),
+      total: certCounts(totalPerson, certs),
     },
     attention: {
-      stale: [
-        {
-          id: "demo-project-1",
-          customer_name: "Example Company A",
-          owner_id: lead.id,
-          owner_short_name: lead.short_name,
-          days: 18,
-        },
-      ],
-      poc_too_long: [
-        {
-          id: "demo-project-2",
-          customer_name: "Example Company B",
-          owner_id: lead.id,
-          owner_short_name: lead.short_name,
-          days: 25,
-        },
-      ],
-      expiring_certs: [
-        {
-          id: "demo-cert",
-          name: "Demo Cloud Certification",
-          personnel_short_name: lead.short_name,
-          expiry: base + "-28",
-        },
-      ],
+      stale: staleRows
+        .sort((a, b) => b.days_since_update - a.days_since_update)
+        .slice(0, 12)
+        .map((p) => attention(p, p.days_since_update)),
+      poc_too_long: pocRows
+        .slice(0, 10)
+        .map((p) => attention(p, p.aging_poc ?? 0)),
+      expiring_certs: certifications
+        .filter(
+          (c) =>
+            c.expiry_status === "expiring" &&
+            c.tenants.some((t) => ids.includes(t.id)) &&
+            (!owner || c.personnel.id === owner),
+        )
+        .slice(0, 10)
+        .map((c) => ({
+          id: c.id,
+          name: c.name,
+          personnel_short_name: c.personnel.short_name,
+          expiry: c.expiry ?? today,
+        })),
     },
   };
 }
-// Diketik sebagai ProjectView supaya field baru di API langsung gagal typecheck
-// di sini, bukan crash di halaman preview.
-const projects: ProjectView[] = Array.from({ length: 5 }, (_, i) => {
-  const owner = people[i % people.length] ?? lead;
-  const stage = STAGES[(i + 2) % 6]?.key ?? "presentation";
+function projectList(url: URL, ids: string[]) {
+  const q = url.searchParams;
+  const owner = q.get("tps") || undefined;
+  const items = projects.filter(
+    (p) =>
+      matchProject(p, ids, owner) &&
+      (!q.get("q") ||
+        p.customer.name.toLowerCase().includes(q.get("q")!.toLowerCase())) &&
+      (!q.get("product") || p.product_ids.includes(q.get("product")!)) &&
+      (!q.get("division") || p.sales_division?.id === q.get("division")) &&
+      (!q.get("stage") || p.current_stage === q.get("stage")) &&
+      (!q.get("funnel_status") || p.funnel_status === q.get("funnel_status")) &&
+      (q.get("status") !== "open" || !p.is_closed) &&
+      (q.get("status") !== "closed" || p.is_closed) &&
+      (q.get("status") !== "needs_update" || p.is_stale),
+  );
+  const sort = q.get("sort");
+  items.sort((a, b) => {
+    if (sort === "customer_asc")
+      return a.customer.name.localeCompare(b.customer.name);
+    if (sort === "stale_desc") return b.days_since_update - a.days_since_update;
+    if (sort === "created_desc") return b.created_at - a.created_at;
+    if (sort === "deal_value_idr_desc" || sort === "deal_value_usd_desc") {
+      const currency = sort === "deal_value_idr_desc" ? "IDR" : "USD";
+      return (
+        (b.deal_currency === currency ? b.deal_value : 0) -
+        (a.deal_currency === currency ? a.deal_value : 0)
+      );
+    }
+    return b.updated_at - a.updated_at;
+  });
+  const page = Math.max(1, Number(q.get("page")) || 1);
+  const page_size = Math.min(
+    100,
+    Math.max(1, Number(q.get("page_size")) || 50),
+  );
   return {
-    id: `demo-project-${i + 1}`,
-    tenant,
-    customer: {
-      id: `demo-customer-${i}`,
-      name: `Example Company ${String.fromCharCode(65 + i)}`,
-    },
-    owner,
-    sales_person: null,
-    sales_division: null,
-    products: [],
-    product_ids: [],
-    is_bundle: false,
-    deal_value: 950_000_000 - i * 125_000_000,
-    deal_currency: "IDR",
-    bant_budget: 25,
-    bant_authority: 25,
-    bant_need: 25,
-    bant_timeline: 0,
-    bant_total: 75,
-    priority: "high",
-    poc_decision: "approve",
-    poc_start: null,
-    poc_end: null,
-    poc_result: null,
-    notes: null,
-    current_stage: stage,
-    is_closed: false,
-    funnel_status: statusOfStage(stage),
-    divisions: [
-      {
-        tenant,
-        division: "tps",
-        owner,
-        is_origin: true,
-        can_leave: false,
-      },
-    ],
-    first_activity: "2026-12-01",
-    last_update: "2026-12-10",
-    days_since_update: 7,
-    closed_on: null,
-    aging_card: 16,
-    aging_poc: null,
-    is_stale: false,
-    is_poc_too_long: false,
-    can_edit: false,
-    can_delete: false,
-    created_at: 0,
-    updated_at: 0,
+    items: items.slice((page - 1) * page_size, page * page_size),
+    total: items.length,
+    page,
+    page_size,
   };
-});
+}
 const originalFetch = globalThis.fetch.bind(globalThis);
 globalThis.fetch = async (input, init) => {
   const raw =
@@ -277,43 +644,113 @@ globalThis.fetch = async (input, init) => {
     init?.method ?? (input instanceof Request ? input.method : "GET")
   ).toUpperCase();
   const p = url.pathname.replace(/\/$/, "");
+  const q = url.searchParams;
+  const headers = new Headers(
+    init?.headers ?? (input instanceof Request ? input.headers : undefined),
+  );
+  const headerIds = headers
+    .get(TENANT_HEADER)
+    ?.split(",")
+    .filter((id) => allIds.includes(id));
+  const ids = headerIds?.length ? headerIds : selected;
+  // Team selection is the only allowed mutation; it affects demo state in this tab only.
+  if (p === "/api/me/tenant-selection" && method === "PUT") {
+    const body = init?.body
+      ? JSON.parse(String(init.body))
+      : input instanceof Request
+        ? await input.json()
+        : {};
+    const next = Array.isArray(body.tenant_ids)
+      ? allIds.filter((id) => body.tenant_ids.includes(id))
+      : [];
+    if (!next.length)
+      return Response.json(
+        { error: { message: "Choose at least one team." } },
+        { status: 400 },
+      );
+    selected = next;
+    return Response.json({ selected });
+  }
   if (method !== "GET")
     return Response.json(
       { error: { message: "UI preview is read-only." } },
       { status: 403 },
     );
-  if (p === "/api/me") return Response.json(me);
+  if (p === "/api/me")
+    return Response.json({ ...me, tenants: { access: teams, selected } });
   if (p === "/api/google/status") return Response.json({ status: "connected" });
-  if (p === "/api/reports/summary") return Response.json(report(url));
-  if (p === "/api/projects")
-    return Response.json({
-      items: projects,
-      total: projects.length,
-      page: 1,
-      page_size: 20,
-    });
+  if (p === "/api/reports/summary") return Response.json(report(url, ids));
+  if (p === "/api/projects") return Response.json(projectList(url, ids));
+  if (p === "/api/projects/link-candidates") return Response.json([]);
   if (p.startsWith("/api/projects/")) {
-    const item = projects.find((x) => x.id === p.split("/").pop());
-    if (item) return Response.json({ ...item, stages: [] });
+    const item = projects.find(
+      (x) => x.id === p.split("/").pop() && matchProject(x, ids),
+    );
+    return item
+      ? Response.json(item)
+      : Response.json(
+          { error: { message: "Project not found." } },
+          { status: 404 },
+        );
   }
-  // Bentuk respons mengikuti route asli: daftar Aktivitas dan Sertifikasi
-  // dibungkus `{ items }`, daftar Saran berupa array.
-  if (["/api/activities", "/api/certifications"].includes(p))
-    return Response.json({ items: [] });
-  if (p === "/api/suggestions") return Response.json([]);
-  if (
-    [
-      "/api/products",
-      "/api/divisions",
-      "/api/personnel",
-      "/api/activity-types",
-      "/api/certifications/issuers",
-      "/api/suggestions/implemented",
-    ].includes(p)
-  )
-    return Response.json([]);
-  if (p === "/api/settings/public")
-    return Response.json({ stale_days: 14, poc_warn_days: 21 });
+  if (p === "/api/personnel")
+    return Response.json(
+      teamPeople(
+        q.get("scope") === "all"
+          ? allIds
+          : q.get("tenant_id")
+            ? [q.get("tenant_id")!]
+            : ids,
+      ),
+    );
+  if (p === "/api/products")
+    return Response.json(
+      products.filter((x) =>
+        q.get("tenant_id")
+          ? x.tenant.id === q.get("tenant_id")
+          : ids.includes(x.tenant.id),
+      ),
+    );
+  if (p === "/api/divisions") return Response.json(salesDivisions);
+  if (p === "/api/activity-types") return Response.json(activityTypes);
+  if (p === "/api/activities")
+    return Response.json({
+      items: activities
+        .filter(
+          (a) =>
+            ids.includes(a.tenant.id) &&
+            (!q.get("tps") || a.personnel.id === q.get("tps")) &&
+            (!q.get("type") || a.type.id === q.get("type")) &&
+            (!q.get("from") || a.date >= q.get("from")!) &&
+            (!q.get("to") || a.date <= q.get("to")!),
+        )
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .slice(0, 200),
+    });
+  if (p === "/api/certifications")
+    return Response.json({
+      items: certifications.filter(
+        (c) =>
+          c.tenants.some((t) => ids.includes(t.id)) &&
+          (!q.get("tps") || c.personnel.id === q.get("tps")) &&
+          (!q.get("kind") || c.kind === q.get("kind")) &&
+          (!q.get("status") || c.status === q.get("status")) &&
+          (!q.get("issuer") || c.issuer === q.get("issuer")) &&
+          (!q.get("expiry") || c.expiry_status === q.get("expiry")),
+      ),
+    });
+  if (p === "/api/certifications/issuers")
+    return Response.json(["Example Academy"]);
+  if (p === "/api/suggestions") return Response.json({ items: [] });
+  if (p === "/api/suggestions/implemented") return Response.json([]);
+  if (p === "/api/settings/public" || p === "/api/settings")
+    return Response.json({
+      stale_days: 14,
+      poc_warn_days: 21,
+      ai_model: null,
+      ai_daily_limit: 0,
+      ai_zdr_only: true,
+    });
   return Response.json(
     { error: { message: "This endpoint is not included in the UI preview." } },
     { status: 501 },
@@ -324,4 +761,4 @@ badge.textContent = "UI PREVIEW · SYNTHETIC DATA · READ ONLY";
 badge.setAttribute("role", "status");
 badge.style.cssText =
   "position:fixed;z-index:9999;bottom:8px;right:8px;padding:6px 10px;border-radius:6px;background:#172554;color:white;font:11px system-ui;pointer-events:none";
-document.body.appendChild(badge);
+document.body.append(badge);
