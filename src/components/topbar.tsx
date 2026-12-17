@@ -85,19 +85,26 @@ export function Topbar({
         <Separator orientation="vertical" className="h-4" />
         <span className="text-muted-foreground">Berca</span>
       </div>
-      <Button
-        variant="outline"
-        aria-label="Cari halaman"
-        className="w-10 min-w-0 shrink justify-center px-0 text-muted-foreground sm:w-full sm:max-w-72 sm:justify-start sm:px-5 lg:ml-4"
-        onClick={onOpenPalette}
-      >
-        <Search />
-        <span className="hidden sm:inline">Cari halaman...</span>
-        <kbd className="ml-auto hidden rounded-full sm:inline bg-muted px-2 py-0.5 font-medium font-sans text-[11px]">
-          Ctrl K
-        </kbd>
-      </Button>
-      <div className="ml-auto flex shrink-0 items-center gap-2">
+      {/*
+        Search mengisi ruang kosong sampai pemilih tim. Bingkai gradien
+        beranimasi (.search-glow, index.css): garis warna berputar di outline,
+        pendar lembut di sekitarnya, dan gelombang warna di tengah kolom.
+      */}
+      <div className="search-glow ml-auto shrink-0 sm:ml-0 sm:min-w-0 sm:flex-1 lg:ml-4">
+        <Button
+          variant="outline"
+          aria-label="Cari halaman"
+          className="search-glow-field relative isolate w-10 min-w-0 justify-center overflow-hidden px-0 text-muted-foreground hover:text-foreground sm:w-full sm:justify-start sm:px-5"
+          onClick={onOpenPalette}
+        >
+          <Search />
+          <span className="hidden sm:inline">Cari halaman...</span>
+          <kbd className="ml-auto hidden rounded-full bg-muted px-2 py-0.5 font-medium font-sans text-[11px] sm:inline">
+            Ctrl K
+          </kbd>
+        </Button>
+      </div>
+      <div className="flex shrink-0 items-center gap-2 sm:ml-auto">
         <TenantPicker tenants={me.tenants} />
         <Tooltip>
           <TooltipTrigger asChild>

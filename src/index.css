@@ -579,3 +579,113 @@
     animation: none;
   }
 }
+
+/*
+ * Search topbar (components/topbar.tsx): bingkai gradien ala asisten AI.
+ * - Garis warna (biru → ungu → magenta) berputar mengelilingi outline lewat
+ *   conic-gradient dengan sudut `--search-angle` yang dianimasikan.
+ * - Pendar lembut di sekitar widget memakai gradien yang sama, diburamkan.
+ * - Gelombang warna tipis melintas di tengah kolom.
+ * Satu putaran 6 detik (tidak terburu-buru, tidak lambat). Tanpa animasi saat
+ * pengguna memilih "kurangi gerakan": bingkai gradien tetap, statis.
+ */
+@property --search-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+.search-glow {
+  --search-a: #4f7dff;
+  --search-b: #8b5cf6;
+  --search-c: #d946ef;
+  --search-glow-opacity: 0.28;
+  position: relative;
+  isolation: isolate;
+  border-radius: 9999px;
+  padding: 1.5px;
+  background:
+    conic-gradient(
+      from var(--search-angle),
+      transparent 0deg,
+      var(--search-a) 50deg,
+      var(--search-b) 120deg,
+      var(--search-c) 180deg,
+      transparent 250deg,
+      transparent 360deg
+    ),
+    var(--border);
+}
+.dark .search-glow {
+  --search-glow-opacity: 0.42;
+}
+.search-glow::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  z-index: -1;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--search-angle),
+    transparent 0deg,
+    var(--search-a) 50deg,
+    var(--search-b) 120deg,
+    var(--search-c) 180deg,
+    transparent 250deg,
+    transparent 360deg
+  );
+  filter: blur(14px);
+  opacity: var(--search-glow-opacity);
+  pointer-events: none;
+}
+/* Isi kolom tetap solid supaya teks terbaca di atas gradien. */
+.search-glow .search-glow-field {
+  border-color: transparent;
+  background-color: var(--raised);
+}
+.search-glow .search-glow-field::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    color-mix(in oklch, var(--search-a) 10%, transparent) 42%,
+    color-mix(in oklch, var(--search-b) 14%, transparent) 50%,
+    color-mix(in oklch, var(--search-c) 10%, transparent) 58%,
+    transparent 70%
+  );
+  background-size: 250% 100%;
+  background-position: 120% 0;
+  pointer-events: none;
+}
+@keyframes search-angle-spin {
+  to {
+    --search-angle: 360deg;
+  }
+}
+@keyframes search-wave {
+  0%,
+  15% {
+    background-position: 120% 0;
+  }
+  85%,
+  100% {
+    background-position: -20% 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .search-glow,
+  .search-glow::before {
+    animation: search-angle-spin 6s linear infinite;
+  }
+  .search-glow .search-glow-field::after {
+    animation: search-wave 6s var(--ease-enterprise) infinite;
+  }
+}
+@media print {
+  .search-glow::before,
+  .search-glow .search-glow-field::after {
+    display: none;
+  }
+}
