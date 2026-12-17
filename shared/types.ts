@@ -817,3 +817,38 @@ export type SavedViewView = {
 
 /** Hasil bulk edit per deal. */
 export type BulkResultItem = { id: string; ok: boolean; error: string | null };
+
+/** Komentar pada deal. */
+export type ProjectCommentView = {
+  id: string;
+  body: string;
+  author: { id: string; full_name: string; short_name: string };
+  mentions: { id: string; full_name: string }[];
+  created_at: number;
+  edited: boolean;
+  can_edit: boolean;
+  can_delete: boolean;
+};
+
+/** Nilai satu field di riwayat (ID sudah diganti nama). */
+export type HistoryValue = string | number | boolean | null;
+
+/** Satu entri riwayat perubahan deal (dari audit log). */
+export type ProjectHistoryEntry = {
+  id: string;
+  at: number;
+  source: "manual" | "ai";
+  actor: { id: string; short_name: string } | null;
+  kind:
+    | "created"
+    | "updated"
+    | "deleted"
+    | "stage_added"
+    | "stage_changed"
+    | "stage_removed"
+    | "division_joined"
+    | "division_left";
+  changes: { field: string; before: HistoryValue; after: HistoryValue }[];
+  /** Stage, divisi, atau keterangan singkat yang relevan dengan entri. */
+  detail: string | null;
+};

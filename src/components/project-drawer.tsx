@@ -10,7 +10,9 @@ import {
 } from "@/components/funnel-status-badge";
 import { PocResultBadge } from "@/components/poc-result-badge";
 import { BundleBadge, ProductBadge } from "@/components/product-badge";
+import { ProjectComments } from "@/components/project-comments";
 import { ProjectDivisions } from "@/components/project-divisions";
+import { ProjectHistory } from "@/components/project-history";
 import { QueryError } from "@/components/query-error";
 import { StageChip } from "@/components/stage-chip";
 import {
@@ -21,6 +23,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApiError } from "@/lib/api-error";
 import { projectDetailQueryOptions } from "@/lib/projects";
 
@@ -122,11 +125,27 @@ function ProjectDrawerBody({
         <SheetTitle>{project.customer.name}</SheetTitle>
         <SheetDescription>Owner {project.owner.full_name}</SheetDescription>
       </SheetHeader>
-      <div className="flex flex-col gap-6 px-4 pb-6">
-        <ProjectSummary project={project} />
-        <ProjectDivisions project={project} onLeft={onOpen} />
-        <ProjectTimeline project={project} />
-      </div>
+      <Tabs defaultValue="detail" className="gap-4 px-4 pb-6">
+        <TabsList className="w-full">
+          <TabsTrigger value="detail">Detail</TabsTrigger>
+          <TabsTrigger value="history">Riwayat</TabsTrigger>
+          <TabsTrigger value="comments">Komentar</TabsTrigger>
+        </TabsList>
+        <TabsContent value="detail" className="flex flex-col gap-6">
+          <ProjectSummary project={project} />
+          <ProjectDivisions project={project} onLeft={onOpen} />
+          <ProjectTimeline project={project} />
+        </TabsContent>
+        <TabsContent value="history">
+          <ProjectHistory
+            projectId={project.id}
+            currency={project.deal_currency}
+          />
+        </TabsContent>
+        <TabsContent value="comments">
+          <ProjectComments projectId={project.id} />
+        </TabsContent>
+      </Tabs>
     </>
   );
 }

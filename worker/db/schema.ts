@@ -892,3 +892,29 @@ export const savedViews = sqliteTable(
     ),
   ],
 );
+
+/**
+ * Komentar pada deal. Terlihat oleh siapa pun yang bisa melihat project-nya
+ * (termasuk divisi yang bergabung di deal bersama). `mentions_json` = ID
+ * personnel yang disebut lewat token `@{id}` di isi komentar.
+ */
+export const projectComments = sqliteTable(
+  "project_comments",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id),
+    authorPersonnelId: text("author_personnel_id")
+      .notNull()
+      .references(() => personnel.id),
+    body: text("body").notNull(),
+    mentionsJson: text("mentions_json").notNull().default("[]"),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+    deletedAt: integer("deleted_at"),
+  },
+  (table) => [
+    index("project_comments_project_idx").on(table.projectId, table.createdAt),
+  ],
+);

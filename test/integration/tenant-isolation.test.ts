@@ -526,6 +526,53 @@ describe("Anti bocor: stages.ts", () => {
   });
 });
 
+describe("Anti bocor: project-comments.ts dan project-history.ts", () => {
+  it("komentar dan riwayat project B dibalas 404 untuk actor A, tanpa mengubah data B", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+    const comment = await api("POST", `/projects/${b.projectId}/comments`, {
+      ...scoped(b.staff1, b.tenantId),
+      body: { body: "Milik B" },
+    });
+    expect(comment.status).toBe(201);
+    const commentId = (await readJson<{ id: string }>(comment)).id;
+    const before = await snapshotSide(b);
+
+    for (const actor of [a.manager, a.tenantAdmin, a.staff1, adminA]) {
+      const opts = scoped(actor, a.tenantId);
+      const base = `/projects/${b.projectId}`;
+      expect((await api("GET", `${base}/comments`, opts)).status).toBe(404);
+      expect((await api("GET", `${base}/history`, opts)).status).toBe(404);
+      const add = await api("POST", `${base}/comments`, {
+        ...opts,
+        body: { body: "Intip" },
+      });
+      expect(add.status).toBe(404);
+      const edit = await api("PATCH", `${base}/comments/${commentId}`, {
+        ...opts,
+        body: { body: "Ditimpa" },
+      });
+      expect(edit.status).toBe(404);
+      const del = await api("DELETE", `${base}/comments/${commentId}`, opts);
+      expect(del.status).toBe(404);
+
+      // Komentar B lewat URL project A juga 404.
+      const viaA = `/projects/${a.projectId}/comments/${commentId}`;
+      expect((await api("DELETE", viaA, opts)).status).toBe(404);
+    }
+
+    const stillThere = await api("GET", `/projects/${b.projectId}/comments`, {
+      ...scoped(b.staff1, b.tenantId),
+    });
+    expect(
+      (await readJson<{ items: { body: string }[] }>(stillThere)).items.map(
+        (item) => item.body,
+      ),
+    ).toEqual(["Milik B"]);
+    expect(await snapshotSide(b)).toEqual(before);
+  });
+});
+
 describe("Anti bocor: activities.ts", () => {
   it("daftar tanpa data B, termasuk filter tps milik B", async () => {
     const { a, b } = await buildTwoTenantFixture();
