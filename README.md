@@ -38,12 +38,12 @@ Catatan: login lokal membutuhkan `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` d
 
 Secret (nilainya tidak pernah ditulis di kode atau di chat):
 
-| Nama                   | Dipakai untuk                       |
-| ---------------------- | ----------------------------------- |
-| `BETTER_AUTH_SECRET`   | Penandatanganan session Better Auth |
-| `GOOGLE_CLIENT_ID`     | OAuth client Google                 |
-| `GOOGLE_CLIENT_SECRET` | OAuth client Google                 |
-| `OPENROUTER_API_KEY`   | Akses model AI lewat OpenRouter     |
+| Nama                   | Dipakai untuk                                                  |
+| ---------------------- | -------------------------------------------------------------- |
+| `BETTER_AUTH_SECRET`   | Penandatanganan session Better Auth                            |
+| `GOOGLE_CLIENT_ID`     | OAuth client Google                                            |
+| `GOOGLE_CLIENT_SECRET` | OAuth client Google                                            |
+| `OPENROUTER_API_KEY`   | Akses model AI lewat OpenRouter                                |
 | `AI_PROVIDER_SECRET`   | Enkripsi API key provider AI (menu API), min. 32 karakter acak |
 
 Produksi: `npx wrangler secret put <NAMA>` untuk setiap secret di atas. Lokal: isi di `.dev.vars`.
