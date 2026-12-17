@@ -32,6 +32,15 @@
       "migrations_dir": "migrations"
     }
   ],
+  // Lampiran deal (proposal, PO). Bucket privat: file hanya diunduh lewat
+  // endpoint API yang mengecek akses project. Buat dulu dengan
+  // `npx wrangler r2 bucket create tpsone-attachments`.
+  "r2_buckets": [
+    {
+      "binding": "ATTACHMENTS",
+      "bucket_name": "tpsone-attachments"
+    }
+  ],
   "vars": {
     "BETTER_AUTH_URL": "https://tpsone-dashboard.rroihans.id",
     "ALLOWED_DOMAIN": "berca.co.id"
@@ -57,6 +66,12 @@
           // masih nol, job deploy staging berhenti di langkah "Cek konfigurasi".
           "database_id": "00000000-0000-0000-0000-000000000000",
           "migrations_dir": "migrations"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "ATTACHMENTS",
+          "bucket_name": "tpsone-attachments-staging"
         }
       ],
       "vars": {

@@ -27,6 +27,10 @@ npx wrangler d1 create tpsone-db-staging --location apac
 # Bucket backup (privat; jangan diberi akses publik atau custom domain).
 npx wrangler r2 bucket create tpsone-backups
 
+# Bucket lampiran deal (privat; file hanya diunduh lewat API yang mengecek akses).
+npx wrangler r2 bucket create tpsone-attachments-staging
+npx wrangler r2 bucket create tpsone-attachments
+
 # Hapus backup yang lebih tua dari 90 hari.
 npx wrangler r2 bucket lifecycle add tpsone-backups expire-d1 d1/ --expire-days 90
 ```

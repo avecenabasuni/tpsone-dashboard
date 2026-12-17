@@ -2,7 +2,7 @@
 // komentar; mengubah hanya penulisnya, menghapus penulis atau admin. Setiap
 // akses dimulai dari project yang terlihat oleh actor (projectVisible), jadi
 // ID project/komentar dari client tidak membuka data tim lain.
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   MAX_MENTIONS,
   mentionIds,
@@ -14,7 +14,11 @@ import { schema } from "../db/client";
 import { AppError } from "../errors";
 import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
-import { projectVisible } from "./tenant-scope";
+import {
+  activeMembersOf,
+  hideAdminsFromNonAdmin,
+  projectVisible,
+} from "./tenant-scope";
 
 const { projectComments, projects, personnel } = schema;
 const AUDIT_ENTITY = "project_comment";
@@ -116,7 +120,16 @@ async function validMentions(ctx: ServiceCtx, body: string): Promise<string[]> {
   const rows = await ctx.db
     .select({ id: personnel.id })
     .from(personnel)
-    .where(and(inArray(personnel.id, ids), eq(personnel.active, true)));
+    .where(
+      and(
+        inArray(personnel.id, ids),
+        eq(personnel.active, true),
+        // Sama dengan daftar di picker: anggota aktif tim yang bisa diakses
+        // actor, tanpa admin tersembunyi.
+        sql`${personnel.id} IN ${activeMembersOf(ctx.tenants.access.map((t) => t.id))}`,
+        hideAdminsFromNonAdmin(ctx, personnel.id),
+      ),
+    );
   if (rows.length !== ids.length) {
     throw new AppError("validation", "Orang yang disebut tidak ditemukan.", {
       body: "Orang yang disebut tidak ditemukan atau sudah nonaktif.",

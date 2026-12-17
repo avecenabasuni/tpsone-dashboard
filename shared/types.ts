@@ -98,6 +98,8 @@ export type TenantDeletePreview = {
     evidence: number;
     personnel_products: number;
     audit_log: number;
+    project_comments: number;
+    project_attachments: number;
   };
   retention_note: string;
 };
@@ -851,4 +853,15 @@ export type ProjectHistoryEntry = {
   changes: { field: string; before: HistoryValue; after: HistoryValue }[];
   /** Stage, divisi, atau keterangan singkat yang relevan dengan entri. */
   detail: string | null;
+};
+
+/** Lampiran deal. */
+export type ProjectAttachmentView = {
+  id: string;
+  file_name: string;
+  content_type: string;
+  size: number;
+  uploader: { id: string; full_name: string };
+  created_at: number;
+  can_delete: boolean;
 };

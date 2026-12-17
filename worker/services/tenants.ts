@@ -4,7 +4,7 @@
 // Data_Per_Tenant, jadi tidak difilter pilihan Tenant actor.
 import { and, asc, count, eq, inArray, ne, type SQL, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import { alias } from "drizzle-orm/sqlite-core";
+import { alias, type SQLiteColumn } from "drizzle-orm/sqlite-core";
 import {
   TENANT_CONFIRM_NAME_MESSAGE,
   type TenantBody,
@@ -39,6 +39,8 @@ const {
   personnelProducts,
   personnelTenantSelections,
   products,
+  projectAttachments,
+  projectComments,
   projectProducts,
   projectStages,
   projects,
@@ -403,6 +405,14 @@ function ownProducts(db: Db, tenantId: string) {
     .where(ofTenant(products.tenantId, tenantId));
 }
 
+/** ID semua project Tenant itu (termasuk yang soft delete), untuk tabel anak tanpa tenant_id. */
+function projectIdsOf(db: Db, tenantId: string) {
+  return db
+    .select({ id: projects.id })
+    .from(projects)
+    .where(ofTenant(projects.tenantId, tenantId));
+}
+
 function firstValue(rows: { value: number }[]): number {
   return Number(rows[0]?.value ?? 0);
 }
@@ -427,6 +437,8 @@ export async function getDeletePreview(
     evidenceCount,
     assignmentCount,
     auditCount,
+    commentCount,
+    attachmentCount,
   ] = await db.batch([
     db
       .select({ id: tenants.id, name: tenants.name, status: tenants.status })
@@ -440,6 +452,14 @@ export async function getDeletePreview(
     countOf(db, evidence, id),
     countOf(db, personnelProducts, id),
     countOf(db, auditLog, id),
+    db
+      .select({ value: count() })
+      .from(projectComments)
+      .where(inArray(projectComments.projectId, projectIdsOf(db, id))),
+    db
+      .select({ value: count() })
+      .from(projectAttachments)
+      .where(inArray(projectAttachments.projectId, projectIdsOf(db, id))),
   ]);
   const [tenant] = tenantRows;
   if (!tenant) {
@@ -457,6 +477,8 @@ export async function getDeletePreview(
       evidence: firstValue(evidenceCount),
       personnel_products: firstValue(assignmentCount),
       audit_log: firstValue(auditCount),
+      project_comments: firstValue(commentCount),
+      project_attachments: firstValue(attachmentCount),
     },
     retention_note: TENANT_DELETE_RETENTION_NOTE,
   };
@@ -476,6 +498,8 @@ export async function deleteTenant(
   ctx: ServiceCtx,
   id: string,
   input: TenantDeleteBody,
+  /** Bucket lampiran: file lampiran project Tenant ini ikut dihapus. */
+  attachments?: R2Bucket,
 ): Promise<{ id: string }> {
   assertCanManageTenants(ctx.actor);
   const db = ctx.db;
@@ -533,6 +557,16 @@ export async function deleteTenant(
     ownProducts(db, id),
   );
 
+  // File lampiran di R2 dihapus setelah baris DB terhapus (lihat di bawah).
+  const attachmentKeys = (
+    await db
+      .select({ key: projectAttachments.storageKey })
+      .from(projectAttachments)
+      .where(inArray(projectAttachments.projectId, projectIdsOf(db, id)))
+  ).map((row) => row.key);
+  const ofTenantProjects = (column: SQLiteColumn) =>
+    and(inArray(column, projectIdsOf(db, id)), guard);
+
   const results = await db.batch([
     // 1. Audit tanpa Tenant, jumlah dihitung sebelum delete (Req 17.7).
     guardedAuditStatement(
@@ -549,6 +583,8 @@ export async function deleteTenant(
         "counts.project_stages": countSql(projectStages, id),
         "counts.project_products": countSql(projectProducts, id),
         "counts.projects": countSql(projects, id),
+        "counts.project_comments": sql`(SELECT count(*) FROM ${projectComments} WHERE ${inArray(projectComments.projectId, projectIdsOf(db, id))})`,
+        "counts.project_attachments": sql`(SELECT count(*) FROM ${projectAttachments} WHERE ${inArray(projectAttachments.projectId, projectIdsOf(db, id))})`,
         "counts.personnel_products": countSql(personnelProducts, id),
         "counts.certifications_product_cleared": sql`(SELECT count(*) FROM ${certifications} WHERE ${certificationsOfTenant})`,
         "counts.products": countSql(products, id),
@@ -564,6 +600,12 @@ export async function deleteTenant(
     deleteOwned(activities),
     deleteOwned(projectStages),
     deleteOwned(projectProducts),
+    db
+      .delete(projectComments)
+      .where(ofTenantProjects(projectComments.projectId)),
+    db
+      .delete(projectAttachments)
+      .where(ofTenantProjects(projectAttachments.projectId)),
     deleteOwned(projects),
     deleteOwned(personnelProducts),
     // 8. Sertifikasi tetap ada, produknya dikosongkan (Req 17.5).
@@ -604,5 +646,30 @@ export async function deleteTenant(
     }
     throw new AppError("conflict", DELETE_CHANGED);
   }
+  await deleteAttachmentObjects(attachments, attachmentKeys, id);
   return { id };
+}
+
+/** Hapus file lampiran setelah barisnya terhapus. Gagal hanya dicatat. */
+async function deleteAttachmentObjects(
+  bucket: R2Bucket | undefined,
+  keys: string[],
+  tenantId: string,
+): Promise<void> {
+  if (!bucket || keys.length === 0) return;
+  const R2_DELETE_MAX = 1000;
+  for (let i = 0; i < keys.length; i += R2_DELETE_MAX) {
+    try {
+      await bucket.delete(keys.slice(i, i + R2_DELETE_MAX));
+    } catch {
+      console.log(
+        JSON.stringify({
+          level: "warn",
+          event: "tenant_delete_attachment_objects_failed",
+          tenant_id: tenantId,
+          count: Math.min(R2_DELETE_MAX, keys.length - i),
+        }),
+      );
+    }
+  }
 }

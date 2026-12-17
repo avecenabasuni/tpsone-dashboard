@@ -3,6 +3,7 @@
 // Runtime types generated with workerd@1.20261102.1 2025-04-01 nodejs_compat
 interface __BaseEnv_Env {
 	DB: D1Database;
+	ATTACHMENTS: R2Bucket;
 	ALLOWED_DOMAIN: "berca.co.id";
 	BETTER_AUTH_SECRET: string;
 	BETTER_AUTH_URL: string;
@@ -16,6 +17,7 @@ declare namespace Cloudflare {
 	}
 	interface StagingEnv {
 		DB: D1Database;
+		ATTACHMENTS: R2Bucket;
 		ALLOWED_DOMAIN: "berca.co.id";
 		BETTER_AUTH_SECRET: string;
 		BETTER_AUTH_URL: string;

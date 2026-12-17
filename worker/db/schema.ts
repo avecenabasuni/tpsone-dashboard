@@ -918,3 +918,32 @@ export const projectComments = sqliteTable(
     index("project_comments_project_idx").on(table.projectId, table.createdAt),
   ],
 );
+
+/**
+ * Lampiran deal (proposal, PO, dll.). Isi file disimpan di R2 (`ATTACHMENTS`,
+ * privat) dengan key buatan server; nama asli hanya untuk tampilan dan unduhan.
+ */
+export const projectAttachments = sqliteTable(
+  "project_attachments",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id),
+    uploaderPersonnelId: text("uploader_personnel_id")
+      .notNull()
+      .references(() => personnel.id),
+    fileName: text("file_name").notNull(),
+    contentType: text("content_type").notNull(),
+    size: integer("size").notNull(),
+    storageKey: text("storage_key").notNull().unique(),
+    createdAt: integer("created_at").notNull(),
+    deletedAt: integer("deleted_at"),
+  },
+  (table) => [
+    index("project_attachments_project_idx").on(
+      table.projectId,
+      table.createdAt,
+    ),
+  ],
+);
