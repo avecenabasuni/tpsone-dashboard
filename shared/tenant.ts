@@ -6,6 +6,18 @@ export const FIRST_TENANT_ID = "tnt_tps1";
 /** Nama awal Tenant_Pertama. */
 export const FIRST_TENANT_NAME = "TPS 1";
 
+/**
+ * Divisi sebuah Tenant: TPS (Technical Presales) atau PS (Product Specialist).
+ * Dipakai untuk mengelompokkan tim di pemilih tim dan Management View.
+ */
+export const TENANT_DIVISIONS = ["tps", "ps"] as const;
+export type TenantDivision = (typeof TENANT_DIVISIONS)[number];
+
+export const TENANT_DIVISION_LABELS: Record<TenantDivision, string> = {
+  tps: "TPS",
+  ps: "PS",
+};
+
 /** Batas panjang nama Tenant (karakter). */
 export const TENANT_NAME_MIN = 1;
 export const TENANT_NAME_MAX = 60;

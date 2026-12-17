@@ -7,8 +7,8 @@ import type { BatchItem } from "drizzle-orm/batch";
 import { alias } from "drizzle-orm/sqlite-core";
 import {
   TENANT_CONFIRM_NAME_MESSAGE,
+  type TenantBody,
   type TenantDeleteBody,
-  type TenantNameBody,
 } from "../../shared/schemas/tenant";
 import { TENANT_DELETE_RETENTION_NOTE } from "../../shared/tenant";
 import type {
@@ -61,6 +61,7 @@ function toView(row: Tenant, activeMembers: number): TenantView {
   return {
     id: row.id,
     name: row.name,
+    division: row.division,
     status: row.status,
     archived_at: row.archivedAt,
     active_member_count: activeMembers,
@@ -103,17 +104,19 @@ export async function listTenants(ctx: ServiceCtx): Promise<TenantView[]> {
   return rows.map((row) => toView(row.tenant, Number(row.members)));
 }
 
-/** Buat Tenant aktif. Nama unik tanpa membedakan huruf besar/kecil (409). */
+/** Buat Tenant aktif. Nama unik tanpa membedakan huruf besar/kecil (409). Divisi default TPS. */
 export async function createTenant(
   ctx: ServiceCtx,
-  input: TenantNameBody,
+  input: TenantBody,
 ): Promise<TenantView> {
   assertCanManageTenants(ctx.actor);
   const id = `tnt_${crypto.randomUUID()}`;
+  const division = input.division ?? "tps";
   await writeTenant(ctx.db, [
     ctx.db.insert(tenants).values({
       id,
       name: input.name,
+      division,
       status: "active",
       archivedAt: null,
       createdBy: ctx.actor.personnelId,
@@ -121,32 +124,43 @@ export async function createTenant(
       updatedAt: ctx.now,
     }),
     auditStatement(ctx, id, "tenant", id, "create", {
-      after: { name: input.name, status: "active" },
+      after: { name: input.name, division, status: "active" },
     }),
   ]);
   return loadView(ctx.db, id);
 }
 
-/** Ganti nama Tenant. Audit mencatat nama lama dan baru. Nama sama persis: tanpa tulisan. */
+/**
+ * Ganti nama dan/atau divisi Tenant. Audit hanya mencatat field yang berubah.
+ * Tidak ada yang berubah: tanpa tulisan.
+ */
 export async function renameTenant(
   ctx: ServiceCtx,
   id: string,
-  input: TenantNameBody,
+  input: TenantBody,
 ): Promise<TenantView> {
   assertCanManageTenants(ctx.actor);
   const current = await loadView(ctx.db, id);
-  if (current.name === input.name) {
+  const division = input.division ?? current.division;
+  const before: Record<string, string> = {};
+  const after: Record<string, string> = {};
+  if (current.name !== input.name) {
+    before.name = current.name;
+    after.name = input.name;
+  }
+  if (current.division !== division) {
+    before.division = current.division;
+    after.division = division;
+  }
+  if (Object.keys(after).length === 0) {
     return current;
   }
   await writeTenant(ctx.db, [
     ctx.db
       .update(tenants)
-      .set({ name: input.name, updatedAt: ctx.now })
+      .set({ name: input.name, division, updatedAt: ctx.now })
       .where(eq(tenants.id, id)),
-    auditStatement(ctx, id, "tenant", id, "update", {
-      before: { name: current.name },
-      after: { name: input.name },
-    }),
+    auditStatement(ctx, id, "tenant", id, "update", { before, after }),
   ]);
   return loadView(ctx.db, id);
 }

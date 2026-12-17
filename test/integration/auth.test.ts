@@ -136,6 +136,7 @@ describe("GET /api/me dengan session sah", () => {
           {
             id: FIRST_TENANT_ID,
             name: FIRST_TENANT_NAME,
+            division: "tps",
             role: c.role,
             manage_records: c.records,
             manage_products: c.records,

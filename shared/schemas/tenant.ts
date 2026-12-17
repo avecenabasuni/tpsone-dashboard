@@ -2,6 +2,7 @@
 // (form). Agnostik runtime: tanpa DOM dan tanpa API Workers.
 import { z } from "zod";
 import {
+  TENANT_DIVISIONS,
   TENANT_HEADER_MAX_IDS,
   TENANT_HEADER_MIN_IDS,
   TENANT_ID_MAX_LENGTH,
@@ -59,9 +60,20 @@ export const tenantNameSchema = z
     error: `Nama tim maksimal ${TENANT_NAME_MAX} karakter.`,
   });
 
-/** Body `POST /api/tenants` dan `PATCH /api/tenants/:id`. */
-export const tenantNameBodySchema = z.object({ name: tenantNameSchema });
-export type TenantNameBody = z.infer<typeof tenantNameBodySchema>;
+/** Divisi Tenant: `tps` atau `ps`. */
+export const tenantDivisionSchema = z.enum(TENANT_DIVISIONS, {
+  error: "Divisi harus TPS atau PS.",
+});
+
+/**
+ * Body `POST /api/tenants` dan `PATCH /api/tenants/:id`. `division` kosong saat
+ * membuat berarti TPS; saat mengubah berarti divisi tidak diganti.
+ */
+export const tenantBodySchema = z.object({
+  name: tenantNameSchema,
+  division: tenantDivisionSchema.optional(),
+});
+export type TenantBody = z.infer<typeof tenantBodySchema>;
 
 /** Pesan jika `confirm_name` tidak sama persis dengan nama Tenant (Req 17.3). */
 export const TENANT_CONFIRM_NAME_MESSAGE = "Nama tim tidak sama.";

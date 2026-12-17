@@ -14,6 +14,7 @@ import type {
 } from "./schemas/project";
 import type { SuggestionStatus } from "./schemas/suggestion";
 import type { StageKey } from "./stages";
+import type { TenantDivision } from "./tenant";
 
 export type { Role };
 
@@ -46,6 +47,7 @@ export type TenantRef = { id: string; name: string };
 
 /** Satu Tenant di halaman pengelolaan Tenant (Admin_Global, Req 1.5). */
 export type TenantView = TenantRef & {
+  division: TenantDivision;
   status: "active" | "archived";
   /** Epoch ms, `null` jika Tenant aktif. */
   archived_at: number | null;
@@ -117,6 +119,11 @@ export type TenantScope = {
   selected: string[];
   /** Keanggotaan aktif actor di Tenant aktif (tanpa Tenant diarsip). */
   memberships: { tenantId: string; isTenantAdmin: boolean }[];
+  /**
+   * Divisi tiap Tenant di `access`. Opsional supaya konteks buatan (tes,
+   * skrip) tidak wajib mengisinya; ID yang tidak ada dianggap TPS.
+   */
+  divisions?: Record<string, TenantDivision>;
 };
 
 /** Flag izin untuk UI, dihitung server dari `worker/policy.ts`. */
@@ -138,6 +145,8 @@ export type Permissions = {
 
 /** Satu Tenant di Tenant_Akses beserta peran dan flag izin actor di Tenant itu. */
 export type TenantAccessView = TenantRef & {
+  /** Divisi Tenant (TPS atau PS), untuk pengelompokan di pemilih tim dan laporan. */
+  division: TenantDivision;
   /** Peran actor di Tenant itu. Admin_Global yang bukan Anggota: `none`. */
   role: TenantRole;
   /** `canManageTenantRecords`: kelola master data Tenant itu. */

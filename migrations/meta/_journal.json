@@ -155,6 +155,13 @@
       "when": 1797438367361,
       "tag": "0021_shared_deals",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1797448174515,
+      "tag": "0022_tenant_division",
+      "breakpoints": true
     }
   ]
 }

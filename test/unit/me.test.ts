@@ -87,6 +87,7 @@ describe("buildMe", () => {
         {
           id: "tnt_tps1",
           name: "TPS 1",
+          division: "tps",
           role: "member",
           manage_records: false,
           manage_products: false,

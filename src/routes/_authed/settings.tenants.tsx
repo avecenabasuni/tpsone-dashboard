@@ -2,7 +2,12 @@
 // kembali (dengan pratinjau), dan hapus permanen dengan verifikasi berlapis.
 // Server tetap menegakkan izin dan semua aturan.
 import { zodResolver } from "@hookform/resolvers/zod";
-import { tenantNameBodySchema } from "@shared/schemas/tenant";
+import { type TenantBody, tenantBodySchema } from "@shared/schemas/tenant";
+import {
+  TENANT_DIVISION_LABELS,
+  TENANT_DIVISIONS,
+  type TenantDivision,
+} from "@shared/tenant";
 import type { TenantDeletePreview, TenantView } from "@shared/types";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
@@ -14,7 +19,7 @@ import {
 } from "@tanstack/react-router";
 import { MoreHorizontal, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
@@ -22,6 +27,7 @@ import { FormDialog } from "@/components/form-dialog";
 import { applyServerError, FormField } from "@/components/form-field";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
+import { SegmentedControl } from "@/components/segmented-control";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -153,6 +159,7 @@ function TenantList() {
             <TableHeader>
               <TableRow>
                 <TableHead>Nama</TableHead>
+                <TableHead>Divisi</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Anggota aktif</TableHead>
                 <TableHead className="w-12" />
@@ -169,6 +176,9 @@ function TenantList() {
                     >
                       {tenant.name}
                     </Link>
+                  </TableCell>
+                  <TableCell>
+                    {TENANT_DIVISION_LABELS[tenant.division]}
                   </TableCell>
                   <TableCell>
                     {tenant.status === "active" ? (
@@ -210,7 +220,7 @@ function TenantList() {
                         <DropdownMenuItem
                           onSelect={() => setNameDialog({ open: true, tenant })}
                         >
-                          Ganti nama
+                          Ubah nama atau divisi
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         {tenant.status === "active" ? (
@@ -294,18 +304,20 @@ function TenantNameDialog({
 }) {
   const refresh = useRefreshTenants();
   const form = useForm({
-    resolver: zodResolver(tenantNameBodySchema),
-    defaultValues: { name: "" },
+    resolver: zodResolver(tenantBodySchema),
+    defaultValues: { name: "", division: "tps" as TenantDivision },
   });
-  const { register, handleSubmit, reset, setError } = form;
+  const { control, register, handleSubmit, reset, setError } = form;
   const errors = form.formState.errors;
 
   useEffect(() => {
-    if (open) reset({ name: tenant?.name ?? "" });
+    if (open) {
+      reset({ name: tenant?.name ?? "", division: tenant?.division ?? "tps" });
+    }
   }, [open, tenant, reset]);
 
   const mutation = useMutation({
-    mutationFn: (values: { name: string }) =>
+    mutationFn: (values: TenantBody) =>
       tenant
         ? unwrap(
             api.api.tenants[":id"].$patch({
@@ -316,7 +328,7 @@ function TenantNameDialog({
         : unwrap(api.api.tenants.$post({ json: values })),
     onSuccess: async (saved) => {
       toast.success(
-        tenant ? `Nama tim diganti ke ${saved.name}.` : `${saved.name} dibuat.`,
+        tenant ? `${saved.name} disimpan.` : `${saved.name} dibuat.`,
       );
       onOpenChange(false);
       await refresh();
@@ -332,9 +344,10 @@ function TenantNameDialog({
       pending={mutation.isPending}
     >
       <DialogHeader>
-        <DialogTitle>{tenant ? "Ganti nama tim" : "Buat tim"}</DialogTitle>
+        <DialogTitle>{tenant ? "Ubah tim" : "Buat tim"}</DialogTitle>
         <DialogDescription>
-          Nama tim unik tanpa membedakan huruf besar dan kecil.
+          Nama tim unik tanpa membedakan huruf besar dan kecil. Divisi dipakai
+          untuk mengelompokkan tim di pemilih tim dan Management View.
         </DialogDescription>
       </DialogHeader>
       <form
@@ -348,6 +361,28 @@ function TenantNameDialog({
             placeholder="Contoh: TPS 2"
             autoFocus
             {...register("name")}
+          />
+        </FormField>
+        <FormField
+          id="tenant-division"
+          label="Divisi"
+          error={errors.division?.message}
+        >
+          <Controller
+            control={control}
+            name="division"
+            render={({ field }) => (
+              <SegmentedControl
+                value={field.value ?? "tps"}
+                onChange={field.onChange}
+                label="Divisi tim"
+                size="default"
+                options={TENANT_DIVISIONS.map((division) => ({
+                  value: division,
+                  label: TENANT_DIVISION_LABELS[division],
+                }))}
+              />
+            )}
           />
         </FormField>
       </form>
