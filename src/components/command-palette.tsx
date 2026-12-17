@@ -91,7 +91,12 @@ export function CommandPalette({
               {item.label}
             </CommandItem>
           ))}
-          <CommandItem onSelect={() => go("/profile")}>
+          <CommandItem
+            onSelect={() => {
+              onOpenChange(false);
+              void navigate({ to: "/settings", search: { tab: "profile" } });
+            }}
+          >
             <User />
             Profil Saya
           </CommandItem>

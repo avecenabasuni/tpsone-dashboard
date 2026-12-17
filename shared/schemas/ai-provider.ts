@@ -68,12 +68,27 @@ export const aiProviderUpdateSchema = z
   });
 export type AiProviderUpdateInput = z.infer<typeof aiProviderUpdateSchema>;
 
-/** Body `PUT /api/ai-providers/active`. `null` = kembali ke OpenRouter bawaan. */
-export const aiProviderActiveSchema = z.object({
-  provider_id: z
-    .string({ error: "Provider tidak valid." })
-    .min(1)
-    .max(64)
-    .nullable(),
+/** Maksimal provider dalam urutan failover. */
+export const MAX_PROVIDER_CHAIN = 10;
+
+/**
+ * Body `PUT /api/ai-providers/chain`: urutan failover. `order` = provider
+ * aktif dari prioritas tertinggi; provider di luar daftar nonaktif.
+ * `builtin_fallback` = OpenRouter bawaan dipakai sebagai cadangan terakhir.
+ */
+export const aiProviderChainSchema = z.object({
+  order: z
+    .array(z.string({ error: "Provider tidak valid." }).min(1).max(64), {
+      error: "Urutan provider harus berupa daftar.",
+    })
+    .max(MAX_PROVIDER_CHAIN, {
+      error: `Maksimal ${MAX_PROVIDER_CHAIN} provider aktif.`,
+    })
+    .refine((ids) => new Set(ids).size === ids.length, {
+      error: "Provider tidak boleh muncul dua kali.",
+    }),
+  builtin_fallback: z.boolean({
+    error: "builtin_fallback harus true atau false.",
+  }),
 });
-export type AiProviderActiveInput = z.infer<typeof aiProviderActiveSchema>;
+export type AiProviderChainInput = z.infer<typeof aiProviderChainSchema>;

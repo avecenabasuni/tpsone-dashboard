@@ -393,14 +393,20 @@ export type AiProviderView = {
   api_key_hint: string;
   model: string;
   updated_at: number;
+  /** Urutan failover (1 = utama), atau null bila nonaktif. */
+  priority: number | null;
 };
 
-/** Respons `GET /api/ai-providers`. `active_id` null = OpenRouter bawaan. */
+/** Respons `GET /api/ai-providers`. */
 export type AiProvidersResponse = {
-  active_id: string | null;
+  /** Provider: yang aktif sesuai urutan failover dulu, lalu yang nonaktif. */
   providers: AiProviderView[];
-  /** Provider bawaan server (OpenRouter) dan model yang dipilih di Settings. */
-  builtin: { configured: boolean; model: string | null };
+  /**
+   * Provider bawaan server (OpenRouter) dan model yang dipilih. `fallback` =
+   * dipakai sebagai cadangan terakhir (selalu dipakai bila tidak ada provider
+   * aktif).
+   */
+  builtin: { configured: boolean; model: string | null; fallback: boolean };
 };
 
 /** Hasil tes koneksi provider: daftar model (maks. 100) bila berhasil. */
