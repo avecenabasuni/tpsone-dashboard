@@ -729,3 +729,107 @@ export const suggestions = sqliteTable(
 );
 
 export type Suggestion = typeof suggestions.$inferSelect;
+
+/**
+ * Import pintar dari Google (Calendar/Gmail) milik user sendiri. Satu batch =
+ * satu kali pindai; kandidat menunggu konfirmasi user sebelum disimpan ke
+ * Funnel, Aktivitas, atau Sertifikasi lewat service biasa.
+ */
+export const importBatches = sqliteTable(
+  "import_batches",
+  {
+    id: text("id").primaryKey(),
+    personnelId: text("personnel_id")
+      .notNull()
+      .references(() => personnel.id),
+    fromDate: text("from_date").notNull(),
+    toDate: text("to_date").notNull(),
+    /** "calendar", "gmail", atau "calendar,gmail". */
+    sources: text("sources").notNull(),
+    itemCount: integer("item_count").notNull().default(0),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [index("import_batches_personnel_idx").on(table.personnelId)],
+);
+
+export const IMPORT_SOURCE_KINDS = ["calendar", "gmail"] as const;
+export const IMPORT_TARGETS = [
+  "activity",
+  "project",
+  "certification",
+  "ignore",
+] as const;
+export const IMPORT_CANDIDATE_STATUSES = [
+  "pending",
+  "imported",
+  "skipped",
+  "failed",
+] as const;
+
+export const importCandidates = sqliteTable(
+  "import_candidates",
+  {
+    id: text("id").primaryKey(),
+    batchId: text("batch_id")
+      .notNull()
+      .references(() => importBatches.id),
+    personnelId: text("personnel_id")
+      .notNull()
+      .references(() => personnel.id),
+    sourceKind: text("source_kind", { enum: IMPORT_SOURCE_KINDS }).notNull(),
+    /** ID event Calendar atau pesan Gmail. */
+    sourceId: text("source_id").notNull(),
+    sourceTitle: text("source_title").notNull(),
+    /** Tanggal sumber `YYYY-MM-DD` (Asia/Jakarta). */
+    sourceDate: text("source_date").notNull(),
+    sourceFrom: text("source_from"),
+    sourceLink: text("source_link"),
+    target: text("target", { enum: IMPORT_TARGETS }).notNull(),
+    /** Keyakinan AI 0-100. */
+    confidence: integer("confidence").notNull().default(0),
+    /** Isian usulan (bentuk tergantung `target`), divalidasi saat disimpan. */
+    fieldsJson: text("fields_json").notNull(),
+    /** Korelasi ke data yang sudah ada (project/customer), boleh kosong. */
+    matchKind: text("match_kind", { enum: ["project", "customer"] }),
+    matchId: text("match_id"),
+    matchLabel: text("match_label"),
+    status: text("status", { enum: IMPORT_CANDIDATE_STATUSES })
+      .notNull()
+      .default("pending"),
+    resultId: text("result_id"),
+    error: text("error"),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    // Satu sumber hanya sekali per user: pindai ulang tidak menggandakan.
+    uniqueIndex("import_candidates_source_uq").on(
+      table.personnelId,
+      table.sourceKind,
+      table.sourceId,
+    ),
+    index("import_candidates_batch_idx").on(table.batchId),
+  ],
+);
+
+/** "Jangan sarankan lagi": pengirim email atau judul agenda yang diabaikan. */
+export const importIgnores = sqliteTable(
+  "import_ignores",
+  {
+    id: text("id").primaryKey(),
+    personnelId: text("personnel_id")
+      .notNull()
+      .references(() => personnel.id),
+    kind: text("kind", { enum: ["sender", "title"] }).notNull(),
+    /** Nilai ter-normalisasi (huruf kecil). */
+    value: text("value").notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("import_ignores_uq").on(
+      table.personnelId,
+      table.kind,
+      table.value,
+    ),
+  ],
+);
