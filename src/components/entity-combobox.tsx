@@ -134,7 +134,8 @@ export function EntityCombobox({
             aria-expanded={open}
             aria-invalid={invalid || undefined}
             disabled={disabled}
-            className="min-w-0 flex-1 justify-between font-normal"
+            // Border seperti Input, supaya terlihat juga di permukaan putih (dialog).
+            className="min-w-0 flex-1 justify-between border-input font-normal hover:border-input"
           >
             <span className={cn("truncate", !value && "text-muted-foreground")}>
               {value ? value.label : placeholder}

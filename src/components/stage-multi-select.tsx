@@ -58,7 +58,7 @@ export function StageMultiSelect({
           role="combobox"
           aria-expanded={open}
           aria-invalid={invalid || undefined}
-          className="h-auto min-h-9 w-full justify-between gap-2 py-1.5 font-normal"
+          className="h-auto min-h-9 w-full justify-between gap-2 border-input py-1.5 font-normal hover:border-input"
         >
           <span className="flex flex-wrap items-center gap-1">
             {chosen.length === 0 ? (

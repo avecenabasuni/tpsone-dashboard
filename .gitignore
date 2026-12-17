@@ -15,3 +15,6 @@ dist
 # logs and misc
 *.log
 .DS_Store
+
+# Build preview UI (preview/README.md)
+dist-preview
