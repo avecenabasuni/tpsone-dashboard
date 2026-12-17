@@ -18,6 +18,8 @@
     "db:migrate:remote": "wrangler d1 migrations apply tpsone-db --remote"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.123",
+    "@ai-sdk/openai-compatible": "^3.0.107",
     "@ai-sdk/react": "^4.0.167",
     "@fontsource-variable/urbanist": "^5.3.1",
     "@hono/zod-validator": "^0.9.1",
