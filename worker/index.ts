@@ -26,6 +26,7 @@ import { reportRoutes } from "./routes/reports";
 import { salesPeopleRoutes } from "./routes/sales-people";
 import { settingsRoutes } from "./routes/settings";
 import { suggestionRoutes } from "./routes/suggestions";
+import { targetRoutes } from "./routes/targets";
 import { tenantRoutes } from "./routes/tenants";
 
 const app = new Hono<AppEnv>().basePath("/api");
@@ -95,6 +96,7 @@ const routes = app
   .route("/activity-types", activityTypeRoutes)
   .route("/certifications", certificationRoutes)
   .route("/reports", reportRoutes)
+  .route("/targets", targetRoutes)
   .route("/settings", settingsRoutes)
   .route("/ai-providers", aiProviderRoutes)
   .route("/tenants", tenantRoutes)

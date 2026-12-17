@@ -88,7 +88,11 @@ export const queryKeys = {
     },
     summary: (month: string, tps: string | null) =>
       [selectionKey(), "reports", "summary", { month, tps }] as const,
+    insights: (year: number, quarter: number) =>
+      [selectionKey(), "reports", "insights", { year, quarter }] as const,
   },
+  /** Target produk berlaku untuk seluruh perusahaan, tidak tergantung tim. */
+  targets: (year: number) => ["targets", year] as const,
   certifications: {
     get all() {
       return [selectionKey(), "certifications"] as const;

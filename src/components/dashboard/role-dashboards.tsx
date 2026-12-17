@@ -23,6 +23,7 @@ import { DivisionPerformance } from "./division-performance";
 import { InsightCard } from "./insight-card";
 import { MemberHealthList } from "./member-health";
 import { ScoreBar } from "./score-bar";
+import { TargetsInsights } from "./targets-insights";
 import { TaskList } from "./task-list";
 import { TopDeals } from "./top-deals";
 import { TrendChart } from "./trend-chart";
@@ -162,6 +163,7 @@ export function StaffDashboard({ report, firstName, preview }: DashboardProps) {
         right={<InsightCard insight={primaryInsight("staff", report)} />}
         score={<ScoreBar value={kpi.win_rate} label="Win Rate saya" />}
       />
+      <TargetsInsights month={report.month} view="staff" />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <TaskList tasks={buildTasks(report.attention)} />
         <FunnelCard report={report} title="Funnel saya" />
@@ -226,6 +228,7 @@ export function SpvDashboard({ report, firstName, preview }: DashboardProps) {
         }
         score={<ScoreBar value={kpi.win_rate} label="Win Rate tim" />}
       />
+      <TargetsInsights month={report.month} view="spv" />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <MemberHealthList members={members} />
         <TaskList
@@ -322,6 +325,7 @@ export function ManagerDashboard({
         }
         score={<ScoreBar value={kpi.win_rate} label="Win Rate departemen" />}
       />
+      <TargetsInsights month={report.month} view="manager" />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <MemberHealthList
           members={buildMemberHealth(report)}
@@ -388,6 +392,7 @@ export function ExecutiveDashboard({ report, firstName }: DashboardProps) {
         }
         score={<ScoreBar value={kpi.win_rate} label="Win Rate gabungan" />}
       />
+      <TargetsInsights month={report.month} view="executive" />
       {report.by_division ? (
         <DivisionPerformance rows={report.by_division} month={report.month} />
       ) : null}

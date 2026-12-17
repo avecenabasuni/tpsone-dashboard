@@ -872,3 +872,19 @@
     animation-timeline: scroll(self inline);
   }
 }
+
+/* Gauge dan donut insight dashboard: segmen muncul berurutan. */
+@keyframes segment-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .gauge-segment {
+    animation: segment-in 420ms var(--ease-enterprise) var(--segment-delay, 0ms)
+      backwards;
+  }
+  .donut-segment {
+    animation: segment-in 700ms var(--ease-enterprise) 120ms backwards;
+  }
+}

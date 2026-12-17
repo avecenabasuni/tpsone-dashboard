@@ -152,6 +152,38 @@ export const salesDivisions = sqliteTable("sales_divisions", {
   active: integer("active", { mode: "boolean" }).notNull().default(true),
 });
 
+/**
+ * Target penjualan per produk/principal untuk seluruh perusahaan, per tahun
+ * dan mata uang, dipecah per kuartal. Produk dicocokkan lewat nama
+ * ter-normalisasi (`product_key` = lower(trim(name))) karena katalog produk ada
+ * per tim: "Fortinet" di semua tim masuk ke target yang sama.
+ */
+export const productTargets = sqliteTable(
+  "product_targets",
+  {
+    id: text("id").primaryKey(),
+    productKey: text("product_key").notNull(),
+    productName: text("product_name").notNull(),
+    year: integer("year").notNull(),
+    currency: text("currency", { enum: DEAL_CURRENCIES }).notNull(),
+    q1: integer("q1").notNull().default(0),
+    q2: integer("q2").notNull().default(0),
+    q3: integer("q3").notNull().default(0),
+    q4: integer("q4").notNull().default(0),
+    updatedAt: integer("updated_at").notNull(),
+    updatedBy: text("updated_by").references(() => personnel.id),
+  },
+  (table) => [
+    uniqueIndex("product_targets_key_year_currency_uq").on(
+      table.productKey,
+      table.year,
+      table.currency,
+    ),
+    index("product_targets_year_idx").on(table.year),
+  ],
+);
+export type ProductTarget = typeof productTargets.$inferSelect;
+
 /** Produk yang dipegang TPS. Daftarnya dikelola lewat dashboard, tanpa seed. */
 export const products = sqliteTable(
   "products",

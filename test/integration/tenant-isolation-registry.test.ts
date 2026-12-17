@@ -12,6 +12,7 @@ import * as activities from "../../worker/services/activities";
 import * as aiProviders from "../../worker/services/ai-providers";
 import * as certifications from "../../worker/services/certifications";
 import * as customers from "../../worker/services/customers";
+import * as insights from "../../worker/services/insights";
 import * as personnel from "../../worker/services/personnel";
 import * as products from "../../worker/services/products";
 import * as projectImport from "../../worker/services/project-import";
@@ -23,6 +24,7 @@ import * as salesPeople from "../../worker/services/sales-people";
 import * as stageRules from "../../worker/services/stage-rules";
 import * as stages from "../../worker/services/stages";
 import * as suggestions from "../../worker/services/suggestions";
+import * as targets from "../../worker/services/targets";
 import * as team from "../../worker/services/team";
 import * as tenantMembers from "../../worker/services/tenant-members";
 import * as tenantSelectionStore from "../../worker/services/tenant-selection-store";
@@ -341,6 +343,36 @@ const REGISTRY: Record<
       listImplementedSuggestions: {
         except:
           "Daftar saran yang sudah diterapkan untuk changelog, global untuk semua user dan tanpa Data_Per_Tenant.",
+      },
+    },
+  },
+  "services/targets.ts": {
+    module: targets,
+    entries: {
+      productKeyOf: { except: "Fungsi murni normalisasi nama, tanpa DB." },
+      listTargets: {
+        except:
+          "Data global perusahaan (target per produk), bukan data per Tenant; semua user login boleh baca. Dicakup targets.test.ts.",
+      },
+      upsertTarget: {
+        except:
+          "Data global admin (target per produk), bukan data per Tenant; akses dibatasi admin di service. Dicakup targets.test.ts.",
+      },
+      deleteTarget: {
+        except:
+          "Data global admin (target per produk), bukan data per Tenant; akses dibatasi admin di service. Dicakup targets.test.ts.",
+      },
+    },
+  },
+  "services/insights.ts": {
+    module: insights,
+    entries: {
+      quarterIn: {
+        except: "Fungsi murni pemetaan tanggal ke kuartal, tanpa DB.",
+      },
+      getInsights: {
+        except:
+          "Membaca project lewat projectVisible (Pilihan_Tenant + jangkauan); kasus 'Pilihan_Tenant tanpa tim B' dan deal bersama di insights.test.ts.",
       },
     },
   },

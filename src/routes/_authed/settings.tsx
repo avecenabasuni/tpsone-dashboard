@@ -12,6 +12,7 @@ import { DivisionMaster } from "@/components/division-master";
 import { GoogleConnectionCard } from "@/components/google-connection-card";
 import { PageHeader } from "@/components/page-header";
 import { ProductMaster } from "@/components/product-master";
+import { TargetSettings } from "@/components/target-settings";
 import { ThresholdSettings } from "@/components/threshold-settings";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -22,6 +23,7 @@ const TABS = [
   "customers",
   "sales",
   "thresholds",
+  "targets",
   "ai",
   "google",
 ] as const;
@@ -33,6 +35,7 @@ const TAB_LABELS: Record<SettingsTab, string> = {
   customers: "Customer",
   sales: "Sales",
   thresholds: "Ambang",
+  targets: "Target",
   ai: "AI",
   google: "Google Workspace",
 };
@@ -77,6 +80,7 @@ function SettingsPage() {
         return permissions.manageProducts;
       case "divisions":
         return permissions.manageDivisions;
+      case "targets":
       case "thresholds":
       case "ai":
         return permissions.manageSettings;
@@ -146,6 +150,11 @@ function SettingsPage() {
           {available.includes("thresholds") ? (
             <TabsContent value="thresholds" className="pt-2">
               <ThresholdSettings />
+            </TabsContent>
+          ) : null}
+          {available.includes("targets") ? (
+            <TabsContent value="targets" className="pt-2">
+              <TargetSettings />
             </TabsContent>
           ) : null}
           {available.includes("ai") ? (
