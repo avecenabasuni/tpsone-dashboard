@@ -19,12 +19,14 @@ import { addDays, type IsoDate, todayJakarta } from "../../shared/dates";
 import { EXPIRY_WARN_DAYS } from "../../shared/expiry";
 import type { DealCurrency } from "../../shared/schemas/project";
 import { STAGE_KEYS, STAGES, type StageKey } from "../../shared/stages";
+import { TENANT_DIVISIONS, type TenantDivision } from "../../shared/tenant";
 import type {
   ReportAttentionCert,
   ReportAttentionProject,
   ReportBreakdownRow,
   ReportCertCounts,
   ReportCertRow,
+  ReportDivisionRow,
   ReportKpi,
   ReportPersonnel,
   ReportSummary,
@@ -118,6 +120,8 @@ export type ReportOptions = {
   scopeTps: string | null;
   /** Tenant di Pilihan_Tenant laporan ini (sudah dipersempit untuk Dashboard Saya). */
   tenants: TenantRef[];
+  /** Divisi tiap Tenant (id → divisi). Tenant tanpa entri dianggap TPS. */
+  divisions?: Readonly<Record<string, TenantDivision>>;
 };
 
 type OwnerMeasure = {
@@ -556,10 +560,55 @@ export function aggregateReport(
 
   // Tren berakhir di bulan terpilih, atau bulan berjalan untuk "Semua".
   const trendEnd = period.start === null ? today.slice(0, 7) : month;
-  const trend = trendMonths(trendEnd, TREND_MONTHS).map((label) => ({
+  const trendLabels = trendMonths(trendEnd, TREND_MONTHS);
+  const trend = trendLabels.map((label) => ({
     month: label,
     kpi: measure(parsePeriod(label)).kpi,
   }));
+
+  // Performa per divisi hanya saat Tenant terpilih mencakup > 1 divisi.
+  const divisionOf = (tenantId: string): TenantDivision =>
+    options.divisions?.[tenantId] ?? "tps";
+  const divisionsPresent = TENANT_DIVISIONS.filter((division) =>
+    tenantList.some((tenant) => divisionOf(tenant.id) === division),
+  );
+  const tenantOfProject = new Map(
+    scopeProjects.map((project) => [project.id, project.tenantId]),
+  );
+  const byDivision: ReportDivisionRow[] | null =
+    divisionsPresent.length > 1
+      ? divisionsPresent.map((division) => {
+          const inDivision = (tenantId: string | undefined) =>
+            tenantId !== undefined && divisionOf(tenantId) === division;
+          const projects = scopeProjects.filter((project) =>
+            inDivision(project.tenantId),
+          );
+          const members = new Set(
+            rows.activeMembers
+              .filter(
+                (member) =>
+                  inDivision(member.tenantId) &&
+                  (scopeTps === null || member.personnelId === scopeTps),
+              )
+              .map((member) => member.personnelId),
+          );
+          return {
+            division,
+            tenants: tenantList
+              .filter((tenant) => inDivision(tenant.id))
+              .map((tenant) => ({ id: tenant.id, name: tenant.name })),
+            members: members.size,
+            stale: stale.filter((item) =>
+              inDivision(tenantOfProject.get(item.id)),
+            ).length,
+            kpi: measure(period, projects).kpi,
+            trend: trendLabels.map((label) => ({
+              month: label,
+              kpi: measure(parsePeriod(label), projects).kpi,
+            })),
+          };
+        })
+      : null;
 
   return {
     month: period.label,
@@ -573,6 +622,7 @@ export function aggregateReport(
       count: current.totals.stages[stage.key],
     })),
     by_tenant: byTenant,
+    by_division: byDivision,
     breakdown: { rows: breakdownRows, total: breakdownTotal },
     productivity: {
       weeks: weekRanges,

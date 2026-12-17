@@ -7,15 +7,16 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Design system "Enterprise Rounded": kanvas abu hangat, permukaan lembut
- * tanpa border keras, kontrol berbentuk pill, dan satu permukaan gradien teal
- * (`.surface-hero`) per halaman untuk insight utama.
+ * Design system "Enterprise Rounded": kanvas abu terang, permukaan lembut
+ * tanpa border keras, kontrol pill (aktif = hitam), satu aksen oranye untuk
+ * aksi utama, dan pendar spektrum (oranye, kuning, biru, hijau) hanya di
+ * permukaan utama (`.surface-hero`, deck dashboard).
  */
 :root {
   --radius: 1.5rem;
-  --background: #e9e9e7;
+  --background: #ededeb;
   --foreground: #111111;
-  --card: #f4f4f2;
+  --card: #f7f7f5;
   --card-foreground: #111111;
   --popover: #ffffff;
   --popover-foreground: #111111;
@@ -23,8 +24,8 @@
   --primary-foreground: #ffffff;
   --secondary: #ffffff;
   --secondary-foreground: #111111;
-  --muted: #e3e3e0;
-  --muted-foreground: #5f5f5c;
+  --muted: #e4e4e1;
+  --muted-foreground: #5c5c59;
   --accent: #ffffff;
   --accent-foreground: #111111;
   --destructive: #d92d20;
@@ -36,26 +37,48 @@
   --positive: #13795b;
   --negative: #c2410c;
   --warning: #a15c00;
-  /* Teks putih kecil di atas gradien ≥ 4.5:1 di setiap titik. */
-  --hero-from: #3d6b63;
-  --hero-via: #17706a;
-  --hero-to: #0f5f73;
-  --hero-foreground: #ffffff;
   /*
-   * "Deck": panel gelap di puncak dashboard (gaya hybrid). Tinta teal, bukan
-   * hitam netral, supaya menyatu dengan aksen teal. Teks muted >= 7:1.
+   * Aksen oranye untuk aksi utama (tombol default). Teks putih di atas
+   * --brand >= 4.5:1; --brand-bright lebih terang dan hanya untuk dekorasi
+   * (pendar, penanda), tidak pernah di belakang teks.
    */
-  --deck: #0b1716;
-  --deck-raised: #13221f;
-  --deck-line: rgb(255 255 255 / 0.09);
-  --deck-foreground: #eef4f2;
-  --deck-muted: #93a8a3;
-  --deck-glow: #17706a;
-  --deck-glow-2: #1d4f8f;
-  --deck-accent: #5fd3b6;
+  --brand: #cf4a0a;
+  --brand-hover: #b23f08;
+  --brand-foreground: #ffffff;
+  --brand-bright: #ff6a1f;
+  /* Spektrum pendar: dekorasi, bukan pembawa arti data. */
+  --spectrum-1: #ff5a1f;
+  --spectrum-2: #ffb000;
+  --spectrum-3: #3d6bff;
+  --spectrum-4: #19c37d;
+  --glow-opacity: 0.42;
+  /*
+   * Permukaan utama (.surface-hero, login, kartu Perlu perhatian): kaca
+   * terang dengan pendar. --hero-ink = teks di atas pill aktif berwarna
+   * --hero-foreground.
+   */
+  --hero-surface: #f9f9f7;
+  --hero-foreground: #111111;
+  --hero-ink: #ffffff;
+  --hero-glow-1: rgb(255 106 31 / 0.16);
+  --hero-glow-2: rgb(61 107 255 / 0.12);
+  /*
+   * "Deck": panel utama di puncak dashboard. Light = kaca terang dengan
+   * pendar hangat di sudut; dark = hitam dengan pendar spektrum.
+   */
+  --deck: #f9f9f7;
+  --deck-raised: #ffffff;
+  --deck-edge: rgb(255 255 255 / 0.9);
+  --deck-line: rgb(0 0 0 / 0.08);
+  --deck-tint: rgb(255 255 255 / 0.72);
+  --deck-foreground: #111111;
+  --deck-muted: #5c5c59;
+  --deck-glow: rgb(255 106 31 / 0.16);
+  --deck-glow-2: rgb(61 107 255 / 0.12);
+  --deck-accent: #13795b;
   /* Seri grafik di deck, lolos validasi CVD di permukaan deck. */
-  --deck-series-1: #2db08a;
-  --deck-series-2: #3987e5;
+  --deck-series-1: #1baf7a;
+  --deck-series-2: #2a78d6;
   --chart-1: #2a78d6;
   --chart-2: #1baf7a;
   --chart-3: #6250d6;
@@ -68,7 +91,7 @@
   --viz-won: #008300;
   --viz-lost: #e34948;
   --viz-seq: #2a78d6;
-  --sidebar: #e9e9e7;
+  --sidebar: #ededeb;
   --sidebar-foreground: #111111;
   --sidebar-primary: #111111;
   --sidebar-primary-foreground: #ffffff;
@@ -76,7 +99,7 @@
   --sidebar-accent-foreground: #111111;
   --sidebar-border: rgb(0 0 0 / 0.08);
   --sidebar-ring: #111111;
-  --topbar: rgb(233 233 231 / 0.92);
+  --topbar: rgb(237 237 235 / 0.92);
   --shadow-soft: 0 8px 24px rgb(0 0 0 / 0.06);
   --shadow-popover: 0 12px 32px rgb(0 0 0 / 0.12);
 }
@@ -104,18 +127,31 @@
   --positive: #3cc48f;
   --negative: #f08a5d;
   --warning: #f0b43c;
-  --hero-from: #2f5a54;
-  --hero-via: #145a55;
-  --hero-to: #0d4b5c;
+  /* Teks gelap di atas oranye terang >= 4.5:1. */
+  --brand: #ff6a1f;
+  --brand-hover: #ff8a4c;
+  --brand-foreground: #111111;
+  --brand-bright: #ff7a33;
+  --spectrum-1: #ff5a1f;
+  --spectrum-2: #ffb000;
+  --spectrum-3: #3d6bff;
+  --spectrum-4: #19c37d;
+  --glow-opacity: 0.55;
+  --hero-surface: #161617;
   --hero-foreground: #ffffff;
-  --deck: #0e1c1b;
-  --deck-raised: #162725;
+  --hero-ink: #111111;
+  --hero-glow-1: rgb(255 106 31 / 0.22);
+  --hero-glow-2: rgb(61 107 255 / 0.2);
+  --deck: #111113;
+  --deck-raised: #1a1a1d;
+  --deck-edge: rgb(255 255 255 / 0.06);
   --deck-line: rgb(255 255 255 / 0.1);
-  --deck-foreground: #eef4f2;
-  --deck-muted: #93a8a3;
-  --deck-glow: #17706a;
-  --deck-glow-2: #1d4f8f;
-  --deck-accent: #5fd3b6;
+  --deck-tint: rgb(255 255 255 / 0.04);
+  --deck-foreground: #f2f2f2;
+  --deck-muted: #a3a3a3;
+  --deck-glow: rgb(255 106 31 / 0.24);
+  --deck-glow-2: rgb(61 107 255 / 0.22);
+  --deck-accent: #3cc48f;
   /* Seri grafik di deck, lolos validasi CVD di permukaan deck. */
   --deck-series-1: #2db08a;
   --deck-series-2: #3987e5;
@@ -175,10 +211,16 @@
   --color-positive: var(--positive);
   --color-negative: var(--negative);
   --color-warning: var(--warning);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-bright: var(--brand-bright);
   --color-hero-foreground: var(--hero-foreground);
+  --color-hero-ink: var(--hero-ink);
   --color-deck: var(--deck);
   --color-deck-raised: var(--deck-raised);
   --color-deck-line: var(--deck-line);
+  --color-deck-tint: var(--deck-tint);
   --color-deck-foreground: var(--deck-foreground);
   --color-deck-muted: var(--deck-muted);
   --color-deck-accent: var(--deck-accent);
@@ -219,15 +261,68 @@
   }
 }
 
-/* Permukaan gradien teal untuk satu insight utama per halaman. */
+/*
+ * Permukaan utama satu per halaman: kaca terang (dark: hitam) dengan dua
+ * pendar lembut di sudut atas.
+ */
 .surface-hero {
-  background: linear-gradient(
-    135deg,
-    var(--hero-from) 0%,
-    var(--hero-via) 48%,
-    var(--hero-to) 100%
-  );
+  background-color: var(--hero-surface);
+  background-image:
+    radial-gradient(55% 70% at 0% 0%, var(--hero-glow-1), transparent 70%),
+    radial-gradient(50% 60% at 100% 0%, var(--hero-glow-2), transparent 70%);
+  box-shadow:
+    inset 0 0 0 1px var(--deck-edge),
+    var(--shadow-soft);
   color: var(--hero-foreground);
+}
+
+/* Gradien spektrum (pita skor, tepi deck, legenda). */
+.spectrum {
+  background-image: linear-gradient(
+    90deg,
+    var(--spectrum-1) 0%,
+    var(--spectrum-2) 34%,
+    var(--spectrum-3) 68%,
+    var(--spectrum-4) 100%
+  );
+}
+
+/*
+ * Pendar spektrum di bawah sebuah permukaan (gaya kartu skor): salinan
+ * spektrum yang diburamkan dan memendar ke kanvas. Dekorasi saja.
+ */
+.glow-frame {
+  position: relative;
+  isolation: isolate;
+}
+.glow-frame::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-inline: 7%;
+  bottom: -10px;
+  height: 64px;
+  border-radius: 999px;
+  background-image: linear-gradient(
+    90deg,
+    var(--spectrum-1) 0%,
+    var(--spectrum-2) 34%,
+    var(--spectrum-3) 68%,
+    var(--spectrum-4) 100%
+  );
+  filter: blur(36px);
+  opacity: var(--glow-opacity);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .glow-frame::before {
+    animation: enter-fade 1200ms var(--ease-enterprise) 200ms backwards;
+  }
+}
+@media print {
+  .glow-frame::before {
+    display: none;
+  }
 }
 
 /*
@@ -369,7 +464,7 @@
   position: absolute;
   inset: 0;
   border-radius: 9999px;
-  background: var(--hero-via);
+  background: var(--brand);
 }
 @media (prefers-reduced-motion: no-preference) {
   .route-progress::before {
@@ -392,17 +487,17 @@
  * memilih "kurangi gerakan".
  */
 .login-wave-fill-1 {
-  fill: color-mix(in oklch, var(--hero-foreground) 6%, transparent);
+  fill: color-mix(in oklch, var(--spectrum-3) 12%, transparent);
 }
 .login-wave-fill-2 {
-  fill: color-mix(in oklch, var(--hero-foreground) 8%, transparent);
+  fill: color-mix(in oklch, var(--spectrum-1) 12%, transparent);
 }
 .login-wave-fill-3 {
-  fill: color-mix(in oklch, var(--hero-foreground) 11%, transparent);
+  fill: color-mix(in oklch, var(--spectrum-4) 12%, transparent);
 }
 .login-wave-line {
   fill: none;
-  stroke: color-mix(in oklch, var(--hero-foreground) 22%, transparent);
+  stroke: color-mix(in oklch, var(--hero-foreground) 18%, transparent);
   stroke-width: 1.5;
   vector-effect: non-scaling-stroke;
 }
@@ -419,33 +514,19 @@
 }
 
 /*
- * Deck dashboard (components/dashboard/deck.tsx): dua cahaya lembut di sudut
- * atas, tidak bergerak. Satu-satunya gerak di deck adalah angka dan penanda
- * skor saat data masuk.
+ * Deck dashboard (components/dashboard/deck.tsx): dua pendar lembut di sudut
+ * atas, tidak bergerak, dan pita spektrum di tepi bawah. Gerak di deck hanya
+ * angka, pita yang tumbuh, dan penanda skor saat data masuk.
  */
 .deck-surface {
   background-color: var(--deck);
   background-image:
-    radial-gradient(
-      60% 80% at 12% -10%,
-      color-mix(in oklch, var(--deck-glow) 55%, transparent),
-      transparent 70%
-    ),
-    radial-gradient(
-      50% 70% at 100% 0%,
-      color-mix(in oklch, var(--deck-glow-2) 40%, transparent),
-      transparent 70%
-    );
+    radial-gradient(60% 80% at 8% -20%, var(--deck-glow), transparent 70%),
+    radial-gradient(50% 70% at 100% 0%, var(--deck-glow-2), transparent 70%);
+  box-shadow:
+    inset 0 0 0 1px var(--deck-edge),
+    var(--shadow-soft);
   color: var(--deck-foreground);
-}
-/* Garis skor: biru ke teal ke mint, penanda menunjukkan posisi nilai. */
-.deck-scorebar {
-  background: linear-gradient(
-    90deg,
-    var(--chart-1) 0%,
-    var(--deck-glow) 55%,
-    var(--deck-accent) 100%
-  );
 }
 @media (prefers-reduced-motion: no-preference) {
   .deck-marker {
@@ -454,18 +535,19 @@
 }
 
 /* Badge "Baru" di menu Changelog sidebar (app-sidebar.tsx). */
+/* Oranye dalam: teks putih kecil >= 4.5:1 di setiap titik gradien. */
 .changelog-new-badge {
   background-image: linear-gradient(
     110deg,
-    var(--hero-from) 0%,
-    var(--hero-via) 50%,
-    var(--hero-to) 100%
+    #cf4a0a 0%,
+    #b23f08 50%,
+    #cf4a0a 100%
   );
   background-size: 200% 100%;
   animation: changelog-new-shift 6s var(--ease-enterprise) infinite;
 }
 .changelog-new-dot {
-  background: var(--hero-via);
+  background: var(--brand-bright);
   box-shadow: 0 0 0 2px var(--sidebar);
 }
 @keyframes changelog-new-shift {

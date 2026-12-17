@@ -2,6 +2,7 @@
 // di breakdown (Req 10.3), Dashboard Saya dengan irisan kosong (MT-11, 10.6),
 // setting global sama di semua Tenant (11.1), dan batas AI global (11.3).
 import { env } from "cloudflare:workers";
+import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { TENANT_HEADER } from "../../shared/tenant";
 import type { ReportSummary, TenantRef } from "../../shared/types";
@@ -132,6 +133,43 @@ describe("laporan lintas Tenant (Req 10.2, 10.3, 10.4)", () => {
     expect(onlyAlfa.kpi.win_rate).toBe(1);
     expect(onlyBravo.kpi.win_rate).toBe(0);
     expect(both.kpi.win_rate).toBeCloseTo(1 / 3, 10);
+  });
+
+  it("by_division hanya saat Tenant terpilih lintas divisi; KPI divisi = laporan Tenant-nya", async () => {
+    const admin = await createTestActor({ role: "manager", isAdmin: true });
+    const { alfa, bravo } = await twoSides();
+    await insertClosedProject(alfa, "close_won");
+    await insertClosedProject(bravo, "close_lost");
+
+    // Keduanya TPS (default): tidak ada perbandingan divisi.
+    const sameDivision = await report(
+      admin,
+      [alfa.tenantId, bravo.tenantId],
+      "month=ALL",
+    );
+    expect(sameDivision.by_division).toBeNull();
+
+    await getDb(env)
+      .update(schema.tenants)
+      .set({ division: "ps" })
+      .where(eq(schema.tenants.id, bravo.tenantId));
+    const both = await report(
+      admin,
+      [alfa.tenantId, bravo.tenantId],
+      "month=ALL",
+    );
+    const onlyAlfa = await report(admin, [alfa.tenantId], "month=ALL");
+    const onlyBravo = await report(admin, [bravo.tenantId], "month=ALL");
+
+    expect(both.by_division?.map((row) => row.division)).toEqual(["tps", "ps"]);
+    const [tps, ps] = both.by_division ?? [];
+    expect(tps?.tenants).toEqual([await tenantRef(alfa)]);
+    expect(ps?.tenants).toEqual([await tenantRef(bravo)]);
+    expect(tps?.kpi).toEqual(onlyAlfa.kpi);
+    expect(ps?.kpi).toEqual(onlyBravo.kpi);
+    expect(tps?.trend).toEqual(onlyAlfa.trend);
+    expect(ps?.trend).toEqual(onlyBravo.trend);
+    expect(onlyAlfa.by_division).toBeNull();
   });
 
   it("baris breakdown per pasangan (Tenant, personnel) dengan kolom tenant, termasuk staff yang pindah tim", async () => {

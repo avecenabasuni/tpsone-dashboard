@@ -159,9 +159,10 @@ function LoginPage() {
 
       <div aria-hidden="true" className="hidden p-3 lg:block">
         <div className="surface-hero relative isolate flex h-full flex-col overflow-hidden rounded-[28px] p-12 xl:p-14">
+          <div className="spectrum pointer-events-none absolute inset-x-[10%] bottom-[-40px] h-24 rounded-full opacity-[var(--glow-opacity)] blur-[48px]" />
           <div className="relative z-10 flex max-w-xl flex-col gap-8 xl:gap-10">
             <div className="flex flex-col gap-4">
-              <span className="w-fit rounded-full bg-white/12 px-3 py-1 font-medium text-xs tracking-wide">
+              <span className="w-fit rounded-full bg-hero-foreground/8 px-3 py-1 font-medium text-xs tracking-wide">
                 {APP_NAME} · Berca
               </span>
               <p className="font-medium text-[34px] leading-[1.08] tracking-tight xl:text-[44px]">
@@ -172,14 +173,16 @@ function LoginPage() {
               {FEATURES.map(({ icon: Icon, title, description }) => (
                 <li
                   key={title}
-                  className="flex items-start gap-4 border-white/15 border-t py-3 last:border-b xl:py-4"
+                  className="flex items-start gap-4 border-hero-foreground/12 border-t py-3 last:border-b xl:py-4"
                 >
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/12">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-hero-foreground/8">
                     <Icon className="size-4" />
                   </span>
                   <span className="flex flex-col gap-0.5">
                     <span className="font-medium">{title}</span>
-                    <span className="text-sm text-white/75">{description}</span>
+                    <span className="text-hero-foreground/70 text-sm">
+                      {description}
+                    </span>
                   </span>
                 </li>
               ))}

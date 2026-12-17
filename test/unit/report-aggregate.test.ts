@@ -241,3 +241,74 @@ describe("trend", () => {
     expect(report.trend.at(-1)?.kpi).toEqual(report.kpi);
   });
 });
+
+describe("by_division", () => {
+  const tenants: TenantRef[] = [
+    { id: "tnt_tps1", name: "TPS 1" },
+    { id: "tnt_tps2", name: "TPS 2" },
+    { id: "tnt_ps1", name: "PS 1" },
+  ];
+  const divisions = {
+    tnt_tps1: "tps",
+    tnt_tps2: "tps",
+    tnt_ps1: "ps",
+  } as const;
+
+  it("KPI per divisi = jumlah by_tenant divisinya, Win Rate dihitung ulang, tren berakhir di kpi", () => {
+    fc.assert(
+      fc.property(
+        fc.array(projectArb, { maxLength: 14 }),
+        fc.constantFrom(...MONTHS),
+        (specs, month) => {
+          const rows = buildRows(tenants, specs);
+          const report = aggregateReport(rows, month, {
+            ...options(tenants),
+            divisions,
+          });
+          const byDivision = report.by_division;
+          expect(byDivision?.map((row) => row.division)).toEqual(["tps", "ps"]);
+          for (const row of byDivision ?? []) {
+            const ids = new Set(row.tenants.map((t) => t.id));
+            const parts = (report.by_tenant ?? []).filter((t) =>
+              ids.has(t.tenant.id),
+            );
+            for (const key of COUNT_KEYS) {
+              expect(row.kpi[key]).toBe(
+                parts.reduce((sum, part) => sum + part.kpi[key], 0),
+              );
+            }
+            const decided = row.kpi.close_won + row.kpi.close_lost;
+            expect(row.kpi.win_rate).toBe(
+              decided === 0 ? null : row.kpi.close_won / decided,
+            );
+            expect(row.trend.map((p) => p.month)).toEqual(
+              report.trend.map((p) => p.month),
+            );
+            if (month !== "ALL") expect(row.trend.at(-1)?.kpi).toEqual(row.kpi);
+            expect(row.members).toBe(PEOPLE.length);
+          }
+          const staleSum = (byDivision ?? []).reduce(
+            (sum, row) => sum + row.stale,
+            0,
+          );
+          expect(staleSum).toBe(report.attention.stale.length);
+        },
+      ),
+      { numRuns: 60 },
+    );
+  });
+
+  it("null bila semua Tenant terpilih satu divisi atau divisi tidak diberikan", () => {
+    const rows = buildRows(tenants, []);
+    const tpsOnly = tenants.slice(0, 2);
+    expect(
+      aggregateReport(buildRows(tpsOnly, []), "ALL", {
+        ...options(tpsOnly),
+        divisions,
+      }).by_division,
+    ).toBeNull();
+    expect(
+      aggregateReport(rows, "ALL", options(tenants)).by_division,
+    ).toBeNull();
+  });
+});
