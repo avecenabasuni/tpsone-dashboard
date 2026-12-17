@@ -1,0 +1,99 @@
+name: Isolated preview validation
+on:
+  push:
+    branches: [feat/preview-interactive-mocks]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check preview types
+        run: npx tsc --noEmit --target ES2022 --module ESNext --moduleResolution Bundler --lib ES2023,DOM,DOM.Iterable --strict --skipLibCheck preview/mock-api.ts
+      - name: Build preview without source rewriting
+        run: npx vite build --config preview/vite.config.ts
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install chromium
+      - name: Preview API and browser validation
+        run: |
+          npx vite preview --config preview/vite.config.ts --host 127.0.0.1 > /tmp/preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
+          node --input-type=module <<'JS'
+          import { chromium } from 'playwright';
+          import assert from 'node:assert/strict';
+          const browser = await chromium.launch({headless:true});
+          const page = await browser.newPage({viewport:{width:1440,height:900}});
+          const errors = [];
+          page.on('pageerror',e=>errors.push(e.message));
+          await page.goto('http://127.0.0.1:4173/dashboard');
+          await page.getByText('Dashboard eksekutif',{exact:true}).waitFor();
+          const result = await page.evaluate(async()=>{
+            async function req(path,method='GET',body,team) {
+              const res=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json',...(team?{'X-Tenant-Ids':team}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+              if(!res.ok)throw Error(path+' '+res.status+' '+await res.text());
+              return res.json();
+            }
+            const checks=[];
+            const eq=(a,b,label)=>{if(a!==b)throw Error(label+': '+a+' != '+b);checks.push(label)};
+            const me=await req('me');
+            eq(me.tenants.access.length,6,'six teams');
+            const team=me.tenants.access[0].id;
+            const owner=(await req('personnel','GET',undefined,team))[0].id;
+            const product=(await req('products','GET',undefined,team))[0].id;
+            const sales=(await req('sales-people'))[0];
+            const customer=(await req('customers','POST',{name:'Preview test customer'})).item;
+            const project=await req('projects','POST',{tenant_id:team,owner_id:owner,customer_id:customer.id,product_ids:[product],sales_person_id:sales.id,deal_value:100000000,stage_keys:['presentation'],link:'new'});
+            eq(project.customer.id,customer.id,'create project');
+            const edited=await req('projects/'+project.id,'PATCH',{deal_value:200000000,funnel_status:'won'});
+            eq(edited.funnel_status,'won','edit project status');
+            eq(edited.deal_value,200000000,'edit project value');
+            await req('projects/'+project.id,'DELETE');
+            eq((await req('projects?q=Preview%20test%20customer')).total,0,'delete project');
+            const type=(await req('activity-types'))[0].id;
+            const activity=await req('activities','POST',{tenant_id:team,personnel_id:owner,type_id:type,date:new Date().toISOString().slice(0,10),summary:'Preview test activity'});
+            eq((await req('activities/'+activity.id,'PATCH',{summary:'Changed'})).summary,'Changed','edit activity');
+            await req('activities/'+activity.id,'DELETE');
+            const cert=await req('certifications','POST',{personnel_id:owner,issuer:'Demo',name:'Test certification',kind:'certification',status:'planned',date:new Date().toISOString().slice(0,10)});
+            eq((await req('certifications/'+cert.id,'PATCH',{status:'pass'})).status,'pass','edit certification');
+            await req('certifications/'+cert.id,'DELETE');
+            const t=await req('tenants','POST',{name:'Demo QA team',division:'ps'});
+            eq((await req('tenants/'+t.id+'/archive','POST')).status,'archived','archive team');
+            eq((await req('tenants/'+t.id+'/reactivate','POST')).status,'active','reactivate team');
+            await req('tenants/'+t.id,'DELETE',{confirm_name:t.name});
+            eq((await req('tenants')).length,6,'delete team');
+            const s=await req('suggestions','POST',{title:'QA suggestion',body:'Synthetic content'});
+            eq((await req('suggestions/'+s.id,'PATCH',{status:'in_review'})).status,'in_review','edit suggestion');
+            eq((await req('settings','PATCH',{stale_days:20})).stale_days,20,'threshold settings');
+            eq((await req('settings/ai-models')).length,1,'mock AI models');
+            const scope=await req('me/tenant-selection','PUT',{tenant_ids:[team]});
+            eq(scope.selected.length,1,'select team');
+            const report=await req('reports/summary?month=ALL','GET',undefined,team);
+            if(!report.kpi.projects_handled)throw Error('Report empty');
+            checks.push('team report');
+            return checks;
+          });
+          console.log('API CHECKS:',result.join('; '));
+          for(const [path,heading] of [
+            ['/dashboard','Dashboard eksekutif'], ['/dashboard?as=manager','Dashboard departemen'], ['/dashboard?as=spv','Dashboard tim'], ['/dashboard?as=staff','Dashboard kerja'],
+            ['/funnel','Funnel'], ['/activities','Aktivitas'], ['/certifications','Training'], ['/team','Tim'], ['/settings','Settings'], ['/settings/tenants','Tim'], ['/suggestions','Saran']
+          ]){
+            await page.goto('http://127.0.0.1:4173'+path);
+            await page.waitForFunction(()=>document.body.innerText.includes('UI PREVIEW'),{},{timeout:15000});
+            await page.waitForTimeout(1200);
+            const body=await page.locator('body').innerText();
+            console.log('PAGE',path,body.slice(0,600).replaceAll('\n',' | '));
+            if(path.startsWith('/dashboard')) {
+              await page.waitForFunction(()=>!document.body.innerText.includes('Memuat dashboard…'),{},{timeout:20000});
+              assert((await page.locator('body').innerText()).includes(heading));
+            }
+            assert(!/startsWith is not a function|Cannot read properties of undefined|Something went wrong/i.test(await page.locator('body').innerText()),path+' runtime error');
+          }
+          assert.deepEqual(errors,[]);
+          await browser.close();
+          JS
