@@ -38,6 +38,7 @@ const me: MeResponse = {
     manageSuggestions: true,
     manageTenants: true,
     manageActivityTypes: true,
+    manageAiProviders: true,
   },
   tenants: {
     access: [

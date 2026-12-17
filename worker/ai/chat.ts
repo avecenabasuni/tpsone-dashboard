@@ -16,6 +16,10 @@ import type { ChatRequest } from "../../shared/schemas/chat";
 import type { SettingsView } from "../../shared/types";
 import { AppError } from "../errors";
 import {
+  type ActiveAiProvider,
+  loadActiveProvider,
+} from "../services/ai-providers";
+import {
   applyApprovalDecisions,
   countUserMessagesToday,
   ensureThread,
@@ -29,6 +33,7 @@ import { loadTeam } from "../services/team";
 import { TurnBudget } from "./budget";
 import { createChatModel } from "./openrouter";
 import { buildSystemPrompt } from "./prompt";
+import { createProviderModel } from "./providers";
 import { createDbTools } from "./tools/db";
 import { createGoogleTools } from "./tools/google";
 import { createWriteTools } from "./tools/write";
@@ -41,14 +46,20 @@ export const UPSTREAM_ERROR_TEXT =
 
 /** Dependensi yang bisa diganti test (model tiruan). */
 export type ChatDeps = {
+  /** Model OpenRouter bawaan (tanpa provider aktif di menu API). */
   createModel: (
     env: Env,
     modelId: string,
     settings: Pick<SettingsView, "ai_zdr_only">,
   ) => LanguageModel;
+  /** Model dari provider aktif di menu API. */
+  createProviderModel?: (provider: ActiveAiProvider) => LanguageModel;
 };
 
-const defaultDeps: ChatDeps = { createModel: createChatModel };
+const defaultDeps: ChatDeps = {
+  createModel: createChatModel,
+  createProviderModel,
+};
 
 export type ChatInput = {
   /** Konteks service milik actor. `source` akan diubah menjadi "ai" untuk tool. */
@@ -76,13 +87,20 @@ export async function handleChat(input: ChatInput): Promise<Response> {
   const deps = input.deps ?? defaultDeps;
 
   const settings = await loadSettings(ctx.db);
-  if (!settings.ai_model) {
+  // Provider aktif di menu API menggantikan OpenRouter bawaan.
+  const provider = await loadActiveProvider(ctx.db, env.AI_PROVIDER_SECRET);
+  if (!provider && !settings.ai_model) {
     throw new AppError(
       "conflict",
-      "Model AI belum dipilih. Admin perlu memilihnya di Settings > AI.",
+      "Model AI belum dipilih. Admin perlu memilihnya di Settings > AI atau mengaktifkan provider di menu API.",
     );
   }
-  const modelId = settings.ai_model;
+  const modelId = provider
+    ? `${provider.kind}:${provider.model}`
+    : (settings.ai_model ?? "");
+  const model = provider
+    ? (deps.createProviderModel ?? createProviderModel)(provider)
+    : deps.createModel(env, settings.ai_model ?? "", settings);
 
   // Keputusan approval bukan pesan user: tidak dihitung ke batas harian dan
   // tidak membuat pesan baru. Keputusan disimpan dulu (K12-4).
@@ -127,7 +145,7 @@ export async function handleChat(input: ChatInput): Promise<Response> {
   };
 
   const result = streamText({
-    model: deps.createModel(env, modelId, settings),
+    model,
     system: buildSystemPrompt({
       actor: ctx.actor,
       today: todayJakarta(ctx.now),

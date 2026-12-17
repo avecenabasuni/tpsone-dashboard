@@ -10,6 +10,8 @@ import { selectionKey } from "./tenant-selection";
  */
 export const queryKeys = {
   health: ["health"] as const,
+  /** Global (bukan Data_Per_Tenant): provider AI di menu API. */
+  aiProviders: ["ai-providers"] as const,
   me: ["me"] as const,
   personnel: {
     get all() {

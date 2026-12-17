@@ -22,4 +22,10 @@ interface Env {
   GOOGLE_CLIENT_SECRET: string;
   /** API key OpenRouter (dipakai task AI). */
   OPENROUTER_API_KEY: string;
+  /**
+   * Kunci enkripsi API key provider AI yang disimpan admin di menu API
+   * (AES-GCM, minimal 32 karakter acak). Mengganti nilainya membuat API key
+   * yang tersimpan tidak bisa dibaca lagi dan harus diisi ulang.
+   */
+  AI_PROVIDER_SECRET: string;
 }

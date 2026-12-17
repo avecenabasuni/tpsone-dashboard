@@ -7,3 +7,5 @@ BETTER_AUTH_URL=
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 OPENROUTER_API_KEY=
+# Kunci enkripsi API key provider AI (menu API). Minimal 32 karakter acak.
+AI_PROVIDER_SECRET=

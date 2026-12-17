@@ -31,6 +31,7 @@ export default defineConfig({
             GOOGLE_CLIENT_ID: "test-google-client-id",
             GOOGLE_CLIENT_SECRET: "test-google-client-secret",
             OPENROUTER_API_KEY: "test-openrouter-api-key",
+            AI_PROVIDER_SECRET: "test-only-ai-provider-secret-0123456789abcdef",
             // Jumlah iterasi property test yang butuh D1 (`test/helpers/fc-runs.ts`).
             // Runtime Workers tidak punya `process.env`, jadi nilainya dibaca di
             // Node lalu diteruskan sebagai binding. Kosong berarti default 20.

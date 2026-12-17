@@ -12,6 +12,7 @@ import {
 } from "./middleware/tenant";
 import { activityRoutes } from "./routes/activities";
 import { activityTypeRoutes } from "./routes/activity-types";
+import { aiProviderRoutes } from "./routes/ai-providers";
 import { certificationRoutes } from "./routes/certifications";
 import { chatRoutes } from "./routes/chat";
 import { customerRoutes } from "./routes/customers";
@@ -95,6 +96,7 @@ const routes = app
   .route("/certifications", certificationRoutes)
   .route("/reports", reportRoutes)
   .route("/settings", settingsRoutes)
+  .route("/ai-providers", aiProviderRoutes)
   .route("/tenants", tenantRoutes)
   .route("/google", googleRoutes)
   .route("/chat", chatRoutes)

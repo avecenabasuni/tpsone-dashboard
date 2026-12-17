@@ -44,6 +44,7 @@ Secret (nilainya tidak pernah ditulis di kode atau di chat):
 | `GOOGLE_CLIENT_ID`     | OAuth client Google                 |
 | `GOOGLE_CLIENT_SECRET` | OAuth client Google                 |
 | `OPENROUTER_API_KEY`   | Akses model AI lewat OpenRouter     |
+| `AI_PROVIDER_SECRET`   | Enkripsi API key provider AI (menu API), min. 32 karakter acak |
 
 Produksi: `npx wrangler secret put <NAMA>` untuk setiap secret di atas. Lokal: isi di `.dev.vars`.
 
@@ -72,6 +73,7 @@ Aplikasi tidak meminta scope tulis ke Gmail atau Calendar. Jika admin Workspace 
 1. Buat API key dan simpan sebagai secret `OPENROUTER_API_KEY`.
 2. Pasang credit limit di dashboard OpenRouter untuk membatasi biaya.
 3. Admin memilih model AI di Settings > AI. Model belum dipilih berarti chat AI tidak berjalan dan pesan di panel chat mengarahkan ke Settings. Admin juga bisa mengatur batas harian dan opsi ZDR di halaman yang sama.
+4. Opsional: admin bisa memakai provider lain di menu **API** (khusus admin): endpoint OpenAI-compatible (OpenAI, OpenRouter, DeepSeek, dll.) atau Anthropic, dengan API key milik organisasi. Key disimpan terenkripsi memakai secret `AI_PROVIDER_SECRET` dan tidak pernah ditampilkan lagi. Provider yang dipilih berlaku untuk semua pengguna; tanpa provider aktif, Asisten AI memakai OpenRouter bawaan.
 
 ## Perintah
 
