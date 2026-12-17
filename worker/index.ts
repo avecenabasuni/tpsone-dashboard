@@ -25,6 +25,7 @@ import { productRoutes } from "./routes/products";
 import { projectRoutes } from "./routes/projects";
 import { reportRoutes } from "./routes/reports";
 import { salesPeopleRoutes } from "./routes/sales-people";
+import { savedViewRoutes } from "./routes/saved-views";
 import { settingsRoutes } from "./routes/settings";
 import { suggestionRoutes } from "./routes/suggestions";
 import { targetRoutes } from "./routes/targets";
@@ -97,6 +98,7 @@ const routes = app
   .route("/activity-types", activityTypeRoutes)
   .route("/certifications", certificationRoutes)
   .route("/reports", reportRoutes)
+  .route("/saved-views", savedViewRoutes)
   .route("/targets", targetRoutes)
   .route("/settings", settingsRoutes)
   .route("/ai-providers", aiProviderRoutes)

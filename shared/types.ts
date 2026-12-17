@@ -806,3 +806,14 @@ export type ImportBatchView = {
 export type ImportBatchDetail = ImportBatchView & {
   candidates: ImportCandidateView[];
 };
+
+export type SavedViewView = {
+  id: string;
+  page: "funnel";
+  name: string;
+  state: import("./schemas/saved-views").FunnelViewState;
+  updated_at: number;
+};
+
+/** Hasil bulk edit per deal. */
+export type BulkResultItem = { id: string; ok: boolean; error: string | null };

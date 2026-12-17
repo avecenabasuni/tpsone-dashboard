@@ -18,7 +18,7 @@ export type ExportFormat = "csv" | "xlsx";
 
 export type ExportResult = { rows: number; truncated: boolean };
 
-async function fetchAllProjects(
+export async function fetchAllProjects(
   filters: FunnelFilters,
   onProgress?: (loaded: number, total: number) => void,
 ): Promise<{ items: ProjectView[]; total: number }> {

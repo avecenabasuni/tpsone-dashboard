@@ -7,6 +7,7 @@ import {
   type ProjectSort,
   type ProjectStatus,
 } from "@shared/schemas/project";
+import type { FunnelViewState } from "@shared/schemas/saved-views";
 import { STAGE_KEYS, STAGES } from "@shared/stages";
 import type { ProjectView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,6 +19,14 @@ import { z } from "zod";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
 import { FunnelExportButton } from "@/components/funnel-export-button";
+import { FunnelKanban } from "@/components/funnel-kanban";
+import {
+  BulkEditBar,
+  ColumnChooser,
+  type FunnelMode,
+  SavedViewsMenu,
+  ViewModeToggle,
+} from "@/components/funnel-toolbar";
 import { PageHeader } from "@/components/page-header";
 import { ProjectDrawer } from "@/components/project-drawer";
 import { ProjectFormDialog } from "@/components/project-form";
@@ -51,6 +60,7 @@ import {
   useProjectInlineSave,
 } from "@/lib/projects";
 import { queryKeys } from "@/lib/query-keys";
+import { readHiddenColumns, writeHiddenColumns } from "@/lib/saved-views";
 import { nextSearchQuery } from "@/lib/search-sync";
 import { creatableTenants } from "@/lib/tenant-create";
 
@@ -73,6 +83,7 @@ const searchSchema = z.object({
   sort: z.enum(PROJECT_SORTS).optional().catch(undefined),
   page: z.number().int().min(1).optional().catch(undefined),
   project: z.string().max(64).optional().catch(undefined),
+  mode: z.enum(["table", "kanban"]).optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/_authed/funnel")({
@@ -149,8 +160,30 @@ function FunnelPage() {
   const queryClient = useQueryClient();
 
   // `project` hanya mengatur drawer. Tidak ikut ke query daftar.
-  const { project: openProjectId, ...listSearch } = search;
+  const { project: openProjectId, mode: modeParam, ...listSearch } = search;
   const filters: FunnelFilters = listSearch;
+  const mode: FunnelMode = modeParam ?? "table";
+  const [hiddenColumns, setHiddenColumnsState] = useState<string[]>(() =>
+    readHiddenColumns(),
+  );
+  const setHiddenColumns = (next: string[]) => {
+    setHiddenColumnsState(next);
+    writeHiddenColumns(next);
+  };
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  // Pilihan bulk edit hanya berlaku untuk daftar yang sedang tampil.
+  const listKey = JSON.stringify(listSearch);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: listKey sengaja jadi pemicu reset.
+  useEffect(() => setSelected(new Set()), [listKey, mode]);
+  const viewState: FunnelViewState = {
+    search: Object.fromEntries(
+      Object.entries(listSearch).filter(
+        ([key, value]) => key !== "page" && value !== undefined,
+      ),
+    ) as FunnelViewState["search"],
+    hidden_columns: hiddenColumns,
+    mode,
+  };
   const projectsQuery = useQuery(projectsQueryOptions(filters));
   const { data: personnel = [] } = useQuery(personnelQueryOptions(false));
   const { data: products = [] } = useQuery(productsQueryOptions(false));
@@ -386,7 +419,49 @@ function FunnelPage() {
         ) : null}
       </div>
 
-      {projectsQuery.isPending ? (
+      <div className="hidden shrink-0 items-center justify-between gap-2 lg:flex">
+        <ViewModeToggle
+          value={mode}
+          onChange={(next) =>
+            void navigate({
+              search: (prev) => ({
+                ...prev,
+                mode: next === "table" ? undefined : next,
+              }),
+            })
+          }
+        />
+        <div className="flex items-center gap-2">
+          {mode === "table" ? (
+            <ColumnChooser hidden={hiddenColumns} onChange={setHiddenColumns} />
+          ) : null}
+          <SavedViewsMenu
+            current={viewState}
+            onApply={(view) => {
+              setHiddenColumns(view.state.hidden_columns);
+              setQInput(String(view.state.search.q ?? ""));
+              void navigate({
+                search: {
+                  ...(view.state.search as Record<string, string>),
+                  mode:
+                    view.state.mode === "table" ? undefined : view.state.mode,
+                },
+              });
+            }}
+          />
+        </div>
+      </div>
+
+      {mode === "kanban" ? (
+        <FunnelKanban
+          filters={filters}
+          onOpen={(project) =>
+            void navigate({
+              search: (prev) => ({ ...prev, project: project.id }),
+            })
+          }
+        />
+      ) : projectsQuery.isPending ? (
         <div className="flex flex-col gap-2">
           <Skeleton className="h-10" />
           <Skeleton className="h-10" />
@@ -410,8 +485,34 @@ function FunnelPage() {
         />
       ) : data ? (
         <>
+          {selected.size > 0 ? (
+            <BulkEditBar
+              ids={[...selected]}
+              onClear={() => setSelected(new Set())}
+            />
+          ) : null}
           <ProjectTable
             data={data.items}
+            hiddenColumns={hiddenColumns}
+            selection={{
+              selected,
+              onToggle: (id, checked) =>
+                setSelected((prev) => {
+                  const next = new Set(prev);
+                  if (checked) next.add(id);
+                  else next.delete(id);
+                  return next;
+                }),
+              onToggleAll: (ids, checked) =>
+                setSelected((prev) => {
+                  const next = new Set(prev);
+                  for (const id of ids) {
+                    if (checked) next.add(id);
+                    else next.delete(id);
+                  }
+                  return next;
+                }),
+            }}
             actions={{
               onOpen: (project) =>
                 void navigate({
