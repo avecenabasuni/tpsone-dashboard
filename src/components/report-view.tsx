@@ -477,7 +477,7 @@ function ProductivityHeatmap({
     ...productivity.series.flatMap((series) => series.counts),
   );
   // Kolom TPS tetap terlihat saat tabel di-scroll horizontal (mode "Semua").
-  const sticky = "sticky left-0 z-10 bg-card";
+  const sticky = "sticky left-0 z-10 bg-card-solid";
   return (
     <div className="flex flex-col gap-3">
       <div className="overflow-x-auto">

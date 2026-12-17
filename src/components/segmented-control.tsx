@@ -64,7 +64,7 @@ export function SegmentedControl<T extends string>({
       {thumb ? (
         <span
           aria-hidden="true"
-          className="absolute inset-y-1 left-0 -z-10 rounded-full bg-primary transition-[transform,width] duration-240 ease-enterprise motion-reduce:transition-none"
+          className="absolute inset-y-1 left-0 -z-10 rounded-full bg-brand-gradient transition-[transform,width] duration-240 ease-enterprise motion-reduce:transition-none"
           style={{
             width: thumb.width,
             transform: `translateX(${thumb.x}px)`,

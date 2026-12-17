@@ -7,33 +7,33 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Design system "Enterprise Rounded": kanvas abu terang, permukaan lembut
- * tanpa border keras, kontrol pill (aktif = hitam), satu aksen oranye untuk
- * aksi utama, dan pendar spektrum (oranye, kuning, biru, hijau) hanya di
- * permukaan utama (`.surface-hero`, deck dashboard).
+ * Design system "Enterprise Glass": kanvas dengan mesh gradien lembut,
+ * permukaan kaca (tembus pandang + blur, tepi putih tipis), kontrol pill, dan
+ * satu gradien merek biru → ungu → magenta (warna kolom search) untuk aksi
+ * utama dan status aktif. Warna status (hijau/merah/kuning) tetap terpisah.
  */
 :root {
   --radius: 1.5rem;
-  --background: #ededeb;
+  --background: #eef0f6;
   --foreground: #111111;
-  --card: #f7f7f5;
+  --card: rgb(255 255 255 / 0.62);
   --card-foreground: #111111;
-  --popover: #ffffff;
+  --popover: rgb(255 255 255 / 0.92);
   --popover-foreground: #111111;
-  --primary: #111111;
+  --primary: #5b3fd6;
   --primary-foreground: #ffffff;
   --secondary: #ffffff;
   --secondary-foreground: #111111;
-  --muted: #e4e4e1;
-  --muted-foreground: #5c5c59;
+  --muted: rgb(226 229 240 / 0.8);
+  --muted-foreground: #555866;
   --accent: #ffffff;
   --accent-foreground: #111111;
   --destructive: #d92d20;
-  --border: rgb(0 0 0 / 0.08);
-  --input: rgb(0 0 0 / 0.14);
-  --ring: #111111;
+  --border: rgb(30 34 60 / 0.08);
+  --input: rgb(30 34 60 / 0.14);
+  --ring: #6d3fe0;
   /* Permukaan di atas kartu: input, pill, sel aktif. */
-  --raised: #ffffff;
+  --raised: rgb(255 255 255 / 0.78);
   --positive: #13795b;
   --negative: #c2410c;
   --warning: #a15c00;
@@ -42,139 +42,194 @@
    * --brand >= 4.5:1; --brand-bright lebih terang dan hanya untuk dekorasi
    * (pendar, penanda), tidak pernah di belakang teks.
    */
-  --brand: #cf4a0a;
-  --brand-hover: #b23f08;
+  --brand: #6d3fe0;
+  --brand-hover: #5b30d0;
   --brand-foreground: #ffffff;
-  --brand-bright: #ff6a1f;
+  --brand-bright: #8b5cf6;
+  /*
+   * Gradien merek (dari kolom search): biru → ungu → magenta. Varian teks:
+   * setiap titik >= 4.7:1 dengan teks putih. Varian glow lebih terang, hanya
+   * dekorasi (pendar, garis tepi), tidak pernah di belakang teks.
+   */
+  --brand-gradient: linear-gradient(
+    110deg,
+    #4361ee 0%,
+    #7c3aed 50%,
+    #c026d3 100%
+  );
+  --brand-glow-gradient: linear-gradient(
+    110deg,
+    #4f7dff 0%,
+    #8b5cf6 50%,
+    #d946ef 100%
+  );
+  /* Kaca: latar mesh lembut + permukaan tembus pandang dengan blur. */
+  --glass-blur: 18px;
+  --search-field: #f8f9fd;
+  /* Padanan padat --card untuk kolom/header tabel yang menempel saat digeser. */
+  --card-solid: #f6f7fb;
+  --glass-edge: rgb(255 255 255 / 0.7);
+  --canvas-mesh:
+    radial-gradient(40% 50% at 8% 0%, rgb(79 125 255 / 0.16), transparent 70%),
+    radial-gradient(35% 45% at 92% 8%, rgb(217 70 239 / 0.12), transparent 70%),
+    radial-gradient(
+      45% 55% at 60% 100%,
+      rgb(139 92 246 / 0.12),
+      transparent 70%
+    );
   /* Spektrum pendar: dekorasi, bukan pembawa arti data. */
-  --spectrum-1: #ff5a1f;
-  --spectrum-2: #ffb000;
-  --spectrum-3: #3d6bff;
-  --spectrum-4: #19c37d;
+  --spectrum-1: #4f7dff;
+  --spectrum-2: #8b5cf6;
+  --spectrum-3: #d946ef;
+  --spectrum-4: #6366f1;
   --glow-opacity: 0.42;
   /*
    * Permukaan utama (.surface-hero, login, kartu Perlu perhatian): kaca
    * terang dengan pendar. --hero-ink = teks di atas pill aktif berwarna
    * --hero-foreground.
    */
-  --hero-surface: #f9f9f7;
+  --hero-surface: rgb(255 255 255 / 0.58);
   --hero-foreground: #111111;
   --hero-ink: #ffffff;
-  --hero-glow-1: rgb(255 106 31 / 0.16);
-  --hero-glow-2: rgb(61 107 255 / 0.12);
+  --hero-glow-1: rgb(79 125 255 / 0.18);
+  --hero-glow-2: rgb(217 70 239 / 0.12);
   /*
    * "Deck": panel utama di puncak dashboard. Light = kaca terang dengan
    * pendar hangat di sudut; dark = hitam dengan pendar spektrum.
    */
-  --deck: #f9f9f7;
-  --deck-raised: #ffffff;
+  --deck: rgb(255 255 255 / 0.58);
+  --deck-raised: rgb(255 255 255 / 0.8);
   --deck-edge: rgb(255 255 255 / 0.9);
   --deck-line: rgb(0 0 0 / 0.08);
   --deck-tint: rgb(255 255 255 / 0.72);
   --deck-foreground: #111111;
   --deck-muted: #5c5c59;
-  --deck-glow: rgb(255 106 31 / 0.16);
-  --deck-glow-2: rgb(61 107 255 / 0.12);
+  --deck-glow: rgb(79 125 255 / 0.18);
+  --deck-glow-2: rgb(217 70 239 / 0.13);
   --deck-accent: #13795b;
   /* Seri grafik di deck, lolos validasi CVD di permukaan deck. */
-  --deck-series-1: #1baf7a;
-  --deck-series-2: #2a78d6;
-  --chart-1: #2a78d6;
-  --chart-2: #1baf7a;
-  --chart-3: #6250d6;
-  --chart-4: #eda100;
-  --chart-5: #e34948;
+  --deck-series-1: #0b9a8e;
+  --deck-series-2: #3d6bff;
+  --chart-1: #3d6bff;
+  --chart-2: #0b9a8e;
+  --chart-3: #8b5cf6;
+  --chart-4: #c98a00;
+  --chart-5: #c026d3;
   /* Warna grafik laporan (sudah divalidasi untuk buta warna). */
-  --viz-above: #2a78d6;
-  --viz-in: #1baf7a;
-  --viz-commit: #6250d6;
+  --viz-above: #3d6bff;
+  --viz-in: #0b9a8e;
+  --viz-commit: #8b5cf6;
   --viz-won: #008300;
   --viz-lost: #e34948;
-  --viz-seq: #2a78d6;
-  --sidebar: #ededeb;
+  --viz-seq: #3d6bff;
+  --sidebar: transparent;
   --sidebar-foreground: #111111;
-  --sidebar-primary: #111111;
+  --sidebar-primary: #5b3fd6;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #ffffff;
   --sidebar-accent-foreground: #111111;
   --sidebar-border: rgb(0 0 0 / 0.08);
-  --sidebar-ring: #111111;
-  --topbar: rgb(237 237 235 / 0.92);
+  --sidebar-ring: #6d3fe0;
+  --topbar: rgb(238 240 246 / 0.72);
   --shadow-soft: 0 8px 24px rgb(0 0 0 / 0.06);
   --shadow-popover: 0 12px 32px rgb(0 0 0 / 0.12);
 }
 
 .dark {
-  --background: #141414;
+  --background: #0d0e13;
   --foreground: #f2f2f2;
-  --card: #1e1e1e;
+  --card: rgb(30 31 40 / 0.58);
   --card-foreground: #f2f2f2;
-  --popover: #242424;
+  --popover: rgb(28 29 37 / 0.94);
   --popover-foreground: #f2f2f2;
-  --primary: #f2f2f2;
-  --primary-foreground: #111111;
-  --secondary: #2a2a2a;
+  --primary: #8b6cf6;
+  --primary-foreground: #ffffff;
+  --secondary: rgb(255 255 255 / 0.07);
   --secondary-foreground: #f2f2f2;
-  --muted: #2a2a2a;
+  --muted: rgb(255 255 255 / 0.06);
   --muted-foreground: #a3a3a3;
-  --accent: #2a2a2a;
+  --accent: rgb(255 255 255 / 0.08);
   --accent-foreground: #f2f2f2;
   --destructive: #f0614f;
   --border: rgb(255 255 255 / 0.08);
   --input: rgb(255 255 255 / 0.16);
-  --ring: #f2f2f2;
-  --raised: #2a2a2a;
+  --ring: #a78bfa;
+  --raised: rgb(255 255 255 / 0.07);
   --positive: #3cc48f;
   --negative: #f08a5d;
   --warning: #f0b43c;
   /* Teks gelap di atas oranye terang >= 4.5:1. */
-  --brand: #ff6a1f;
-  --brand-hover: #ff8a4c;
-  --brand-foreground: #111111;
-  --brand-bright: #ff7a33;
-  --spectrum-1: #ff5a1f;
-  --spectrum-2: #ffb000;
-  --spectrum-3: #3d6bff;
-  --spectrum-4: #19c37d;
+  --brand: #7c5cf0;
+  --brand-hover: #8d70f4;
+  --brand-foreground: #ffffff;
+  --brand-bright: #a78bfa;
+  --brand-gradient: linear-gradient(
+    110deg,
+    #4361ee 0%,
+    #7c3aed 50%,
+    #c026d3 100%
+  );
+  --brand-glow-gradient: linear-gradient(
+    110deg,
+    #4f7dff 0%,
+    #8b5cf6 50%,
+    #d946ef 100%
+  );
+  --glass-blur: 20px;
+  --search-field: #181922;
+  --card-solid: #1a1b23;
+  --glass-edge: rgb(255 255 255 / 0.08);
+  --canvas-mesh:
+    radial-gradient(40% 50% at 8% 0%, rgb(79 125 255 / 0.18), transparent 70%),
+    radial-gradient(35% 45% at 92% 8%, rgb(217 70 239 / 0.14), transparent 70%),
+    radial-gradient(
+      45% 55% at 60% 100%,
+      rgb(139 92 246 / 0.14),
+      transparent 70%
+    );
+  --spectrum-1: #4f7dff;
+  --spectrum-2: #8b5cf6;
+  --spectrum-3: #d946ef;
+  --spectrum-4: #6366f1;
   --glow-opacity: 0.55;
-  --hero-surface: #161617;
+  --hero-surface: rgb(24 25 33 / 0.62);
   --hero-foreground: #ffffff;
   --hero-ink: #111111;
-  --hero-glow-1: rgb(255 106 31 / 0.22);
-  --hero-glow-2: rgb(61 107 255 / 0.2);
-  --deck: #111113;
-  --deck-raised: #1a1a1d;
+  --hero-glow-1: rgb(79 125 255 / 0.24);
+  --hero-glow-2: rgb(217 70 239 / 0.18);
+  --deck: rgb(20 21 28 / 0.66);
+  --deck-raised: rgb(255 255 255 / 0.06);
   --deck-edge: rgb(255 255 255 / 0.06);
   --deck-line: rgb(255 255 255 / 0.1);
   --deck-tint: rgb(255 255 255 / 0.04);
   --deck-foreground: #f2f2f2;
   --deck-muted: #a3a3a3;
-  --deck-glow: rgb(255 106 31 / 0.24);
-  --deck-glow-2: rgb(61 107 255 / 0.22);
+  --deck-glow: rgb(79 125 255 / 0.26);
+  --deck-glow-2: rgb(217 70 239 / 0.2);
   --deck-accent: #3cc48f;
   /* Seri grafik di deck, lolos validasi CVD di permukaan deck. */
-  --deck-series-1: #2db08a;
-  --deck-series-2: #3987e5;
-  --chart-1: #3987e5;
-  --chart-2: #199e70;
-  --chart-3: #9085e9;
-  --chart-4: #f0b43c;
-  --chart-5: #e66767;
-  --viz-above: #3987e5;
-  --viz-in: #199e70;
-  --viz-commit: #9085e9;
+  --deck-series-1: #1fb39a;
+  --deck-series-2: #6a8dff;
+  --chart-1: #6a8dff;
+  --chart-2: #1fb39a;
+  --chart-3: #a07cf7;
+  --chart-4: #cc8f1c;
+  --chart-5: #e05ee6;
+  --viz-above: #6a8dff;
+  --viz-in: #1fb39a;
+  --viz-commit: #a07cf7;
   --viz-won: #0ca30c;
   --viz-lost: #e66767;
-  --viz-seq: #3987e5;
-  --sidebar: #141414;
+  --viz-seq: #6a8dff;
+  --sidebar: transparent;
   --sidebar-foreground: #f2f2f2;
-  --sidebar-primary: #f2f2f2;
-  --sidebar-primary-foreground: #111111;
-  --sidebar-accent: #2a2a2a;
+  --sidebar-primary: #8b6cf6;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgb(255 255 255 / 0.08);
   --sidebar-accent-foreground: #f2f2f2;
   --sidebar-border: rgb(255 255 255 / 0.08);
-  --sidebar-ring: #f2f2f2;
-  --topbar: rgb(20 20 20 / 0.92);
+  --sidebar-ring: #a78bfa;
+  --topbar: rgb(13 14 19 / 0.66);
   --shadow-soft: 0 8px 24px rgb(0 0 0 / 0.35);
   --shadow-popover: 0 12px 32px rgb(0 0 0 / 0.5);
 }
@@ -193,6 +248,7 @@
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+  --color-card-solid: var(--card-solid);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
@@ -251,6 +307,21 @@
   }
   body {
     @apply bg-background font-sans text-foreground;
+    /* Mesh gradien tetap di tempat: kaca di atasnya punya sesuatu untuk diburamkan. */
+    background-image: var(--canvas-mesh);
+    background-attachment: fixed;
+    min-height: 100svh;
+  }
+  /*
+   * Scrollbar disembunyikan di semua halaman (permintaan owner). Area tetap
+   * bisa digeser lewat roda, trackpad, sentuh, dan keyboard; area geser
+   * horizontal diberi fade di tepi sebagai penanda (lihat .overflow-x-auto).
+   */
+  * {
+    scrollbar-width: none;
+  }
+  *::-webkit-scrollbar {
+    display: none;
   }
   /*
    * Input tanggal/waktu: Safari iOS memberi lebar minimum bawaan yang tidak
@@ -479,7 +550,7 @@
   position: absolute;
   inset: 0;
   border-radius: 9999px;
-  background: var(--brand);
+  background-image: var(--brand-glow-gradient);
 }
 @media (prefers-reduced-motion: no-preference) {
   .route-progress::before {
@@ -550,14 +621,9 @@
 }
 
 /* Badge "Baru" di menu Changelog sidebar (app-sidebar.tsx). */
-/* Oranye dalam: teks putih kecil >= 4.5:1 di setiap titik gradien. */
+/* Gradien merek varian teks: teks putih kecil >= 4.5:1 di setiap titik. */
 .changelog-new-badge {
-  background-image: linear-gradient(
-    110deg,
-    #cf4a0a 0%,
-    #b23f08 50%,
-    #cf4a0a 100%
-  );
+  background-image: var(--brand-gradient);
   background-size: 200% 100%;
   animation: changelog-new-shift 6s var(--ease-enterprise) infinite;
 }
@@ -640,7 +706,8 @@
 /* Isi kolom tetap solid supaya teks terbaca di atas gradien. */
 .search-glow .search-glow-field {
   border-color: transparent;
-  background-color: var(--raised);
+  /* Padat: bingkai gradien di belakangnya tidak boleh tembus ke isi kolom. */
+  background-color: var(--search-field);
 }
 .search-glow .search-glow-field::after {
   content: "";
@@ -687,5 +754,121 @@
   .search-glow::before,
   .search-glow .search-glow-field::after {
     display: none;
+  }
+}
+
+/*
+ * Gradien merek untuk aksi utama dan status aktif (tombol, tab, pill, menu
+ * aktif). Bergeser pelan (8 detik bolak-balik), berhenti bila pengguna memilih
+ * "kurangi gerakan".
+ */
+@utility bg-brand-gradient {
+  background-color: var(--brand);
+  background-image: var(--brand-gradient);
+  background-size: 200% 100%;
+  background-position: 0% 50%;
+}
+@keyframes brand-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 100% 50%;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bg-brand-gradient {
+    animation: brand-flow 8s ease-in-out infinite alternate;
+  }
+}
+@media print {
+  .bg-brand-gradient {
+    animation: none;
+  }
+}
+
+/*
+ * Kaca: permukaan tembus pandang dengan blur dan tepi putih tipis. Hanya di
+ * permukaan besar (kartu, popover, sidebar, topbar), bukan di setiap pill,
+ * supaya ringan di laptop kantor.
+ */
+.bg-card,
+.bg-popover,
+.surface-hero,
+.deck-surface,
+[data-slot="sidebar-inner"],
+[data-slot="sidebar-container"] [data-sidebar="sidebar"] {
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
+}
+.bg-card {
+  box-shadow:
+    inset 0 0 0 1px var(--glass-edge),
+    var(--shadow-soft);
+}
+@supports not (
+    (backdrop-filter: blur(1px)) or
+    (-webkit-backdrop-filter: blur(1px))
+  ) {
+  /* Tanpa blur, kaca terlalu tembus: pakai permukaan padat. */
+  :root {
+    --card: #f9f9fc;
+    --popover: #ffffff;
+  }
+  .dark {
+    --card: #1b1c24;
+    --popover: #1f2029;
+  }
+}
+
+/*
+ * Fade di tepi area geser horizontal (pengganti scrollbar). Hanya aktif saat
+ * area memang bisa digeser: timeline scroll yang tidak aktif tidak menerapkan
+ * animasi, jadi mask tetap penuh.
+ */
+@property --fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes scroll-fade-x {
+  0% {
+    --fade-start: 0px;
+    --fade-end: 28px;
+  }
+  6%,
+  94% {
+    --fade-start: 28px;
+    --fade-end: 28px;
+  }
+  100% {
+    --fade-start: 28px;
+    --fade-end: 0px;
+  }
+}
+@supports (animation-timeline: scroll()) {
+  .overflow-x-auto,
+  .scroll-fade-x {
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--fade-start),
+      #000 calc(100% - var(--fade-end)),
+      transparent
+    );
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--fade-start),
+      #000 calc(100% - var(--fade-end)),
+      transparent
+    );
+    animation: scroll-fade-x linear both;
+    animation-timeline: scroll(self inline);
   }
 }

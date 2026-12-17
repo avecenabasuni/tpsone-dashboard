@@ -81,11 +81,11 @@ export function MonthPicker({
 
       {isAll ? null : (
         // Pill hitam: panah di kiri-kanan, bulan aktif di pill putih.
-        <div className="flex w-full min-w-0 items-center gap-1 rounded-full bg-primary p-1 text-primary-foreground sm:w-auto">
+        <div className="flex w-full min-w-0 items-center gap-1 rounded-full bg-brand-gradient p-1 text-white sm:w-auto">
           <Button
             variant="ghost"
             size="icon"
-            className="size-8 text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
+            className="size-8 text-white hover:bg-white/15 hover:text-white"
             aria-label="Bulan sebelumnya"
             disabled={value <= oldest}
             onClick={() => onChange(shiftMonth(value, -1))}
@@ -96,7 +96,7 @@ export function MonthPicker({
             <PopoverTrigger asChild>
               <Button
                 variant="ghost"
-                className="h-8 min-w-0 flex-1 bg-primary-foreground text-primary hover:bg-primary-foreground/90 hover:text-primary"
+                className="h-8 min-w-0 flex-1 bg-white text-[#3b2a9e] hover:bg-white/90 hover:text-[#3b2a9e]"
                 aria-label="Pilih bulan"
               >
                 <Calendar />
@@ -144,7 +144,7 @@ export function MonthPicker({
           <Button
             variant="ghost"
             size="icon"
-            className="size-8 text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
+            className="size-8 text-white hover:bg-white/15 hover:text-white"
             aria-label="Bulan berikutnya"
             disabled={value >= current}
             onClick={() => onChange(shiftMonth(value, 1))}
