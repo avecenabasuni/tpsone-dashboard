@@ -2,8 +2,11 @@ import type { ExpiryStatus } from "@shared/expiry";
 import type {
   CertificationKind,
   CertificationStatus,
+  CertificationUpdateInput,
 } from "@shared/schemas/certification";
-import { queryOptions } from "@tanstack/react-query";
+import type { CertificationView } from "@shared/types";
+import { queryOptions, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
 import { api } from "./api";
 import { unwrap } from "./api-error";
 import { queryKeys } from "./query-keys";
@@ -36,3 +39,52 @@ export const certificationIssuersQueryOptions = queryOptions({
   queryKey: queryKeys.certifications.issuers,
   queryFn: () => unwrap(api.api.certifications.issuers.$get()),
 });
+
+/**
+ * Simpan satu perubahan dari edit langsung di tabel Sertifikasi (PATCH yang
+ * sama dengan dialog). Baris di daftar yang dimuat diganti respons server.
+ */
+export function useCertificationInlineSave() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    async (
+      cert: CertificationView,
+      patch: Partial<CertificationUpdateInput>,
+    ) => {
+      const saved = await unwrap(
+        api.api.certifications[":id"].$patch({
+          param: { id: cert.id },
+          json: patch,
+        }),
+      );
+      // Fetch list yang sedang jalan (mis. saat window fokus) bisa membawa
+      // data lama dan menimpa baris yang baru disimpan: batalkan dulu.
+      const listKey = [...queryKeys.certifications.all, "list"];
+      await queryClient.cancelQueries({ queryKey: listKey });
+      queryClient.setQueriesData<{ items: CertificationView[] }>(
+        { queryKey: listKey },
+        (old) =>
+          old && "items" in old
+            ? {
+                ...old,
+                items: old.items.map((item) =>
+                  item.id === saved.id ? saved : item,
+                ),
+              }
+            : old,
+      );
+      // Baris tetap di tempat (ala Notion), tapi list ditandai basi supaya
+      // sort/filter dihitung ulang saat list dibuka atau difokuskan lagi.
+      void queryClient.invalidateQueries({
+        queryKey: listKey,
+        refetchType: "none",
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.certifications.issuers,
+      });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.reports.all });
+      return saved;
+    },
+    [queryClient],
+  );
+}

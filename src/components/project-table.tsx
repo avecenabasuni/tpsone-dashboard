@@ -1,6 +1,18 @@
 import { BANT_LEGEND } from "@shared/bant";
 import { formatDealValue, formatTanggal } from "@shared/format";
-import { POC_DECISION_LABELS, PRIORITY_LABELS } from "@shared/schemas/project";
+import {
+  FUNNEL_STATUS_LABELS,
+  FUNNEL_STATUSES,
+  type FunnelStatus,
+} from "@shared/funnel-status";
+import {
+  POC_DECISION_LABELS,
+  POC_RESULT_LABELS,
+  POC_RESULTS,
+  type PocResult,
+  PRIORITY_LABELS,
+  type ProjectUpdateInput,
+} from "@shared/schemas/project";
 import type { ProjectView } from "@shared/types";
 import {
   createColumnHelper,
@@ -8,6 +20,7 @@ import {
   useTable,
 } from "@tanstack/react-table";
 import { MoreHorizontal } from "lucide-react";
+import { useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -31,6 +44,13 @@ import { useMultiTenant } from "@/hooks/use-multi-tenant";
 import { cn } from "@/lib/utils";
 import { AgingCell } from "./aging-cell";
 import { FunnelStatusBadge, SharedDealBadge } from "./funnel-status-badge";
+import {
+  DateEditor,
+  EditableCell,
+  MoneyEditor,
+  type MoneyValue,
+  SelectEditor,
+} from "./inline-edit";
 import { PocResultBadge } from "./poc-result-badge";
 import { BundleBadge, ProductBadge } from "./product-badge";
 import { StageChip } from "./stage-chip";
@@ -40,6 +60,9 @@ const features = tableFeatures({
 });
 const helper = createColumnHelper<typeof features, ProjectView>();
 
+/** Isi PATCH dari satu sel tabel (bagian dari body PATCH project). */
+export type ProjectPatch = Partial<ProjectUpdateInput>;
+
 function dateOrDash(value: string | null): string {
   return value ? formatTanggal(value) : "—";
 }
@@ -48,7 +71,32 @@ export type ProjectTableActions = {
   onOpen: (project: ProjectView) => void;
   onEdit: (project: ProjectView) => void;
   onDelete: (project: ProjectView) => void;
+  /** Simpan perubahan satu sel (edit langsung di tabel). */
+  onPatch?: (project: ProjectView, patch: ProjectPatch) => Promise<unknown>;
 };
+
+const NO_RESULT = "__none__";
+const STATUS_OPTIONS = FUNNEL_STATUSES.map((status) => ({
+  value: status,
+  label: FUNNEL_STATUS_LABELS[status],
+}));
+const POC_RESULT_OPTIONS = [
+  { value: NO_RESULT, label: "Belum ada hasil" },
+  ...POC_RESULTS.map((result) => ({
+    value: result,
+    label: POC_RESULT_LABELS[result],
+  })),
+];
+
+/** Sel yang bisa diedit bila actor boleh mengubah project dan tabel punya onPatch. */
+function editable(actions: ProjectTableActions, project: ProjectView) {
+  const patch = actions.onPatch;
+  return {
+    disabled: !project.can_edit || !patch,
+    save: (body: ProjectPatch) =>
+      patch ? patch(project, body) : Promise.resolve(),
+  };
+}
 
 function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
   return helper.columns([
@@ -132,8 +180,26 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
     }),
     helper.accessor("deal_value", {
       header: "Deal Value",
-      cell: ({ row }) =>
-        formatDealValue(row.original.deal_value, row.original.deal_currency),
+      cell: ({ row }) => {
+        const project = row.original;
+        const cell = editable(actions, project);
+        return (
+          <EditableCell<MoneyValue>
+            label="Deal value"
+            disabled={cell.disabled}
+            className="min-w-40 text-right"
+            value={{
+              amount: project.deal_value,
+              currency: project.deal_currency,
+            }}
+            renderDisplay={(v) => formatDealValue(v.amount, v.currency)}
+            renderEditor={(props) => <MoneyEditor {...props} />}
+            onSave={(v) =>
+              cell.save({ deal_value: v.amount, deal_currency: v.currency })
+            }
+          />
+        );
+      },
       meta: { className: "text-right tabular-nums whitespace-nowrap" },
     }),
     helper.accessor("bant_total", {
@@ -169,12 +235,40 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
     }),
     helper.accessor("poc_start", {
       header: "POC Start",
-      cell: (info) => dateOrDash(info.getValue()),
+      cell: ({ row }) => {
+        const project = row.original;
+        const cell = editable(actions, project);
+        return (
+          <EditableCell<string | null>
+            label="POC Start"
+            disabled={cell.disabled}
+            className="min-w-32"
+            value={project.poc_start}
+            renderDisplay={dateOrDash}
+            renderEditor={(props) => <DateEditor {...props} nullable />}
+            onSave={(value) => cell.save({ poc_start: value })}
+          />
+        );
+      },
       meta: { className: "whitespace-nowrap" },
     }),
     helper.accessor("poc_end", {
       header: "POC End",
-      cell: (info) => dateOrDash(info.getValue()),
+      cell: ({ row }) => {
+        const project = row.original;
+        const cell = editable(actions, project);
+        return (
+          <EditableCell<string | null>
+            label="POC End"
+            disabled={cell.disabled}
+            className="min-w-32"
+            value={project.poc_end}
+            renderDisplay={dateOrDash}
+            renderEditor={(props) => <DateEditor {...props} nullable />}
+            onSave={(value) => cell.save({ poc_end: value })}
+          />
+        );
+      },
       meta: { className: "whitespace-nowrap" },
     }),
     helper.accessor("current_stage", {
@@ -222,16 +316,56 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
     }),
     helper.accessor("poc_result", {
       header: "Status POC",
-      cell: (info) => <PocResultBadge result={info.getValue()} />,
+      cell: ({ row }) => {
+        const project = row.original;
+        const cell = editable(actions, project);
+        return (
+          <EditableCell<string>
+            label="Status POC"
+            disabled={cell.disabled}
+            className="min-w-36"
+            value={project.poc_result ?? NO_RESULT}
+            renderDisplay={(v) => (
+              <PocResultBadge
+                result={v === NO_RESULT ? null : (v as PocResult)}
+              />
+            )}
+            renderEditor={(props) => (
+              <SelectEditor {...props} options={POC_RESULT_OPTIONS} />
+            )}
+            onSave={(v) =>
+              cell.save({
+                poc_result: v === NO_RESULT ? null : (v as PocResult),
+              })
+            }
+          />
+        );
+      },
     }),
     helper.accessor("funnel_status", {
       header: "Status",
-      cell: (info) => (
-        <span className="flex flex-wrap items-center gap-1">
-          <FunnelStatusBadge status={info.getValue()} />
-          <SharedDealBadge project={info.row.original} />
-        </span>
-      ),
+      cell: ({ row }) => {
+        const project = row.original;
+        const cell = editable(actions, project);
+        return (
+          <span className="flex min-w-44 flex-wrap items-center gap-1">
+            <EditableCell<string>
+              label="Status funnel"
+              disabled={cell.disabled}
+              className="w-auto"
+              value={project.funnel_status}
+              renderDisplay={(v) => (
+                <FunnelStatusBadge status={v as FunnelStatus} />
+              )}
+              renderEditor={(props) => (
+                <SelectEditor {...props} options={STATUS_OPTIONS} />
+              )}
+              onSave={(v) => cell.save({ funnel_status: v as FunnelStatus })}
+            />
+            <SharedDealBadge project={project} />
+          </span>
+        );
+      },
     }),
   ]);
 }
@@ -365,9 +499,32 @@ export function ProjectTable({
   actions: ProjectTableActions;
 }) {
   const multiTenant = useMultiTenant();
+  // Kolom harus stabil: FlexRender memperlakukan fungsi cell sebagai komponen,
+  // jadi definisi baru tiap render me-remount semua sel (editor terbuka hilang).
+  // actions dibaca lewat ref supaya kolom tidak ikut berubah saat parent render.
+  const actionsRef = useRef(actions);
+  actionsRef.current = actions;
+  const hasPatch = actions.onPatch !== undefined;
+  const columns = useMemo(
+    () =>
+      buildColumns(
+        {
+          onOpen: (project) => actionsRef.current.onOpen(project),
+          onEdit: (project) => actionsRef.current.onEdit(project),
+          onDelete: (project) => actionsRef.current.onDelete(project),
+          onPatch: hasPatch
+            ? (project, patch) =>
+                actionsRef.current.onPatch?.(project, patch) ??
+                Promise.resolve()
+            : undefined,
+        },
+        multiTenant,
+      ),
+    [multiTenant, hasPatch],
+  );
   const table = useTable({
     features,
-    columns: buildColumns(actions, multiTenant),
+    columns,
     data,
     getRowId: (row) => row.id,
   });

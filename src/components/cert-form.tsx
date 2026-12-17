@@ -257,7 +257,7 @@ export function CertFormDialog({
               render={({ field }) => (
                 <Select
                   // Kosong = placeholder (NONE bukan salah satu pilihan).
-                  value={field.value || undefined}
+                  value={field.value ?? ""}
                   onValueChange={field.onChange}
                 >
                   <SelectTrigger id="cf-personnel" className="w-full">

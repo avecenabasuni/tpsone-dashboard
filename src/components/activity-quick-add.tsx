@@ -3,7 +3,7 @@ import { todayJakarta } from "@shared/dates";
 import type { ActivityCreateInput } from "@shared/schemas/activity";
 import { isoDateSchema } from "@shared/schemas/common";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -56,6 +56,8 @@ export function ActivityQuickAdd({
   onDone?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
+  // Panel inline dan dialog bisa terbuka bersamaan: id label harus unik.
+  const idPrefix = useId();
   const queryClient = useQueryClient();
   const me = useQuery(meQueryOptions);
   const canPickPersonnel = me.data?.permissions.manageTeamRecords ?? false;
@@ -121,7 +123,7 @@ export function ActivityQuickAdd({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {tenantField.visible ? (
           <TenantField
-            id="activity-tenant"
+            id={`${idPrefix}-tenant`}
             value={tenantField.tenantId}
             options={tenantField.options}
             className="sm:col-span-2"
@@ -171,12 +173,12 @@ export function ActivityQuickAdd({
         <div className="flex flex-col gap-1">
           <label
             className="text-muted-foreground text-xs"
-            htmlFor="activity-type"
+            htmlFor={`${idPrefix}-type`}
           >
             Tipe
           </label>
           <ActivityTypeCombobox
-            id="activity-type"
+            id={`${idPrefix}-type`}
             value={type}
             invalid={errors.type_id !== undefined}
             onChange={(option) => {
@@ -195,12 +197,12 @@ export function ActivityQuickAdd({
         <div className="flex flex-col gap-1">
           <label
             className="text-muted-foreground text-xs"
-            htmlFor="activity-date"
+            htmlFor={`${idPrefix}-date`}
           >
             Tanggal
           </label>
           <Input
-            id="activity-date"
+            id={`${idPrefix}-date`}
             type="date"
             max={today}
             {...register("date")}
@@ -213,12 +215,12 @@ export function ActivityQuickAdd({
         <div className="flex flex-col gap-1 sm:col-span-2">
           <label
             className="text-muted-foreground text-xs"
-            htmlFor="activity-summary"
+            htmlFor={`${idPrefix}-summary`}
           >
             Ringkasan
           </label>
           <Textarea
-            id="activity-summary"
+            id={`${idPrefix}-summary`}
             rows={3}
             placeholder="Contoh: bantu customer konfigurasi fitur di luar scope kontrak"
             {...register("summary")}
