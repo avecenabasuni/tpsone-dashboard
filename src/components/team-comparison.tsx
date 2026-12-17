@@ -1,5 +1,5 @@
 import { formatRupiah, formatUsd } from "@shared/format";
-import { TENANT_DIVISION_LABELS, type TenantDivision } from "@shared/tenant";
+import { TENANT_DIVISION_LABELS } from "@shared/tenant";
 import type { ReportSummary } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import { type CSSProperties, useState } from "react";
@@ -19,6 +19,7 @@ import {
   COMPARISON_METRICS,
   type ComparisonMetric,
   type ComparisonTeam,
+  DIVISION_COLOR,
   type DivisionSummary,
   formatMetric,
   metricMax,
@@ -26,17 +27,6 @@ import {
   summarizeDivisions,
 } from "@/lib/team-comparison";
 import { cn } from "@/lib/utils";
-
-/**
- * Warna identitas divisi, tetap apa pun filternya (warna mengikuti entitas,
- * bukan peringkat). Pasangan --chart-1/--chart-2 lolos validasi CVD di light
- * dan dark; kontras hijau di light di bawah 3:1, jadi nilai selalu ditulis
- * sebagai label dan tabel tersedia.
- */
-const DIVISION_COLOR: Record<TenantDivision, string> = {
-  tps: "var(--chart-1)",
-  ps: "var(--chart-2)",
-};
 
 type View = "chart" | "table";
 const VIEWS: { value: View; label: string }[] = [

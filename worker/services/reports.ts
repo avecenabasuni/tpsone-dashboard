@@ -175,6 +175,7 @@ export async function reportSummary(
       pocWarnDays: settings.poc_warn_days,
       scopeTps,
       tenants,
+      divisions: ctx.tenants.divisions,
     },
   );
 }

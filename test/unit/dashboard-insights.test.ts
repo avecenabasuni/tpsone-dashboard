@@ -33,6 +33,7 @@ function report(partial: Partial<ReportSummary> = {}): ReportSummary {
     trend: [],
     funnel: [],
     by_tenant: null,
+    by_division: null,
     breakdown: {
       rows: [],
       total: {

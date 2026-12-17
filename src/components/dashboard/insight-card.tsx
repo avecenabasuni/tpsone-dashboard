@@ -44,7 +44,7 @@ export function InsightCard({ insight }: { insight: Insight }) {
             "flex size-7 items-center justify-center rounded-full",
             insight.tone === "good"
               ? "bg-deck-accent/15 text-deck-accent"
-              : "bg-white/10 text-deck-foreground",
+              : "bg-deck-foreground/8 text-deck-foreground",
           )}
         >
           <Icon className="size-3.5" aria-hidden="true" />
@@ -64,15 +64,11 @@ export function InsightCard({ insight }: { insight: Insight }) {
             variant="ghost"
             size="sm"
             onClick={snooze}
-            className="motion-press bg-white/8 text-deck-foreground hover:bg-white/14 hover:text-deck-foreground"
+            className="motion-press bg-deck-foreground/6 text-deck-foreground hover:bg-deck-foreground/12 hover:text-deck-foreground"
           >
             Nanti
           </Button>
-          <Button
-            asChild
-            size="sm"
-            className="motion-press bg-deck-foreground text-deck hover:bg-white"
-          >
+          <Button asChild size="sm" className="motion-press">
             <Link to={insight.action.to} search={insight.action.search ?? {}}>
               {insight.action.label}
               <ArrowUpRight />

@@ -19,6 +19,7 @@ import {
 } from "@/lib/dashboard-insights";
 import { Deck, DeckStat } from "./deck";
 import { PipelineHeadline } from "./deck-headline";
+import { DivisionPerformance } from "./division-performance";
 import { InsightCard } from "./insight-card";
 import { MemberHealthList } from "./member-health";
 import { ScoreBar } from "./score-bar";
@@ -51,6 +52,12 @@ function totalActivities(report: ReportSummary): number {
     0,
   );
 }
+
+/**
+ * Susunan dashboard. Setiap anak diberi `position: relative` supaya kartu
+ * setelah deck dilukis di atas pendar deck (`.glow-frame`), bukan tertimpa.
+ */
+const DASHBOARD_STACK = "flex flex-col gap-6 *:relative";
 
 function Num({ value }: { value: number }) {
   return <AnimatedNumber value={value} />;
@@ -123,7 +130,7 @@ function FunnelCard({
 export function StaffDashboard({ report, firstName, preview }: DashboardProps) {
   const { kpi } = report;
   return (
-    <div className="flex flex-col gap-6">
+    <div className={DASHBOARD_STACK}>
       <DeckLayout
         label="Ringkasan kerja saya"
         greeting={greetingFor(
@@ -178,7 +185,7 @@ export function SpvDashboard({ report, firstName, preview }: DashboardProps) {
   const members = buildMemberHealth(report);
   const attention = members.filter((m) => m.stale + m.pocLong > 0).length;
   return (
-    <div className="flex flex-col gap-6">
+    <div className={DASHBOARD_STACK}>
       <DeckLayout
         label="Ringkasan tim"
         greeting={greetingFor(
@@ -278,7 +285,7 @@ export function ManagerDashboard({
 }: DashboardProps) {
   const { kpi } = report;
   return (
-    <div className="flex flex-col gap-6">
+    <div className={DASHBOARD_STACK}>
       <DeckLayout
         label="Ringkasan departemen"
         greeting={greetingFor(
@@ -341,12 +348,15 @@ export function ManagerDashboard({
   );
 }
 
-/** GM dan Admin: lintas divisi TPS dan PS, tren, dan deal terbesar. */
+/**
+ * GM dan Admin: ringkasan gabungan, performa per divisi (saat tim terpilih
+ * mencakup TPS dan PS), perbandingan tim, dan deal terbesar.
+ */
 export function ExecutiveDashboard({ report, firstName }: DashboardProps) {
   const { kpi } = report;
   const multiTenant = useMultiTenant();
   return (
-    <div className="flex flex-col gap-6">
+    <div className={DASHBOARD_STACK}>
       <DeckLayout
         label="Ringkasan eksekutif"
         greeting={`Halo, ${firstName}. Ini gambaran seluruh tim yang dipilih.`}
@@ -378,6 +388,9 @@ export function ExecutiveDashboard({ report, firstName }: DashboardProps) {
         }
         score={<ScoreBar value={kpi.win_rate} label="Win Rate gabungan" />}
       />
+      {report.by_division ? (
+        <DivisionPerformance rows={report.by_division} month={report.month} />
+      ) : null}
       {multiTenant && report.by_tenant ? (
         <TeamComparison rows={report.by_tenant} />
       ) : null}

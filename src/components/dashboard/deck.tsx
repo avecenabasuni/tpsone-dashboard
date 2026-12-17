@@ -2,8 +2,9 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Panel gelap di puncak dashboard (gaya hybrid): angka utama, tren, dan
- * insight. Konten detail di bawahnya tetap di permukaan terang.
+ * Panel utama di puncak dashboard: angka utama, tren, dan insight. Pita
+ * spektrum di tepi bawah memendar ke kanvas (`.glow-frame`); konten detail
+ * di bawahnya memakai kartu biasa.
  */
 export function Deck({
   children,
@@ -16,15 +17,21 @@ export function Deck({
   label: string;
 }) {
   return (
-    <section
-      aria-label={label}
-      className={cn(
-        "deck-surface motion-enter relative isolate overflow-hidden rounded-[28px] p-5 sm:p-7 lg:p-8",
-        className,
-      )}
-    >
-      {children}
-    </section>
+    <div className="glow-frame motion-enter mb-3">
+      <section
+        aria-label={label}
+        className={cn(
+          "deck-surface relative isolate overflow-hidden rounded-[28px] p-5 pb-7 sm:p-7 sm:pb-9 lg:p-8 lg:pb-10",
+          className,
+        )}
+      >
+        {children}
+        <span
+          aria-hidden="true"
+          className="spectrum motion-grow-x absolute inset-x-0 bottom-0 h-1.5 origin-left [--enter-delay:200ms]"
+        />
+      </section>
+    </div>
   );
 }
 
@@ -49,7 +56,7 @@ export function DeckStat({
   );
 }
 
-/** Kotak kaca di atas deck (insight, ringkasan divisi). */
+/** Kotak kaca di atas deck (insight). */
 export function DeckPanel({
   children,
   className,
@@ -60,7 +67,7 @@ export function DeckPanel({
   return (
     <div
       className={cn(
-        "rounded-2xl border border-deck-line bg-white/[0.04] p-5 backdrop-blur-sm",
+        "rounded-2xl border border-deck-line bg-deck-tint p-5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] backdrop-blur-sm",
         className,
       )}
     >

@@ -45,6 +45,19 @@ export type Actor = {
 /** Identitas ringkas satu Tenant (tim). */
 export type TenantRef = { id: string; name: string };
 
+/** Satu divisi di `ReportSummary.by_division`. */
+export type ReportDivisionRow = {
+  division: TenantDivision;
+  /** Tenant terpilih di divisi ini, urut nama. */
+  tenants: TenantRef[];
+  /** Personnel aktif (unik, semua role) yang menjadi anggota Tenant divisi ini. */
+  members: number;
+  /** Project open tanpa update melewati batas hari (kondisi saat ini). */
+  stale: number;
+  kpi: ReportKpi;
+  trend: { month: string; kpi: ReportKpi }[];
+};
+
 /** Satu Tenant di halaman pengelolaan Tenant (Admin_Global, Req 1.5). */
 export type TenantView = TenantRef & {
   division: TenantDivision;
@@ -536,6 +549,13 @@ export type ReportSummary = {
    * dihitung ulang dari Close Won dan Close Lost gabungan (Req 10.2 sampai 10.4).
    */
   by_tenant: { tenant: TenantRef; kpi: ReportKpi }[] | null;
+  /**
+   * Performa per divisi (TPS, PS), hanya saat Tenant terpilih mencakup lebih
+   * dari satu divisi; urutan TPS lalu PS. KPI dihitung dari project semua
+   * Tenant divisi itu (Win Rate dihitung ulang), tren memakai bulan yang sama
+   * dengan `trend`.
+   */
+  by_division: ReportDivisionRow[] | null;
   breakdown: {
     rows: ReportTenantBreakdownRow[];
     total: ReportBreakdownRow;

@@ -14,8 +14,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 
 const MAX_ITEMS = 8;
-// Kartu ini memakai permukaan hero (gradien teal): bar dan teks berwarna putih.
-const BAR_FILL = "rgb(255 255 255 / 0.92)";
+// Kartu ini memakai permukaan hero: bar dan teks memakai token hero-foreground.
+const BAR_FILL = "color-mix(in oklch, var(--hero-foreground) 88%, transparent)";
 
 type Attention = {
   stale: ReportAttentionProject[];
@@ -44,16 +44,16 @@ function AttentionRow({
   value: ReactNode;
 }) {
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-lg bg-white/10 px-3.5 py-2.5 text-sm transition-colors duration-150 ease-enterprise hover:bg-white/16 sm:grid-cols-[minmax(0,1fr)_90px_92px]">
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-lg bg-hero-foreground/6 px-3.5 py-2.5 text-sm transition-colors duration-150 ease-enterprise hover:bg-hero-foreground/10 sm:grid-cols-[minmax(0,1fr)_90px_92px]">
       <span className="col-start-1 row-start-1 flex min-w-0 items-baseline gap-1.5">
         <span className="truncate font-medium">{name}</span>
         {owner ? (
-          <span className="shrink-0 rounded-full bg-white/16 px-2 py-px text-white/85 text-xs">
+          <span className="shrink-0 rounded-full bg-hero-foreground/10 px-2 py-px text-hero-foreground/80 text-xs">
             {owner}
           </span>
         ) : null}
       </span>
-      <span className="col-span-2 row-start-2 h-1.5 overflow-hidden rounded-full bg-white/25 sm:col-span-1 sm:col-start-2 sm:row-start-1">
+      <span className="col-span-2 row-start-2 h-1.5 overflow-hidden rounded-full bg-hero-foreground/15 sm:col-span-1 sm:col-start-2 sm:row-start-1">
         <span
           className="motion-grow-x block h-full rounded-full"
           style={{
@@ -71,7 +71,7 @@ function AttentionRow({
 
 function Footer({ left, right }: { left: string; right: ReactNode }) {
   return (
-    <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2 text-white/80 text-xs">
+    <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2 text-hero-foreground/75 text-xs">
       <span>{left}</span>
       {right}
     </div>
@@ -79,12 +79,12 @@ function Footer({ left, right }: { left: string; right: ReactNode }) {
 }
 
 const linkClass =
-  "font-medium text-white underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-white";
+  "font-medium text-hero-foreground underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-hero-foreground";
 // Di lg kartu bertinggi tetap; daftar bisa di-scroll jika tidak muat.
 const listClass = "flex min-h-0 flex-col gap-2 overflow-y-auto";
 
 function Empty() {
-  return <p className="text-sm text-white/80">Tidak ada.</p>;
+  return <p className="text-hero-foreground/75 text-sm">Tidak ada.</p>;
 }
 
 function StaleTab({
@@ -210,10 +210,10 @@ function Chip({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs transition-colors duration-150 ease-enterprise focus-visible:outline-2 focus-visible:outline-white",
+        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs transition-colors duration-150 ease-enterprise focus-visible:outline-2 focus-visible:outline-hero-foreground",
         active
-          ? "border-white bg-white text-[#111]"
-          : "border-white/35 text-white hover:bg-white/14",
+          ? "border-hero-foreground bg-hero-foreground text-hero-ink"
+          : "border-hero-foreground/30 text-hero-foreground hover:bg-hero-foreground/8",
       )}
     >
       {label}
@@ -291,7 +291,7 @@ function CertTab({
               value={
                 <span className="flex flex-col leading-tight">
                   <span>{formatTanggal(item.expiry)}</span>
-                  <span className="text-white/75 text-xs">
+                  <span className="text-hero-foreground/70 text-xs">
                     {left} hari lagi
                   </span>
                 </span>
@@ -333,18 +333,18 @@ export function AttentionCard({
 }) {
   const scoped = tps !== undefined;
   const tabContent = "flex min-h-0 flex-col gap-3";
-  // Tab di atas gradien: aktif = pill putih, sisanya teks putih.
+  // Tab di permukaan hero: aktif = pill hero-foreground, sisanya teks hero-foreground.
   const triggerClass =
-    "flex-none text-white/85 hover:text-white focus-visible:ring-white/60 group-data-[variant=default]/tabs-list:data-[state=active]:bg-white group-data-[variant=default]/tabs-list:data-[state=active]:text-[#111] dark:text-white/85";
+    "flex-none text-hero-foreground/80 hover:text-hero-foreground focus-visible:ring-hero-foreground/50 group-data-[variant=default]/tabs-list:data-[state=active]:bg-hero-foreground group-data-[variant=default]/tabs-list:data-[state=active]:text-hero-ink dark:text-hero-foreground/80";
   return (
-    <Card className="surface-hero motion-enter min-w-0 lg:h-[460px] [--enter-delay:80ms] [&_[data-slot=card-header]_p]:text-white/80">
+    <Card className="surface-hero motion-enter min-w-0 lg:h-[460px] [--enter-delay:80ms] [&_[data-slot=card-header]_p]:text-hero-foreground/70">
       <ReportCardHeader
         title="Perlu perhatian"
         subtitle="Diurutkan dari yang paling lama"
       />
       <CardContent className="flex min-h-0 flex-1 flex-col">
         <Tabs defaultValue="stale" className="min-h-0 flex-1 gap-3">
-          <TabsList className="h-auto max-w-full justify-start overflow-x-auto rounded-full bg-white/10 text-white">
+          <TabsList className="h-auto max-w-full justify-start overflow-x-auto rounded-full bg-hero-foreground/6 text-hero-foreground">
             <TabsTrigger value="stale" className={triggerClass}>
               <TabLabel label="Perlu diupdate" count={attention.stale.length} />
             </TabsTrigger>

@@ -1,8 +1,9 @@
 import { type CSSProperties, useEffect, useState } from "react";
 
 /**
- * Garis skor Win Rate di tepi bawah deck: gradien dengan penanda di posisi
- * nilai (0–100%). Nilai null: penanda disembunyikan dan teks menjelaskan.
+ * Garis skor Win Rate di tepi bawah deck: pita spektrum dengan penanda di
+ * posisi nilai (0–100%). Warna pita dekorasi; nilainya selalu ditulis.
+ * Nilai null: penanda disembunyikan dan teks menjelaskan.
  */
 export function ScoreBar({
   value,
@@ -29,13 +30,13 @@ export function ScoreBar({
       </div>
       {/* Visual saja: nilai sudah tertulis di baris atas. */}
       <div aria-hidden="true" className="relative h-1.5">
-        <div className="deck-scorebar absolute inset-0 rounded-full opacity-90" />
+        <div className="spectrum absolute inset-0 rounded-full" />
         {value === null ? null : (
           <div
             className="deck-marker absolute inset-0"
             style={{ transform: `translateX(${shown}%)` } as CSSProperties}
           >
-            <span className="-top-1.5 -translate-x-1/2 absolute left-0 h-4.5 w-1 rounded-full bg-deck-foreground shadow-[0_0_0_3px_var(--deck)]" />
+            <span className="-top-1.5 -translate-x-1/2 absolute left-0 h-4.5 w-1 rounded-full bg-deck-foreground shadow-[0_0_0_3px_var(--score-halo,var(--deck))]" />
           </div>
         )}
       </div>
