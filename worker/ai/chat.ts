@@ -17,7 +17,7 @@ import type { SettingsView } from "../../shared/types";
 import { AppError } from "../errors";
 import {
   type ActiveAiProvider,
-  loadActiveProvider,
+  loadProviderChain,
 } from "../services/ai-providers";
 import {
   applyApprovalDecisions,
@@ -31,6 +31,11 @@ import type { ServiceCtx } from "../services/context";
 import { loadSettings } from "../services/settings";
 import { loadTeam } from "../services/team";
 import { TurnBudget } from "./budget";
+import {
+  createFailoverModel,
+  type FailoverCandidate,
+  statusOf,
+} from "./failover";
 import { createChatModel } from "./openrouter";
 import { buildSystemPrompt } from "./prompt";
 import { createProviderModel } from "./providers";
@@ -88,20 +93,52 @@ export async function handleChat(input: ChatInput): Promise<Response> {
   const deps = input.deps ?? defaultDeps;
 
   const settings = await loadSettings(ctx.db);
-  // Provider aktif di menu API menggantikan OpenRouter bawaan.
-  const provider = await loadActiveProvider(ctx.db, env.AI_PROVIDER_SECRET);
-  if (!provider && !settings.ai_model) {
+  // Urutan failover dari Settings > API. OpenRouter bawaan dipakai bila tidak
+  // ada provider aktif, atau sebagai cadangan terakhir bila diizinkan.
+  const chain = await loadProviderChain(ctx.db, env.AI_PROVIDER_SECRET);
+  const candidates: FailoverCandidate[] = chain.providers.map((provider) => ({
+    key: provider.id,
+    label: provider.name,
+    modelId: `${provider.kind}:${provider.model}`,
+    model: (deps.createProviderModel ?? createProviderModel)(provider),
+  }));
+  // Bila admin memakai provider sendiri (walau key-nya sedang tidak bisa
+  // dibuka), OpenRouter hanya dipakai kalau diizinkan sebagai cadangan.
+  if (settings.ai_model && (chain.configured === 0 || chain.builtinFallback)) {
+    candidates.push({
+      key: "builtin",
+      label: "OpenRouter bawaan",
+      modelId: settings.ai_model,
+      model: deps.createModel(env, settings.ai_model, settings),
+    });
+  }
+  if (candidates.length === 0) {
     throw new AppError(
       "conflict",
-      "Model AI belum dipilih. Admin perlu memilihnya di Settings > AI atau mengaktifkan provider di menu API.",
+      chain.configured > 0
+        ? "Provider AI tidak bisa dipakai (API key tidak terbaca). Admin perlu memeriksa Settings > API & AI."
+        : "Model AI belum diatur. Admin perlu mengaktifkan provider di Settings > API & AI.",
     );
   }
-  const modelId = provider
-    ? `${provider.kind}:${provider.model}`
-    : (settings.ai_model ?? "");
-  const model = provider
-    ? (deps.createProviderModel ?? createProviderModel)(provider)
-    : deps.createModel(env, settings.ai_model ?? "", settings);
+  // Provider yang benar-benar menjawab (bisa berganti antar langkah tool).
+  const answeredBy: FailoverCandidate[] = [];
+  const model = createFailoverModel(candidates, {
+    onSelected: (candidate) => {
+      if (!answeredBy.includes(candidate)) answeredBy.push(candidate);
+    },
+    onAttemptFailed: (candidate, error) => {
+      console.log(
+        JSON.stringify({
+          level: "warn",
+          event: "ai_provider_failover",
+          requestId: input.requestId ?? "unknown",
+          provider: candidate.key,
+          status: statusOf(error),
+          errorName: error instanceof Error ? error.name : typeof error,
+        }),
+      );
+    },
+  });
 
   // Keputusan approval bukan pesan user: tidak dihitung ke batas harian dan
   // tidak membuat pesan baru. Keputusan disimpan dulu (K12-4).
@@ -160,6 +197,9 @@ export async function handleChat(input: ChatInput): Promise<Response> {
     }),
     tools,
     stopWhen: stepCountIs(MAX_STEPS),
+    // Failover sudah mencoba provider lain; retry bawaan AI SDK akan mengulang
+    // seluruh urutan. Retry hanya untuk satu provider tanpa cadangan.
+    maxRetries: candidates.length > 1 ? 0 : 2,
     toolApproval: { add_stage: "user-approval" },
   });
 
@@ -175,6 +215,11 @@ export async function handleChat(input: ChatInput): Promise<Response> {
     // dengan yang dikirim ke client (K12-5).
     generateMessageId: () => crypto.randomUUID(),
     onError: () => UPSTREAM_ERROR_TEXT,
+    // Ditampilkan kecil di bawah jawaban: "Dijawab oleh <provider>".
+    messageMetadata: ({ part }) =>
+      part.type === "finish" && answeredBy.length > 0
+        ? { answered_by: answeredBy.map((c) => c.label) }
+        : undefined,
     onEnd: async ({ responseMessage, outcome }) => {
       const [usage, steps] = await Promise.allSettled([
         result.totalUsage,
@@ -195,7 +240,9 @@ export async function handleChat(input: ChatInput): Promise<Response> {
         body.thread_id,
         approvalTurn || outcome.status !== "failed" ? responseMessage : null,
         {
-          model: modelId,
+          model:
+            answeredBy.map((c) => c.modelId).join(" > ") ||
+            (candidates[0]?.modelId ?? ""),
           inputTokens: totals?.inputTokens ?? 0,
           outputTokens: totals?.outputTokens ?? 0,
           costUsd: cost,

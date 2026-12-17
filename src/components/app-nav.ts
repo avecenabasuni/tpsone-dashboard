@@ -3,7 +3,6 @@ import {
   Activity,
   Award,
   Filter,
-  KeyRound,
   LayoutDashboard,
   Lightbulb,
   type LucideIcon,
@@ -23,7 +22,6 @@ export type NavItem = {
     | "/team"
     | "/suggestions"
     | "/settings"
-    | "/api-providers"
     | "/changelog";
   label: string;
   icon: LucideIcon;
@@ -45,18 +43,8 @@ export const NAV_ITEMS: NavItem[] = [
     icon: Lightbulb,
     visible: (p) => p.manageSuggestions,
   },
-  {
-    to: "/settings",
-    label: "Settings",
-    icon: Settings,
-    visible: (p) => p.manageProducts || p.manageSettings,
-  },
-  {
-    to: "/api-providers",
-    label: "API",
-    icon: KeyRound,
-    visible: (p) => p.manageAiProviders,
-  },
+  // Semua user: minimal tab Profil. Tab lain mengikuti izin.
+  { to: "/settings", label: "Settings", icon: Settings },
   { to: "/changelog", label: "Changelog", icon: ScrollText },
 ];
 

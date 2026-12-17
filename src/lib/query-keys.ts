@@ -13,6 +13,8 @@ export const queryKeys = {
   /** Global (bukan Data_Per_Tenant): provider AI di menu API. */
   aiProviders: ["ai-providers"] as const,
   me: ["me"] as const,
+  /** Profil sendiri (Settings > Profil), tidak tergantung Pilihan_Tenant. */
+  ownProfile: ["me", "profile"] as const,
   personnel: {
     get all() {
       return [selectionKey(), "personnel"] as const;

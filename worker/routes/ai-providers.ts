@@ -2,7 +2,7 @@
 // dan pemanggilan service; cek admin ada di service.
 import { Hono } from "hono";
 import {
-  aiProviderActiveSchema,
+  aiProviderChainSchema,
   aiProviderCreateSchema,
   aiProviderUpdateSchema,
 } from "../../shared/schemas/ai-provider";
@@ -13,7 +13,7 @@ import {
   createAiProvider,
   deleteAiProvider,
   listAiProviders,
-  setActiveAiProvider,
+  setAiProviderChain,
   testAiProvider,
   updateAiProvider,
 } from "../services/ai-providers";
@@ -33,10 +33,10 @@ export const aiProviderRoutes = new Hono<AppEnv>()
       201,
     );
   })
-  // Didaftarkan sebelum "/:id" supaya "active" tidak terbaca sebagai ID.
-  .put("/active", validate("json", aiProviderActiveSchema), async (c) => {
+  // Didaftarkan sebelum "/:id" supaya "chain" tidak terbaca sebagai ID.
+  .put("/chain", validate("json", aiProviderChainSchema), async (c) => {
     return c.json(
-      await setActiveAiProvider(createServiceCtx(c), c.req.valid("json")),
+      await setAiProviderChain(createServiceCtx(c), c.req.valid("json")),
     );
   })
   .patch(

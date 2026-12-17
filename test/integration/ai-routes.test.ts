@@ -97,7 +97,7 @@ describe("route thread chat", () => {
     });
     expect(res.status).toBe(409);
     expect((await readJson<ErrorBody>(res)).error.message).toContain(
-      "Model AI belum dipilih",
+      "Model AI belum diatur",
     );
   });
 

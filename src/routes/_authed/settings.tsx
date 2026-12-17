@@ -5,40 +5,46 @@ import {
   useChildMatches,
 } from "@tanstack/react-router";
 import { Users } from "lucide-react";
+import { useEffect } from "react";
+import { toast } from "sonner";
 import { z } from "zod";
+import { AiProvidersPanel } from "@/components/ai-providers-panel";
 import { AiSettings } from "@/components/ai-settings";
 import { CustomerSalesMaster } from "@/components/customer-sales-master";
 import { DivisionMaster } from "@/components/division-master";
-import { GoogleConnectionCard } from "@/components/google-connection-card";
 import { PageHeader } from "@/components/page-header";
 import { ProductMaster } from "@/components/product-master";
+import { ProfileSettings } from "@/components/profile-settings";
 import { ThresholdSettings } from "@/components/threshold-settings";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { googleConnectErrorMessage } from "@/lib/google";
 
 const TABS = [
+  "profile",
   "products",
   "divisions",
   "customers",
   "sales",
   "thresholds",
-  "ai",
-  "google",
+  "api",
 ] as const;
 type SettingsTab = (typeof TABS)[number];
 
 const TAB_LABELS: Record<SettingsTab, string> = {
+  profile: "Profil",
   products: "Produk",
   divisions: "Divisi",
   customers: "Customer",
   sales: "Sales",
   thresholds: "Ambang",
-  ai: "AI",
-  google: "Google Workspace",
+  api: "API & AI",
 };
 
 const searchSchema = z.object({
   tab: z.enum(TABS).optional().catch(undefined),
+  // Kode error dari redirect Better Auth setelah connect Google (`?error=<code>`).
+  error: z.string().max(100).optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/_authed/settings")({
@@ -48,26 +54,25 @@ export const Route = createFileRoute("/_authed/settings")({
 
 function SettingsPage() {
   const { me } = Route.useRouteContext();
-  const { tab } = Route.useSearch();
+  const { tab, error: connectError } = Route.useSearch();
   const navigate = Route.useNavigate();
   const childMatches = useChildMatches();
   const { permissions } = me;
+
+  // Tampilkan hasil connect Google sekali, lalu bersihkan `?error=` dari URL.
+  useEffect(() => {
+    if (!connectError) return;
+    toast.error(googleConnectErrorMessage(connectError));
+    void navigate({
+      search: (prev) => ({ ...prev, error: undefined }),
+      replace: true,
+    });
+  }, [connectError, navigate]);
 
   // `settings.tenants*` adalah route anak (Settings > Tim) dengan halaman
   // sendiri, jadi tab Master Data tidak ditampilkan.
   if (childMatches.length > 0) {
     return <Outlet />;
-  }
-
-  if (!permissions.manageProducts && !permissions.manageSettings) {
-    return (
-      <div className="flex flex-col gap-8">
-        <PageHeader eyebrow="Administrasi" title="Settings" />
-        <p className="text-muted-foreground text-sm">
-          Anda tidak memiliki akses ke halaman ini.
-        </p>
-      </div>
-    );
   }
 
   // Tab mengikuti flag izin dari `/api/me`. Server tetap menegakkan aturan.
@@ -77,11 +82,12 @@ function SettingsPage() {
         return permissions.manageProducts;
       case "divisions":
         return permissions.manageDivisions;
-      case "thresholds":
-      case "ai":
-        return permissions.manageSettings;
-      case "google":
+      case "profile":
         return true;
+      case "thresholds":
+        return permissions.manageSettings;
+      case "api":
+        return permissions.manageAiProviders || permissions.manageSettings;
       default:
         return permissions.mergeMasterData;
     }
@@ -91,9 +97,9 @@ function SettingsPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        eyebrow="Administrasi"
+        eyebrow="Pengaturan"
         title="Settings"
-        description="Master Data: produk, divisi sales, customer, dan sales."
+        description="Profil Anda, master data, dan pengaturan AI dalam satu tempat."
         actions={
           permissions.manageTenants ? (
             <Button asChild variant="outline">
@@ -123,6 +129,9 @@ function SettingsPage() {
               </TabsTrigger>
             ))}
           </TabsList>
+          <TabsContent value="profile" className="pt-2">
+            <ProfileSettings me={me} />
+          </TabsContent>
           {available.includes("products") ? (
             <TabsContent value="products" className="pt-2">
               <ProductMaster />
@@ -148,20 +157,14 @@ function SettingsPage() {
               <ThresholdSettings />
             </TabsContent>
           ) : null}
-          {available.includes("ai") ? (
-            <TabsContent value="ai" className="pt-2">
-              <AiSettings />
+          {available.includes("api") ? (
+            <TabsContent value="api" className="flex flex-col gap-10 pt-2">
+              {permissions.manageAiProviders ? <AiProvidersPanel /> : null}
+              {permissions.manageSettings ? <AiSettings /> : null}
             </TabsContent>
           ) : null}
-          <TabsContent value="google" className="pt-2">
-            <GoogleConnectionCard />
-          </TabsContent>
         </Tabs>
-      ) : (
-        <p className="text-muted-foreground text-sm">
-          Pengaturan ambang dan AI ditambahkan di task berikutnya.
-        </p>
-      )}
+      ) : null}
     </div>
   );
 }

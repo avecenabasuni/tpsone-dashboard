@@ -28,23 +28,35 @@ export const bercaEmailSchema = z
     error: "Email harus berakhiran @berca.co.id.",
   });
 
+/** Nama satu baris: tanpa baris baru, tab, atau karakter kontrol tersembunyi. */
+const PLAIN_TEXT = /^[^\p{Cc}\p{Cf}\u2028\u2029]*$/u;
+
 const fullNameSchema = z
   .string({ error: "Nama lengkap wajib diisi." })
   .trim()
   .min(1, { error: "Nama lengkap wajib diisi." })
-  .max(120, { error: "Nama lengkap maksimal 120 karakter." });
+  .max(120, { error: "Nama lengkap maksimal 120 karakter." })
+  .regex(PLAIN_TEXT, {
+    error: "Nama lengkap tidak boleh berisi baris baru atau karakter khusus.",
+  });
 
 const shortNameSchema = z
   .string({ error: "Nama panggilan wajib diisi." })
   .trim()
   .min(1, { error: "Nama panggilan wajib diisi." })
-  .max(40, { error: "Nama panggilan maksimal 40 karakter." });
+  .max(40, { error: "Nama panggilan maksimal 40 karakter." })
+  .regex(PLAIN_TEXT, {
+    error: "Nama panggilan tidak boleh berisi baris baru atau karakter khusus.",
+  });
 
 /** Jabatan opsional. String kosong disimpan sebagai null. */
 const titleSchema = z
   .string({ error: "Jabatan harus berupa teks." })
   .trim()
   .max(120, { error: "Jabatan maksimal 120 karakter." })
+  .regex(PLAIN_TEXT, {
+    error: "Jabatan tidak boleh berisi baris baru atau karakter khusus.",
+  })
   .transform((value) => (value === "" ? null : value))
   .nullable()
   .optional();
@@ -170,6 +182,22 @@ export const personnelProductsSchema = z.object({
   product_ids: productIdsSchema,
 });
 
+/**
+ * Body `PATCH /api/me/profile`: data profil yang boleh diubah user sendiri.
+ * Email, role, atasan, tim, dan status aktif tetap diatur admin/manager.
+ */
+export const ownProfileUpdateSchema = z
+  .object({
+    full_name: fullNameSchema.optional(),
+    short_name: shortNameSchema.optional(),
+    title: titleSchema,
+  })
+  .strict()
+  .refine((value) => Object.values(value).some((v) => v !== undefined), {
+    error: "Tidak ada perubahan yang dikirim.",
+  });
+
+export type OwnProfileUpdateInput = z.output<typeof ownProfileUpdateSchema>;
 export type PersonnelCreateInput = z.output<typeof personnelCreateSchema>;
 export type PersonnelUpdateInput = z.output<typeof personnelUpdateSchema>;
 export type PersonnelProductsInput = z.output<typeof personnelProductsSchema>;

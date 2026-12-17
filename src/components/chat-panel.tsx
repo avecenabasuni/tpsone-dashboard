@@ -506,6 +506,22 @@ function isOkOutput(output: unknown): boolean {
   );
 }
 
+/** Provider yang menjawab (metadata dari server, lihat failover di worker/ai). */
+function AnsweredBy({ metadata }: { metadata: unknown }) {
+  const names =
+    typeof metadata === "object" && metadata !== null
+      ? (metadata as { answered_by?: unknown }).answered_by
+      : undefined;
+  if (!Array.isArray(names) || names.length === 0) return null;
+  const labels = names.filter((n): n is string => typeof n === "string");
+  if (labels.length === 0) return null;
+  return (
+    <p className="mt-1 text-muted-foreground text-xs">
+      Dijawab oleh {labels.join(", ")}
+    </p>
+  );
+}
+
 type ChatMessageProps = {
   message: UIMessage;
   isLastMessage: boolean;
@@ -585,6 +601,9 @@ function ChatMessage({
         })}
         {message.role === "assistant" ? (
           <EvidenceSources message={message} />
+        ) : null}
+        {message.role === "assistant" ? (
+          <AnsweredBy metadata={message.metadata} />
         ) : null}
       </MessageContent>
     </Message>

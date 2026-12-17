@@ -209,6 +209,14 @@ const REGISTRY: Record<
         except:
           "Personnel bersifat global dan hanya diubah Admin_Global (profil, role, resign); resign dan role → staff per Tenant diuji di tenant-members.test.ts.",
       },
+      getOwnProfile: {
+        except:
+          "Hanya membaca baris personnel actor sendiri (id dari session) di tim tempat actor menjadi anggota; tanpa input client.",
+      },
+      updateOwnProfile: {
+        except:
+          "Hanya mengubah baris personnel actor sendiri (nama, panggilan, jabatan); id dari session, bukan input client, dan tidak membaca data per Tenant.",
+      },
     },
   },
   "services/team.ts": {
@@ -471,7 +479,7 @@ const REGISTRY: Record<
         except:
           "Data global admin (provider AI), bukan data per Tenant; akses dibatasi admin di service.",
       },
-      setActiveAiProvider: {
+      setAiProviderChain: {
         except:
           "Data global admin (provider AI), bukan data per Tenant; akses dibatasi admin di service.",
       },
@@ -479,9 +487,9 @@ const REGISTRY: Record<
         except:
           "Data global admin (provider AI), bukan data per Tenant; akses dibatasi admin di service.",
       },
-      loadActiveProvider: {
+      loadProviderChain: {
         except:
-          "Setelan global provider AI aktif untuk chat semua pengguna; tidak membaca data per Tenant.",
+          "Urutan failover global provider AI untuk chat semua pengguna; tidak membaca data per Tenant.",
       },
     },
   },
