@@ -67,6 +67,7 @@ describe("GET /api/me dengan session sah", () => {
       manageTeamRecords: false,
       mergeMasterData: false,
       manageSuggestions: false,
+      manageAiProviders: false,
       // Field baru multi-tenant (Req 4.8, 5.7). Field lama tidak berubah nilainya.
       manageTenants: false,
       manageActivityTypes: false,
@@ -91,6 +92,7 @@ describe("GET /api/me dengan session sah", () => {
       manageTeamRecords: true,
       mergeMasterData: true,
       manageSuggestions: true,
+      manageAiProviders: true,
       manageTenants: true,
       manageActivityTypes: true,
     });
@@ -106,6 +108,7 @@ describe("GET /api/me dengan session sah", () => {
       manageTeamRecords: false,
       mergeMasterData: false,
       manageSuggestions: false,
+      manageAiProviders: false,
       manageTenants: false,
       manageActivityTypes: false,
     });

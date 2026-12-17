@@ -32,6 +32,14 @@ export function canManageSettings(actor: Actor): boolean {
   return actor.isAdmin;
 }
 
+/**
+ * Menu API: tambah/ubah provider AI dan API key-nya. Khusus admin, karena
+ * API key memberi akses ke layanan berbayar dan semua data yang dikirim AI.
+ */
+export function canManageAiProviders(actor: Actor): boolean {
+  return actor.isAdmin;
+}
+
 /** Lihat daftar saran dan ubah statusnya. Kirim saran: semua dengan Tenant_Akses. */
 export function canManageSuggestions(actor: Actor): boolean {
   return actor.isAdmin;

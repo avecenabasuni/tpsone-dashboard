@@ -3,6 +3,7 @@ import {
   Activity,
   Award,
   Filter,
+  KeyRound,
   LayoutDashboard,
   Lightbulb,
   type LucideIcon,
@@ -22,6 +23,7 @@ export type NavItem = {
     | "/team"
     | "/suggestions"
     | "/settings"
+    | "/api-providers"
     | "/changelog";
   label: string;
   icon: LucideIcon;
@@ -48,6 +50,12 @@ export const NAV_ITEMS: NavItem[] = [
     label: "Settings",
     icon: Settings,
     visible: (p) => p.manageProducts || p.manageSettings,
+  },
+  {
+    to: "/api-providers",
+    label: "API",
+    icon: KeyRound,
+    visible: (p) => p.manageAiProviders,
   },
   { to: "/changelog", label: "Changelog", icon: ScrollText },
 ];

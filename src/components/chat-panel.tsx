@@ -7,6 +7,7 @@
 // dimuat server (design.md, Endpoint `/api/chat`), jadi setiap thread punya
 // sesi `useChat` sendiri yang di-mount ulang lewat `key`.
 import { useChat } from "@ai-sdk/react";
+import type { ChartSpec } from "@shared/schemas/chart";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   DefaultChatTransport,
@@ -47,6 +48,7 @@ import {
   ToolOutput,
 } from "@/components/ai-elements/tool";
 import { ApprovalCard } from "@/components/approval-card";
+import { ChatChart } from "@/components/chat-chart";
 import { EmptyState } from "@/components/empty-state";
 import { EvidenceSources } from "@/components/evidence-card";
 import { Button } from "@/components/ui/button";
@@ -88,6 +90,7 @@ const TOOL_LABELS: Record<string, string> = {
   read_email: "Baca email",
   list_events: "Lihat kalender",
   add_stage: "Usulan stage",
+  show_chart: "Grafik",
 };
 
 const threadDateFormat = new Intl.DateTimeFormat("id-ID", {
@@ -485,6 +488,15 @@ function isToolPart(part: UIMessage["parts"][number]): part is ToolUIPart {
   return part.type.startsWith("tool-");
 }
 
+/** Spesifikasi grafik dari output `show_chart` yang berhasil. */
+function chartOf(output: unknown): ChartSpec | null {
+  if (typeof output !== "object" || output === null) return null;
+  const value = output as { ok?: unknown; chart?: unknown };
+  return value.ok === true && typeof value.chart === "object" && value.chart
+    ? (value.chart as ChartSpec)
+    : null;
+}
+
 /** Output `add_stage` yang berhasil menyimpan (`ok: true`). */
 function isOkOutput(output: unknown): boolean {
   return (
@@ -520,6 +532,25 @@ function ChatMessage({
                 {part.text}
               </p>
             );
+          }
+          if (isToolPart(part) && part.type === "tool-show_chart") {
+            const chart = chartOf(part.output);
+            if (part.state === "output-available" && chart) {
+              return <ChatChart key={key} spec={chart} />;
+            }
+            if (
+              part.state === "input-streaming" ||
+              part.state === "input-available"
+            ) {
+              return (
+                <Skeleton
+                  key={key}
+                  className="h-64 w-full rounded-2xl"
+                  aria-label="Menyiapkan grafik"
+                />
+              );
+            }
+            // Gagal (ok:false atau error): tampil sebagai kartu tool biasa.
           }
           if (isToolPart(part) && part.type === "tool-add_stage") {
             return (
