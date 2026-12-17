@@ -706,3 +706,42 @@ export type ImplementedSuggestionView = {
   title: string;
   implemented_version: string;
 };
+
+/** Satu kandidat import dari Google, menunggu konfirmasi user. */
+export type ImportCandidateView = {
+  id: string;
+  batch_id: string;
+  source: {
+    kind: "calendar" | "gmail";
+    title: string;
+    date: string;
+    from: string | null;
+    link: string | null;
+  };
+  target: "activity" | "project" | "certification" | "ignore";
+  confidence: number;
+  fields: import("./schemas/google-import").ImportFields;
+  match: { kind: "project" | "customer"; id: string; label: string } | null;
+  status: "pending" | "imported" | "skipped" | "failed";
+  result_id: string | null;
+  error: string | null;
+};
+
+export type ImportBatchView = {
+  id: string;
+  from: string;
+  to: string;
+  sources: ("calendar" | "gmail")[];
+  item_count: number;
+  created_at: number;
+  counts: {
+    pending: number;
+    imported: number;
+    skipped: number;
+    failed: number;
+  };
+};
+
+export type ImportBatchDetail = ImportBatchView & {
+  candidates: ImportCandidateView[];
+};

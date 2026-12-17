@@ -6,19 +6,14 @@
 // OpenRouter gagal.
 import {
   convertToModelMessages,
-  type LanguageModel,
   stepCountIs,
   streamText,
   type UIMessage,
 } from "ai";
 import { todayJakarta } from "../../shared/dates";
 import type { ChatRequest } from "../../shared/schemas/chat";
-import type { SettingsView } from "../../shared/types";
 import { AppError } from "../errors";
-import {
-  type ActiveAiProvider,
-  loadProviderChain,
-} from "../services/ai-providers";
+
 import {
   applyApprovalDecisions,
   countUserMessagesToday,
@@ -31,11 +26,7 @@ import type { ServiceCtx } from "../services/context";
 import { loadSettings } from "../services/settings";
 import { loadTeam } from "../services/team";
 import { TurnBudget } from "./budget";
-import {
-  createFailoverModel,
-  type FailoverCandidate,
-  statusOf,
-} from "./failover";
+import { buildRequestModel, type ModelDeps } from "./models";
 import { createChatModel } from "./openrouter";
 import { buildSystemPrompt } from "./prompt";
 import { createProviderModel } from "./providers";
@@ -51,16 +42,7 @@ export const UPSTREAM_ERROR_TEXT =
   "AI sedang tidak bisa dihubungi. Coba lagi sebentar lagi.";
 
 /** Dependensi yang bisa diganti test (model tiruan). */
-export type ChatDeps = {
-  /** Model OpenRouter bawaan (tanpa provider aktif di menu API). */
-  createModel: (
-    env: Env,
-    modelId: string,
-    settings: Pick<SettingsView, "ai_zdr_only">,
-  ) => LanguageModel;
-  /** Model dari provider aktif di menu API. */
-  createProviderModel?: (provider: ActiveAiProvider) => LanguageModel;
-};
+export type ChatDeps = ModelDeps;
 
 const defaultDeps: ChatDeps = {
   createModel: createChatModel,
@@ -93,52 +75,13 @@ export async function handleChat(input: ChatInput): Promise<Response> {
   const deps = input.deps ?? defaultDeps;
 
   const settings = await loadSettings(ctx.db);
-  // Urutan failover dari Settings > API. OpenRouter bawaan dipakai bila tidak
-  // ada provider aktif, atau sebagai cadangan terakhir bila diizinkan.
-  const chain = await loadProviderChain(ctx.db, env.AI_PROVIDER_SECRET);
-  const candidates: FailoverCandidate[] = chain.providers.map((provider) => ({
-    key: provider.id,
-    label: provider.name,
-    modelId: `${provider.kind}:${provider.model}`,
-    model: (deps.createProviderModel ?? createProviderModel)(provider),
-  }));
-  // Bila admin memakai provider sendiri (walau key-nya sedang tidak bisa
-  // dibuka), OpenRouter hanya dipakai kalau diizinkan sebagai cadangan.
-  if (settings.ai_model && (chain.configured === 0 || chain.builtinFallback)) {
-    candidates.push({
-      key: "builtin",
-      label: "OpenRouter bawaan",
-      modelId: settings.ai_model,
-      model: deps.createModel(env, settings.ai_model, settings),
-    });
-  }
-  if (candidates.length === 0) {
-    throw new AppError(
-      "conflict",
-      chain.configured > 0
-        ? "Provider AI tidak bisa dipakai (API key tidak terbaca). Admin perlu memeriksa Settings > API & AI."
-        : "Model AI belum diatur. Admin perlu mengaktifkan provider di Settings > API & AI.",
-    );
-  }
-  // Provider yang benar-benar menjawab (bisa berganti antar langkah tool).
-  const answeredBy: FailoverCandidate[] = [];
-  const model = createFailoverModel(candidates, {
-    onSelected: (candidate) => {
-      if (!answeredBy.includes(candidate)) answeredBy.push(candidate);
-    },
-    onAttemptFailed: (candidate, error) => {
-      console.log(
-        JSON.stringify({
-          level: "warn",
-          event: "ai_provider_failover",
-          requestId: input.requestId ?? "unknown",
-          provider: candidate.key,
-          status: statusOf(error),
-          errorName: error instanceof Error ? error.name : typeof error,
-        }),
-      );
-    },
-  });
+  const { model, candidates, answeredBy, maxRetries } = await buildRequestModel(
+    ctx,
+    env,
+    settings,
+    deps,
+    input.requestId,
+  );
 
   // Keputusan approval bukan pesan user: tidak dihitung ke batas harian dan
   // tidak membuat pesan baru. Keputusan disimpan dulu (K12-4).
@@ -199,7 +142,7 @@ export async function handleChat(input: ChatInput): Promise<Response> {
     stopWhen: stepCountIs(MAX_STEPS),
     // Failover sudah mencoba provider lain; retry bawaan AI SDK akan mengulang
     // seluruh urutan. Retry hanya untuk satu provider tanpa cadangan.
-    maxRetries: candidates.length > 1 ? 0 : 2,
+    maxRetries,
     toolApproval: { add_stage: "user-approval" },
   });
 

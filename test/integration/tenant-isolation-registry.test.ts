@@ -12,6 +12,7 @@ import * as activities from "../../worker/services/activities";
 import * as aiProviders from "../../worker/services/ai-providers";
 import * as certifications from "../../worker/services/certifications";
 import * as customers from "../../worker/services/customers";
+import * as googleImport from "../../worker/services/google-import";
 import * as personnel from "../../worker/services/personnel";
 import * as products from "../../worker/services/products";
 import * as projectImport from "../../worker/services/project-import";
@@ -490,6 +491,39 @@ const REGISTRY: Record<
       loadProviderChain: {
         except:
           "Urutan failover global provider AI untuk chat semua pengguna; tidak membaca data per Tenant.",
+      },
+    },
+  },
+  "services/google-import.ts": {
+    module: googleImport,
+    entries: {
+      scanGoogle: {
+        except:
+          "Data pribadi actor sendiri (kandidat import Google); service membatasi ke personnel actor dan sumber data lewat service biasa yang menegakkan scope.",
+      },
+      listImportBatches: {
+        except:
+          "Data pribadi actor sendiri (kandidat import Google); service membatasi ke personnel actor dan sumber data lewat service biasa yang menegakkan scope.",
+      },
+      getImportBatch: {
+        except:
+          "Data pribadi actor sendiri (kandidat import Google); service membatasi ke personnel actor dan sumber data lewat service biasa yang menegakkan scope.",
+      },
+      updateImportCandidate: {
+        except:
+          "Data pribadi actor sendiri (kandidat import Google); service membatasi ke personnel actor dan sumber data lewat service biasa yang menegakkan scope.",
+      },
+      commitImportCandidates: {
+        except:
+          "Data pribadi actor sendiri (kandidat import Google); service membatasi ke personnel actor dan sumber data lewat service biasa yang menegakkan scope.",
+      },
+      skipImportCandidates: {
+        except:
+          "Data pribadi actor sendiri (kandidat import Google); service membatasi ke personnel actor dan sumber data lewat service biasa yang menegakkan scope.",
+      },
+      ignoreImportSource: {
+        except:
+          "Data pribadi actor sendiri (kandidat import Google); service membatasi ke personnel actor dan sumber data lewat service biasa yang menegakkan scope.",
       },
     },
   },

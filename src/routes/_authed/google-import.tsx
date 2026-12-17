@@ -1,0 +1,816 @@
+// Import dari Google: pindai agenda dan email milik user sendiri, tinjau
+// usulan AI di layar konfirmasi, lalu simpan ke Aktivitas, Funnel, atau
+// Sertifikasi. Tidak ada yang tersimpan sebelum user menyetujuinya.
+import { addDays, todayJakarta } from "@shared/dates";
+import { FUNNEL_STATUS_LABELS, FUNNEL_STATUSES } from "@shared/funnel-status";
+import {
+  IMPORT_TARGET_LABELS,
+  IMPORT_TARGET_VALUES,
+  type ImportTarget,
+} from "@shared/schemas/google-import";
+import type { ImportBatchDetail, ImportCandidateView } from "@shared/types";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createFileRoute } from "@tanstack/react-router";
+import {
+  CalendarDays,
+  ExternalLink,
+  Loader2,
+  Mail,
+  ScanSearch,
+} from "lucide-react";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { EmptyState } from "@/components/empty-state";
+import {
+  EntityCombobox,
+  type EntityOption,
+} from "@/components/entity-combobox";
+import { PageHeader } from "@/components/page-header";
+import { QueryError } from "@/components/query-error";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { api } from "@/lib/api";
+import { toastApiError, unwrap } from "@/lib/api-error";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/_authed/google-import")({
+  component: GoogleImportPage,
+});
+
+const BATCHES_KEY = ["google-import", "batches"] as const;
+const batchKey = (id: string) => ["google-import", "batch", id] as const;
+const FILTERS = ["all", ...IMPORT_TARGET_VALUES, "failed"] as const;
+type Filter = (typeof FILTERS)[number];
+const FILTER_LABELS: Record<Filter, string> = {
+  all: "Semua",
+  ...IMPORT_TARGET_LABELS,
+  failed: "Gagal",
+};
+const STATUS_LABELS: Record<ImportCandidateView["status"], string> = {
+  pending: "Menunggu",
+  imported: "Tersimpan",
+  skipped: "Dilewati",
+  failed: "Gagal",
+};
+const COMMIT_CHUNK = 10;
+
+function GoogleImportPage() {
+  const queryClient = useQueryClient();
+  const today = todayJakarta();
+  const [from, setFrom] = useState(addDays(today, -6));
+  const [to, setTo] = useState(today);
+  const [sources, setSources] = useState<string[]>(["calendar", "gmail"]);
+  const [batchId, setBatchId] = useState<string | null>(null);
+
+  const batches = useQuery({
+    queryKey: BATCHES_KEY,
+    queryFn: () => unwrap(api.api["google-import"].batches.$get()),
+  });
+  const activeId = batchId ?? batches.data?.items[0]?.id ?? null;
+
+  const scan = useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.api["google-import"].scan.$post({
+          json: {
+            from,
+            to,
+            sources: sources as ("calendar" | "gmail")[],
+          },
+        }),
+      ),
+    onSuccess: async (batch) => {
+      queryClient.setQueryData(batchKey(batch.id), batch);
+      setBatchId(batch.id);
+      await queryClient.invalidateQueries({ queryKey: BATCHES_KEY });
+      toast.success(
+        batch.candidates.length === 0
+          ? "Tidak ada agenda atau email baru di rentang ini."
+          : `${batch.candidates.length} usulan siap ditinjau.`,
+      );
+    },
+    onError: toastApiError,
+  });
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        eyebrow="Import"
+        title="Import dari Google"
+        description="Pindai agenda Calendar dan email Gmail Anda. AI menyusun usulan aktivitas, update deal, dan sertifikasi; tidak ada yang tersimpan sebelum Anda setujui."
+      />
+
+      <Card>
+        <CardContent className="flex flex-col gap-4">
+          <form
+            className="grid gap-4 sm:grid-cols-[repeat(2,minmax(0,10rem))_auto_auto] sm:items-end"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (sources.length > 0) scan.mutate();
+            }}
+          >
+            <label htmlFor="gi-from" className="flex flex-col gap-1.5 text-sm">
+              Dari
+              <Input
+                id="gi-from"
+                type="date"
+                value={from}
+                max={to}
+                onChange={(event) => setFrom(event.target.value)}
+              />
+            </label>
+            <label htmlFor="gi-to" className="flex flex-col gap-1.5 text-sm">
+              Sampai
+              <Input
+                id="gi-to"
+                type="date"
+                value={to}
+                min={from}
+                max={today}
+                onChange={(event) => setTo(event.target.value)}
+              />
+            </label>
+            <ToggleGroup
+              type="multiple"
+              variant="outline"
+              value={sources}
+              onValueChange={setSources}
+              aria-label="Sumber"
+              className="justify-start"
+            >
+              <ToggleGroupItem value="calendar">
+                <CalendarDays />
+                Calendar
+              </ToggleGroupItem>
+              <ToggleGroupItem value="gmail">
+                <Mail />
+                Gmail
+              </ToggleGroupItem>
+            </ToggleGroup>
+            <Button
+              type="submit"
+              className="sm:justify-self-start"
+              disabled={scan.isPending || sources.length === 0}
+            >
+              {scan.isPending ? (
+                <Loader2 className="animate-spin" />
+              ) : (
+                <ScanSearch />
+              )}
+              {scan.isPending ? "Memindai..." : "Pindai"}
+            </Button>
+          </form>
+          <p className="text-muted-foreground text-xs">
+            Maksimal 31 hari dan 50 item per pindai. Yang dikirim ke AI hanya
+            judul, tanggal, pengirim/peserta, dan cuplikan email; isi email
+            tidak disimpan. Agenda/email yang sudah pernah dipindai tidak
+            diusulkan lagi.
+          </p>
+        </CardContent>
+      </Card>
+
+      {batches.isPending ? (
+        <Skeleton className="h-64 rounded-3xl" />
+      ) : batches.isError ? (
+        <QueryError
+          error={batches.error}
+          onRetry={() => void batches.refetch()}
+        />
+      ) : activeId ? (
+        <>
+          {batches.data.items.length > 1 ? (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-muted-foreground">Riwayat pindai</span>
+              <Select value={activeId} onValueChange={setBatchId}>
+                <SelectTrigger
+                  className="w-auto min-w-64"
+                  aria-label="Riwayat pindai"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {batches.data.items.map((b) => (
+                    <SelectItem key={b.id} value={b.id}>
+                      {b.from} s.d. {b.to} · {b.item_count} item ·{" "}
+                      {b.counts.pending} menunggu
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
+          <BatchReview batchId={activeId} />
+        </>
+      ) : (
+        <EmptyState
+          title="Belum ada hasil pindai"
+          description="Pilih rentang tanggal dan sumber di atas, lalu tekan Pindai."
+        />
+      )}
+    </div>
+  );
+}
+
+function BatchReview({ batchId }: { batchId: string }) {
+  const queryClient = useQueryClient();
+  const batch = useQuery({
+    queryKey: batchKey(batchId),
+    queryFn: () =>
+      unwrap(
+        api.api["google-import"].batches[":id"].$get({
+          param: { id: batchId },
+        }),
+      ),
+  });
+  const [filter, setFilter] = useState<Filter>("all");
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [progress, setProgress] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
+
+  const replaceRows = (rows: ImportCandidateView[]) =>
+    queryClient.setQueryData<ImportBatchDetail>(batchKey(batchId), (old) =>
+      old
+        ? {
+            ...old,
+            candidates: old.candidates.map(
+              (c) => rows.find((r) => r.id === c.id) ?? c,
+            ),
+          }
+        : old,
+    );
+
+  const candidates = batch.data?.candidates ?? [];
+  const visible = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return candidates.filter((c) => {
+      if (
+        filter === "failed"
+          ? c.status !== "failed"
+          : filter !== "all" && c.target !== filter
+      ) {
+        return false;
+      }
+      if (!term) return true;
+      return `${c.source.title} ${c.fields.summary} ${c.fields.customer ?? ""}`
+        .toLowerCase()
+        .includes(term);
+    });
+  }, [candidates, filter, search]);
+  const actionable = visible.filter(
+    (c) => c.status === "pending" || c.status === "failed",
+  );
+  const chosen = actionable.filter((c) => selected.has(c.id));
+
+  async function commit(ids: string[]) {
+    setProgress({ done: 0, total: ids.length });
+    let imported = 0;
+    let failed = 0;
+    try {
+      for (let i = 0; i < ids.length; i += COMMIT_CHUNK) {
+        const chunk = ids.slice(i, i + COMMIT_CHUNK);
+        const result = await unwrap(
+          api.api["google-import"].commit.$post({ json: { ids: chunk } }),
+        );
+        replaceRows(result.items);
+        imported += result.items.filter((r) => r.status === "imported").length;
+        failed += result.items.filter((r) => r.status === "failed").length;
+        setProgress({
+          done: Math.min(i + chunk.length, ids.length),
+          total: ids.length,
+        });
+      }
+      if (imported > 0) toast.success(`${imported} baris tersimpan.`);
+      if (failed > 0) {
+        toast.error(`${failed} baris gagal. Lihat alasannya di kolom Status.`);
+      }
+      setSelected(new Set());
+      await queryClient.invalidateQueries({ queryKey: BATCHES_KEY });
+    } catch (error) {
+      toastApiError(error);
+    } finally {
+      setProgress(null);
+    }
+  }
+
+  const skip = useMutation({
+    mutationFn: (ids: string[]) =>
+      unwrap(api.api["google-import"].skip.$post({ json: { ids } })),
+    onSuccess: async (_data, ids) => {
+      replaceRows(
+        candidates
+          .filter((c) => ids.includes(c.id))
+          .map((c) => ({ ...c, status: "skipped" as const })),
+      );
+      setSelected(new Set());
+      toast.success(`${ids.length} baris dilewati.`);
+      await queryClient.invalidateQueries({ queryKey: BATCHES_KEY });
+    },
+    onError: toastApiError,
+  });
+
+  const retarget = useMutation({
+    mutationFn: async (input: { ids: string[]; target: ImportTarget }) => {
+      const rows: ImportCandidateView[] = [];
+      for (const id of input.ids) {
+        rows.push(
+          await unwrap(
+            api.api["google-import"].candidates[":id"].$patch({
+              param: { id },
+              json: { target: input.target },
+            }),
+          ),
+        );
+      }
+      return rows;
+    },
+    onSuccess: (rows) => {
+      replaceRows(rows);
+      toast.success(`Tujuan ${rows.length} baris diubah.`);
+    },
+    onError: toastApiError,
+  });
+
+  if (batch.isPending) return <Skeleton className="h-64 rounded-3xl" />;
+  if (batch.isError) {
+    return (
+      <QueryError error={batch.error} onRetry={() => void batch.refetch()} />
+    );
+  }
+  if (candidates.length === 0) {
+    return (
+      <EmptyState
+        title="Tidak ada usulan baru"
+        description="Semua agenda dan email di rentang ini sudah pernah dipindai atau diabaikan."
+      />
+    );
+  }
+
+  const busy = progress !== null || skip.isPending || retarget.isPending;
+  const allChosen =
+    actionable.length > 0 && chosen.length === actionable.length;
+
+  return (
+    <section aria-label="Konfirmasi import" className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          size="sm"
+          value={filter}
+          onValueChange={(value) => value && setFilter(value as Filter)}
+          aria-label="Saring tujuan"
+          className="flex-wrap justify-start"
+        >
+          {FILTERS.map((f) => {
+            const count =
+              f === "all"
+                ? candidates.length
+                : f === "failed"
+                  ? candidates.filter((c) => c.status === "failed").length
+                  : candidates.filter((c) => c.target === f).length;
+            return (
+              <ToggleGroupItem key={f} value={f}>
+                {FILTER_LABELS[f]}
+                <span className="text-muted-foreground tabular-nums">
+                  {count}
+                </span>
+              </ToggleGroupItem>
+            );
+          })}
+        </ToggleGroup>
+        <Input
+          className="sm:max-w-64"
+          placeholder="Cari judul, ringkasan, customer..."
+          aria-label="Cari usulan"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      </div>
+
+      <div className="sticky top-16 z-10 flex flex-wrap items-center gap-2 rounded-2xl bg-card p-2 shadow-soft">
+        <label
+          htmlFor="gi-select-all"
+          className="flex items-center gap-2 px-2 text-sm"
+        >
+          <Checkbox
+            id="gi-select-all"
+            checked={allChosen}
+            onCheckedChange={(checked) =>
+              setSelected(
+                checked ? new Set(actionable.map((c) => c.id)) : new Set(),
+              )
+            }
+            aria-label="Pilih semua yang menunggu"
+          />
+          {chosen.length > 0 ? `${chosen.length} dipilih` : "Pilih semua"}
+        </label>
+        <Select
+          disabled={chosen.length === 0 || busy}
+          onValueChange={(target) =>
+            retarget.mutate({
+              ids: chosen.map((c) => c.id),
+              target: target as ImportTarget,
+            })
+          }
+        >
+          <SelectTrigger
+            className="h-9 w-auto min-w-40"
+            aria-label="Ubah tujuan terpilih"
+          >
+            <SelectValue placeholder="Ubah tujuan..." />
+          </SelectTrigger>
+          <SelectContent>
+            {IMPORT_TARGET_VALUES.map((t) => (
+              <SelectItem key={t} value={t}>
+                {IMPORT_TARGET_LABELS[t]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Button
+          size="sm"
+          disabled={chosen.length === 0 || busy}
+          onClick={() => void commit(chosen.map((c) => c.id))}
+        >
+          Simpan terpilih
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className="border-border"
+          disabled={chosen.length === 0 || busy}
+          onClick={() => skip.mutate(chosen.map((c) => c.id))}
+        >
+          Lewati
+        </Button>
+        {progress ? (
+          <span
+            className="flex items-center gap-2 text-muted-foreground text-sm"
+            role="status"
+          >
+            <Loader2 className="size-4 animate-spin" />
+            Menyimpan {progress.done}/{progress.total}
+          </span>
+        ) : null}
+      </div>
+
+      {visible.length === 0 ? (
+        <p className="text-muted-foreground text-sm">
+          Tidak ada baris untuk saringan ini.
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {visible.map((candidate) => (
+            <CandidateRow
+              key={candidate.id}
+              candidate={candidate}
+              selected={selected.has(candidate.id)}
+              onSelect={(checked) =>
+                setSelected((prev) => {
+                  const next = new Set(prev);
+                  if (checked) next.add(candidate.id);
+                  else next.delete(candidate.id);
+                  return next;
+                })
+              }
+              onChanged={(row) => replaceRows([row])}
+              onCommit={() => void commit([candidate.id])}
+              disabled={busy}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function confidenceTone(value: number): string {
+  if (value >= 75) return "text-positive";
+  if (value >= 45) return "text-warning";
+  return "text-negative";
+}
+
+function CandidateRow({
+  candidate,
+  selected,
+  onSelect,
+  onChanged,
+  onCommit,
+  disabled,
+}: {
+  candidate: ImportCandidateView;
+  selected: boolean;
+  onSelect: (checked: boolean) => void;
+  onChanged: (row: ImportCandidateView) => void;
+  onCommit: () => void;
+  disabled: boolean;
+}) {
+  const [summary, setSummary] = useState(candidate.fields.summary);
+  const editable =
+    candidate.status === "pending" || candidate.status === "failed";
+  const update = useMutation({
+    mutationFn: (
+      json: Parameters<
+        (typeof api.api)["google-import"]["candidates"][":id"]["$patch"]
+      >[0]["json"],
+    ) =>
+      unwrap(
+        api.api["google-import"].candidates[":id"].$patch({
+          param: { id: candidate.id },
+          json,
+        }),
+      ),
+    onSuccess: onChanged,
+    onError: toastApiError,
+  });
+  const ignore = useMutation({
+    mutationFn: (kind: "sender" | "title") =>
+      unwrap(
+        api.api["google-import"].ignore.$post({
+          json: { candidate_id: candidate.id, kind },
+        }),
+      ),
+    onSuccess: () => {
+      onChanged({ ...candidate, status: "skipped" });
+      toast.success("Tidak akan disarankan lagi.");
+    },
+    onError: toastApiError,
+  });
+  const Icon = candidate.source.kind === "calendar" ? CalendarDays : Mail;
+
+  return (
+    <li
+      className={cn(
+        "rounded-3xl bg-card p-4 transition-opacity duration-200 sm:p-5",
+        !editable && "opacity-70",
+      )}
+    >
+      <div className="grid gap-4 lg:grid-cols-[auto_minmax(0,1.1fr)_minmax(0,1.6fr)_auto]">
+        <div className="pt-1">
+          <Checkbox
+            checked={selected}
+            disabled={!editable || disabled}
+            onCheckedChange={(checked) => onSelect(checked === true)}
+            aria-label={`Pilih ${candidate.source.title}`}
+          />
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className="flex items-center gap-2 text-muted-foreground text-xs">
+            <Icon className="size-3.5" aria-hidden="true" />
+            {candidate.source.kind === "calendar" ? "Agenda" : "Email"} ·{" "}
+            {candidate.source.date}
+          </span>
+          <span className="font-medium [overflow-wrap:anywhere]">
+            {candidate.source.title}
+          </span>
+          {candidate.source.from ? (
+            <span className="truncate text-muted-foreground text-xs">
+              {candidate.source.from}
+            </span>
+          ) : null}
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+            {candidate.source.link ? (
+              <a
+                href={candidate.source.link}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
+              >
+                Buka sumber
+                <ExternalLink className="size-3" aria-hidden="true" />
+              </a>
+            ) : null}
+            {editable ? (
+              <>
+                {candidate.source.kind === "gmail" && candidate.source.from ? (
+                  <button
+                    type="button"
+                    className="text-muted-foreground underline-offset-4 hover:underline"
+                    onClick={() => ignore.mutate("sender")}
+                  >
+                    Abaikan pengirim ini
+                  </button>
+                ) : null}
+                {candidate.source.kind === "calendar" ? (
+                  <button
+                    type="button"
+                    className="text-muted-foreground underline-offset-4 hover:underline"
+                    onClick={() => ignore.mutate("title")}
+                  >
+                    Abaikan agenda ini
+                  </button>
+                ) : null}
+              </>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              value={candidate.target}
+              disabled={!editable || disabled}
+              onValueChange={(target) =>
+                update.mutate({ target: target as ImportTarget })
+              }
+            >
+              <SelectTrigger
+                className="h-9 w-40"
+                aria-label={`Tujuan ${candidate.source.title}`}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {IMPORT_TARGET_VALUES.map((t) => (
+                  <SelectItem key={t} value={t}>
+                    {IMPORT_TARGET_LABELS[t]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <span
+              className={cn(
+                "text-xs tabular-nums",
+                confidenceTone(candidate.confidence),
+              )}
+            >
+              Keyakinan AI {candidate.confidence}%
+            </span>
+          </div>
+          {candidate.target !== "ignore" ? (
+            <Textarea
+              rows={2}
+              value={summary}
+              disabled={!editable}
+              aria-label={`Ringkasan ${candidate.source.title}`}
+              maxLength={2000}
+              onChange={(event) => setSummary(event.target.value)}
+              onBlur={() => {
+                if (summary !== candidate.fields.summary) {
+                  update.mutate({ fields: { summary } });
+                }
+              }}
+            />
+          ) : null}
+          {candidate.target === "project" ? (
+            <ProjectMatch
+              candidate={candidate}
+              disabled={!editable}
+              onPick={(id) => update.mutate({ match_project_id: id })}
+              onStatus={(status) =>
+                update.mutate({ fields: { funnel_status: status } })
+              }
+            />
+          ) : null}
+          {candidate.target === "certification" ? (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Input
+                defaultValue={candidate.fields.cert_name ?? ""}
+                placeholder="Nama sertifikasi/training"
+                aria-label="Nama sertifikasi"
+                disabled={!editable}
+                onBlur={(event) =>
+                  event.target.value !== (candidate.fields.cert_name ?? "") &&
+                  update.mutate({ fields: { cert_name: event.target.value } })
+                }
+              />
+              <Input
+                defaultValue={candidate.fields.cert_issuer ?? ""}
+                placeholder="Penerbit"
+                aria-label="Penerbit sertifikasi"
+                disabled={!editable}
+                onBlur={(event) =>
+                  event.target.value !== (candidate.fields.cert_issuer ?? "") &&
+                  update.mutate({ fields: { cert_issuer: event.target.value } })
+                }
+              />
+            </div>
+          ) : null}
+          {candidate.target === "activity" && candidate.match ? (
+            <span className="text-muted-foreground text-xs">
+              Customer cocok: {candidate.match.label}
+            </span>
+          ) : null}
+        </div>
+
+        <div className="flex flex-row items-center justify-between gap-2 lg:flex-col lg:items-end">
+          <Badge
+            variant={candidate.status === "failed" ? "destructive" : "outline"}
+            className={cn(
+              candidate.status === "imported" &&
+                "border-positive text-positive",
+            )}
+          >
+            {STATUS_LABELS[candidate.status]}
+          </Badge>
+          {editable && candidate.target !== "ignore" ? (
+            <Button
+              size="sm"
+              variant="outline"
+              className="border-border"
+              disabled={disabled}
+              onClick={onCommit}
+            >
+              Simpan
+            </Button>
+          ) : null}
+        </div>
+      </div>
+      {candidate.error ? (
+        <p
+          role="alert"
+          className="mt-3 rounded-xl bg-destructive/10 px-3 py-2 text-sm"
+        >
+          {candidate.error}
+        </p>
+      ) : null}
+    </li>
+  );
+}
+
+function ProjectMatch({
+  candidate,
+  disabled,
+  onPick,
+  onStatus,
+}: {
+  candidate: ImportCandidateView;
+  disabled: boolean;
+  onPick: (projectId: string | null) => void;
+  onStatus: (status: (typeof FUNNEL_STATUSES)[number]) => void;
+}) {
+  const value: EntityOption | null =
+    candidate.match?.kind === "project"
+      ? { id: candidate.match.id, label: candidate.match.label }
+      : null;
+  return (
+    <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,12rem)]">
+      <EntityCombobox
+        value={value}
+        onChange={(option) => onPick(option?.id ?? null)}
+        placeholder={
+          candidate.fields.customer
+            ? `Pilih project ${candidate.fields.customer}`
+            : "Pilih project yang diupdate"
+        }
+        searchPlaceholder="Cari customer..."
+        queryKey={(q) => ["google-import", "project-search", q]}
+        search={async (q) => {
+          const result = await unwrap(
+            api.api.projects.$get({
+              query: { q, status: "open", page_size: "10" },
+            }),
+          );
+          return result.items.map((p) => ({
+            id: p.id,
+            label: p.customer.name,
+            hint: `${p.owner.short_name} · ${p.products.map((x) => x.name).join(", ")}`,
+          }));
+        }}
+        allowClear
+        disabled={disabled}
+      />
+      <Select
+        value={candidate.fields.funnel_status ?? undefined}
+        disabled={disabled}
+        onValueChange={(status) =>
+          onStatus(status as (typeof FUNNEL_STATUSES)[number])
+        }
+      >
+        <SelectTrigger aria-label="Status funnel baru">
+          <SelectValue placeholder="Status tetap" />
+        </SelectTrigger>
+        <SelectContent>
+          {FUNNEL_STATUSES.map((status) => (
+            <SelectItem key={status} value={status}>
+              {FUNNEL_STATUS_LABELS[status]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {!value ? (
+        <p className="text-muted-foreground text-xs sm:col-span-2">
+          Pilih project yang akan diupdate (ringkasan masuk ke catatan). Untuk
+          deal baru, buat project di Funnel lalu pilih di sini.
+        </p>
+      ) : null}
+    </div>
+  );
+}

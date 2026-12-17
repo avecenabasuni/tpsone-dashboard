@@ -18,6 +18,7 @@ import { Route as AuthedCertificationsRouteImport } from './routes/_authed/certi
 import { Route as AuthedChangelogRouteImport } from './routes/_authed/changelog'
 import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
 import { Route as AuthedFunnelRouteImport } from './routes/_authed/funnel'
+import { Route as AuthedGoogleImportRouteImport } from './routes/_authed/google-import'
 import { Route as AuthedMeRouteImport } from './routes/_authed/me'
 import { Route as AuthedProfileRouteImport } from './routes/_authed/profile'
 import { Route as AuthedSettingsRouteImport } from './routes/_authed/settings'
@@ -70,6 +71,11 @@ const AuthedFunnelRoute = AuthedFunnelRouteImport.update({
   path: '/funnel',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedGoogleImportRoute = AuthedGoogleImportRouteImport.update({
+  id: '/google-import',
+  path: '/google-import',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedMeRoute = AuthedMeRouteImport.update({
   id: '/me',
   path: '/me',
@@ -115,6 +121,7 @@ export interface FileRoutesByFullPath {
   '/changelog': typeof AuthedChangelogRoute
   '/dashboard': typeof AuthedDashboardRoute
   '/funnel': typeof AuthedFunnelRoute
+  '/google-import': typeof AuthedGoogleImportRoute
   '/me': typeof AuthedMeRoute
   '/profile': typeof AuthedProfileRoute
   '/settings': typeof AuthedSettingsRouteWithChildren
@@ -131,6 +138,7 @@ export interface FileRoutesByTo {
   '/changelog': typeof AuthedChangelogRoute
   '/dashboard': typeof AuthedDashboardRoute
   '/funnel': typeof AuthedFunnelRoute
+  '/google-import': typeof AuthedGoogleImportRoute
   '/me': typeof AuthedMeRoute
   '/profile': typeof AuthedProfileRoute
   '/settings': typeof AuthedSettingsRouteWithChildren
@@ -150,6 +158,7 @@ export interface FileRoutesById {
   '/_authed/changelog': typeof AuthedChangelogRoute
   '/_authed/dashboard': typeof AuthedDashboardRoute
   '/_authed/funnel': typeof AuthedFunnelRoute
+  '/_authed/google-import': typeof AuthedGoogleImportRoute
   '/_authed/me': typeof AuthedMeRoute
   '/_authed/profile': typeof AuthedProfileRoute
   '/_authed/settings': typeof AuthedSettingsRouteWithChildren
@@ -170,6 +179,7 @@ export interface FileRouteTypes {
     | '/changelog'
     | '/dashboard'
     | '/funnel'
+    | '/google-import'
     | '/me'
     | '/profile'
     | '/settings'
@@ -186,6 +196,7 @@ export interface FileRouteTypes {
     | '/changelog'
     | '/dashboard'
     | '/funnel'
+    | '/google-import'
     | '/me'
     | '/profile'
     | '/settings'
@@ -204,6 +215,7 @@ export interface FileRouteTypes {
     | '/_authed/changelog'
     | '/_authed/dashboard'
     | '/_authed/funnel'
+    | '/_authed/google-import'
     | '/_authed/me'
     | '/_authed/profile'
     | '/_authed/settings'
@@ -282,6 +294,13 @@ declare module '@tanstack/react-router' {
       path: '/funnel'
       fullPath: '/funnel'
       preLoaderRoute: typeof AuthedFunnelRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/google-import': {
+      id: '/_authed/google-import'
+      path: '/google-import'
+      fullPath: '/google-import'
+      preLoaderRoute: typeof AuthedGoogleImportRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/me': {
@@ -368,6 +387,7 @@ interface AuthedRouteChildren {
   AuthedChangelogRoute: typeof AuthedChangelogRoute
   AuthedDashboardRoute: typeof AuthedDashboardRoute
   AuthedFunnelRoute: typeof AuthedFunnelRoute
+  AuthedGoogleImportRoute: typeof AuthedGoogleImportRoute
   AuthedMeRoute: typeof AuthedMeRoute
   AuthedProfileRoute: typeof AuthedProfileRoute
   AuthedSettingsRoute: typeof AuthedSettingsRouteWithChildren
@@ -383,6 +403,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedChangelogRoute: AuthedChangelogRoute,
   AuthedDashboardRoute: AuthedDashboardRoute,
   AuthedFunnelRoute: AuthedFunnelRoute,
+  AuthedGoogleImportRoute: AuthedGoogleImportRoute,
   AuthedMeRoute: AuthedMeRoute,
   AuthedProfileRoute: AuthedProfileRoute,
   AuthedSettingsRoute: AuthedSettingsRouteWithChildren,
