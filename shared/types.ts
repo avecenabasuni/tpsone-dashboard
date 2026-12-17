@@ -1,6 +1,7 @@
 // Tipe bersama browser dan Worker. Agnostik runtime: hanya tipe.
 
 import type { AiProviderKind } from "./ai-provider";
+import type { DealType } from "./deal-fields";
 import type { ExpiryStatus } from "./expiry";
 import type { FunnelStatus } from "./funnel-status";
 import type { OrgReach, Role } from "./org";
@@ -283,6 +284,12 @@ export type ProjectView = {
   is_closed: boolean;
   /** Status funnel bersama TPS ↔ PS. */
   funnel_status: FunnelStatus;
+  /** Kolom deal ala sheet PS (shared/deal-fields.ts). */
+  deal_type: DealType | null;
+  /** Bulan target close `YYYY-MM`. */
+  target_close_month: string | null;
+  distributor: string | null;
+  deal_reg: string | null;
   /** Divisi yang ikut deal ini; lebih dari satu = deal bersama. */
   divisions: ProjectDivisionView[];
   /** Tanggal stage (dan nanti aktivitas) paling awal. Kosong jika belum ada. */
@@ -291,7 +298,7 @@ export type ProjectView = {
   last_update: string;
   /** Hari sejak `last_update` sampai hari ini (Asia/Jakarta), atau sampai `closed_on`. */
   days_since_update: number;
-  /** Tanggal stage penutup. Null jika project masih open. */
+  /** Tanggal stage penutup atau tanggal Dropped. Null jika project masih open. */
   closed_on: string | null;
   /**
    * Hari sejak `first_activity` (fallback tanggal dibuat) sampai hari ini, atau

@@ -269,13 +269,19 @@ export function TextEditor({
 export function DateEditor({
   nullable = false,
   max,
+  type = "date",
   ...props
-}: EditorProps<string | null> & { nullable?: boolean; max?: string }) {
+}: EditorProps<string | null> & {
+  nullable?: boolean;
+  max?: string;
+  /** `month` untuk nilai `YYYY-MM` (mis. target close). */
+  type?: "date" | "month";
+}) {
   const current = () => props.value;
   return (
     <Input
       autoFocus
-      type="date"
+      type={type}
       aria-label={props.label}
       className="h-8 text-sm"
       max={max}

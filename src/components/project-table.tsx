@@ -1,4 +1,12 @@
 import { BANT_LEGEND } from "@shared/bant";
+import {
+  DEAL_REG_MAX,
+  DEAL_TYPE_LABELS,
+  DEAL_TYPES,
+  type DealType,
+  DISTRIBUTOR_MAX,
+  formatTargetClose,
+} from "@shared/deal-fields";
 import { formatDealValue, formatTanggal } from "@shared/format";
 import {
   FUNNEL_STATUS_LABELS,
@@ -50,6 +58,7 @@ import {
   MoneyEditor,
   type MoneyValue,
   SelectEditor,
+  TextEditor,
 } from "./inline-edit";
 import { PocResultBadge } from "./poc-result-badge";
 import { BundleBadge, ProductBadge } from "./product-badge";
@@ -76,6 +85,10 @@ export type ProjectTableActions = {
 };
 
 const NO_RESULT = "__none__";
+const DEAL_TYPE_OPTIONS = [
+  { value: NO_RESULT, label: "Belum diisi" },
+  ...DEAL_TYPES.map((type) => ({ value: type, label: DEAL_TYPE_LABELS[type] })),
+];
 const STATUS_OPTIONS = FUNNEL_STATUSES.map((status) => ({
   value: status,
   label: FUNNEL_STATUS_LABELS[status],
@@ -178,6 +191,56 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
       id: "division",
       header: "Divisi",
     }),
+    helper.accessor("deal_type", {
+      header: "Jenis Deal",
+      cell: ({ row }) => {
+        const project = row.original;
+        const cell = editable(actions, project);
+        return (
+          <EditableCell<string>
+            label="Jenis deal"
+            disabled={cell.disabled}
+            className="min-w-24"
+            value={project.deal_type ?? NO_RESULT}
+            renderDisplay={(v) =>
+              v === NO_RESULT ? "—" : DEAL_TYPE_LABELS[v as DealType]
+            }
+            renderEditor={(props) => (
+              <SelectEditor {...props} options={DEAL_TYPE_OPTIONS} />
+            )}
+            onSave={(v) =>
+              cell.save({
+                deal_type: v === NO_RESULT ? null : (v as DealType),
+              })
+            }
+          />
+        );
+      },
+    }),
+    helper.accessor("target_close_month", {
+      header: "Target Close",
+      cell: ({ row }) => {
+        const project = row.original;
+        const cell = editable(actions, project);
+        return (
+          <EditableCell<string | null>
+            label="Target close"
+            disabled={cell.disabled}
+            className="min-w-32"
+            value={project.target_close_month}
+            renderDisplay={(v) => (
+              <span className="whitespace-nowrap tabular-nums">
+                {v ? formatTargetClose(v) : "—"}
+              </span>
+            )}
+            renderEditor={(props) => (
+              <DateEditor {...props} type="month" nullable />
+            )}
+            onSave={(v) => cell.save({ target_close_month: v })}
+          />
+        );
+      },
+    }),
     helper.accessor("deal_value", {
       header: "Deal Value",
       cell: ({ row }) => {
@@ -201,6 +264,46 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
         );
       },
       meta: { className: "text-right tabular-nums whitespace-nowrap" },
+    }),
+    helper.accessor("distributor", {
+      header: "Distributor",
+      cell: ({ row }) => {
+        const project = row.original;
+        const cell = editable(actions, project);
+        return (
+          <EditableCell<string | null>
+            label="Distributor"
+            disabled={cell.disabled}
+            className="min-w-32"
+            value={project.distributor}
+            renderDisplay={(v) => v ?? "—"}
+            renderEditor={(props) => (
+              <TextEditor {...props} nullable maxLength={DISTRIBUTOR_MAX} />
+            )}
+            onSave={(v) => cell.save({ distributor: v })}
+          />
+        );
+      },
+    }),
+    helper.accessor("deal_reg", {
+      header: "Deal Reg",
+      cell: ({ row }) => {
+        const project = row.original;
+        const cell = editable(actions, project);
+        return (
+          <EditableCell<string | null>
+            label="Deal reg"
+            disabled={cell.disabled}
+            className="min-w-24"
+            value={project.deal_reg}
+            renderDisplay={(v) => v ?? "—"}
+            renderEditor={(props) => (
+              <TextEditor {...props} nullable maxLength={DEAL_REG_MAX} />
+            )}
+            onSave={(v) => cell.save({ deal_reg: v })}
+          />
+        );
+      },
     }),
     helper.accessor("bant_total", {
       header: "BANT",
@@ -465,6 +568,20 @@ function ProjectCardList({
             {project.is_bundle ? <BundleBadge /> : null}
           </div>
           <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+            {project.deal_type ? (
+              <div>
+                <dt className="text-muted-foreground text-xs">Jenis deal</dt>
+                <dd>{DEAL_TYPE_LABELS[project.deal_type]}</dd>
+              </div>
+            ) : null}
+            {project.target_close_month ? (
+              <div>
+                <dt className="text-muted-foreground text-xs">Target close</dt>
+                <dd className="tabular-nums">
+                  {formatTargetClose(project.target_close_month)}
+                </dd>
+              </div>
+            ) : null}
             <div>
               <dt className="text-muted-foreground text-xs">Deal Value</dt>
               <dd className="tabular-nums">

@@ -1,3 +1,4 @@
+import { DEAL_TYPE_LABELS, formatTargetClose } from "@shared/deal-fields";
 import { formatDealValue, formatTanggal } from "@shared/format";
 import type { ProjectDetailView, ProjectStageView } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
@@ -154,6 +155,16 @@ function ProjectSummary({ project }: { project: ProjectDetailView }) {
           {formatDealValue(project.deal_value, project.deal_currency)}
         </Field>
         <Field label="BANT">{project.bant_total}</Field>
+        <Field label="Jenis deal">
+          {project.deal_type ? DEAL_TYPE_LABELS[project.deal_type] : "—"}
+        </Field>
+        <Field label="Target close">
+          {project.target_close_month
+            ? formatTargetClose(project.target_close_month)
+            : "—"}
+        </Field>
+        <Field label="Distributor">{project.distributor ?? "—"}</Field>
+        <Field label="Deal reg">{project.deal_reg ?? "—"}</Field>
         <Field label="Sales">
           {project.sales_person
             ? `${project.sales_person.name}${project.sales_division ? ` · ${project.sales_division.code}` : ""}`
@@ -161,7 +172,11 @@ function ProjectSummary({ project }: { project: ProjectDetailView }) {
         </Field>
         <Field label="Last Update">{formatTanggal(project.last_update)}</Field>
         {project.closed_on ? (
-          <Field label="Ditutup">{formatTanggal(project.closed_on)}</Field>
+          <Field
+            label={project.funnel_status === "dropped" ? "Di-drop" : "Ditutup"}
+          >
+            {formatTanggal(project.closed_on)}
+          </Field>
         ) : null}
         <Field label="Days Since Update">
           <AgingCell

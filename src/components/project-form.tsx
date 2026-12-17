@@ -1,6 +1,15 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { BantKey } from "@shared/bant";
 import {
+  DEAL_REG_MAX,
+  DEAL_TYPE_LABELS,
+  DEAL_TYPES,
+  type DealType,
+  DISTRIBUTOR_MAX,
+  DISTRIBUTOR_SUGGESTIONS,
+  formatTargetClose,
+} from "@shared/deal-fields";
+import {
   FUNNEL_STATUS_LABELS,
   FUNNEL_STATUSES,
   type FunnelStatus,
@@ -97,6 +106,10 @@ const FIELDS = [
   "poc_result",
   "stage_keys",
   "funnel_status",
+  "deal_type",
+  "target_close_month",
+  "distributor",
+  "deal_reg",
   "notes",
 ] as const;
 
@@ -123,6 +136,10 @@ function defaultsFor(
     stage_keys: project?.stages.map((stage) => stage.stage) ?? [],
     // Project baru: kosong = status diturunkan dari stage oleh server.
     funnel_status: project?.funnel_status,
+    deal_type: project?.deal_type ?? null,
+    target_close_month: project?.target_close_month ?? null,
+    distributor: project?.distributor ?? "",
+    deal_reg: project?.deal_reg ?? "",
     notes: project?.notes ?? "",
   };
 }
@@ -282,6 +299,7 @@ function ProjectFormContent({
     });
   }, [candidateKey]);
   const currency = useWatch({ control, name: "deal_currency" }) ?? "IDR";
+  const targetClose = useWatch({ control, name: "target_close_month" });
   const bant = useWatch({
     control,
     name: ["bant_budget", "bant_authority", "bant_need", "bant_timeline"],
@@ -717,6 +735,88 @@ function ProjectFormContent({
                 </SelectContent>
               </Select>
             )}
+          />
+        </FormField>
+
+        <FormField
+          id="pf-deal-type"
+          label="Jenis deal"
+          error={errors.deal_type?.message}
+        >
+          <Controller
+            control={control}
+            name="deal_type"
+            render={({ field }) => (
+              <Select
+                value={field.value ?? NONE}
+                onValueChange={(next) =>
+                  field.onChange(next === NONE ? null : (next as DealType))
+                }
+              >
+                <SelectTrigger id="pf-deal-type" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Belum diisi</SelectItem>
+                  {DEAL_TYPES.map((type) => (
+                    <SelectItem key={type} value={type}>
+                      {DEAL_TYPE_LABELS[type]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          />
+        </FormField>
+
+        <FormField
+          id="pf-target-close"
+          label="Target close"
+          error={errors.target_close_month?.message}
+          hint={
+            targetClose
+              ? `Tampil sebagai ${formatTargetClose(targetClose)}.`
+              : undefined
+          }
+        >
+          <Input
+            id="pf-target-close"
+            type="month"
+            {...register("target_close_month", {
+              setValueAs: (v: string | null) => (v ? v : null),
+            })}
+          />
+        </FormField>
+
+        <FormField
+          id="pf-distributor"
+          label="Distributor"
+          error={errors.distributor?.message}
+        >
+          <Input
+            id="pf-distributor"
+            list="pf-distributor-options"
+            maxLength={DISTRIBUTOR_MAX}
+            autoComplete="off"
+            {...register("distributor")}
+          />
+          <datalist id="pf-distributor-options">
+            {DISTRIBUTOR_SUGGESTIONS.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+        </FormField>
+
+        <FormField
+          id="pf-deal-reg"
+          label="Deal reg"
+          error={errors.deal_reg?.message}
+        >
+          <Input
+            id="pf-deal-reg"
+            maxLength={DEAL_REG_MAX}
+            autoComplete="off"
+            {...register("deal_reg")}
           />
         </FormField>
 

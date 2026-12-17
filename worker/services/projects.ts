@@ -14,8 +14,10 @@ import {
   desc,
   eq,
   exists,
+  gte,
   inArray,
   isNull,
+  lte,
   type SQL,
   sql,
 } from "drizzle-orm";
@@ -30,6 +32,7 @@ import {
 } from "../../shared/aging";
 import { bantPocDecision, bantPriority, bantTotal } from "../../shared/bant";
 import { addDays, type IsoDate, todayJakarta } from "../../shared/dates";
+import { quarterMonthRange } from "../../shared/deal-fields";
 import {
   type FunnelStatus,
   initialStatus,
@@ -134,10 +137,13 @@ const firstActivityExpr = sql<
 /** Last Update: tanggal stage paling baru, fallback tanggal `created_at`. */
 const lastUpdateExpr = sql<string>`COALESCE((SELECT MAX(d.date) FROM (${projectDateRowsSql}) d), ${createdDateExpr})`;
 
-/** Tanggal stage penutup. Hanya ada satu per project (migrasi 0007). */
+/**
+ * Tanggal project tertutup: tanggal stage penutup (hanya satu per project,
+ * migrasi 0007), atau tanggal Dropped. Aging berhenti di tanggal ini.
+ */
 const closedOnExpr = sql<
   string | null
->`(SELECT MIN(ps.date) FROM project_stages ps WHERE ps.project_id = ${projects.id} AND ps.stage IN ('close_won', 'close_lost'))`;
+>`COALESCE((SELECT MIN(ps.date) FROM project_stages ps WHERE ps.project_id = ${projects.id} AND ps.stage IN ('close_won', 'close_lost')), ${projects.droppedOn})`;
 
 /** Project beserta nama customer, pemilik, sales, divisi, dan tanggal turunan. */
 function selectProjects(db: Db) {
@@ -379,6 +385,10 @@ function toView(
     current_stage: p.currentStage,
     is_closed: p.isClosed,
     funnel_status: p.funnelStatus,
+    deal_type: p.dealType,
+    target_close_month: p.targetCloseMonth,
+    distributor: p.distributor,
+    deal_reg: p.dealReg,
     divisions: divisionViews,
     first_activity: row.firstActivity,
     last_update: row.lastUpdate,
@@ -539,6 +549,17 @@ function statusCondition(
   }
 }
 
+/** Target close di dalam satu kuartal (`YYYY-Qn`). */
+function targetQuarterCondition(quarter: string | undefined) {
+  if (!quarter) return undefined;
+  const range = quarterMonthRange(quarter);
+  if (!range) return undefined;
+  return and(
+    gte(projects.targetCloseMonth, range.from),
+    lte(projects.targetCloseMonth, range.to),
+  );
+}
+
 /** Daftar project dengan filter, sort, dan pagination server-side. */
 export async function listProjects(
   ctx: ServiceCtx,
@@ -555,6 +576,11 @@ export async function listProjects(
     query.stage ? eq(projects.currentStage, query.stage) : undefined,
     query.funnel_status
       ? eq(projects.funnelStatus, query.funnel_status)
+      : undefined,
+    query.deal_type ? eq(projects.dealType, query.deal_type) : undefined,
+    targetQuarterCondition(query.target_quarter),
+    query.shared
+      ? sql`(SELECT COUNT(*) FROM ${projectDivisions} pd WHERE pd.project_id = ${projects.id}) > 1`
       : undefined,
     query.product
       ? exists(
@@ -703,6 +729,11 @@ function funnelStatusStatement(
     .update(projects)
     .set({
       funnelStatus: status,
+      // Tanggal drop dipertahankan bila status sudah Dropped sebelumnya.
+      droppedOn:
+        status === "dropped"
+          ? sql`COALESCE(${projects.droppedOn}, ${todayJakarta(ctx.now)})`
+          : null,
       isClosed:
         status === "dropped"
           ? true
@@ -1028,6 +1059,11 @@ export async function createProject(
     updatedAt: ctx.now,
     deletedAt: null,
     tenantId,
+    droppedOn: funnelStatus === "dropped" ? todayJakarta(ctx.now) : null,
+    dealType: input.deal_type ?? null,
+    targetCloseMonth: input.target_close_month ?? null,
+    distributor: input.distributor ?? null,
+    dealReg: input.deal_reg ?? null,
   };
 
   const createStatements: Statements = [
@@ -1050,6 +1086,10 @@ export async function createProject(
         poc_end: row.pocEnd,
         poc_result: row.pocResult,
         notes: row.notes,
+        deal_type: row.dealType,
+        target_close_month: row.targetCloseMonth,
+        distributor: row.distributor,
+        deal_reg: row.dealReg,
         funnel_status: funnelStatus,
         product_ids: input.product_ids,
       },
@@ -1084,6 +1124,10 @@ const UPDATABLE = {
   poc_end: "pocEnd",
   poc_result: "pocResult",
   notes: "notes",
+  deal_type: "dealType",
+  target_close_month: "targetCloseMonth",
+  distributor: "distributor",
+  deal_reg: "dealReg",
 } as const satisfies Record<string, keyof NewProject>;
 
 export async function updateProject(
@@ -1166,6 +1210,10 @@ export async function updateProject(
     "poc_end",
     "poc_result",
     "notes",
+    "deal_type",
+    "target_close_month",
+    "distributor",
+    "deal_reg",
   ] as const;
   for (const field of simple) {
     const value = patch[field];
@@ -1418,6 +1466,10 @@ export async function leaveSharedProject(
     poc_result: current.pocResult,
     notes: current.notes,
     funnel_status: current.funnelStatus,
+    deal_type: current.dealType,
+    target_close_month: current.targetCloseMonth,
+    distributor: current.distributor,
+    deal_reg: current.dealReg,
     product_ids: copyProductIds,
   };
   const divisionStillJoined = sql`EXISTS (SELECT 1 FROM project_divisions WHERE project_id = ${id} AND tenant_id = ${leaving.tenantId})`;
@@ -1432,7 +1484,7 @@ export async function leaveSharedProject(
   const [inserted] = await ctx.db.batch([
     // Kolom mengikuti urutan definisi tabel `projects` (insert...select Drizzle).
     ctx.db.insert(projects).select(
-      sql`SELECT ${copyId}, ${copy.customer_id}, ${copy.owner_id}, ${copy.sales_person_id}, ${copy.sales_division_id}, ${copy.deal_value}, ${copy.deal_currency}, ${copy.bant_budget}, ${copy.bant_authority}, ${copy.bant_need}, ${copy.bant_timeline}, ${copy.poc_start}, ${copy.poc_end}, ${copy.poc_result}, ${copy.notes}, NULL, 0, ${copy.funnel_status}, ${ctx.actor.personnelId}, ${ctx.now}, ${ctx.now}, NULL, ${leaving.tenantId}
+      sql`SELECT ${copyId}, ${copy.customer_id}, ${copy.owner_id}, ${copy.sales_person_id}, ${copy.sales_division_id}, ${copy.deal_value}, ${copy.deal_currency}, ${copy.bant_budget}, ${copy.bant_authority}, ${copy.bant_need}, ${copy.bant_timeline}, ${copy.poc_start}, ${copy.poc_end}, ${copy.poc_result}, ${copy.notes}, NULL, 0, ${copy.funnel_status}, ${ctx.actor.personnelId}, ${ctx.now}, ${ctx.now}, NULL, ${leaving.tenantId}, NULL, ${copy.deal_type}, ${copy.target_close_month}, ${copy.distributor}, ${copy.deal_reg}
         WHERE ${divisionStillJoined}`,
     ),
     ...copyProductIds.map((productId) =>

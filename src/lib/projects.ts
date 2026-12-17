@@ -1,3 +1,5 @@
+import type { DealType } from "@shared/deal-fields";
+import type { FunnelStatus } from "@shared/funnel-status";
 import type {
   ProjectSort,
   ProjectStatus,
@@ -22,6 +24,12 @@ export type FunnelFilters = {
   division?: string;
   status?: ProjectStatus;
   stage?: StageKey;
+  funnel_status?: FunnelStatus;
+  deal_type?: DealType;
+  /** Kuartal target close `YYYY-Qn`. */
+  target_quarter?: string;
+  /** `1` = hanya deal bersama. */
+  shared?: "1";
   q?: string;
   sort?: ProjectSort;
   page?: number;
