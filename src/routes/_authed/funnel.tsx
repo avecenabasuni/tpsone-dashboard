@@ -8,7 +8,7 @@ import { STAGE_KEYS, STAGES } from "@shared/stages";
 import type { ProjectView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileUp, Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { ProjectDrawer } from "@/components/project-drawer";
 import { ProjectFormDialog } from "@/components/project-form";
+import { ProjectImportDialog } from "@/components/project-import-dialog";
 import { ProjectTable } from "@/components/project-table";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
@@ -125,6 +126,7 @@ function FunnelPage() {
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<ProjectView | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [deleting, setDeleting] = useState<ProjectView | null>(null);
 
   // Pencarian customer di-debounce sebelum masuk ke URL.
@@ -181,18 +183,28 @@ function FunnelPage() {
       <PageHeader
         eyebrow="Pipeline"
         title="Funnel"
-        description="Project yang ditangani tim TPS."
+        description="Project yang ditangani tim TPS dan PS."
         actions={
           creatableTenants(me, "can_create").length > 0 ? (
-            <Button
-              onClick={() => {
-                setEditing(null);
-                setFormOpen(true);
-              }}
-            >
-              <Plus />
-              Tambah project
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                className="border-border"
+                onClick={() => setImportOpen(true)}
+              >
+                <FileUp />
+                Import
+              </Button>
+              <Button
+                onClick={() => {
+                  setEditing(null);
+                  setFormOpen(true);
+                }}
+              >
+                <Plus />
+                Tambah project
+              </Button>
+            </div>
           ) : null
         }
       />
@@ -404,6 +416,11 @@ function FunnelPage() {
             replace: true,
           })
         }
+      />
+      <ProjectImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        me={me}
       />
       <ProjectFormDialog
         open={formOpen}

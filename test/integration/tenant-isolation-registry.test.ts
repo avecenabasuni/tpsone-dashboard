@@ -14,6 +14,7 @@ import * as certifications from "../../worker/services/certifications";
 import * as customers from "../../worker/services/customers";
 import * as personnel from "../../worker/services/personnel";
 import * as products from "../../worker/services/products";
+import * as projectImport from "../../worker/services/project-import";
 import * as projects from "../../worker/services/projects";
 import * as recentChanges from "../../worker/services/recent-changes";
 import * as reportAggregate from "../../worker/services/report-aggregate";
@@ -89,6 +90,19 @@ const REGISTRY: Record<
       loadProjectStages: {
         except:
           "Hanya dipanggil sesudah project dimuat lewat scope (getProject, updateProject, stages.ts).",
+      },
+    },
+  },
+  "services/project-import.ts": {
+    module: projectImport,
+    entries: {
+      previewImport: {
+        except:
+          "Tenant tujuan lewat resolveWriteTenant (wajib anggota); semua lookup dan pencocokan difilter tenantId; tim asing ditolak 400 di project-import.test.ts.",
+      },
+      commitImport: {
+        except:
+          "Tenant tujuan lewat resolveWriteTenant dan penyimpanan lewat createProject/updateProject (sudah punya kasus isolasi); dicakup project-import.test.ts.",
       },
     },
   },

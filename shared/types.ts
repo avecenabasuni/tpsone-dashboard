@@ -403,6 +403,40 @@ export type AiProviderTestResult = {
   models: string[];
 };
 
+/** Hasil pratinjau satu baris import Funnel. */
+export type ImportRowResult = {
+  /** Nomor baris data di file (0 = baris pertama setelah judul kolom). */
+  index: number;
+  /** new = project baru, match = cocok dengan project yang ada, error = tidak bisa diimpor. */
+  status: "new" | "match" | "error";
+  errors: string[];
+  /** Catatan yang tidak menggagalkan baris (mis. customer baru dibuat). */
+  notes: string[];
+  match: { id: string; customer_name: string; owner_short_name: string } | null;
+  summary: {
+    customer: string;
+    owner: string;
+    products: string[];
+    deal: string;
+    stages: string[];
+    funnel_status: string | null;
+  } | null;
+};
+
+export type ImportPreviewResponse = {
+  rows: ImportRowResult[];
+  counts: { new: number; match: number; error: number };
+};
+
+export type ImportCommitResult = {
+  index: number;
+  status: "created" | "updated" | "skipped" | "error";
+  project_id: string | null;
+  message: string | null;
+};
+
+export type ImportCommitResponse = { results: ImportCommitResult[] };
+
 /** Hasil find-or-create: `created = false` jika entri lama dipakai. */
 export type FindOrCreateResult<T> = { item: T; created: boolean };
 
