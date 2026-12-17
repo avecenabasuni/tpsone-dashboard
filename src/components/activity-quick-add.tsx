@@ -118,13 +118,13 @@ export function ActivityQuickAdd({
       className="flex flex-col gap-3 rounded-lg bg-raised p-4"
       onSubmit={handleSubmit(onSubmit)}
     >
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {tenantField.visible ? (
           <TenantField
             id="activity-tenant"
             value={tenantField.tenantId}
             options={tenantField.options}
-            className="col-span-2"
+            className="sm:col-span-2"
             onChange={(next) => {
               if (next === tenantField.tenantId) return;
               tenantField.setTenantId(next);
@@ -135,7 +135,7 @@ export function ActivityQuickAdd({
         ) : null}
 
         {canPickPersonnel ? (
-          <div className="col-span-2 flex flex-col gap-1">
+          <div className="flex flex-col gap-1 sm:col-span-2">
             <span className="text-muted-foreground text-xs">Personnel</span>
             <Controller
               control={control}
@@ -210,7 +210,7 @@ export function ActivityQuickAdd({
           ) : null}
         </div>
 
-        <div className="col-span-2 flex flex-col gap-1">
+        <div className="flex flex-col gap-1 sm:col-span-2">
           <label
             className="text-muted-foreground text-xs"
             htmlFor="activity-summary"

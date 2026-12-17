@@ -247,7 +247,7 @@ export function CertFormDialog({
         ) : canPickPersonnel ? (
           <FormField
             id="cf-personnel"
-            label="TPS"
+            label="Personel"
             error={errors.personnel_id?.message}
             className="sm:col-span-2"
           >
@@ -256,7 +256,8 @@ export function CertFormDialog({
               name="personnel_id"
               render={({ field }) => (
                 <Select
-                  value={field.value || NONE}
+                  // Kosong = placeholder (NONE bukan salah satu pilihan).
+                  value={field.value || undefined}
                   onValueChange={field.onChange}
                 >
                   <SelectTrigger id="cf-personnel" className="w-full">

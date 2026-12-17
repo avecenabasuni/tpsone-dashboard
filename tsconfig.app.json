@@ -28,5 +28,11 @@
       "@shared/*": ["./shared/*"]
     }
   },
-  "include": ["src", "shared", "worker-configuration.d.ts", "worker/env.d.ts"]
+  "include": [
+    "src",
+    "shared",
+    "preview/mock-api.ts",
+    "worker-configuration.d.ts",
+    "worker/env.d.ts"
+  ]
 }

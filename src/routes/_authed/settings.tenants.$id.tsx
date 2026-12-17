@@ -457,7 +457,7 @@ function PersonnelCombobox({
           role="combobox"
           aria-expanded={open}
           aria-invalid={invalid || undefined}
-          className="w-full justify-between font-normal"
+          className="w-full justify-between border-input font-normal hover:border-input"
         >
           <span className={cn("truncate", !value && "text-muted-foreground")}>
             {value ? value.full_name : "Pilih personnel"}
