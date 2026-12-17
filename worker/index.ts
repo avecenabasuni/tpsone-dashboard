@@ -18,6 +18,7 @@ import { chatRoutes } from "./routes/chat";
 import { customerRoutes } from "./routes/customers";
 import { divisionRoutes } from "./routes/divisions";
 import { googleRoutes } from "./routes/google";
+import { googleImportRoutes } from "./routes/google-import";
 import { meRoutes } from "./routes/me";
 import { personnelRoutes } from "./routes/personnel";
 import { productRoutes } from "./routes/products";
@@ -101,6 +102,7 @@ const routes = app
   .route("/ai-providers", aiProviderRoutes)
   .route("/tenants", tenantRoutes)
   .route("/google", googleRoutes)
+  .route("/google-import", googleImportRoutes)
   .route("/chat", chatRoutes)
   .route("/suggestions", suggestionRoutes);
 

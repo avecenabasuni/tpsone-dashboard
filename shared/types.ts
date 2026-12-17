@@ -393,14 +393,20 @@ export type AiProviderView = {
   api_key_hint: string;
   model: string;
   updated_at: number;
+  /** Urutan failover (1 = utama), atau null bila nonaktif. */
+  priority: number | null;
 };
 
-/** Respons `GET /api/ai-providers`. `active_id` null = OpenRouter bawaan. */
+/** Respons `GET /api/ai-providers`. */
 export type AiProvidersResponse = {
-  active_id: string | null;
+  /** Provider: yang aktif sesuai urutan failover dulu, lalu yang nonaktif. */
   providers: AiProviderView[];
-  /** Provider bawaan server (OpenRouter) dan model yang dipilih di Settings. */
-  builtin: { configured: boolean; model: string | null };
+  /**
+   * Provider bawaan server (OpenRouter) dan model yang dipilih. `fallback` =
+   * dipakai sebagai cadangan terakhir (selalu dipakai bila tidak ada provider
+   * aktif).
+   */
+  builtin: { configured: boolean; model: string | null; fallback: boolean };
 };
 
 /** Hasil tes koneksi provider: daftar model (maks. 100) bila berhasil. */
@@ -760,4 +766,43 @@ export type InsightsResponse = {
     lost_count: number;
     win_rate: number | null;
   }[];
+};
+
+/** Satu kandidat import dari Google, menunggu konfirmasi user. */
+export type ImportCandidateView = {
+  id: string;
+  batch_id: string;
+  source: {
+    kind: "calendar" | "gmail";
+    title: string;
+    date: string;
+    from: string | null;
+    link: string | null;
+  };
+  target: "activity" | "project" | "certification" | "ignore";
+  confidence: number;
+  fields: import("./schemas/google-import").ImportFields;
+  match: { kind: "project" | "customer"; id: string; label: string } | null;
+  status: "pending" | "imported" | "skipped" | "failed";
+  result_id: string | null;
+  error: string | null;
+};
+
+export type ImportBatchView = {
+  id: string;
+  from: string;
+  to: string;
+  sources: ("calendar" | "gmail")[];
+  item_count: number;
+  created_at: number;
+  counts: {
+    pending: number;
+    imported: number;
+    skipped: number;
+    failed: number;
+  };
+};
+
+export type ImportBatchDetail = ImportBatchView & {
+  candidates: ImportCandidateView[];
 };

@@ -12,7 +12,7 @@ import type { ProjectView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, FileUp, Plus, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -51,6 +51,7 @@ import {
   useProjectInlineSave,
 } from "@/lib/projects";
 import { queryKeys } from "@/lib/query-keys";
+import { nextSearchQuery } from "@/lib/search-sync";
 import { creatableTenants } from "@/lib/tenant-create";
 
 // Semua filter, sort, dan project yang dibuka disimpan di URL.
@@ -164,14 +165,23 @@ function FunnelPage() {
   // Pencarian customer di-debounce sebelum masuk ke URL.
   const [qInput, setQInput] = useState(search.q ?? "");
   const debouncedQ = useDebouncedValue(qInput.trim(), 300);
+  // Tulis kotak cari ke URL hanya saat isinya berubah. Efek ini sengaja tidak
+  // bergantung pada `navigate`/`search`: identitas `navigate` berubah setiap
+  // pindah halaman, dan dulu efek ikut jalan lalu menavigasi balik ke /funnel
+  // sehingga menu lain tidak bisa dibuka.
+  const urlQRef = useRef(search.q);
+  urlQRef.current = search.q;
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
   useEffect(() => {
-    const next = debouncedQ || undefined;
-    void navigate({
-      search: (prev) =>
-        prev.q === next ? prev : { ...prev, q: next, page: undefined },
+    const update = nextSearchQuery(debouncedQ, urlQRef.current);
+    if (!update) return;
+    void navigateRef.current({
+      to: "/funnel",
+      search: (prev) => ({ ...prev, q: update.q, page: undefined }),
       replace: true,
     });
-  }, [debouncedQ, navigate]);
+  }, [debouncedQ]);
   useEffect(() => {
     const fromUrl = search.q ?? "";
     setQInput((prev) => (prev.trim() === fromUrl ? prev : fromUrl));

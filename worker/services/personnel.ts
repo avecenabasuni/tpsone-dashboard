@@ -19,6 +19,7 @@ import {
 import type { BatchItem } from "drizzle-orm/batch";
 import { alias } from "drizzle-orm/sqlite-core";
 import {
+  type OwnProfileUpdateInput,
   type PersonnelCreateInput,
   type PersonnelProductsInput,
   type PersonnelUpdateInput,
@@ -854,4 +855,67 @@ export async function setPersonnelProducts(
   }
   await ctx.db.batch(writes);
   return loadView(ctx, id);
+}
+
+/**
+ * Profil sendiri dibaca di tim tempat actor jadi anggota, bukan Pilihan_Tenant:
+ * admin yang sedang memilih tim lain tetap melihat profil dan produknya.
+ */
+function ownProfileCtx(ctx: ServiceCtx): ServiceCtx {
+  return {
+    ...ctx,
+    tenants: {
+      ...ctx.tenants,
+      selected: ctx.tenants.memberships.map((m) => m.tenantId),
+    },
+  };
+}
+
+/** `GET /api/me/profile`: profil actor sendiri. */
+export async function getOwnProfile(ctx: ServiceCtx): Promise<PersonnelView> {
+  return loadView(ownProfileCtx(ctx), ctx.actor.personnelId);
+}
+
+/**
+ * Profil milik actor sendiri (Settings > Profil). Hanya nama lengkap, nama
+ * panggilan, dan jabatan; target selalu `actor.personnelId`, tidak pernah ID
+ * dari client.
+ */
+export async function updateOwnProfile(
+  ctx: ServiceCtx,
+  patch: OwnProfileUpdateInput,
+): Promise<PersonnelView> {
+  const id = ctx.actor.personnelId;
+  const current = await ctx.db.query.personnel.findFirst({
+    where: eq(personnel.id, id),
+  });
+  if (!current || !current.active) {
+    throw new AppError("not_found", "Profil tidak ditemukan.");
+  }
+  const updates: Partial<NewPersonnel> = {};
+  const before: Record<string, unknown> = {};
+  const after: Record<string, unknown> = {};
+  const track = <K extends "fullName" | "shortName" | "title">(
+    field: string,
+    column: K,
+    from: NewPersonnel[K],
+    to: NewPersonnel[K] | undefined,
+  ) => {
+    if (to === undefined || to === from) return;
+    updates[column] = to;
+    before[field] = from;
+    after[field] = to;
+  };
+  track("full_name", "fullName", current.fullName, patch.full_name);
+  track("short_name", "shortName", current.shortName, patch.short_name);
+  track("title", "title", current.title, patch.title);
+  if (Object.keys(updates).length === 0) {
+    return getOwnProfile(ctx);
+  }
+  updates.updatedAt = ctx.now;
+  await ctx.db.batch([
+    ctx.db.update(personnel).set(updates).where(eq(personnel.id, id)),
+    auditStatement(ctx, null, "personnel", id, "update", { before, after }),
+  ]);
+  return getOwnProfile(ctx);
 }

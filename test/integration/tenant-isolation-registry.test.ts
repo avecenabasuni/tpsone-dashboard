@@ -12,6 +12,7 @@ import * as activities from "../../worker/services/activities";
 import * as aiProviders from "../../worker/services/ai-providers";
 import * as certifications from "../../worker/services/certifications";
 import * as customers from "../../worker/services/customers";
+import * as googleImport from "../../worker/services/google-import";
 import * as insights from "../../worker/services/insights";
 import * as personnel from "../../worker/services/personnel";
 import * as products from "../../worker/services/products";
@@ -210,6 +211,14 @@ const REGISTRY: Record<
       updatePersonnel: {
         except:
           "Personnel bersifat global dan hanya diubah Admin_Global (profil, role, resign); resign dan role → staff per Tenant diuji di tenant-members.test.ts.",
+      },
+      getOwnProfile: {
+        except:
+          "Hanya membaca baris personnel actor sendiri (id dari session) di tim tempat actor menjadi anggota; tanpa input client.",
+      },
+      updateOwnProfile: {
+        except:
+          "Hanya mengubah baris personnel actor sendiri (nama, panggilan, jabatan); id dari session, bukan input client, dan tidak membaca data per Tenant.",
       },
     },
   },
@@ -503,7 +512,7 @@ const REGISTRY: Record<
         except:
           "Data global admin (provider AI), bukan data per Tenant; akses dibatasi admin di service.",
       },
-      setActiveAiProvider: {
+      setAiProviderChain: {
         except:
           "Data global admin (provider AI), bukan data per Tenant; akses dibatasi admin di service.",
       },
@@ -511,9 +520,42 @@ const REGISTRY: Record<
         except:
           "Data global admin (provider AI), bukan data per Tenant; akses dibatasi admin di service.",
       },
-      loadActiveProvider: {
+      loadProviderChain: {
         except:
-          "Setelan global provider AI aktif untuk chat semua pengguna; tidak membaca data per Tenant.",
+          "Urutan failover global provider AI untuk chat semua pengguna; tidak membaca data per Tenant.",
+      },
+    },
+  },
+  "services/google-import.ts": {
+    module: googleImport,
+    entries: {
+      scanGoogle: {
+        except:
+          "Data pribadi actor sendiri (kandidat import Google); service membatasi ke personnel actor dan sumber data lewat service biasa yang menegakkan scope.",
+      },
+      listImportBatches: {
+        except:
+          "Data pribadi actor sendiri (kandidat import Google); service membatasi ke personnel actor dan sumber data lewat service biasa yang menegakkan scope.",
+      },
+      getImportBatch: {
+        except:
+          "Data pribadi actor sendiri (kandidat import Google); service membatasi ke personnel actor dan sumber data lewat service biasa yang menegakkan scope.",
+      },
+      updateImportCandidate: {
+        except:
+          "Data pribadi actor sendiri (kandidat import Google); service membatasi ke personnel actor dan sumber data lewat service biasa yang menegakkan scope.",
+      },
+      commitImportCandidates: {
+        except:
+          "Data pribadi actor sendiri (kandidat import Google); service membatasi ke personnel actor dan sumber data lewat service biasa yang menegakkan scope.",
+      },
+      skipImportCandidates: {
+        except:
+          "Data pribadi actor sendiri (kandidat import Google); service membatasi ke personnel actor dan sumber data lewat service biasa yang menegakkan scope.",
+      },
+      ignoreImportSource: {
+        except:
+          "Data pribadi actor sendiri (kandidat import Google); service membatasi ke personnel actor dan sumber data lewat service biasa yang menegakkan scope.",
       },
     },
   },

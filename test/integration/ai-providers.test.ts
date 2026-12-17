@@ -2,12 +2,15 @@ import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { handleChat } from "../../worker/ai/chat";
+import { resetFailoverCooldown } from "../../worker/ai/failover";
+import { sealSecret } from "../../worker/crypto/secret-box";
 import { getDb, schema } from "../../worker/db/client";
 import { AppError } from "../../worker/errors";
 import {
   ACTIVE_PROVIDER_KEY,
   createAiProvider,
-  loadActiveProvider,
+  loadProviderChain,
+  PROVIDER_CHAIN_KEY,
   testAiProvider,
 } from "../../worker/services/ai-providers";
 import { api, type ErrorBody, readJson } from "../helpers/api";
@@ -29,11 +32,11 @@ type ProviderBody = {
   base_url: string | null;
   api_key_hint: string;
   model: string;
+  priority: number | null;
 };
 type ListBody = {
-  active_id: string | null;
   providers: ProviderBody[];
-  builtin: { configured: boolean; model: string | null };
+  builtin: { configured: boolean; model: string | null; fallback: boolean };
 };
 
 const openaiInput = (overrides: Record<string, unknown> = {}) => ({
@@ -71,12 +74,59 @@ async function rowOf(id: string) {
   return row;
 }
 
-async function activeId(): Promise<string | null> {
+async function listBody(): Promise<ListBody> {
   const res = await api("GET", "/ai-providers", { cookie: admin.cookie });
-  return (await readJson<ListBody>(res)).active_id;
+  return readJson<ListBody>(res);
+}
+
+function putChain(
+  cookie: string,
+  order: unknown,
+  builtinFallback: unknown = true,
+) {
+  return api("PUT", "/ai-providers/chain", {
+    cookie,
+    body: { order, builtin_fallback: builtinFallback },
+  });
+}
+
+async function setChain(order: string[], builtinFallback = true) {
+  const res = await putChain(admin.cookie, order, builtinFallback);
+  expect(res.status).toBe(200);
+  return readJson<ListBody>(res);
+}
+
+async function storedChain(): Promise<unknown> {
+  const row = await getDb(env).query.appSettings.findFirst({
+    where: eq(schema.appSettings.key, PROVIDER_CHAIN_KEY),
+  });
+  return row ? JSON.parse(row.valueJson) : null;
+}
+
+async function setLegacyActive(id: string) {
+  await getDb(env)
+    .insert(schema.appSettings)
+    .values({
+      key: ACTIVE_PROVIDER_KEY,
+      valueJson: JSON.stringify(id),
+      updatedAt: Date.now(),
+      updatedBy: admin.actor.personnelId,
+    })
+    .onConflictDoUpdate({
+      target: schema.appSettings.key,
+      set: { valueJson: JSON.stringify(id) },
+    });
 }
 
 beforeEach(async () => {
+  resetFailoverCooldown();
+  const db = getDb(env);
+  await db
+    .delete(schema.appSettings)
+    .where(eq(schema.appSettings.key, PROVIDER_CHAIN_KEY));
+  await db
+    .delete(schema.appSettings)
+    .where(eq(schema.appSettings.key, ACTIVE_PROVIDER_KEY));
   admin = await createTestActor({ role: "manager", isAdmin: true });
 });
 
@@ -90,7 +140,11 @@ describe("provider AI: akses", () => {
       ["POST", "/ai-providers", anthropicInput({ name: "Lain" })],
       ["PATCH", `/ai-providers/${created.id}`, { name: "Ubah" }],
       ["DELETE", `/ai-providers/${created.id}`],
-      ["PUT", "/ai-providers/active", { provider_id: created.id }],
+      [
+        "PUT",
+        "/ai-providers/chain",
+        { order: [created.id], builtin_fallback: true },
+      ],
       ["POST", `/ai-providers/${created.id}/test`],
     ];
     for (const who of [staff, manager]) {
@@ -99,7 +153,7 @@ describe("provider AI: akses", () => {
         expect(res.status, `${who.actor.role} ${method} ${path}`).toBe(403);
       }
     }
-    expect(await activeId()).toBeNull();
+    expect(await storedChain()).toBeNull();
     expect((await rowOf(created.id)).name).toBe("Claude");
   });
 });
@@ -218,51 +272,271 @@ describe("provider AI: ubah dan audit", () => {
   });
 });
 
-describe("provider AI: provider aktif", () => {
-  it("PUT active mengatur, null mereset, id tak dikenal 404", async () => {
-    const created = await createViaApi(anthropicInput());
-    const set = await api("PUT", "/ai-providers/active", {
-      cookie: admin.cookie,
-      body: { provider_id: created.id },
-    });
-    expect(set.status).toBe(200);
-    expect((await readJson<ListBody>(set)).active_id).toBe(created.id);
+describe("provider AI: urutan failover", () => {
+  it("PUT chain mengatur urutan, priority 1..n, lalu mengubah urutan", async () => {
+    const a = await createViaApi(anthropicInput({ name: "A" }));
+    const b = await createViaApi(anthropicInput({ name: "B" }));
+    const c = await createViaApi(anthropicInput({ name: "C" }));
 
-    const unknown = await api("PUT", "/ai-providers/active", {
-      cookie: admin.cookie,
-      body: { provider_id: "tidak-ada" },
+    const first = await setChain([b.id, a.id], false);
+    expect(first.providers.map((p) => [p.name, p.priority])).toEqual([
+      ["B", 1],
+      ["A", 2],
+      ["C", null],
+    ]);
+    expect(first.builtin.fallback).toBe(false);
+    expect(await storedChain()).toEqual({
+      order: [b.id, a.id],
+      builtin_fallback: false,
     });
-    expect(unknown.status).toBe(404);
-    expect(await activeId()).toBe(created.id);
 
-    const reset = await api("PUT", "/ai-providers/active", {
-      cookie: admin.cookie,
-      body: { provider_id: null },
-    });
-    expect(reset.status).toBe(200);
-    expect((await readJson<ListBody>(reset)).active_id).toBeNull();
+    const reordered = await setChain([a.id, c.id, b.id]);
+    expect(reordered.providers.map((p) => [p.name, p.priority])).toEqual([
+      ["A", 1],
+      ["C", 2],
+      ["B", 3],
+    ]);
+    expect(reordered.builtin.fallback).toBe(true);
+    expect((await listBody()).providers.map((p) => p.id)).toEqual([
+      a.id,
+      c.id,
+      b.id,
+    ]);
+
+    const cleared = await setChain([]);
+    expect(cleared.providers.every((p) => p.priority === null)).toBe(true);
   });
 
-  it("menghapus provider aktif mengembalikan active_id ke null", async () => {
+  it("audit entity setting ai_provider_chain mencatat before/after", async () => {
     const a = await createViaApi(anthropicInput());
-    const b = await createViaApi(anthropicInput({ name: "Cadangan" }));
-    await api("PUT", "/ai-providers/active", {
+    await setChain([a.id], false);
+    const rows = await getDb(env)
+      .select()
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.entityId, PROVIDER_CHAIN_KEY));
+    const mine = rows.filter((r) => r.entity === "setting");
+    expect(mine.length).toBeGreaterThanOrEqual(1);
+    const last = mine[mine.length - 1];
+    expect(last?.action).toBe("update");
+    expect(JSON.parse(last?.changesJson ?? "{}").after).toEqual({
+      order: [a.id],
+      builtin_fallback: false,
+    });
+  });
+
+  it("id tak dikenal ditolak 400 di field order dan chain tidak berubah", async () => {
+    const a = await createViaApi(anthropicInput());
+    await setChain([a.id]);
+    const res = await putChain(admin.cookie, [a.id, "tidak-ada"]);
+    expect(res.status).toBe(400);
+    const json = await readJson<ErrorBody>(res);
+    expect(json.error.code).toBe("validation");
+    expect(json.error.fields).toHaveProperty("order");
+    expect(await storedChain()).toEqual({
+      order: [a.id],
+      builtin_fallback: true,
+    });
+  });
+
+  it("id duplikat ditolak 400", async () => {
+    const a = await createViaApi(anthropicInput());
+    const res = await putChain(admin.cookie, [a.id, a.id]);
+    expect(res.status).toBe(400);
+    expect((await readJson<ErrorBody>(res)).error.fields).toHaveProperty(
+      "order",
+    );
+  });
+
+  it("lebih dari 10 id ditolak 400, tepat 10 diterima", async () => {
+    const ids: string[] = [];
+    for (let n = 0; n < 11; n += 1) {
+      ids.push((await createViaApi(anthropicInput({ name: `P${n}` }))).id);
+    }
+    const tooMany = await putChain(admin.cookie, ids);
+    expect(tooMany.status).toBe(400);
+    expect((await readJson<ErrorBody>(tooMany)).error.fields).toHaveProperty(
+      "order",
+    );
+    const ok = await putChain(admin.cookie, ids.slice(0, 10));
+    expect(ok.status).toBe(200);
+  });
+
+  it("builtin_fallback wajib boolean", async () => {
+    const res = await putChain(admin.cookie, [], "ya");
+    expect(res.status).toBe(400);
+  });
+
+  it("non-admin dibalas 403 dan chain tidak berubah", async () => {
+    const a = await createViaApi(anthropicInput());
+    for (const role of ["staff", "manager"] as const) {
+      const user = await createTestActor({ role });
+      const res = await putChain(user.cookie, [a.id]);
+      expect(res.status, role).toBe(403);
+    }
+    expect(await storedChain()).toBeNull();
+  });
+
+  it("route PUT /ai-providers/active lama sudah tidak ada", async () => {
+    const a = await createViaApi(anthropicInput());
+    const res = await api("PUT", "/ai-providers/active", {
       cookie: admin.cookie,
       body: { provider_id: a.id },
     });
-    // Menghapus provider non-aktif tidak mengubah yang aktif.
-    await api("DELETE", `/ai-providers/${b.id}`, { cookie: admin.cookie });
-    expect(await activeId()).toBe(a.id);
+    expect(res.status).toBe(404);
+  });
 
-    const del = await api("DELETE", `/ai-providers/${a.id}`, {
+  it("menghapus provider mengeluarkannya dari chain, urutan lain tetap", async () => {
+    const a = await createViaApi(anthropicInput({ name: "A" }));
+    const b = await createViaApi(anthropicInput({ name: "B" }));
+    const c = await createViaApi(anthropicInput({ name: "C" }));
+    await setChain([a.id, b.id, c.id], false);
+
+    // Provider di luar chain: chain tidak berubah.
+    const d = await createViaApi(anthropicInput({ name: "D" }));
+    await api("DELETE", `/ai-providers/${d.id}`, { cookie: admin.cookie });
+    expect(await storedChain()).toEqual({
+      order: [a.id, b.id, c.id],
+      builtin_fallback: false,
+    });
+
+    const del = await api("DELETE", `/ai-providers/${b.id}`, {
       cookie: admin.cookie,
     });
     expect(del.status).toBe(200);
-    expect(await activeId()).toBeNull();
-    const setting = await getDb(env).query.appSettings.findFirst({
-      where: eq(schema.appSettings.key, ACTIVE_PROVIDER_KEY),
+    expect(await storedChain()).toEqual({
+      order: [a.id, c.id],
+      builtin_fallback: false,
     });
-    expect(setting?.valueJson).toBe("null");
+    const list = await listBody();
+    expect(list.providers.map((p) => [p.name, p.priority])).toEqual([
+      ["A", 1],
+      ["C", 2],
+    ]);
+  });
+
+  it("tanpa chain tersimpan: daftar kosong aktif, fallback bawaan true", async () => {
+    await createViaApi(anthropicInput());
+    const list = await listBody();
+    expect(list.providers.every((p) => p.priority === null)).toBe(true);
+    expect(list.builtin.fallback).toBe(true);
+  });
+
+  it("ai_provider_id lama dibaca sebagai chain awal [id] dengan fallback false", async () => {
+    const a = await createViaApi(anthropicInput({ name: "A" }));
+    await createViaApi(anthropicInput({ name: "B" }));
+    await setLegacyActive(a.id);
+
+    const list = await listBody();
+    expect(list.providers[0]).toMatchObject({ id: a.id, priority: 1 });
+    expect(list.providers[1]?.priority).toBeNull();
+    expect(list.builtin.fallback).toBe(false);
+
+    const runtime = await loadProviderChain(getDb(env), SECRET);
+    expect(runtime.providers.map((p) => p.id)).toEqual([a.id]);
+    expect(runtime.builtinFallback).toBe(false);
+    expect(runtime.configured).toBe(1);
+  });
+
+  it("chain tersimpan menang atas ai_provider_id lama", async () => {
+    const a = await createViaApi(anthropicInput({ name: "A" }));
+    const b = await createViaApi(anthropicInput({ name: "B" }));
+    await setLegacyActive(a.id);
+    await setChain([b.id], false);
+    const runtime = await loadProviderChain(getDb(env), SECRET);
+    expect(runtime.providers.map((p) => p.id)).toEqual([b.id]);
+    expect(runtime.builtinFallback).toBe(false);
+  });
+});
+
+describe("loadProviderChain", () => {
+  it("tanpa provider aktif mengembalikan daftar kosong", async () => {
+    await createViaApi(anthropicInput());
+    expect(await loadProviderChain(getDb(env), SECRET)).toEqual({
+      providers: [],
+      builtinFallback: true,
+      configured: 0,
+    });
+  });
+
+  it("mengikuti urutan chain dengan API key terdekripsi", async () => {
+    const a = await createViaApi(anthropicInput({ name: "A", model: "m-a" }));
+    const b = await createViaApi(
+      openaiInput({ name: "B", model: "m-b", api_key: KEY_B }),
+    );
+    await setChain([b.id, a.id], false);
+    const runtime = await loadProviderChain(getDb(env), SECRET);
+    expect(runtime.builtinFallback).toBe(false);
+    expect(
+      runtime.providers.map((p) => [p.id, p.kind, p.model, p.apiKey]),
+    ).toEqual([
+      [b.id, "openai_compatible", "m-b", KEY_B],
+      [a.id, "anthropic", "m-a", KEY_A],
+    ]);
+  });
+
+  it("melewati provider yang API key-nya tidak bisa dibuka (secret lain)", async () => {
+    const a = await createViaApi(anthropicInput({ name: "A" }));
+    const b = await createViaApi(anthropicInput({ name: "B" }));
+    const c = await createViaApi(anthropicInput({ name: "C" }));
+    await setChain([a.id, b.id, c.id]);
+    await getDb(env)
+      .update(schema.aiProviders)
+      .set({
+        apiKeySealed: await sealSecret(
+          "secret-lain-yang-berbeda-1234567890",
+          KEY_A,
+        ),
+      })
+      .where(eq(schema.aiProviders.id, b.id));
+    const runtime = await loadProviderChain(getDb(env), SECRET);
+    expect(runtime.providers.map((p) => p.id)).toEqual([a.id, c.id]);
+  });
+
+  it("configured menghitung provider di chain yang barisnya ada, termasuk key tak terbaca", async () => {
+    const a = await createViaApi(anthropicInput({ name: "A" }));
+    const b = await createViaApi(anthropicInput({ name: "B" }));
+    await setChain([a.id, b.id]);
+    await getDb(env)
+      .update(schema.aiProviders)
+      .set({
+        apiKeySealed: await sealSecret(
+          "secret-lain-yang-berbeda-1234567890",
+          KEY_A,
+        ),
+      })
+      .where(eq(schema.aiProviders.id, b.id));
+    const runtime = await loadProviderChain(getDb(env), SECRET);
+    expect(runtime.providers.map((p) => p.id)).toEqual([a.id]);
+    expect(runtime.configured).toBe(2);
+    expect((await loadProviderChain(getDb(env), SECRET)).configured).toBe(2);
+  });
+
+  it("id di chain yang barisnya hilang dilewati", async () => {
+    const a = await createViaApi(anthropicInput());
+    await getDb(env)
+      .insert(schema.appSettings)
+      .values({
+        key: PROVIDER_CHAIN_KEY,
+        valueJson: JSON.stringify({
+          order: ["hantu", a.id],
+          builtin_fallback: true,
+        }),
+        updatedAt: Date.now(),
+        updatedBy: admin.actor.personnelId,
+      })
+      .onConflictDoUpdate({
+        target: schema.appSettings.key,
+        set: {
+          valueJson: JSON.stringify({
+            order: ["hantu", a.id],
+            builtin_fallback: true,
+          }),
+        },
+      });
+    const runtime = await loadProviderChain(getDb(env), SECRET);
+    expect(runtime.providers.map((p) => p.id)).toEqual([a.id]);
+    const list = await listBody();
+    expect(list.providers.find((p) => p.id === a.id)?.priority).toBe(1);
   });
 });
 
@@ -370,7 +644,7 @@ describe("testAiProvider", () => {
   });
 });
 
-describe("chat memakai provider aktif", () => {
+describe("chat memakai chain provider", () => {
   function chatBody() {
     return {
       thread_id: crypto.randomUUID(),
@@ -401,14 +675,11 @@ describe("chat memakai provider aktif", () => {
     return text;
   }
 
-  it("dengan provider aktif dan tanpa ai_model, chat berhasil dan createProviderModel menerima key terdekripsi + model", async () => {
+  it("dengan provider di chain dan tanpa ai_model, chat berhasil dan createProviderModel menerima key terdekripsi + model", async () => {
     const created = await createViaApi(
       anthropicInput({ model: "claude-aktif" }),
     );
-    await api("PUT", "/ai-providers/active", {
-      cookie: admin.cookie,
-      body: { provider_id: created.id },
-    });
+    await setChain([created.id]);
     const user = await createTestActor({ role: "manager" });
     const { model } = scriptedModel([textStep("Halo dari provider.")]);
     const seen: { apiKey: string; model: string; kind: string }[] = [];
@@ -431,7 +702,7 @@ describe("chat memakai provider aktif", () => {
     ]);
   });
 
-  it("tanpa provider aktif dan tanpa ai_model, chat gagal conflict 'Model AI belum dipilih'", async () => {
+  it("tanpa provider di chain dan tanpa ai_model, chat gagal conflict 'Model AI belum diatur'", async () => {
     const user = await createTestActor({ role: "manager" });
     const { model } = scriptedModel([textStep("tidak dipakai")]);
     const error = await runChat(user, {
@@ -443,10 +714,6 @@ describe("chat memakai provider aktif", () => {
     );
     expect(error).toBeInstanceOf(AppError);
     expect((error as AppError).code).toBe("conflict");
-    expect((error as AppError).message).toContain("Model AI belum dipilih");
-  });
-
-  it("loadActiveProvider mengembalikan null bila tidak ada yang aktif", async () => {
-    expect(await loadActiveProvider(getDb(env), SECRET)).toBeNull();
+    expect((error as AppError).message).toContain("Model AI belum diatur");
   });
 });

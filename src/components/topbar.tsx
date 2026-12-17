@@ -155,7 +155,7 @@ export function Topbar({
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
-              <Link to="/profile">
+              <Link to="/settings" search={{ tab: "profile" }}>
                 <User />
                 Profil Saya
               </Link>

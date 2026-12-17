@@ -6,19 +6,14 @@
 // OpenRouter gagal.
 import {
   convertToModelMessages,
-  type LanguageModel,
   stepCountIs,
   streamText,
   type UIMessage,
 } from "ai";
 import { todayJakarta } from "../../shared/dates";
 import type { ChatRequest } from "../../shared/schemas/chat";
-import type { SettingsView } from "../../shared/types";
 import { AppError } from "../errors";
-import {
-  type ActiveAiProvider,
-  loadActiveProvider,
-} from "../services/ai-providers";
+
 import {
   applyApprovalDecisions,
   countUserMessagesToday,
@@ -31,6 +26,7 @@ import type { ServiceCtx } from "../services/context";
 import { loadSettings } from "../services/settings";
 import { loadTeam } from "../services/team";
 import { TurnBudget } from "./budget";
+import { buildRequestModel, type ModelDeps } from "./models";
 import { createChatModel } from "./openrouter";
 import { buildSystemPrompt } from "./prompt";
 import { createProviderModel } from "./providers";
@@ -46,16 +42,7 @@ export const UPSTREAM_ERROR_TEXT =
   "AI sedang tidak bisa dihubungi. Coba lagi sebentar lagi.";
 
 /** Dependensi yang bisa diganti test (model tiruan). */
-export type ChatDeps = {
-  /** Model OpenRouter bawaan (tanpa provider aktif di menu API). */
-  createModel: (
-    env: Env,
-    modelId: string,
-    settings: Pick<SettingsView, "ai_zdr_only">,
-  ) => LanguageModel;
-  /** Model dari provider aktif di menu API. */
-  createProviderModel?: (provider: ActiveAiProvider) => LanguageModel;
-};
+export type ChatDeps = ModelDeps;
 
 const defaultDeps: ChatDeps = {
   createModel: createChatModel,
@@ -88,20 +75,13 @@ export async function handleChat(input: ChatInput): Promise<Response> {
   const deps = input.deps ?? defaultDeps;
 
   const settings = await loadSettings(ctx.db);
-  // Provider aktif di menu API menggantikan OpenRouter bawaan.
-  const provider = await loadActiveProvider(ctx.db, env.AI_PROVIDER_SECRET);
-  if (!provider && !settings.ai_model) {
-    throw new AppError(
-      "conflict",
-      "Model AI belum dipilih. Admin perlu memilihnya di Settings > AI atau mengaktifkan provider di menu API.",
-    );
-  }
-  const modelId = provider
-    ? `${provider.kind}:${provider.model}`
-    : (settings.ai_model ?? "");
-  const model = provider
-    ? (deps.createProviderModel ?? createProviderModel)(provider)
-    : deps.createModel(env, settings.ai_model ?? "", settings);
+  const { model, candidates, answeredBy, maxRetries } = await buildRequestModel(
+    ctx,
+    env,
+    settings,
+    deps,
+    input.requestId,
+  );
 
   // Keputusan approval bukan pesan user: tidak dihitung ke batas harian dan
   // tidak membuat pesan baru. Keputusan disimpan dulu (K12-4).
@@ -160,6 +140,9 @@ export async function handleChat(input: ChatInput): Promise<Response> {
     }),
     tools,
     stopWhen: stepCountIs(MAX_STEPS),
+    // Failover sudah mencoba provider lain; retry bawaan AI SDK akan mengulang
+    // seluruh urutan. Retry hanya untuk satu provider tanpa cadangan.
+    maxRetries,
     toolApproval: { add_stage: "user-approval" },
   });
 
@@ -175,6 +158,11 @@ export async function handleChat(input: ChatInput): Promise<Response> {
     // dengan yang dikirim ke client (K12-5).
     generateMessageId: () => crypto.randomUUID(),
     onError: () => UPSTREAM_ERROR_TEXT,
+    // Ditampilkan kecil di bawah jawaban: "Dijawab oleh <provider>".
+    messageMetadata: ({ part }) =>
+      part.type === "finish" && answeredBy.length > 0
+        ? { answered_by: answeredBy.map((c) => c.label) }
+        : undefined,
     onEnd: async ({ responseMessage, outcome }) => {
       const [usage, steps] = await Promise.allSettled([
         result.totalUsage,
@@ -195,7 +183,9 @@ export async function handleChat(input: ChatInput): Promise<Response> {
         body.thread_id,
         approvalTurn || outcome.status !== "failed" ? responseMessage : null,
         {
-          model: modelId,
+          model:
+            answeredBy.map((c) => c.modelId).join(" > ") ||
+            (candidates[0]?.modelId ?? ""),
           inputTokens: totals?.inputTokens ?? 0,
           outputTokens: totals?.outputTokens ?? 0,
           costUsd: cost,

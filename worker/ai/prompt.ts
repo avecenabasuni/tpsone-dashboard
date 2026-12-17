@@ -4,9 +4,21 @@ import { STAGES } from "../../shared/stages";
 import type { Actor, TenantScope } from "../../shared/types";
 import type { TeamPerson } from "../services/team";
 
+/**
+ * Nilai yang bisa diisi user (nama, produk, tim) dibuat satu baris tanpa
+ * karakter kontrol, supaya tidak bisa menyisipkan "aturan" baru ke prompt.
+ */
+export function promptValue(value: string, max = 120): string {
+  return value
+    .replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
+}
+
 function describeActor(actor: Actor): string {
   const admin = actor.isAdmin ? ", admin aplikasi" : "";
-  return `${actor.fullName} (${actor.shortName}), email ${actor.email}, role ${ROLE_LABELS[actor.role]}${admin}`;
+  return `${promptValue(actor.fullName)} (${promptValue(actor.shortName)}), email ${actor.email}, role ${ROLE_LABELS[actor.role]}${admin}`;
 }
 
 function describeTeam(team: TeamPerson[]): string {
@@ -15,13 +27,13 @@ function describeTeam(team: TeamPerson[]): string {
     .map((person) => {
       const productList =
         person.products.length > 0
-          ? person.products.join(", ")
+          ? person.products.map((name) => promptValue(name)).join(", ")
           : "tanpa produk";
       const tenantList =
         person.tenants.length > 0
-          ? person.tenants.map((tenant) => tenant.name).join(", ")
+          ? person.tenants.map((tenant) => promptValue(tenant.name)).join(", ")
           : "-";
-      return `- ${person.fullName} (panggilan: ${person.shortName}), ${person.email}, ${ROLE_LABELS[person.role]}, tim: ${tenantList}, produk: ${productList}`;
+      return `- ${promptValue(person.fullName)} (panggilan: ${promptValue(person.shortName)}), ${person.email}, ${ROLE_LABELS[person.role]}, tim: ${tenantList}, produk: ${productList}`;
     })
     .join("\n");
 }
@@ -31,7 +43,7 @@ function selectedTenantNames(tenants: TenantScope): string {
   const selected = new Set(tenants.selected);
   const names = tenants.access
     .filter((tenant) => selected.has(tenant.id))
-    .map((tenant) => tenant.name);
+    .map((tenant) => promptValue(tenant.name));
   return names.length > 0 ? names.join(", ") : "(tidak ada)";
 }
 

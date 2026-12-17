@@ -1,16 +1,18 @@
 // Provider AI yang diatur admin di menu API (OpenAI-compatible, Anthropic).
 //
-// - Semua fungsi publik kecuali `loadActiveProvider` khusus admin
+// - Semua fungsi publik kecuali `loadProviderChain` khusus admin
 //   (`canManageAiProviders`), dicek di sini, bukan di route.
 // - API key disimpan terenkripsi (`sealSecret`) dan tidak pernah dikirim balik
 //   ke client, ditulis ke audit, atau ke log. Audit hanya mencatat bahwa key
 //   berubah.
-// - Provider aktif disimpan di app_settings `ai_provider_id`; kosong berarti
-//   Asisten AI memakai OpenRouter bawaan (OPENROUTER_API_KEY + Settings > AI).
-import { asc, eq } from "drizzle-orm";
+// - Urutan failover disimpan di app_settings `ai_provider_chain`
+//   ({ order, builtin_fallback }). Provider di luar `order` nonaktif. Tanpa
+//   provider aktif, Asisten memakai OpenRouter bawaan (OPENROUTER_API_KEY).
+//   Nilai lama `ai_provider_id` dibaca sebagai urutan awal.
+import { asc, eq, inArray } from "drizzle-orm";
 import { DEFAULT_BASE_URL } from "../../shared/ai-provider";
 import type {
-  AiProviderActiveInput,
+  AiProviderChainInput,
   AiProviderCreateInput,
   AiProviderUpdateInput,
 } from "../../shared/schemas/ai-provider";
@@ -30,8 +32,12 @@ import { loadSettings } from "./settings";
 
 const { aiProviders, appSettings } = schema;
 
-/** Kunci app_settings untuk provider aktif. */
+/** Kunci app_settings lama (satu provider aktif), dibaca untuk migrasi. */
 export const ACTIVE_PROVIDER_KEY = "ai_provider_id";
+/** Kunci app_settings urutan failover. */
+export const PROVIDER_CHAIN_KEY = "ai_provider_chain";
+
+type ProviderChain = { order: string[]; builtinFallback: boolean };
 const AUDIT_ENTITY = "ai_provider";
 const TEST_TIMEOUT_MS = 10_000;
 const MAX_TEST_MODELS = 100;
@@ -52,7 +58,8 @@ function assertAdmin(ctx: ServiceCtx): void {
   }
 }
 
-function toView(row: AiProvider): AiProviderView {
+function toView(row: AiProvider, order: string[] = []): AiProviderView {
+  const index = order.indexOf(row.id);
   return {
     id: row.id,
     name: row.name,
@@ -61,6 +68,7 @@ function toView(row: AiProvider): AiProviderView {
     api_key_hint: row.apiKeyHint,
     model: row.model,
     updated_at: row.updatedAt,
+    priority: index < 0 ? null : index + 1,
   };
 }
 
@@ -76,25 +84,56 @@ function baseUrlOf(row: Pick<AiProvider, "kind" | "baseUrl">): string {
   return url;
 }
 
-async function readActiveId(db: Db): Promise<string | null> {
+async function readSetting(db: Db, key: string): Promise<unknown> {
   const row = await db.query.appSettings.findFirst({
-    where: eq(appSettings.key, ACTIVE_PROVIDER_KEY),
+    where: eq(appSettings.key, key),
   });
-  if (!row) return null;
+  if (!row) return undefined;
   try {
-    const value: unknown = JSON.parse(row.valueJson);
-    return typeof value === "string" && value.length > 0 ? value : null;
+    return JSON.parse(row.valueJson) as unknown;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
-function writeActiveId(ctx: ServiceCtx, id: string | null) {
-  const valueJson = JSON.stringify(id);
+function parseChain(value: unknown): ProviderChain | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { order, builtin_fallback } = value as Record<string, unknown>;
+  if (!Array.isArray(order) || typeof builtin_fallback !== "boolean") {
+    return null;
+  }
+  return {
+    order: order.filter((id): id is string => typeof id === "string"),
+    builtinFallback: builtin_fallback,
+  };
+}
+
+/**
+ * Urutan failover tersimpan. Belum pernah disimpan: provider aktif lama
+ * (`ai_provider_id`) jadi satu-satunya, OpenRouter bawaan sebagai cadangan.
+ */
+async function readChain(db: Db): Promise<ProviderChain> {
+  const stored = parseChain(await readSetting(db, PROVIDER_CHAIN_KEY));
+  if (stored) return stored;
+  const legacy = await readSetting(db, ACTIVE_PROVIDER_KEY);
+  const hasLegacy = typeof legacy === "string" && legacy.length > 0;
+  // Dulu provider aktif menggantikan OpenRouter sepenuhnya: jangan diam-diam
+  // mengirim data ke OpenRouter sebelum admin memilih cadangan itu.
+  return {
+    order: hasLegacy ? [legacy] : [],
+    builtinFallback: !hasLegacy,
+  };
+}
+
+function writeChain(ctx: ServiceCtx, chain: ProviderChain) {
+  const valueJson = JSON.stringify({
+    order: chain.order,
+    builtin_fallback: chain.builtinFallback,
+  });
   return ctx.db
     .insert(appSettings)
     .values({
-      key: ACTIVE_PROVIDER_KEY,
+      key: PROVIDER_CHAIN_KEY,
       valueJson,
       updatedAt: ctx.now,
       updatedBy: ctx.actor.personnelId,
@@ -120,17 +159,25 @@ export async function listAiProviders(
   ctx: ServiceCtx,
 ): Promise<AiProvidersResponse> {
   assertAdmin(ctx);
-  const [rows, activeId, settings] = await Promise.all([
+  const [rows, chain, settings] = await Promise.all([
     ctx.db.select().from(aiProviders).orderBy(asc(aiProviders.name)),
-    readActiveId(ctx.db),
+    readChain(ctx.db),
     loadSettings(ctx.db),
   ]);
+  const order = chain.order.filter((id) => rows.some((row) => row.id === id));
+  const views = rows.map((row) => toView(row, order));
+  // Aktif sesuai urutan dulu, lalu nonaktif urut nama.
+  views.sort(
+    (a, b) =>
+      (a.priority ?? Number.MAX_SAFE_INTEGER) -
+      (b.priority ?? Number.MAX_SAFE_INTEGER),
+  );
   return {
-    active_id: rows.some((row) => row.id === activeId) ? activeId : null,
-    providers: rows.map(toView),
+    providers: views,
     builtin: {
       configured: settings.ai_model !== null,
       model: settings.ai_model,
+      fallback: chain.builtinFallback,
     },
   };
 }
@@ -225,10 +272,17 @@ export async function deleteAiProvider(
 ): Promise<{ id: string }> {
   assertAdmin(ctx);
   const current = await loadRow(ctx.db, id);
-  const activeId = await readActiveId(ctx.db);
+  const chain = await readChain(ctx.db);
   await ctx.db.batch([
     ctx.db.delete(aiProviders).where(eq(aiProviders.id, id)),
-    ...(activeId === id ? [writeActiveId(ctx, null)] : []),
+    ...(chain.order.includes(id)
+      ? [
+          writeChain(ctx, {
+            ...chain,
+            order: chain.order.filter((other) => other !== id),
+          }),
+        ]
+      : []),
     auditStatement(ctx, null, AUDIT_ENTITY, id, "delete", {
       snapshot: toView(current),
     }),
@@ -236,19 +290,36 @@ export async function deleteAiProvider(
   return { id };
 }
 
-/** `PUT /api/ai-providers/active`. */
-export async function setActiveAiProvider(
+/** `PUT /api/ai-providers/chain`: urutan failover dan cadangan bawaan. */
+export async function setAiProviderChain(
   ctx: ServiceCtx,
-  input: AiProviderActiveInput,
+  input: AiProviderChainInput,
 ): Promise<AiProvidersResponse> {
   assertAdmin(ctx);
-  if (input.provider_id !== null) await loadRow(ctx.db, input.provider_id);
-  const previous = await readActiveId(ctx.db);
+  if (input.order.length > 0) {
+    const rows = await ctx.db
+      .select({ id: aiProviders.id })
+      .from(aiProviders)
+      .where(inArray(aiProviders.id, input.order));
+    if (rows.length !== input.order.length) {
+      throw new AppError("validation", "Input tidak valid", {
+        order: "Ada provider yang tidak ditemukan. Muat ulang halaman.",
+      });
+    }
+  }
+  const previous = await readChain(ctx.db);
+  const next: ProviderChain = {
+    order: input.order,
+    builtinFallback: input.builtin_fallback,
+  };
   await ctx.db.batch([
-    writeActiveId(ctx, input.provider_id),
-    auditStatement(ctx, null, "setting", ACTIVE_PROVIDER_KEY, "update", {
-      before: previous,
-      after: input.provider_id,
+    writeChain(ctx, next),
+    auditStatement(ctx, null, "setting", PROVIDER_CHAIN_KEY, "update", {
+      before: {
+        order: previous.order,
+        builtin_fallback: previous.builtinFallback,
+      },
+      after: { order: next.order, builtin_fallback: next.builtinFallback },
     }),
   ]);
   return listAiProviders(ctx);
@@ -351,18 +422,60 @@ async function openProvider(
   };
 }
 
+/** Rantai provider untuk satu giliran chat. */
+export type ProviderChainRuntime = {
+  /** Provider aktif sesuai urutan, API key sudah dibuka. */
+  providers: ActiveAiProvider[];
+  /** OpenRouter bawaan dipakai sebagai cadangan terakhir. */
+  builtinFallback: boolean;
+  /**
+   * Jumlah provider di urutan yang masih ada, termasuk yang key-nya tidak bisa
+   * dibuka. > 0 berarti admin memakai provider sendiri, jadi OpenRouter hanya
+   * boleh dipakai bila `builtinFallback`.
+   */
+  configured: number;
+};
+
 /**
- * Provider aktif untuk Asisten AI, atau null bila memakai OpenRouter bawaan.
- * Dipakai chat untuk semua pengguna (tanpa cek admin); hanya dibaca server.
+ * Rantai failover untuk Asisten AI. Dipakai chat untuk semua pengguna (tanpa
+ * cek admin); hanya dibaca server. Provider yang API key-nya tidak bisa dibuka
+ * (mis. secret server diganti) dilewati dan dicatat di log tanpa isi key.
  */
-export async function loadActiveProvider(
+export async function loadProviderChain(
   db: Db,
   secret: string | undefined,
-): Promise<ActiveAiProvider | null> {
-  const activeId = await readActiveId(db);
-  if (activeId === null) return null;
-  const row = await db.query.aiProviders.findFirst({
-    where: eq(aiProviders.id, activeId),
-  });
-  return row ? openProvider(row, secret) : null;
+): Promise<ProviderChainRuntime> {
+  const chain = await readChain(db);
+  if (chain.order.length === 0) {
+    return {
+      providers: [],
+      builtinFallback: chain.builtinFallback,
+      configured: 0,
+    };
+  }
+  const rows = await db
+    .select()
+    .from(aiProviders)
+    .where(inArray(aiProviders.id, chain.order));
+  const providers: ActiveAiProvider[] = [];
+  for (const id of chain.order) {
+    const row = rows.find((candidate) => candidate.id === id);
+    if (!row) continue;
+    try {
+      providers.push(await openProvider(row, secret));
+    } catch {
+      console.log(
+        JSON.stringify({
+          level: "warn",
+          event: "ai_provider_unreadable",
+          providerId: row.id,
+        }),
+      );
+    }
+  }
+  return {
+    providers,
+    builtinFallback: chain.builtinFallback,
+    configured: rows.length,
+  };
 }

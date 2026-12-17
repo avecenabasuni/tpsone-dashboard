@@ -19,7 +19,7 @@ export const googleStatusQueryOptions = queryOptions({
  * memakai pemilih akun. Sukses mengalihkan browser ke Google.
  */
 export async function connectGoogleWorkspace(
-  returnTo = "/profile",
+  returnTo = "/settings?tab=profile",
 ): Promise<void> {
   const result = await authClient.linkSocial({
     provider: "google",
@@ -33,7 +33,7 @@ export async function connectGoogleWorkspace(
   }
 }
 
-/** Pesan untuk `?error=` di /profile setelah redirect dari Better Auth. */
+/** Pesan untuk `?error=` di Settings > Profil setelah redirect dari Better Auth. */
 export function googleConnectErrorMessage(code: string): string {
   if (code === "email_does_not_match") {
     return "Akun Google yang dipilih berbeda dengan email login.";
