@@ -27,6 +27,7 @@ describe("buildMe", () => {
       manageTeamRecords: false,
       mergeMasterData: false,
       manageSuggestions: false,
+      manageAiProviders: false,
       manageTenants: false,
       manageActivityTypes: false,
     });
@@ -45,6 +46,7 @@ describe("buildMe", () => {
       manageTeamRecords: true,
       mergeMasterData: false,
       manageSuggestions: false,
+      manageAiProviders: false,
       manageTenants: false,
       manageActivityTypes: false,
     });
@@ -70,6 +72,7 @@ describe("buildMe", () => {
       manageTeamRecords: true,
       mergeMasterData: true,
       manageSuggestions: true,
+      manageAiProviders: true,
       manageTenants: true,
       manageActivityTypes: true,
     });

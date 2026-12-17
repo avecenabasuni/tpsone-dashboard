@@ -159,6 +159,7 @@ const me: MeResponse = {
     manageSuggestions: true,
     manageTenants: true,
     manageActivityTypes: true,
+    manageAiProviders: true,
   },
   tenants: { access: teams, selected },
   org: { subordinate_ids: staff.map((p) => p.id) },

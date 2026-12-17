@@ -44,6 +44,7 @@ npx wrangler secret put BETTER_AUTH_SECRET --env staging
 npx wrangler secret put GOOGLE_CLIENT_ID --env staging
 npx wrangler secret put GOOGLE_CLIENT_SECRET --env staging
 npx wrangler secret put OPENROUTER_API_KEY --env staging
+npx wrangler secret put AI_PROVIDER_SECRET --env staging
 ```
 
 `BETTER_AUTH_SECRET` harus berbeda antara staging dan production. Buat dengan `openssl rand -hex 32`.
