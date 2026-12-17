@@ -64,100 +64,138 @@ export function EditableCell<T>({
 }) {
   const [mode, setMode] = useState<Mode>("idle");
   const [draft, setDraft] = useState<T>(value);
+  const [announcement, setAnnouncement] = useState("");
   const draftRef = useRef<T>(value);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  // Satu commit/cancel per sesi edit, walau Enter dan blur jatuh di tick sama.
+  const settled = useRef(true);
 
   if (disabled) {
     return <div className={className}>{renderDisplay(value)}</div>;
   }
 
-  const focusButton = () =>
-    requestAnimationFrame(() => buttonRef.current?.focus());
+  // Kembalikan fokus ke sel ini hanya bila fokus tidak sedang dipakai di
+  // tempat lain (mis. user sudah klik sel berikutnya atau mengetik di filter).
+  const restoreFocus = () =>
+    requestAnimationFrame(() => {
+      const active = document.activeElement;
+      const button = buttonRef.current;
+      if (!button) return;
+      if (!active || active === document.body || button.contains(active)) {
+        button.focus();
+      }
+    });
 
   const start = () => {
     draftRef.current = value;
     setDraft(value);
+    settled.current = false;
+    setAnnouncement("");
     setMode("editing");
   };
 
   const cancel = () => {
+    if (settled.current) return;
+    settled.current = true;
     setMode("idle");
-    focusButton();
+    restoreFocus();
   };
 
   const commit = async (next?: T) => {
+    if (settled.current) return;
     const target = next === undefined ? draftRef.current : next;
     if (same(target, value)) {
       cancel();
       return;
     }
+    settled.current = true;
     draftRef.current = target;
     setDraft(target);
     setMode("saving");
+    setAnnouncement(`Menyimpan ${label}…`);
+    restoreFocus();
+    let saved = true;
     try {
       await onSave(target);
     } catch (error) {
+      saved = false;
       toastApiError(error);
     }
+    setAnnouncement(saved ? `${label} tersimpan.` : "");
     setMode("idle");
-    focusButton();
+    restoreFocus();
   };
+
+  // Live region tetap di posisi yang sama di semua mode supaya pengumuman
+  // "Menyimpan" / "tersimpan" terbaca pembaca layar. Pakai fixed, bukan
+  // sr-only (absolute): di sel tabel yang tidak sticky, elemen absolute
+  // menempel ke luar container scroll dan melebarkan halaman.
+  const status = (
+    <span
+      role="status"
+      className="pointer-events-none fixed top-0 left-0 size-px overflow-hidden whitespace-nowrap [clip-path:inset(50%)]"
+    >
+      {announcement}
+    </span>
+  );
 
   if (mode === "editing") {
     return (
-      <div className={cn("min-w-0", className)}>
-        {renderEditor({
-          value: draft,
-          onChange: (next) => {
-            draftRef.current = next;
-            setDraft(next);
-          },
-          onCommit: (next) => void commit(next),
-          onCancel: cancel,
-          label,
-        })}
-      </div>
+      <>
+        <div className={cn("min-w-0", className)}>
+          {renderEditor({
+            value: draft,
+            onChange: (next) => {
+              draftRef.current = next;
+              setDraft(next);
+            },
+            onCommit: (next) => void commit(next),
+            onCancel: cancel,
+            label,
+          })}
+        </div>
+        {status}
+      </>
     );
   }
 
-  if (mode === "saving") {
-    return (
-      <div
-        aria-busy="true"
+  const saving = mode === "saving";
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-disabled={saving || undefined}
+        aria-busy={saving || undefined}
+        title={saving ? undefined : `Klik untuk mengubah ${label}`}
+        onClick={saving ? undefined : start}
+        onKeyDown={(event) => {
+          if (!saving && event.key === "F2") {
+            event.preventDefault();
+            start();
+          }
+        }}
         className={cn(
-          "flex min-w-0 items-center gap-1.5 opacity-60",
+          "relative -mx-1.5 block w-[calc(100%+0.75rem)] min-w-0 rounded-md px-1.5 py-1 text-left outline-none transition-colors duration-150 ease-enterprise focus-visible:ring-2 focus-visible:ring-ring",
+          saving ? "cursor-progress" : "cursor-text hover:bg-muted/70",
           className,
         )}
       >
-        <span className="min-w-0">{renderDisplay(draft)}</span>
-        <Loader2
-          className="size-3.5 shrink-0 animate-spin"
-          aria-label="Menyimpan"
-        />
-      </div>
-    );
-  }
-
-  return (
-    <button
-      ref={buttonRef}
-      type="button"
-      aria-label={`Ubah ${label}`}
-      title={`Klik untuk mengubah ${label}`}
-      onClick={start}
-      onKeyDown={(event) => {
-        if (event.key === "F2") {
-          event.preventDefault();
-          start();
-        }
-      }}
-      className={cn(
-        "-mx-1.5 block w-[calc(100%+0.75rem)] min-w-0 cursor-text rounded-md px-1.5 py-1 text-left outline-none transition-colors duration-150 ease-enterprise hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring",
-        className,
-      )}
-    >
-      {renderDisplay(value)}
-    </button>
+        <span className="sr-only">Ubah {label}: </span>
+        {saving ? (
+          <span className="flex min-w-0 items-center gap-1.5 opacity-60">
+            <span className="min-w-0">{renderDisplay(draft)}</span>
+            <Loader2
+              className="size-3.5 shrink-0 animate-spin"
+              aria-hidden="true"
+            />
+          </span>
+        ) : (
+          renderDisplay(value)
+        )}
+      </button>
+      {status}
+    </>
   );
 }
 
@@ -168,6 +206,8 @@ function keyHandler<T>(
   current: () => T,
 ) {
   return (event: KeyboardEvent) => {
+    // Jangan simpan saat Enter dipakai memilih kata di IME.
+    if (event.nativeEvent.isComposing) return;
     if (event.key === "Escape") {
       event.preventDefault();
       props.onCancel();
@@ -286,18 +326,35 @@ export function SelectEditor({
 
 export type MoneyValue = { amount: number; currency: DealCurrency };
 
-export function MoneyEditor(props: EditorProps<MoneyValue>) {
+export function MoneyEditor({
+  autoFocus = true,
+  commitOnBlur = true,
+  className,
+  ...props
+}: EditorProps<MoneyValue> & {
+  autoFocus?: boolean;
+  /** false: keluar fokus tidak menyimpan (dipakai di form, simpan lewat tombol). */
+  commitOnBlur?: boolean;
+  className?: string;
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   // MoneyInput tidak menerima autoFocus: fokuskan input angka saat editor dibuka.
   useEffect(() => {
-    containerRef.current?.querySelector<HTMLInputElement>("input")?.focus();
-  }, []);
+    if (autoFocus) {
+      containerRef.current?.querySelector<HTMLInputElement>("input")?.focus();
+    }
+  }, [autoFocus]);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: wadah hanya menangkap Esc/Enter dan fokus keluar dari dua kontrol di dalamnya.
     <div
       ref={containerRef}
-      className="flex items-center gap-1.5"
-      onBlur={blurCommit(props)}
+      // Lebar minimum supaya angka dan pilihan mata uang tidak terpotong
+      // di kolom tabel yang sempit.
+      className={cn(
+        "flex min-w-64 items-center gap-1.5 [&_input]:min-w-32 [&_input]:flex-1",
+        className,
+      )}
+      onBlur={commitOnBlur ? blurCommit(props) : undefined}
       onKeyDown={keyHandler(props, false, () => props.value)}
     >
       <ToggleGroup
@@ -313,8 +370,20 @@ export function MoneyEditor(props: EditorProps<MoneyValue>) {
         aria-label="Mata uang"
         className="h-8"
       >
-        <ToggleGroupItem value="IDR">Rp</ToggleGroupItem>
-        <ToggleGroupItem value="USD">US$</ToggleGroupItem>
+        {/* Safari tidak memfokuskan tombol saat diklik: tahan fokus di editor
+            supaya ganti mata uang tidak dianggap keluar (dan langsung disimpan). */}
+        <ToggleGroupItem
+          value="IDR"
+          onMouseDown={(event) => event.preventDefault()}
+        >
+          Rp
+        </ToggleGroupItem>
+        <ToggleGroupItem
+          value="USD"
+          onMouseDown={(event) => event.preventDefault()}
+        >
+          US$
+        </ToggleGroupItem>
       </ToggleGroup>
       <MoneyInput
         value={props.value.amount}

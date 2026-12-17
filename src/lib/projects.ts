@@ -1,6 +1,16 @@
-import type { ProjectSort, ProjectStatus } from "@shared/schemas/project";
+import type {
+  ProjectSort,
+  ProjectStatus,
+  ProjectUpdateInput,
+} from "@shared/schemas/project";
 import type { StageKey } from "@shared/stages";
-import { keepPreviousData, queryOptions } from "@tanstack/react-query";
+import type { ProjectListResponse, ProjectView } from "@shared/types";
+import {
+  keepPreviousData,
+  queryOptions,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useCallback } from "react";
 import { api } from "./api";
 import { ApiError, unwrap } from "./api-error";
 import { queryKeys } from "./query-keys";
@@ -68,4 +78,51 @@ export function linkCandidatesQueryOptions(input: {
     enabled: input.customerId !== "" && input.productIds.length > 0,
     staleTime: 30_000,
   });
+}
+
+/**
+ * Simpan satu perubahan dari edit langsung di tabel Funnel: PATCH yang sama
+ * dengan form. Baris di semua daftar yang sudah dimuat diganti dengan respons
+ * server (nilai turunan ikut benar); detail dan laporan dimuat ulang.
+ */
+export function useProjectInlineSave() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    async (project: ProjectView, patch: Partial<ProjectUpdateInput>) => {
+      const saved = await unwrap(
+        api.api.projects[":id"].$patch({
+          param: { id: project.id },
+          json: patch,
+        }),
+      );
+      // Fetch list yang sedang jalan (mis. saat window fokus) bisa membawa
+      // data lama dan menimpa baris yang baru disimpan: batalkan dulu.
+      const listKey = [...queryKeys.projects.all, "list"];
+      await queryClient.cancelQueries({ queryKey: listKey });
+      queryClient.setQueriesData<ProjectListResponse>(
+        { queryKey: listKey },
+        (old) =>
+          old && "items" in old
+            ? {
+                ...old,
+                items: old.items.map((item) =>
+                  item.id === saved.id ? saved : item,
+                ),
+              }
+            : old,
+      );
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.projects.detail(project.id),
+      });
+      // Baris tetap di tempat (ala Notion), tapi list ditandai basi supaya
+      // sort/filter dihitung ulang saat list dibuka atau difokuskan lagi.
+      void queryClient.invalidateQueries({
+        queryKey: listKey,
+        refetchType: "none",
+      });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.reports.all });
+      return saved;
+    },
+    [queryClient],
+  );
 }

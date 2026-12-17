@@ -1,3 +1,4 @@
+import { todayJakarta } from "@shared/dates";
 import { formatTanggal } from "@shared/format";
 import { ACTIVITY_LIST_LIMIT } from "@shared/schemas/activity";
 import type { ActivityView } from "@shared/types";
@@ -11,8 +12,15 @@ import {
   ActivityEditDialog,
 } from "@/components/activity-edit-dialog";
 import { ActivityQuickAdd } from "@/components/activity-quick-add";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
 import { FormDialog } from "@/components/form-dialog";
+import {
+  DateEditor,
+  EditableCell,
+  SelectEditor,
+  TextEditor,
+} from "@/components/inline-edit";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
@@ -42,6 +50,7 @@ import { useMultiTenant } from "@/hooks/use-multi-tenant";
 import {
   activitiesQueryOptions,
   activityTypesQueryOptions,
+  useActivityInlineSave,
 } from "@/lib/activities";
 import { personnelQueryOptions } from "@/lib/master-data";
 import { canSeeDataOf } from "@/lib/me";
@@ -75,6 +84,16 @@ function ActivitiesPage() {
   const activities = useQuery(activitiesQueryOptions(search));
   const personnel = useQuery(personnelQueryOptions(false));
   const types = useQuery(activityTypesQueryOptions);
+  const saveInline = useActivityInlineSave();
+  const [addRowOpen, setAddRowOpen] = useState(false);
+  const [addRowDirty, setAddRowDirty] = useState(false);
+  const [confirmCloseAddRow, setConfirmCloseAddRow] = useState(false);
+  const closeAddRow = () => {
+    setAddRowOpen(false);
+    setAddRowDirty(false);
+    setConfirmCloseAddRow(false);
+  };
+  const canCreate = creatableTenants(me, "can_create").length > 0;
 
   const setFilter = (key: keyof typeof search, value: string) => {
     navigate({
@@ -231,7 +250,21 @@ function ActivitiesPage() {
               {activities.data.items.map((activity) => (
                 <TableRow key={activity.id}>
                   <TableCell className="tabular-nums">
-                    {formatTanggal(activity.date)}
+                    <EditableCell<string | null>
+                      label="Tanggal"
+                      disabled={!activity.can_edit}
+                      className="min-w-32"
+                      value={activity.date}
+                      renderDisplay={(v) => (v ? formatTanggal(v) : "—")}
+                      renderEditor={(props) => (
+                        <DateEditor {...props} max={todayJakarta()} />
+                      )}
+                      onSave={(v) =>
+                        v
+                          ? saveInline(activity, { date: v })
+                          : Promise.resolve()
+                      }
+                    />
                   </TableCell>
                   {multiTenant ? (
                     <TableCell>{activity.tenant.name}</TableCell>
@@ -244,9 +277,43 @@ function ActivitiesPage() {
                       </span>
                     ) : null}
                   </TableCell>
-                  <TableCell>{activity.type.name}</TableCell>
+                  <TableCell>
+                    <EditableCell<string>
+                      label="Tipe"
+                      disabled={!activity.can_edit || !types.data}
+                      className="min-w-36"
+                      value={activity.type.id}
+                      renderDisplay={(v) =>
+                        types.data?.find((t) => t.id === v)?.name ??
+                        activity.type.name
+                      }
+                      renderEditor={(props) => (
+                        <SelectEditor
+                          {...props}
+                          options={(types.data ?? []).map((t) => ({
+                            value: t.id,
+                            label: t.name,
+                          }))}
+                        />
+                      )}
+                      onSave={(v) => saveInline(activity, { type_id: v })}
+                    />
+                  </TableCell>
                   <TableCell className="max-w-md whitespace-pre-wrap">
-                    {activity.summary}
+                    <EditableCell<string | null>
+                      label="Ringkasan"
+                      disabled={!activity.can_edit}
+                      value={activity.summary}
+                      renderDisplay={(v) => v || "—"}
+                      renderEditor={(props) => (
+                        <TextEditor {...props} multiline maxLength={2000} />
+                      )}
+                      onSave={(v) =>
+                        v?.trim()
+                          ? saveInline(activity, { summary: v })
+                          : Promise.reject(new Error("Ringkasan wajib diisi."))
+                      }
+                    />
                   </TableCell>
                   <TableCell>
                     {activity.can_edit ? (
@@ -274,6 +341,44 @@ function ActivitiesPage() {
               ))}
             </TableBody>
           </Table>
+          {canCreate ? (
+            addRowOpen ? (
+              <div className="mt-2">
+                <ActivityQuickAdd onDirtyChange={setAddRowDirty} />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="mt-1"
+                  onClick={() =>
+                    addRowDirty ? setConfirmCloseAddRow(true) : closeAddRow()
+                  }
+                >
+                  Tutup
+                </Button>
+                <ConfirmDialog
+                  open={confirmCloseAddRow}
+                  onOpenChange={setConfirmCloseAddRow}
+                  title="Buang isian aktivitas?"
+                  description="Aktivitas yang belum disimpan akan hilang."
+                  confirmLabel="Buang"
+                  destructive
+                  onConfirm={closeAddRow}
+                />
+              </div>
+            ) : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="mt-1 text-muted-foreground"
+                onClick={() => setAddRowOpen(true)}
+              >
+                <Plus />
+                Tambah baris
+              </Button>
+            )
+          ) : null}
         </div>
       ) : null}
 

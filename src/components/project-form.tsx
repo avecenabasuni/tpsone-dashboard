@@ -434,7 +434,7 @@ function ProjectFormContent({
               name="owner_id"
               render={({ field }) => (
                 <Select
-                  value={field.value || undefined}
+                  value={field.value ?? ""}
                   onValueChange={(next) => {
                     field.onChange(next);
                     // Produk baru wajib dipegang pemilik baru.
