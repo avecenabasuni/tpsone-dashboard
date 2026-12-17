@@ -64,6 +64,7 @@ export function createWriteTools(ctx: ServiceCtx, options: WriteToolOptions) {
                 customer: project.customer.name,
                 current_stage: project.current_stage,
                 is_closed: project.is_closed,
+                funnel_status: project.funnel_status,
                 stages: project.stages.map((s) => ({
                   stage: s.stage,
                   date: s.date,

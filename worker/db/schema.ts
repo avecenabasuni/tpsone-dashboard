@@ -19,6 +19,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+import { FUNNEL_STATUSES } from "../../shared/funnel-status";
 import { ROLES } from "../../shared/org";
 import {
   CERTIFICATION_KINDS,
@@ -328,6 +329,13 @@ export const projects = sqliteTable(
     isClosed: integer("is_closed", { mode: "boolean" })
       .notNull()
       .default(false),
+    /**
+     * Status funnel bersama TPS ↔ PS (shared/funnel-status.ts). Dijaga
+     * sinkron dengan stage oleh `projectCacheStatement`.
+     */
+    funnelStatus: text("funnel_status", { enum: FUNNEL_STATUSES })
+      .notNull()
+      .default("above_funnel"),
     createdBy: text("created_by")
       .notNull()
       .references(() => personnel.id),

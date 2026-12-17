@@ -73,6 +73,14 @@ const REGISTRY: Record<
         case: "Anti bocor: projects.ts",
         marker: "dan project B dibalas 404",
       },
+      listLinkCandidates: {
+        except:
+          "Pencarian pasangan deal sengaja lintas divisi (hanya ringkasan, tanpa nilai deal); dicakup shared-deals-sync.test.ts.",
+      },
+      leaveSharedProject: {
+        except:
+          "Memuat project lewat loadActiveProject (scope) dengan izin per divisi; 404/403/409 dicakup shared-deals-sync.test.ts.",
+      },
       loadActiveProject: {
         except:
           "Helper by-id dalam scope; dipakai updateProject, deleteProject, dan stages.ts yang diuji 404 untuk project B.",

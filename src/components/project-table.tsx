@@ -8,7 +8,6 @@ import {
   useTable,
 } from "@tanstack/react-table";
 import { MoreHorizontal } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -31,6 +30,7 @@ import {
 import { useMultiTenant } from "@/hooks/use-multi-tenant";
 import { cn } from "@/lib/utils";
 import { AgingCell } from "./aging-cell";
+import { FunnelStatusBadge, SharedDealBadge } from "./funnel-status-badge";
 import { PocResultBadge } from "./poc-result-badge";
 import { BundleBadge, ProductBadge } from "./product-badge";
 import { StageChip } from "./stage-chip";
@@ -224,14 +224,14 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
       header: "Status POC",
       cell: (info) => <PocResultBadge result={info.getValue()} />,
     }),
-    helper.accessor("is_closed", {
+    helper.accessor("funnel_status", {
       header: "Status",
-      cell: (info) =>
-        info.getValue() ? (
-          <Badge variant="outline">Closed</Badge>
-        ) : (
-          <Badge variant="secondary">Open</Badge>
-        ),
+      cell: (info) => (
+        <span className="flex flex-wrap items-center gap-1">
+          <FunnelStatusBadge status={info.getValue()} />
+          <SharedDealBadge project={info.row.original} />
+        </span>
+      ),
     }),
   ]);
 }
@@ -263,12 +263,14 @@ function ProjectActionsMenu({
         <DropdownMenuItem onSelect={() => actions.onEdit(project)}>
           Edit
         </DropdownMenuItem>
-        <DropdownMenuItem
-          variant="destructive"
-          onSelect={() => actions.onDelete(project)}
-        >
-          Hapus
-        </DropdownMenuItem>
+        {project.can_delete ? (
+          <DropdownMenuItem
+            variant="destructive"
+            onSelect={() => actions.onDelete(project)}
+          >
+            Hapus
+          </DropdownMenuItem>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -316,11 +318,8 @@ function ProjectCardList({
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
             <StageChip stage={project.current_stage} />
-            {project.is_closed ? (
-              <Badge variant="outline">Closed</Badge>
-            ) : (
-              <Badge variant="secondary">Open</Badge>
-            )}
+            <FunnelStatusBadge status={project.funnel_status} />
+            <SharedDealBadge project={project} />
             {project.products.map((product) => (
               <ProductBadge
                 key={product.id}
@@ -340,8 +339,10 @@ function ProjectCardList({
             </div>
             <div>
               <dt className="text-muted-foreground text-xs">Last Update</dt>
-              <dd className="flex items-center gap-1.5 whitespace-nowrap">
-                {formatTanggal(project.last_update)}
+              <dd className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                <span className="whitespace-nowrap">
+                  {formatTanggal(project.last_update)}
+                </span>
                 <AgingCell
                   value={project.days_since_update}
                   flag={project.is_stale}

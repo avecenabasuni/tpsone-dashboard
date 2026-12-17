@@ -30,18 +30,30 @@ import {
 } from "../../shared/aging";
 import { bantPocDecision, bantPriority, bantTotal } from "../../shared/bant";
 import { addDays, type IsoDate, todayJakarta } from "../../shared/dates";
+import {
+  type FunnelStatus,
+  initialStatus,
+  stageKeysForStatus,
+} from "../../shared/funnel-status";
 import { normalizeName } from "../../shared/normalize";
 import {
   isPocRangeValid,
+  LINK_REQUIRED,
+  type LinkCandidatesQuery,
   POC_END_MESSAGE,
   type ProjectCreateInput,
+  type ProjectLeaveInput,
   type ProjectListQuery,
   type ProjectUpdateInput,
 } from "../../shared/schemas/project";
 import { stageOf } from "../../shared/stages";
+import type { TenantDivision } from "../../shared/tenant";
 import type {
   PersonnelProduct,
+  ProjectCreateResponse,
   ProjectDetailView,
+  ProjectDivisionView,
+  ProjectLinkCandidate,
   ProjectListResponse,
   ProjectStageView,
   ProjectView,
@@ -55,6 +67,8 @@ import { AppError } from "../errors";
 import {
   canAssignOwner,
   canCreateInTenant,
+  canDeleteSharedProject,
+  canEditProject,
   canEditSharedProject,
   canManageOthers,
   type ProjectDivisionAccess,
@@ -62,9 +76,14 @@ import {
 import { auditStatement } from "./audit";
 import type { ServiceCtx } from "./context";
 import { loadSettings } from "./settings";
-import { stageSyncStatements, toStageConflict } from "./stage-rules";
+import {
+  closeStageKeysSql,
+  stageSyncStatements,
+  toStageConflict,
+} from "./stage-rules";
 import {
   assertActiveMember,
+  assertTenantSelected,
   type NoTenantUpdate,
   ofTenant,
   projectVisible,
@@ -83,6 +102,7 @@ const {
   projectStages,
   salesDivisions,
   salesPeople,
+  tenants,
 } = schema;
 
 type Statements = [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]];
@@ -144,6 +164,69 @@ function selectProjects(db: Db) {
 type ProjectRow = Awaited<ReturnType<typeof selectProjects>>[number];
 type ProjectProductRow = PersonnelProduct & { projectId: string };
 
+/** Satu baris `project_divisions` beserta nama Tenant, divisi, dan owner. */
+type DivisionRow = {
+  projectId: string;
+  tenantId: string;
+  tenantName: string;
+  division: TenantDivision;
+  ownerId: string;
+  ownerFullName: string;
+  ownerShortName: string;
+};
+
+/**
+ * Semua divisi yang ikut sekumpulan project (sudah dimuat lewat scope),
+ * urut waktu bergabung. Tanpa N+1.
+ */
+async function loadDivisionRows(
+  ctx: ServiceCtx,
+  projectIds: string[],
+): Promise<Map<string, DivisionRow[]>> {
+  const grouped = new Map<string, DivisionRow[]>(
+    projectIds.map((id) => [id, []]),
+  );
+  for (const chunk of chunkRows(projectIds, 1)) {
+    const rows = await ctx.db
+      .select({
+        projectId: projectDivisions.projectId,
+        tenantId: projectDivisions.tenantId,
+        tenantName: tenants.name,
+        division: tenants.division,
+        ownerId: projectDivisions.ownerId,
+        ownerFullName: personnel.fullName,
+        ownerShortName: personnel.shortName,
+      })
+      .from(projectDivisions)
+      .innerJoin(tenants, eq(tenants.id, projectDivisions.tenantId))
+      .innerJoin(personnel, eq(personnel.id, projectDivisions.ownerId))
+      .where(inArray(projectDivisions.projectId, chunk))
+      .orderBy(asc(projectDivisions.joinedAt), asc(projectDivisions.tenantId));
+    for (const row of rows) {
+      grouped.get(row.projectId)?.push(row);
+    }
+  }
+  return grouped;
+}
+
+function divisionAccess(
+  ctx: ServiceCtx,
+  rows: DivisionRow[],
+): ProjectDivisionAccess[] {
+  return rows.map((row) => ({
+    role: roleIn(ctx, row.tenantId),
+    ownerId: row.ownerId,
+  }));
+}
+
+/** Actor boleh mewakili divisi ini: owner divisi, atasannya, atau admin. */
+function canActForDivision(
+  ctx: ServiceCtx,
+  row: { tenantId: string; ownerId: string },
+): boolean {
+  return canEditProject(ctx.actor, roleIn(ctx, row.tenantId), ctx.org, row);
+}
+
 /**
  * Peran actor dan owner setiap divisi untuk sekumpulan project (sudah dimuat
  * lewat scope), untuk `canEditSharedProject`. Tanpa N+1.
@@ -152,25 +235,10 @@ export async function loadDivisionAccess(
   ctx: ServiceCtx,
   projectIds: string[],
 ): Promise<Map<string, ProjectDivisionAccess[]>> {
-  const grouped = new Map<string, ProjectDivisionAccess[]>(
-    projectIds.map((id) => [id, []]),
+  const rows = await loadDivisionRows(ctx, projectIds);
+  return new Map(
+    [...rows].map(([id, list]) => [id, divisionAccess(ctx, list)]),
   );
-  for (const chunk of chunkRows(projectIds, 1)) {
-    const rows = await ctx.db
-      .select({
-        projectId: projectDivisions.projectId,
-        tenantId: projectDivisions.tenantId,
-        ownerId: projectDivisions.ownerId,
-      })
-      .from(projectDivisions)
-      .where(inArray(projectDivisions.projectId, chunk));
-    for (const row of rows) {
-      grouped
-        .get(row.projectId)
-        ?.push({ role: roleIn(ctx, row.tenantId), ownerId: row.ownerId });
-    }
-  }
-  return grouped;
 }
 
 /** `canEditSharedProject` untuk satu project yang sudah dimuat lewat scope. */
@@ -237,11 +305,31 @@ async function loadAgingContext(ctx: ServiceCtx): Promise<AgingContext> {
 function toView(
   row: ProjectRow,
   productList: PersonnelProduct[],
-  divisions: ProjectDivisionAccess[],
+  divisionRows: DivisionRow[],
   ctx: ServiceCtx,
   aging: AgingContext,
 ): ProjectView {
   const p = row.project;
+  const divisions = divisionAccess(ctx, divisionRows);
+  const divisionViews: ProjectDivisionView[] = divisionRows.map((division) => {
+    const isOrigin = division.tenantId === p.tenantId;
+    return {
+      tenant: { id: division.tenantId, name: division.tenantName },
+      division: division.division,
+      owner: {
+        id: division.ownerId,
+        full_name: division.ownerFullName,
+        short_name: division.ownerShortName,
+      },
+      is_origin: isOrigin,
+      // Salinan ditulis di tim itu, jadi tim itu harus ada di Pilihan_Tenant.
+      can_leave:
+        !isOrigin &&
+        !p.isClosed &&
+        ctx.tenants.selected.includes(division.tenantId) &&
+        canActForDivision(ctx, division),
+    };
+  });
   // Project closed dibekukan di tanggal close (lihat `agingReferenceDate`).
   const referenceDate = agingReferenceDate(row.closedOn, aging.today);
   const daysSince = daysSinceUpdate(row.lastUpdate, referenceDate);
@@ -290,6 +378,8 @@ function toView(
     notes: p.notes,
     current_stage: p.currentStage,
     is_closed: p.isClosed,
+    funnel_status: p.funnelStatus,
+    divisions: divisionViews,
     first_activity: row.firstActivity,
     last_update: row.lastUpdate,
     days_since_update: daysSince,
@@ -309,6 +399,14 @@ function toView(
       aging.thresholds.poc_warn_days,
     ),
     can_edit: canEditSharedProject(ctx.actor, ctx.org, divisions),
+    can_delete: divisionRows.some(
+      (division) =>
+        division.tenantId === p.tenantId &&
+        canDeleteSharedProject(ctx.actor, ctx.org, {
+          role: roleIn(ctx, division.tenantId),
+          ownerId: division.ownerId,
+        }),
+    ),
     created_at: p.createdAt,
     updated_at: p.updatedAt,
   };
@@ -376,7 +474,7 @@ export async function getProject(
     throw new AppError("not_found", "Project tidak ditemukan.");
   }
   const productMap = await selectProjectProducts(ctx, [id]);
-  const divisionMap = await loadDivisionAccess(ctx, [id]);
+  const divisionMap = await loadDivisionRows(ctx, [id]);
   const aging = await loadAgingContext(ctx);
   return {
     ...toView(
@@ -455,6 +553,9 @@ export async function listProjects(
     query.division ? eq(projects.salesDivisionId, query.division) : undefined,
     statusCondition(query.status, aging),
     query.stage ? eq(projects.currentStage, query.stage) : undefined,
+    query.funnel_status
+      ? eq(projects.funnelStatus, query.funnel_status)
+      : undefined,
     query.product
       ? exists(
           ctx.db
@@ -487,7 +588,7 @@ export async function listProjects(
     ctx,
     rows.map((row) => row.project.id),
   );
-  const divisionMap = await loadDivisionAccess(
+  const divisionMap = await loadDivisionRows(
     ctx,
     rows.map((row) => row.project.id),
   );
@@ -587,41 +688,310 @@ function insertProductLinks(
   );
 }
 
-export async function createProject(
+/**
+ * Statement status funnel manual, dijalankan setelah statement stage di batch
+ * yang sama supaya menang dari status turunan stage. Dropped menutup deal
+ * tanpa stage penutup; status lain tertutup hanya jika ada stage penutup.
+ */
+function funnelStatusStatement(
   ctx: ServiceCtx,
-  input: ProjectCreateInput,
-): Promise<ProjectView> {
-  const tenantId = resolveWriteTenant(ctx, input.tenant_id);
-  const role = roleIn(ctx, tenantId);
-  if (!canCreateInTenant(ctx.actor, role)) {
-    throw new AppError(
-      "forbidden",
-      "Anda tidak dapat menambah project di tim ini.",
+  projectId: string,
+  tenantId: string,
+  status: FunnelStatus,
+) {
+  return ctx.db
+    .update(projects)
+    .set({
+      funnelStatus: status,
+      isClosed:
+        status === "dropped"
+          ? true
+          : sql`EXISTS (SELECT 1 FROM project_stages ps WHERE ps.project_id = ${projectId} AND ps.stage IN (${closeStageKeysSql}))`,
+      updatedAt: ctx.now,
+    })
+    .where(
+      and(eq(projects.id, projectId), ofTenant(projects.tenantId, tenantId)),
     );
-  }
+}
 
-  // Tanpa bawahan: pemilik selalu dirinya, apa pun nilai yang dikirim client.
+/**
+ * Daftar nilai untuk `IN (...)`, satu parameter per nilai. Hanya untuk daftar
+ * pendek (nama produk satu project, maksimal `MAX_PROJECT_PRODUCTS`).
+ */
+function sqlList(values: readonly string[]): SQL {
+  return sql.join(
+    values.map((value) => sql`${value}`),
+    sql`, `,
+  );
+}
+
+/** Divisi (TPS/PS) sebuah Tenant. */
+async function divisionOfTenant(
+  db: Db,
+  tenantId: string,
+): Promise<TenantDivision> {
+  const row = await db.query.tenants.findFirst({
+    where: eq(tenants.id, tenantId),
+    columns: { division: true },
+  });
+  return row?.division ?? "tps";
+}
+
+/**
+ * Deal terbuka di divisi lain yang cocok untuk project baru di `tenantId`:
+ * customer sama, minimal satu nama produk sama (tanpa beda huruf besar/kecil), dan belum
+ * diikuti divisi yang sama. Sengaja melintasi Pilihan_Tenant (pencarian
+ * pasangan lintas divisi); yang dikembalikan hanya ringkasan seperlunya.
+ */
+async function findLinkCandidates(
+  ctx: ServiceCtx,
+  tenantId: string,
+  customerId: string,
+  productIds: string[],
+  /** Validasi satu kandidat pilihan pengguna (tanpa batas jumlah daftar). */
+  onlyId?: string,
+): Promise<ProjectLinkCandidate[]> {
+  const names = (
+    await ctx.db
+      .select({ name: sql<string>`lower(${products.name})` })
+      .from(products)
+      .where(
+        and(
+          inArray(products.id, productIds),
+          ofTenant(products.tenantId, tenantId),
+        ),
+      )
+  ).map((row) => row.name);
+  if (names.length === 0) return [];
+  const division = await divisionOfTenant(ctx.db, tenantId);
+  const nameList = sqlList(names);
+  const rows = await ctx.db
+    .select({
+      id: projects.id,
+      tenantId: projects.tenantId,
+      tenantName: tenants.name,
+      division: tenants.division,
+      ownerShortName: personnel.shortName,
+      funnelStatus: projects.funnelStatus,
+      createdAt: projects.createdAt,
+    })
+    .from(projects)
+    .innerJoin(tenants, eq(tenants.id, projects.tenantId))
+    .innerJoin(personnel, eq(personnel.id, projects.ownerId))
+    .where(
+      and(
+        eq(projects.customerId, customerId),
+        onlyId === undefined ? undefined : eq(projects.id, onlyId),
+        isNull(projects.deletedAt),
+        eq(projects.isClosed, false),
+        eq(tenants.status, "active"),
+        sql`NOT EXISTS (SELECT 1 FROM project_divisions pd JOIN tenants t ON t.id = pd.tenant_id WHERE pd.project_id = ${projects.id} AND t.division = ${division})`,
+        sql`EXISTS (SELECT 1 FROM project_products pp JOIN products pr ON pr.id = pp.product_id WHERE pp.project_id = ${projects.id} AND lower(pr.name) IN (${nameList}))`,
+      ),
+    )
+    .orderBy(desc(projects.updatedAt), asc(projects.id))
+    .limit(10);
+  if (rows.length === 0) return [];
+  const matched = await ctx.db
+    .select({ projectId: projectProducts.projectId, name: products.name })
+    .from(projectProducts)
+    .innerJoin(products, eq(products.id, projectProducts.productId))
+    .where(
+      and(
+        inArray(
+          projectProducts.projectId,
+          rows.map((row) => row.id),
+        ),
+        sql`lower(${products.name}) IN (${nameList})`,
+      ),
+    )
+    .orderBy(asc(products.name));
+  return rows.map((row) => ({
+    id: row.id,
+    tenant: { id: row.tenantId, name: row.tenantName },
+    division: row.division,
+    owner_short_name: row.ownerShortName,
+    funnel_status: row.funnelStatus,
+    products: matched
+      .filter((item) => item.projectId === row.id)
+      .map((item) => item.name),
+    created_at: row.createdAt,
+  }));
+}
+
+/** Pemilik project baru: actor sendiri, atau pilihan (diri/bawahan) bila punya bawahan. */
+async function resolveNewOwner(
+  ctx: ServiceCtx,
+  tenantId: string,
+  ownerInput: string | undefined,
+): Promise<string> {
+  const role = roleIn(ctx, tenantId);
   let ownerId = ctx.actor.personnelId;
   if (canManageOthers(ctx.actor, ctx.org)) {
-    if (!input.owner_id) {
+    if (!ownerInput) {
       throw invalid("owner_id", "Pemilik project wajib dipilih.");
     }
-    if (!canAssignOwner(ctx.actor, role, ctx.org, input.owner_id)) {
+    if (!canAssignOwner(ctx.actor, role, ctx.org, ownerInput)) {
       throw invalid(
         "owner_id",
         "Pemilik harus Anda sendiri atau bawahan Anda.",
       );
     }
-    ownerId = input.owner_id;
+    ownerId = ownerInput;
   }
   await assertActiveMember(ctx, tenantId, ownerId, {
     field: "owner_id",
     staffOnly: true,
   });
+  return ownerId;
+}
+
+/** Tenant tulis untuk project baru yang boleh ditambah actor. */
+function resolveCreateTenant(ctx: ServiceCtx, input?: string): string {
+  const tenantId = resolveWriteTenant(ctx, input);
+  if (!canCreateInTenant(ctx.actor, roleIn(ctx, tenantId))) {
+    throw new AppError(
+      "forbidden",
+      "Anda tidak dapat menambah project di tim ini.",
+    );
+  }
+  return tenantId;
+}
+
+/** `GET /api/projects/link-candidates`: deal di divisi lain yang bisa digabung. */
+export async function listLinkCandidates(
+  ctx: ServiceCtx,
+  query: LinkCandidatesQuery,
+): Promise<ProjectLinkCandidate[]> {
+  const tenantId = resolveCreateTenant(ctx, query.tenant_id);
+  return findLinkCandidates(
+    ctx,
+    tenantId,
+    query.customer_id,
+    query.product_ids,
+  );
+}
+
+/** Jumlah baris yang diubah statement mentah di hasil `db.batch`. */
+function changesOf(result: unknown): number {
+  return (result as { meta?: { changes?: number } }).meta?.changes ?? 0;
+}
+
+/**
+ * Gabungkan divisi `tenantId` ke deal `projectId` dengan owner `ownerId`.
+ * Insert bersyarat di batch yang sama: deal masih open, belum dihapus, dan
+ * belum diikuti divisi yang sama (dua join bersamaan tidak bisa sama-sama
+ * masuk). Audit di divisi yang bergabung dan divisi asal mencatat `applied`.
+ */
+async function joinProject(
+  ctx: ServiceCtx,
+  projectId: string,
+  tenantId: string,
+  ownerId: string,
+): Promise<ProjectCreateResponse> {
+  const target = await ctx.db.query.projects.findFirst({
+    where: eq(projects.id, projectId),
+    columns: { tenantId: true },
+  });
+  if (!target) {
+    throw new AppError("not_found", "Project tidak ditemukan.");
+  }
+  const division = await divisionOfTenant(ctx.db, tenantId);
+  const changes = {
+    division_joined: { tenant_id: tenantId, owner_id: ownerId },
+  };
+  const applied = {
+    applied: sql`EXISTS (SELECT 1 FROM project_divisions WHERE project_id = ${projectId} AND tenant_id = ${tenantId} AND joined_at = ${ctx.now} AND joined_by = ${ctx.actor.personnelId})`,
+  };
+  const [inserted] = await ctx.db.batch([
+    // insert...select memakai semua kolom tabel sesuai urutan definisinya.
+    ctx.db.insert(projectDivisions).select(
+      sql`SELECT ${projectId}, ${tenantId}, ${ownerId}, ${ctx.now}, ${ctx.actor.personnelId}
+        WHERE EXISTS (SELECT 1 FROM projects p WHERE p.id = ${projectId} AND p.deleted_at IS NULL AND p.is_closed = 0)
+          AND NOT EXISTS (SELECT 1 FROM project_divisions pd JOIN tenants t ON t.id = pd.tenant_id WHERE pd.project_id = ${projectId} AND t.division = ${division})`,
+    ),
+    auditStatement(
+      ctx,
+      tenantId,
+      "project",
+      projectId,
+      "update",
+      changes,
+      applied,
+    ),
+    auditStatement(
+      ctx,
+      target.tenantId,
+      "project",
+      projectId,
+      "update",
+      changes,
+      applied,
+    ),
+  ]);
+  if (changesOf(inserted) === 0) {
+    throw new AppError(
+      "conflict",
+      "Deal ini baru saja berubah (sudah ditutup, dihapus, atau diikuti tim lain). Muat ulang lalu coba lagi.",
+    );
+  }
+  return { ...(await getProject(ctx, projectId)), joined: true };
+}
+
+export async function createProject(
+  ctx: ServiceCtx,
+  input: ProjectCreateInput,
+): Promise<ProjectCreateResponse> {
+  const tenantId = resolveCreateTenant(ctx, input.tenant_id);
+  // Tanpa bawahan: pemilik selalu dirinya, apa pun nilai yang dikirim client.
+  const ownerId = await resolveNewOwner(ctx, tenantId, input.owner_id);
   await assertCustomerExists(ctx.db, input.customer_id);
   await assertProductsHeldByOwner(ctx.db, tenantId, ownerId, input.product_ids);
 
+  // Deal yang sama di divisi lain: gabung (satu kandidat atau pilihan
+  // pengguna), minta pilihan (lebih dari satu), atau buat baru.
+  if (input.link === "auto") {
+    const candidates = await findLinkCandidates(
+      ctx,
+      tenantId,
+      input.customer_id,
+      input.product_ids,
+    );
+    if (candidates.length > 1) {
+      throw new AppError(
+        "conflict",
+        "Ada beberapa deal yang cocok di divisi lain. Pilih deal yang mau digabung, atau buat deal terpisah.",
+        { link: LINK_REQUIRED },
+      );
+    }
+    const [only] = candidates;
+    if (only) return joinProject(ctx, only.id, tenantId, ownerId);
+  } else if (input.link !== "new") {
+    const chosen = await findLinkCandidates(
+      ctx,
+      tenantId,
+      input.customer_id,
+      input.product_ids,
+      input.link,
+    );
+    if (chosen.length === 0) {
+      throw invalid(
+        "link",
+        "Deal yang dipilih tidak bisa digabung lagi. Muat ulang lalu pilih lagi.",
+      );
+    }
+    return joinProject(ctx, input.link, tenantId, ownerId);
+  }
+
+  const stageKeys = input.funnel_status
+    ? stageKeysForStatus(input.stage_keys, input.funnel_status)
+    : input.stage_keys;
+  const funnelStatus = input.funnel_status ?? initialStatus(stageKeys);
+
   const salesPersonId = input.sales_person_id;
+  if (!salesPersonId) {
+    throw invalid("sales_person_id", "Sales wajib dipilih.");
+  }
   let salesDivisionId: string | null = await loadSalesDivisionId(
     ctx.db,
     salesPersonId,
@@ -651,7 +1021,8 @@ export async function createProject(
     pocResult: input.poc_result ?? null,
     notes: input.notes ?? null,
     currentStage: null,
-    isClosed: false,
+    isClosed: funnelStatus === "dropped",
+    funnelStatus,
     createdBy: ctx.actor.personnelId,
     createdAt: ctx.now,
     updatedAt: ctx.now,
@@ -662,7 +1033,7 @@ export async function createProject(
   const createStatements: Statements = [
     ctx.db.insert(projects).values(row),
     ...insertProductLinks(ctx.db, id, tenantId, input.product_ids),
-    ...stageSyncStatements(ctx, id, tenantId, [], input.stage_keys),
+    ...stageSyncStatements(ctx, id, tenantId, [], stageKeys),
     auditStatement(ctx, tenantId, "project", id, "create", {
       after: {
         customer_id: row.customerId,
@@ -679,16 +1050,22 @@ export async function createProject(
         poc_end: row.pocEnd,
         poc_result: row.pocResult,
         notes: row.notes,
+        funnel_status: funnelStatus,
         product_ids: input.product_ids,
       },
     }),
   ];
+  if (input.funnel_status) {
+    createStatements.push(
+      funnelStatusStatement(ctx, id, tenantId, input.funnel_status),
+    );
+  }
   try {
     await ctx.db.batch(createStatements);
   } catch (error) {
     throw toStageConflict(error);
   }
-  return getProject(ctx, id);
+  return { ...(await getProject(ctx, id)), joined: false };
 }
 
 /** Kolom yang bisa diubah lewat PATCH (selain produk). */
@@ -819,16 +1196,29 @@ export async function updateProject(
     await assertProductsHeldByOwner(ctx.db, current.tenantId, ownerId, added);
   }
 
+  // Status funnel manual hanya berlaku bila berbeda dari yang tersimpan, supaya
+  // form yang selalu mengirim status tidak menimpa status turunan stage.
+  const explicitStatus =
+    patch.funnel_status !== undefined &&
+    patch.funnel_status !== current.funnelStatus
+      ? patch.funnel_status
+      : null;
+
   // Stage: daftar `stage_keys` disamakan di batch yang sama dengan project.
+  // Status Won/Lost menambah stage penutupnya; status lain menghapusnya.
   let stageStatements: BatchItem<"sqlite">[] = [];
-  if (patch.stage_keys !== undefined) {
+  if (patch.stage_keys !== undefined || explicitStatus !== null) {
     const existingStages = await loadProjectStages(ctx.db, id);
+    const baseKeys =
+      patch.stage_keys ?? existingStages.map((stage) => stage.stage);
     stageStatements = stageSyncStatements(
       ctx,
       id,
       current.tenantId,
       existingStages,
-      patch.stage_keys,
+      explicitStatus === null
+        ? baseKeys
+        : stageKeysForStatus(baseKeys, explicitStatus),
     );
   }
 
@@ -840,12 +1230,19 @@ export async function updateProject(
       after[field] = next[column];
     }
   }
+  if (explicitStatus !== null) {
+    before.funnel_status = current.funnelStatus;
+    after.funnel_status = explicitStatus;
+  }
   const changes: Record<string, unknown> = { before, after };
   if (added.length > 0 || removed.length > 0) {
     changes.product_ids = { added, removed };
   }
   const projectChanged =
-    Object.keys(next).length > 0 || added.length > 0 || removed.length > 0;
+    Object.keys(next).length > 0 ||
+    added.length > 0 ||
+    removed.length > 0 ||
+    explicitStatus !== null;
   if (!projectChanged && stageStatements.length === 0) {
     return getProject(ctx, id);
   }
@@ -880,6 +1277,11 @@ export async function updateProject(
   }
   statements.push(...insertProductLinks(ctx.db, id, current.tenantId, added));
   statements.push(...stageStatements);
+  if (explicitStatus !== null) {
+    statements.push(
+      funnelStatusStatement(ctx, id, current.tenantId, explicitStatus),
+    );
+  }
   try {
     await ctx.db.batch(statements as Statements);
   } catch (error) {
@@ -894,13 +1296,15 @@ export async function deleteProject(
   id: string,
 ): Promise<{ id: string }> {
   const current = await loadActiveProject(ctx, id);
-  if (!(await canEditLoadedProject(ctx, id))) {
+  const snapshot = await getProject(ctx, id);
+  if (!snapshot.can_delete) {
     throw new AppError(
       "forbidden",
-      "Anda hanya dapat menghapus project milik sendiri.",
+      snapshot.divisions.length > 1
+        ? "Deal bersama hanya bisa dihapus oleh tim asalnya. Tim Anda bisa melepas deal ini."
+        : "Anda hanya dapat menghapus project milik sendiri.",
     );
   }
-  const snapshot = await getProject(ctx, id);
   await ctx.db.batch([
     ctx.db
       .update(projects)
@@ -913,4 +1317,160 @@ export async function deleteProject(
     }),
   ]);
   return { id };
+}
+
+/**
+ * Divisi non-asal melepas deal bersama: deal tetap milik divisi lain, dan
+ * divisi ini mendapat salinan deal (status, nilai, BANT, POC, catatan, dan
+ * produk dengan nama sama yang dipegang owner-nya) atas nama owner divisinya.
+ * Riwayat stage tidak disalin. Salinan hanya dibuat bila baris divisinya
+ * masih ada saat batch dijalankan, jadi lepas dua kali tidak membuat dua
+ * salinan. Dicatat di audit kedua divisi.
+ */
+export async function leaveSharedProject(
+  ctx: ServiceCtx,
+  id: string,
+  input: ProjectLeaveInput,
+): Promise<ProjectView> {
+  // Salinan ditulis di tim ini dan harus terlihat setelahnya.
+  assertTenantSelected(
+    ctx,
+    input.tenant_id,
+    "Pilih tim ini di topbar untuk melepas deal atas namanya.",
+  );
+  const current = await loadActiveProject(ctx, id);
+  const divisions = (await loadDivisionRows(ctx, [id])).get(id) ?? [];
+  const leaving = divisions.find((row) => row.tenantId === input.tenant_id);
+  if (!leaving) {
+    throw new AppError("not_found", "Tim ini tidak ikut deal tersebut.");
+  }
+  if (leaving.tenantId === current.tenantId) {
+    throw new AppError(
+      "conflict",
+      "Tim asal tidak bisa melepas deal. Tim lain yang bergabung bisa melepasnya.",
+    );
+  }
+  if (!canActForDivision(ctx, leaving)) {
+    throw new AppError(
+      "forbidden",
+      "Hanya owner tim ini atau atasannya yang bisa melepas deal.",
+    );
+  }
+  if (current.isClosed) {
+    throw new AppError(
+      "conflict",
+      "Deal sudah selesai, jadi tidak bisa dilepas lagi.",
+    );
+  }
+  await assertActiveMember(ctx, leaving.tenantId, leaving.ownerId, {
+    field: "tenant_id",
+    staffOnly: true,
+  });
+
+  // Produk salinan: nama sama (tanpa beda huruf besar/kecil), aktif, dan
+  // dipegang owner divisi ini di timnya (aturan yang sama dengan project baru).
+  const sourceNames = (
+    await ctx.db
+      .select({ name: sql<string>`lower(${products.name})` })
+      .from(projectProducts)
+      .innerJoin(products, eq(products.id, projectProducts.productId))
+      .where(eq(projectProducts.projectId, id))
+  ).map((row) => row.name);
+  const copyProductIds =
+    sourceNames.length === 0
+      ? []
+      : (
+          await ctx.db
+            .select({ id: products.id })
+            .from(personnelProducts)
+            .innerJoin(products, eq(products.id, personnelProducts.productId))
+            .where(
+              and(
+                eq(personnelProducts.personnelId, leaving.ownerId),
+                ofTenant(personnelProducts.tenantId, leaving.tenantId),
+                ofTenant(products.tenantId, leaving.tenantId),
+                eq(products.active, true),
+                sql`lower(${products.name}) IN (${sqlList(sourceNames)})`,
+              ),
+            )
+        ).map((row) => row.id);
+  if (copyProductIds.length === 0) {
+    throw new AppError(
+      "conflict",
+      `${leaving.ownerShortName} belum memegang produk deal ini di tim Anda. Atur produknya dulu, lalu lepas deal lagi.`,
+    );
+  }
+
+  const copyId = crypto.randomUUID();
+  const copy = {
+    customer_id: current.customerId,
+    owner_id: leaving.ownerId,
+    sales_person_id: current.salesPersonId,
+    sales_division_id: current.salesDivisionId,
+    deal_value: current.dealValue,
+    deal_currency: current.dealCurrency,
+    bant_budget: current.bantBudget,
+    bant_authority: current.bantAuthority,
+    bant_need: current.bantNeed,
+    bant_timeline: current.bantTimeline,
+    poc_start: current.pocStart,
+    poc_end: current.pocEnd,
+    poc_result: current.pocResult,
+    notes: current.notes,
+    funnel_status: current.funnelStatus,
+    product_ids: copyProductIds,
+  };
+  const divisionStillJoined = sql`EXISTS (SELECT 1 FROM project_divisions WHERE project_id = ${id} AND tenant_id = ${leaving.tenantId})`;
+  const copyExists = sql`EXISTS (SELECT 1 FROM projects WHERE id = ${copyId})`;
+  const left = {
+    division_left: {
+      tenant_id: leaving.tenantId,
+      owner_id: leaving.ownerId,
+      copy_id: copyId,
+    },
+  };
+  const [inserted] = await ctx.db.batch([
+    // Kolom mengikuti urutan definisi tabel `projects` (insert...select Drizzle).
+    ctx.db.insert(projects).select(
+      sql`SELECT ${copyId}, ${copy.customer_id}, ${copy.owner_id}, ${copy.sales_person_id}, ${copy.sales_division_id}, ${copy.deal_value}, ${copy.deal_currency}, ${copy.bant_budget}, ${copy.bant_authority}, ${copy.bant_need}, ${copy.bant_timeline}, ${copy.poc_start}, ${copy.poc_end}, ${copy.poc_result}, ${copy.notes}, NULL, 0, ${copy.funnel_status}, ${ctx.actor.personnelId}, ${ctx.now}, ${ctx.now}, NULL, ${leaving.tenantId}
+        WHERE ${divisionStillJoined}`,
+    ),
+    ...copyProductIds.map((productId) =>
+      ctx.db
+        .insert(projectProducts)
+        .select(
+          sql`SELECT ${copyId}, ${productId}, ${leaving.tenantId} WHERE ${copyExists}`,
+        ),
+    ),
+    ctx.db
+      .delete(projectDivisions)
+      .where(
+        and(
+          eq(projectDivisions.projectId, id),
+          eq(projectDivisions.tenantId, leaving.tenantId),
+        ),
+      ),
+    auditStatement(
+      ctx,
+      leaving.tenantId,
+      "project",
+      copyId,
+      "create",
+      { after: { ...copy, copied_from: id } },
+      { applied: copyExists },
+    ),
+    auditStatement(ctx, leaving.tenantId, "project", id, "update", left, {
+      applied: copyExists,
+    }),
+    auditStatement(ctx, current.tenantId, "project", id, "update", left, {
+      applied: copyExists,
+    }),
+  ]);
+  if (changesOf(inserted) === 0) {
+    throw new AppError(
+      "conflict",
+      "Tim ini baru saja melepas deal tersebut. Muat ulang halaman.",
+    );
+  }
+  return getProject(ctx, copyId);
 }

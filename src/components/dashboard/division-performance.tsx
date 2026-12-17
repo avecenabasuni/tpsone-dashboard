@@ -114,6 +114,10 @@ export function DivisionPerformance({
             <DivisionTrend rows={rows} metric={metric} onMetric={setMetric} />
           </>
         )}
+        <p className="text-muted-foreground text-xs">
+          Deal bersama TPS dan PS dihitung di setiap divisi yang ikut, jadi
+          jumlah per divisi bisa lebih besar dari total gabungan di atas.
+        </p>
       </CardContent>
     </Card>
   );

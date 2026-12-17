@@ -3,11 +3,15 @@ import type { ProjectDetailView, ProjectStageView } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { AgingCell } from "@/components/aging-cell";
+import {
+  FunnelStatusBadge,
+  SharedDealBadge,
+} from "@/components/funnel-status-badge";
 import { PocResultBadge } from "@/components/poc-result-badge";
 import { BundleBadge, ProductBadge } from "@/components/product-badge";
+import { ProjectDivisions } from "@/components/project-divisions";
 import { QueryError } from "@/components/query-error";
 import { StageChip } from "@/components/stage-chip";
-import { Badge } from "@/components/ui/badge";
 import {
   Sheet,
   SheetContent,
@@ -27,9 +31,12 @@ import { projectDetailQueryOptions } from "@/lib/projects";
 export function ProjectDrawer({
   projectId,
   onClose,
+  onOpen,
 }: {
   projectId: string | null;
   onClose: () => void;
+  /** Buka project lain di panel ini (mis. salinan setelah melepas deal). */
+  onOpen?: (id: string) => void;
 }) {
   return (
     <Sheet
@@ -40,7 +47,7 @@ export function ProjectDrawer({
     >
       <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
         {projectId ? (
-          <ProjectDrawerBody projectId={projectId} />
+          <ProjectDrawerBody projectId={projectId} onOpen={onOpen} />
         ) : (
           <SheetHeader>
             <SheetTitle>Detail project</SheetTitle>
@@ -52,7 +59,13 @@ export function ProjectDrawer({
   );
 }
 
-function ProjectDrawerBody({ projectId }: { projectId: string }) {
+function ProjectDrawerBody({
+  projectId,
+  onOpen,
+}: {
+  projectId: string;
+  onOpen?: (id: string) => void;
+}) {
   const query = useQuery(projectDetailQueryOptions(projectId));
 
   if (query.isPending) {
@@ -106,12 +119,11 @@ function ProjectDrawerBody({ projectId }: { projectId: string }) {
     <>
       <SheetHeader>
         <SheetTitle>{project.customer.name}</SheetTitle>
-        <SheetDescription>
-          TPS {project.owner.short_name} · {project.owner.full_name}
-        </SheetDescription>
+        <SheetDescription>Owner {project.owner.full_name}</SheetDescription>
       </SheetHeader>
       <div className="flex flex-col gap-6 px-4 pb-6">
         <ProjectSummary project={project} />
+        <ProjectDivisions project={project} onLeft={onOpen} />
         <ProjectTimeline project={project} />
       </div>
     </>
@@ -122,12 +134,9 @@ function ProjectSummary({ project }: { project: ProjectDetailView }) {
   return (
     <section className="flex flex-col gap-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
+        <FunnelStatusBadge status={project.funnel_status} />
         <StageChip stage={project.current_stage} />
-        {project.is_closed ? (
-          <Badge variant="outline">Closed</Badge>
-        ) : (
-          <Badge variant="secondary">Open</Badge>
-        )}
+        <SharedDealBadge project={project} />
         {project.is_bundle ? <BundleBadge /> : null}
       </div>
       <div className="flex flex-wrap gap-1">

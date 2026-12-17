@@ -152,6 +152,12 @@ export function createDbTools(
               tps: p.owner.short_name,
               products: p.products.map((product) => product.name),
               current_stage: p.current_stage,
+              funnel_status: p.funnel_status,
+              origin_team: p.tenant.name,
+              // Tim lain yang ikut deal bersama ini (kosong = tidak bersama).
+              shared_with: p.divisions
+                .filter((division) => !division.is_origin)
+                .map((division) => division.tenant.name),
               deal_value: p.deal_value,
               deal_currency: p.deal_currency,
               last_update: p.last_update,
@@ -192,6 +198,13 @@ export function createDbTools(
               aging_poc: project.aging_poc,
               current_stage: project.current_stage,
               is_closed: project.is_closed,
+              funnel_status: project.funnel_status,
+              divisions: project.divisions.map((division) => ({
+                team: division.tenant.name,
+                division: division.division,
+                owner: division.owner.short_name,
+                origin: division.is_origin,
+              })),
               last_update: project.last_update,
               days_since_update: project.days_since_update,
               notes: project.notes,

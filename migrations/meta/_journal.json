@@ -162,6 +162,13 @@
       "when": 1797448174515,
       "tag": "0022_tenant_division",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1797480383938,
+      "tag": "0023_funnel_status",
+      "breakpoints": true
     }
   ]
 }

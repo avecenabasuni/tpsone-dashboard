@@ -3,7 +3,8 @@
 // Aturan:
 // - `current_stage` = event dengan tanggal terbaru. Jika tanggalnya sama,
 //   ambil `order` tertinggi.
-// - `is_closed` = ada event `close_won` atau `close_lost`.
+// - `is_closed` = ada event `close_won` atau `close_lost`, atau status funnel
+//   Dropped (shared/funnel-status.ts; deal ditutup tanpa stage penutup).
 // Fungsi di file ini murni dan agnostik runtime. Dipakai server (cache di
 // `projects`) dan UI (chip dan timeline).
 

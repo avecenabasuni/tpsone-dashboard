@@ -395,6 +395,9 @@ function FunnelPage() {
 
       <ProjectDrawer
         projectId={openProjectId ?? null}
+        onOpen={(id) =>
+          void navigate({ search: (prev) => ({ ...prev, project: id }) })
+        }
         onClose={() =>
           void navigate({
             search: (prev) => ({ ...prev, project: undefined }),

@@ -43,3 +43,29 @@ export function projectDetailQueryOptions(id: string) {
       !(error instanceof ApiError && error.status === 404) && failureCount < 3,
   });
 }
+
+/**
+ * Deal di divisi lain yang cocok untuk project baru (customer dan nama produk
+ * sama). Kosong bila customer atau produk belum dipilih.
+ */
+export function linkCandidatesQueryOptions(input: {
+  tenantId: string | undefined;
+  customerId: string;
+  productIds: readonly string[];
+}) {
+  const query: {
+    customer_id: string;
+    product_ids: string;
+    tenant_id?: string;
+  } = {
+    customer_id: input.customerId,
+    product_ids: [...input.productIds].sort().join(","),
+  };
+  if (input.tenantId) query.tenant_id = input.tenantId;
+  return queryOptions({
+    queryKey: queryKeys.projects.linkCandidates(query),
+    queryFn: () => unwrap(api.api.projects["link-candidates"].$get({ query })),
+    enabled: input.customerId !== "" && input.productIds.length > 0,
+    staleTime: 30_000,
+  });
+}
