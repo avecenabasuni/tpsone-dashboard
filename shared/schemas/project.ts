@@ -4,6 +4,7 @@
 // Aturan yang bergantung pada DB (produk dipegang pemilik, pemilik staff
 // aktif, customer dan sales ada) dicek di `worker/services/projects.ts`.
 import { z } from "zod";
+import { FUNNEL_STATUSES } from "../funnel-status";
 import { STAGE_KEYS } from "../stages";
 import { isoDateSchema } from "./common";
 
@@ -155,6 +156,24 @@ const projectFields = {
   notes: notesSchema.nullable(),
 };
 
+const funnelStatusSchema = z.enum(FUNNEL_STATUSES, {
+  error: "Status funnel tidak dikenal.",
+});
+
+/**
+ * Pasangan deal saat create: `auto` (default) bergabung ke satu-satunya deal
+ * yang cocok di divisi lain, `new` selalu membuat deal terpisah, atau ID
+ * project kandidat yang dipilih pengguna.
+ */
+const linkSchema = z.union([
+  z.literal("auto"),
+  z.literal("new"),
+  idSchema("Deal pasangan tidak valid."),
+]);
+
+/** Kode di `fields.link` pada 409 saat kandidat pasangan lebih dari satu. */
+export const LINK_REQUIRED = "link_required";
+
 /** Body `POST /api/projects`. */
 export const projectCreateSchema = z
   .object({
@@ -166,7 +185,13 @@ export const projectCreateSchema = z
     customer_id: projectFields.customer_id,
     owner_id: projectFields.owner_id.optional(),
     product_ids: projectFields.product_ids,
-    sales_person_id: projectFields.sales_person_id,
+    /**
+     * Wajib saat project baru benar-benar dibuat (dicek di service). Boleh
+     * kosong bila project ini bergabung ke deal yang sudah ada.
+     */
+    sales_person_id: z
+      .union([z.literal(""), projectFields.sales_person_id])
+      .optional(),
     sales_division_id: projectFields.sales_division_id.optional(),
     deal_value: projectFields.deal_value.default(0),
     deal_currency: projectFields.deal_currency.default("IDR"),
@@ -180,6 +205,9 @@ export const projectCreateSchema = z
     notes: projectFields.notes.optional(),
     /** Stage yang dicentang. Kosong jika tidak dikirim. */
     stage_keys: stageKeysSchema.default([]),
+    /** Status funnel awal. Tanpa nilai: diturunkan dari stage. */
+    funnel_status: funnelStatusSchema.optional(),
+    link: linkSchema.default("auto"),
   })
   .refine(
     (value) => isPocRangeValid(value.poc_start, value.poc_end),
@@ -207,6 +235,11 @@ export const projectUpdateSchema = z
     notes: projectFields.notes.optional(),
     /** Daftar stage pengganti. `[]` menghapus semua stage. */
     stage_keys: stageKeysSchema.optional(),
+    /**
+     * Status funnel bersama. Hanya berlaku bila berbeda dari yang tersimpan;
+     * Won/Lost menambah stage penutup, status lain menghapusnya.
+     */
+    funnel_status: funnelStatusSchema.optional(),
   })
   .refine((value) => Object.values(value).some((v) => v !== undefined), {
     error: "Tidak ada perubahan yang dikirim.",
@@ -245,6 +278,7 @@ export const projectListQuerySchema = z.object({
     .optional(),
   /** Filter berdasarkan `current_stage`. */
   stage: z.enum(STAGE_KEYS, { error: "Stage tidak dikenal." }).optional(),
+  funnel_status: funnelStatusSchema.optional(),
   q: z
     .string()
     .trim()
@@ -271,3 +305,23 @@ export const projectListQuerySchema = z.object({
 export type ProjectCreateInput = z.output<typeof projectCreateSchema>;
 export type ProjectUpdateInput = z.output<typeof projectUpdateSchema>;
 export type ProjectListQuery = z.output<typeof projectListQuerySchema>;
+
+/** Query `GET /api/projects/link-candidates`: deal yang cocok di divisi lain. */
+export const linkCandidatesQuerySchema = z.object({
+  tenant_id: idSchema("Tim tidak valid.").optional(),
+  customer_id: projectFields.customer_id,
+  /** ID produk dipisah koma. */
+  product_ids: z
+    .string({ error: PROJECT_PRODUCT_MESSAGE })
+    .transform((value) =>
+      [...new Set(value.split(",").map((id) => id.trim()))].filter(Boolean),
+    )
+    .pipe(productIdsSchema),
+});
+export type LinkCandidatesQuery = z.infer<typeof linkCandidatesQuerySchema>;
+
+/** Body `POST /api/projects/:id/leave`: divisi yang melepas deal bersama. */
+export const projectLeaveSchema = z.object({
+  tenant_id: idSchema("Tim tidak valid."),
+});
+export type ProjectLeaveInput = z.infer<typeof projectLeaveSchema>;

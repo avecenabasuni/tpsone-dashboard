@@ -1,6 +1,7 @@
 // Tipe bersama browser dan Worker. Agnostik runtime: hanya tipe.
 
 import type { ExpiryStatus } from "./expiry";
+import type { FunnelStatus } from "./funnel-status";
 import type { OrgReach, Role } from "./org";
 import type {
   CertificationKind,
@@ -277,6 +278,10 @@ export type ProjectView = {
   notes: string | null;
   current_stage: StageKey | null;
   is_closed: boolean;
+  /** Status funnel bersama TPS ↔ PS. */
+  funnel_status: FunnelStatus;
+  /** Divisi yang ikut deal ini; lebih dari satu = deal bersama. */
+  divisions: ProjectDivisionView[];
   /** Tanggal stage (dan nanti aktivitas) paling awal. Kosong jika belum ada. */
   first_activity: string | null;
   /** Tanggal stage (dan nanti aktivitas) paling baru, fallback tanggal dibuat. */
@@ -296,8 +301,10 @@ export type ProjectView = {
   is_stale: boolean;
   /** POC aktif dan `aging_poc` melewati `poc_warn_days`. */
   is_poc_too_long: boolean;
-  /** Actor boleh mengubah dan menghapus project ini. */
+  /** Actor boleh mengubah project ini (owner/atasan di divisi mana pun yang ikut). */
   can_edit: boolean;
+  /** Actor boleh menghapus project ini (hanya divisi asal). */
+  can_delete: boolean;
   created_at: number;
   updated_at: number;
 };
@@ -309,6 +316,32 @@ export type ProjectStageView = {
   /** Tanggal bisnis `YYYY-MM-DD` (Asia/Jakarta). */
   date: string;
 };
+
+/** Satu divisi (Tenant) yang ikut sebuah deal, dengan owner-nya. */
+export type ProjectDivisionView = {
+  tenant: TenantRef;
+  division: TenantDivision;
+  owner: { id: string; full_name: string; short_name: string };
+  /** Divisi asal project (`projects.tenant_id`). */
+  is_origin: boolean;
+  /** Actor boleh melepas divisi ini dari deal (bukan asal, deal masih open). */
+  can_leave: boolean;
+};
+
+/** Deal di divisi lain yang cocok untuk digabung saat membuat project. */
+export type ProjectLinkCandidate = {
+  id: string;
+  tenant: TenantRef;
+  division: TenantDivision;
+  owner_short_name: string;
+  funnel_status: FunnelStatus;
+  /** Nama produk yang sama dengan produk project baru. */
+  products: string[];
+  created_at: number;
+};
+
+/** Respons `POST /api/projects`: `joined` = bergabung ke deal yang ada. */
+export type ProjectCreateResponse = ProjectView & { joined: boolean };
 
 /** Detail satu project: `ProjectView` plus riwayat stage terbaru di atas. */
 export type ProjectDetailView = ProjectView & {

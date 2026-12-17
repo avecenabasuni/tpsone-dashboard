@@ -155,6 +155,19 @@ export function canEditSharedProject(
   );
 }
 
+/**
+ * Hapus project bersama: hanya divisi asal (owner asal, atasannya di divisi
+ * itu, atau Admin_Global). Divisi yang bergabung keluar lewat "lepas deal",
+ * supaya bergabung ke deal tidak memberi hak menghapus deal divisi lain.
+ */
+export function canDeleteSharedProject(
+  actor: Actor,
+  org: OrgScope,
+  origin: ProjectDivisionAccess,
+): boolean {
+  return canEditProject(actor, origin.role, org, origin);
+}
+
 /** Ubah atau hapus aktivitas: pencatat, atasannya, atau Admin_Global. */
 export function canEditActivity(
   actor: Actor,

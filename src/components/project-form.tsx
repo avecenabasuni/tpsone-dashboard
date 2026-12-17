@@ -1,6 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { BantKey } from "@shared/bant";
 import {
+  FUNNEL_STATUS_LABELS,
+  FUNNEL_STATUSES,
+  type FunnelStatus,
+} from "@shared/funnel-status";
+import {
+  LINK_REQUIRED,
   NOTES_MAX,
   POC_RESULT_LABELS,
   POC_RESULTS,
@@ -51,7 +57,10 @@ import {
   personnelQueryOptions,
 } from "@/lib/master-data";
 import { canAssignTo } from "@/lib/me";
-import { projectDetailQueryOptions } from "@/lib/projects";
+import {
+  linkCandidatesQueryOptions,
+  projectDetailQueryOptions,
+} from "@/lib/projects";
 import { queryKeys } from "@/lib/query-keys";
 import { useTenantField } from "@/lib/tenant-create";
 import { BantToggleGroup } from "./bant-toggle-group";
@@ -60,6 +69,7 @@ import { applyServerError, FormField } from "./form-field";
 import { CustomerCombobox, SalesCombobox } from "./master-comboboxes";
 import { MoneyInput } from "./money-input";
 import { ProductChecklist } from "./product-checklist";
+import { type LinkChoice, ProjectLinkChoice } from "./project-link-choice";
 import { StageMultiSelect } from "./stage-multi-select";
 import { TenantField } from "./tenant-field";
 
@@ -67,6 +77,8 @@ type FormInput = z.input<typeof projectCreateSchema>;
 type FormOutput = z.output<typeof projectCreateSchema>;
 
 const NONE = "__none__";
+/** Pilihan status "Ikuti stage" (project baru): status diturunkan dari stage. */
+const FOLLOW_STAGES = "__follow__";
 
 const FIELDS = [
   "customer_id",
@@ -84,6 +96,7 @@ const FIELDS = [
   "poc_end",
   "poc_result",
   "stage_keys",
+  "funnel_status",
   "notes",
 ] as const;
 
@@ -108,6 +121,8 @@ function defaultsFor(
     poc_end: project?.poc_end ?? null,
     poc_result: project?.poc_result ?? null,
     stage_keys: project?.stages.map((stage) => stage.stage) ?? [],
+    // Project baru: kosong = status diturunkan dari stage oleh server.
+    funnel_status: project?.funnel_status,
     notes: project?.notes ?? "",
   };
 }
@@ -226,6 +241,46 @@ function ProjectFormContent({
   }, [open, project, defaultOwner, reset]);
 
   const ownerId = useWatch({ control, name: "owner_id" }) ?? "";
+  const customerId = useWatch({ control, name: "customer_id" }) ?? "";
+  const productIds = useWatch({ control, name: "product_ids" }) ?? [];
+
+  // Deal yang sama di divisi lain (hanya saat menambah project).
+  const candidatesQuery = useQuery({
+    ...linkCandidatesQueryOptions({
+      tenantId: createTenantId,
+      customerId,
+      productIds,
+    }),
+    // Tim tujuan harus sudah dipilih: kandidat bergantung pada divisi tim itu.
+    enabled:
+      open &&
+      !project &&
+      (!tenantField.visible || createTenantId !== undefined) &&
+      customerId !== "" &&
+      productIds.length > 0,
+  });
+  const candidates = project ? [] : (candidatesQuery.data ?? []);
+  // Selama kandidat dicek atau gagal dicek, simpan ditahan: tanpa daftar
+  // kandidat, pengguna tidak tahu apakah deal akan digabung.
+  const checkingCandidates =
+    !project && candidatesQuery.fetchStatus === "fetching";
+  const candidatesFailed = !project && candidatesQuery.isError;
+  const [linkChoice, setLinkChoice] = useState<LinkChoice | null>(null);
+  const [linkError, setLinkError] = useState<string | undefined>();
+  const candidateKey = candidates.map((c) => c.id).join(",");
+  // Pilihan disesuaikan saat kandidat berubah: satu kandidat = gabung secara
+  // default, lebih dari satu = pengguna wajib memilih.
+  useEffect(() => {
+    const ids = candidateKey === "" ? [] : candidateKey.split(",");
+    if (ids.length === 0) setLinkError(undefined);
+    setLinkChoice((current) => {
+      if (ids.length === 0) return null;
+      if (current === "new" || (current !== null && ids.includes(current))) {
+        return current;
+      }
+      return ids.length === 1 ? (ids[0] ?? null) : null;
+    });
+  }, [candidateKey]);
   const currency = useWatch({ control, name: "deal_currency" }) ?? "IDR";
   const bant = useWatch({
     control,
@@ -248,31 +303,58 @@ function ProjectFormContent({
   }, [personnel, ownerId, project]);
 
   const mutation = useMutation({
-    mutationFn: (values: FormOutput) => {
-      const body = canPickOwner ? values : { ...values, owner_id: undefined };
-      return project
-        ? unwrap(
-            api.api.projects[":id"].$patch({
-              param: { id: project.id },
-              json: body,
-            }),
-          )
-        : unwrap(
-            api.api.projects.$post({
-              json: { ...body, tenant_id: createTenantId },
-            }),
-          );
+    mutationFn: async (values: FormOutput) => {
+      const { link: _link, ...fields } = values;
+      // Status hanya dikirim bila diubah di form; selain itu mengikuti stage.
+      const statusTouched = form.formState.dirtyFields.funnel_status === true;
+      const body = {
+        ...fields,
+        owner_id: canPickOwner ? fields.owner_id : undefined,
+        funnel_status: statusTouched ? fields.funnel_status : undefined,
+      };
+      if (project) {
+        const saved = await unwrap(
+          api.api.projects[":id"].$patch({
+            param: { id: project.id },
+            json: body,
+          }),
+        );
+        return { ...saved, joined: false };
+      }
+      return unwrap(
+        api.api.projects.$post({
+          json: {
+            ...body,
+            tenant_id: createTenantId,
+            link: linkChoice ?? "auto",
+          },
+        }),
+      );
     },
     onSuccess: async (saved) => {
+      const origin = saved.divisions.find((division) => division.is_origin);
       toast.success(
-        project
-          ? `Project ${saved.customer.name} diperbarui.`
-          : `Project ${saved.customer.name} dibuat.`,
+        saved.joined
+          ? `Tim Anda bergabung ke deal ${saved.customer.name}${origin ? ` milik ${origin.tenant.name}` : ""}.`
+          : project
+            ? `Project ${saved.customer.name} diperbarui.`
+            : `Project ${saved.customer.name} dibuat.`,
       );
       await queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
       onOpenChange(false);
     },
     onError: (error) => {
+      // Kandidat pasangan berubah sejak form dibuka: muat ulang pilihannya.
+      if (error instanceof ApiError && error.fields?.link !== undefined) {
+        void candidatesQuery.refetch();
+        setLinkError(
+          error.fields.link === LINK_REQUIRED
+            ? "Pilih deal yang mau digabung, atau buat deal terpisah."
+            : error.fields.link,
+        );
+        toastApiError(error);
+        return;
+      }
       // Konflik stage (409) menjelaskan alasannya di toast, bukan di field.
       if (error instanceof ApiError && error.status === 409) {
         toastApiError(error);
@@ -280,6 +362,26 @@ function ProjectFormContent({
       }
       applyServerError(error, setError, FIELDS);
     },
+  });
+
+  const joining =
+    !project &&
+    linkChoice !== null &&
+    linkChoice !== "new" &&
+    candidates.some((candidate) => candidate.id === linkChoice);
+
+  const submit = handleSubmit((values) => {
+    if (checkingCandidates || candidatesFailed) return;
+    if (!project && candidates.length > 1 && linkChoice === null) {
+      setLinkError("Pilih deal yang mau digabung, atau buat deal terpisah.");
+      return;
+    }
+    // Sales hanya wajib bila project baru benar-benar dibuat.
+    if (!joining && !values.sales_person_id) {
+      setError("sales_person_id", { message: "Sales wajib dipilih." });
+      return;
+    }
+    mutation.mutate(values);
   });
 
   const ownerHasNoProducts =
@@ -302,7 +404,7 @@ function ProjectFormContent({
       <form
         id="project-form"
         className="grid gap-4 sm:grid-cols-2"
-        onSubmit={handleSubmit((values) => mutation.mutate(values))}
+        onSubmit={submit}
       >
         {!project && tenantField.visible ? (
           <TenantField
@@ -323,7 +425,7 @@ function ProjectFormContent({
         {canPickOwner ? (
           <FormField
             id="pf-owner"
-            label="Pemilik (TPS)"
+            label="Pemilik"
             error={errors.owner_id?.message}
             className="sm:col-span-2"
           >
@@ -414,6 +516,32 @@ function ProjectFormContent({
             />
           )}
         </FormField>
+
+        <ProjectLinkChoice
+          candidates={candidates}
+          value={linkChoice}
+          onChange={(next) => {
+            setLinkChoice(next);
+            setLinkError(undefined);
+          }}
+          error={linkError}
+        />
+        {candidatesFailed ? (
+          <Alert variant="destructive" className="sm:col-span-2">
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+              Deal yang sama di divisi lain belum bisa dicek, jadi project belum
+              bisa disimpan.
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void candidatesQuery.refetch()}
+              >
+                Coba lagi
+              </Button>
+            </AlertDescription>
+          </Alert>
+        ) : null}
 
         <FormField
           id="pf-sales"
@@ -551,6 +679,47 @@ function ProjectFormContent({
           />
         </FormField>
 
+        <FormField
+          id="pf-status"
+          label="Status funnel"
+          error={errors.funnel_status?.message}
+          hint={
+            project
+              ? "Dipakai bersama TPS dan PS. Won/Lost menambah stage penutup; status lain membuka lagi deal yang sudah ditutup."
+              : "Kosongkan untuk mengikuti stage. Dipakai bersama TPS dan PS."
+          }
+          className="sm:col-span-2"
+        >
+          <Controller
+            control={control}
+            name="funnel_status"
+            render={({ field }) => (
+              <Select
+                value={field.value ?? FOLLOW_STAGES}
+                onValueChange={(next) =>
+                  field.onChange(
+                    next === FOLLOW_STAGES ? undefined : (next as FunnelStatus),
+                  )
+                }
+              >
+                <SelectTrigger id="pf-status" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {project ? null : (
+                    <SelectItem value={FOLLOW_STAGES}>Ikuti stage</SelectItem>
+                  )}
+                  {FUNNEL_STATUSES.map((status) => (
+                    <SelectItem key={status} value={status}>
+                      {FUNNEL_STATUS_LABELS[status]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          />
+        </FormField>
+
         <div className="grid grid-cols-2 gap-2">
           <FormField
             id="pf-poc-start"
@@ -634,9 +803,20 @@ function ProjectFormContent({
         <Button
           type="submit"
           form="project-form"
-          disabled={mutation.isPending || ownerHasNoProducts}
+          disabled={
+            mutation.isPending ||
+            ownerHasNoProducts ||
+            checkingCandidates ||
+            candidatesFailed
+          }
         >
-          {mutation.isPending ? "Menyimpan..." : "Simpan"}
+          {mutation.isPending
+            ? "Menyimpan..."
+            : checkingCandidates
+              ? "Mengecek deal yang sama..."
+              : joining
+                ? "Gabung ke deal"
+                : "Simpan"}
         </Button>
       </DialogFooter>
     </FormDialog>

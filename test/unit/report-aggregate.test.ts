@@ -312,3 +312,73 @@ describe("by_division", () => {
     ).toBeNull();
   });
 });
+
+describe("deal bersama (satu baris per divisi)", () => {
+  const tenants: TenantRef[] = [
+    { id: "tnt_tps", name: "TPS 1" },
+    { id: "tnt_ps", name: "PS 1" },
+  ];
+
+  /** Satu project open TPS (owner psn_a) yang diikuti PS (owner psn_b). */
+  function sharedRows(): ReportRows {
+    const base = buildRows(tenants, [
+      {
+        tenant: 0,
+        owner: "psn_a",
+        isClosed: false,
+        dealValue: 500,
+        productCount: 2,
+        created: "2026-11-03",
+        stages: [{ stage: "poc", date: "2026-11-03" }],
+      },
+    ]);
+    const origin = base.projects[0] as ReportProjectRow;
+    return {
+      ...base,
+      projects: [origin, { ...origin, tenantId: "tnt_ps", ownerId: "psn_b" }],
+    };
+  }
+
+  it("total sekali per project, by_tenant dan breakdown mengkredit kedua divisi", () => {
+    const report = aggregateReport(sharedRows(), "2026-11", {
+      ...options(tenants),
+      divisions: { tnt_tps: "tps", tnt_ps: "ps" },
+    });
+    expect(report.kpi.projects_handled).toBe(1);
+    expect(report.kpi.poc).toBe(1);
+    expect(report.kpi.bundle).toBe(1);
+    expect(report.kpi.pipeline_count).toBe(1);
+    expect(report.kpi.pipeline_value_usd).toBe(500);
+    expect(report.by_tenant?.map((row) => row.kpi.projects_handled)).toEqual([
+      1, 1,
+    ]);
+    const credited = report.breakdown.rows
+      .filter((row) => row.projects_handled > 0)
+      .map((row) => `${row.tenant.id}:${row.personnel.id}`)
+      .sort();
+    expect(credited).toEqual(["tnt_ps:psn_b", "tnt_tps:psn_a"]);
+    expect(report.by_division?.map((row) => row.kpi.projects_handled)).toEqual([
+      1, 1,
+    ]);
+  });
+
+  it("Dashboard Saya owner divisi yang bergabung ikut menghitung deal itu", () => {
+    const report = aggregateReport(sharedRows(), "2026-11", {
+      ...options(tenants),
+      scopeTps: "psn_b",
+    });
+    expect(report.kpi.projects_handled).toBe(1);
+  });
+
+  it("daftar perlu perhatian menyebut deal bersama sekali", () => {
+    const rows = sharedRows();
+    const report = aggregateReport(rows, "ALL", {
+      ...options(tenants),
+      // Last update 2026-11-03, hari ini 2026-11-15: lewat batas 7 hari.
+      staleDays: 7,
+    });
+    expect(report.attention.stale.map((item) => item.id)).toEqual([
+      rows.projects[0]?.id,
+    ]);
+  });
+});

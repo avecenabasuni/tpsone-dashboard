@@ -44,6 +44,11 @@ type Period = {
   endMs: number | null;
 };
 
+/**
+ * Satu baris per (project, divisi): `tenantId` dan `ownerId` adalah divisi
+ * dan owner divisi itu. Deal bersama muncul sekali per divisi terpilih,
+ * divisi asal lebih dulu.
+ */
 export type ReportProjectRow = {
   id: string;
   tenantId: string;
@@ -302,8 +307,12 @@ export function aggregateReport(
     // Rupiah dan USD tidak pernah dijumlahkan.
     let pipelineValueIdr = 0;
     let pipelineValueUsd = 0;
+    // Deal bersama: dihitung per owner di setiap divisi, tapi sekali di total.
+    const counted = new Set<string>();
 
     for (const project of projectList) {
+      const firstRow = !counted.has(project.id);
+      counted.add(project.id);
       const events = (eventsByProject.get(project.id) ?? []).filter((event) =>
         inPeriod(event.date, period),
       );
@@ -314,10 +323,11 @@ export function aggregateReport(
       const owner = ownerOf(pairKey(project.tenantId, project.ownerId));
       for (const stage of new Set(events.map((event) => event.stage))) {
         owner.stages[stage] += 1;
-        totals.stages[stage] += 1;
+        if (firstRow) totals.stages[stage] += 1;
       }
       if (!handled) continue;
       owner.projectsHandled += 1;
+      if (!firstRow) continue;
       totals.projectsHandled += 1;
       if (project.productCount >= 2) bundle += 1;
       if (!project.isClosed) {
@@ -507,7 +517,11 @@ export function aggregateReport(
   });
   const stale: ReportAttentionProject[] = [];
   const pocTooLong: ReportAttentionProject[] = [];
+  // Deal bersama sekali saja (baris pertama = divisi asal bila terpilih).
+  const listed = new Set<string>();
   for (const project of scopeProjects) {
+    if (listed.has(project.id)) continue;
+    listed.add(project.id);
     const since = daysSinceUpdate(lastUpdateOf(project), today);
     if (
       isStale(
@@ -572,9 +586,7 @@ export function aggregateReport(
   const divisionsPresent = TENANT_DIVISIONS.filter((division) =>
     tenantList.some((tenant) => divisionOf(tenant.id) === division),
   );
-  const tenantOfProject = new Map(
-    scopeProjects.map((project) => [project.id, project.tenantId]),
-  );
+  const staleIds = new Set(stale.map((item) => item.id));
   const byDivision: ReportDivisionRow[] | null =
     divisionsPresent.length > 1
       ? divisionsPresent.map((division) => {
@@ -598,9 +610,12 @@ export function aggregateReport(
               .filter((tenant) => inDivision(tenant.id))
               .map((tenant) => ({ id: tenant.id, name: tenant.name })),
             members: members.size,
-            stale: stale.filter((item) =>
-              inDivision(tenantOfProject.get(item.id)),
-            ).length,
+            // Deal bersama dihitung di setiap divisi yang ikut.
+            stale: new Set(
+              projects
+                .filter((project) => staleIds.has(project.id))
+                .map((project) => project.id),
+            ).size,
             kpi: measure(period, projects).kpi,
             trend: trendLabels.map((label) => ({
               month: label,

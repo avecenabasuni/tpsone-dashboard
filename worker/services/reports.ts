@@ -12,7 +12,7 @@
 // Semua baris dibatasi jangkauan organisasi actor (`inReach`): staff hanya
 // dirinya, SPV/manager timnya, GM semua kecuali admin. `tps` di luar
 // jangkauan menghasilkan laporan kosong, bukan data orang lain.
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { todayJakarta } from "../../shared/dates";
 import { reachIncludes } from "../../shared/org";
 import type { ReportSummaryQuery } from "../../shared/schemas/report";
@@ -44,6 +44,7 @@ const {
   certifications,
   customers,
   personnel,
+  projectDivisions,
   projectProducts,
   projects,
   projectStages,
@@ -76,11 +77,14 @@ export async function reportSummary(
     members,
     certOwners,
   ] = await ctx.db.batch([
+    // Satu baris per (project, divisi) di Pilihan_Tenant dengan owner divisi
+    // itu di jangkauan actor: deal bersama dikreditkan ke owner setiap divisi.
+    // Divisi asal lebih dulu; total dihitung sekali per project di agregasi.
     ctx.db
       .select({
         id: projects.id,
-        tenantId: projects.tenantId,
-        ownerId: projects.ownerId,
+        tenantId: projectDivisions.tenantId,
+        ownerId: projectDivisions.ownerId,
         customerName: customers.name,
         isClosed: projects.isClosed,
         currentStage: projects.currentStage,
@@ -91,10 +95,19 @@ export async function reportSummary(
         createdAt: projects.createdAt,
         productCount: sql<number>`(SELECT COUNT(*) FROM ${projectProducts} pp WHERE pp.project_id = ${projects.id})`,
       })
-      .from(projects)
+      .from(projectDivisions)
+      .innerJoin(projects, eq(projects.id, projectDivisions.projectId))
       .innerJoin(customers, eq(customers.id, projects.customerId))
       .where(
-        and(isNull(projects.deletedAt), projectVisible(scopeCtx, projects.id)),
+        and(
+          isNull(projects.deletedAt),
+          inSelectedTenants(scopeCtx, projectDivisions.tenantId),
+          inReach(ctx, projectDivisions.ownerId),
+        ),
+      )
+      .orderBy(
+        projects.id,
+        desc(sql`${projectDivisions.tenantId} = ${projects.tenantId}`),
       ),
     ctx.db
       .select({

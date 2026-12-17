@@ -4,9 +4,10 @@
 //
 // Cache `current_stage` dan `is_closed` di `projects` dihitung di SQL dari baris
 // `project_stages` di dalam batch yang sama (lihat `projectCacheStatement`).
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, type SQL, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { todayJakarta } from "../../shared/dates";
+import { OPEN_STATUS_RANK, STAGE_STATUS } from "../../shared/funnel-status";
 import {
   isCloseStage,
   STAGE_KEYS,
@@ -62,6 +63,64 @@ export const closeStageKeysSql = sql.join(
 );
 
 /**
+ * `WHEN stage THEN status` untuk semua stage, sebagai literal SQL. Nilainya
+ * konstanta dari kode (bukan input), jadi aman di-inline; tanpa parameter
+ * bind supaya statement cache tetap jauh di bawah batas 100 parameter D1.
+ */
+const STATUS_WHENS = sql.raw(
+  STAGE_STATUS.map((row) => {
+    if (!/^[a-z_]+$/.test(row.stage) || !/^[a-z_]+$/.test(row.status)) {
+      throw new Error("Stage/status harus berupa kunci huruf kecil.");
+    }
+    return `WHEN '${row.stage}' THEN '${row.status}'`;
+  }).join(" "),
+);
+
+/** Peringkat status terbuka (`OPEN_STATUS_RANK`) sebagai literal SQL. */
+const RANK_WHENS = sql.raw(
+  Object.entries(OPEN_STATUS_RANK)
+    .map(([status, rank]) => {
+      if (!/^[a-z_]+$/.test(status) || !Number.isInteger(rank)) {
+        throw new Error("Peringkat status tidak valid.");
+      }
+      return `WHEN '${status}' THEN ${rank}`;
+    })
+    .join(" "),
+);
+
+function rankSql(status: SQL) {
+  return sql`(CASE ${status} ${RANK_WHENS} ELSE 0 END)`;
+}
+
+/** Status funnel dari ekspresi stage (NULL jika stage NULL). */
+function statusOfStageSql(stage: SQL) {
+  return sql`(CASE ${stage} ${STATUS_WHENS} END)`;
+}
+
+/**
+ * `funnel_status` baru setelah stage berubah, setara
+ * `statusAfterStageChange` (shared/funnel-status.ts). Di klausa SET SQLite,
+ * `current_stage` dan `funnel_status` masih nilai sebelum UPDATE. Stage
+ * baru dihitung sekali di subquery `n`.
+ */
+function funnelStatusSql(projectId: string, nextStage: SQL) {
+  const hasClose = (stage: "close_won" | "close_lost") =>
+    sql`EXISTS (SELECT 1 FROM project_stages ps WHERE ps.project_id = ${projectId} AND ps.stage = ${sql.raw(`'${stage}'`)})`;
+  const next = statusOfStageSql(sql`n.ns`);
+  const previous = statusOfStageSql(sql`${projects.currentStage}`);
+  return sql`(SELECT CASE
+    WHEN ${hasClose("close_won")} THEN 'won'
+    WHEN ${hasClose("close_lost")} THEN 'lost'
+    WHEN ${projects.funnelStatus} IN ('won', 'lost') THEN COALESCE(${next}, 'above_funnel')
+    WHEN ${projects.funnelStatus} = 'dropped' THEN 'dropped'
+    WHEN n.ns IS NULL THEN ${projects.funnelStatus}
+    WHEN ${projects.currentStage} IS NULL THEN CASE WHEN ${rankSql(next)} > ${rankSql(sql`${projects.funnelStatus}`)} THEN ${next} ELSE ${projects.funnelStatus} END
+    WHEN ${previous} IS ${next} THEN ${projects.funnelStatus}
+    ELSE ${next}
+  END FROM (SELECT ${nextStage} AS ns) AS n)`;
+}
+
+/**
  * Cache project dihitung dari baris `project_stages` saat statement ini
  * dijalankan di dalam batch, dengan aturan yang sama seperti
  * `deriveStageState` (tanggal terbaru, lalu `order` tertinggi; closed jika ada
@@ -75,11 +134,14 @@ export function projectCacheStatement(
   projectId: string,
   tenantId: string,
 ) {
+  const nextStage = sql`(SELECT ps.stage FROM project_stages ps WHERE ps.project_id = ${projectId} ORDER BY ps.date DESC, ${stageOrderSql} DESC LIMIT 1)`;
   return ctx.db
     .update(projects)
     .set({
-      currentStage: sql`(SELECT ps.stage FROM project_stages ps WHERE ps.project_id = ${projectId} ORDER BY ps.date DESC, ${stageOrderSql} DESC LIMIT 1)`,
-      isClosed: sql`EXISTS (SELECT 1 FROM project_stages ps WHERE ps.project_id = ${projectId} AND ps.stage IN (${closeStageKeysSql}))`,
+      currentStage: nextStage,
+      funnelStatus: funnelStatusSql(projectId, nextStage),
+      // Dropped menutup deal tanpa stage penutup.
+      isClosed: sql`(EXISTS (SELECT 1 FROM project_stages ps WHERE ps.project_id = ${projectId} AND ps.stage IN (${closeStageKeysSql})) OR ${projects.funnelStatus} = 'dropped')`,
       updatedAt: ctx.now,
     })
     .where(

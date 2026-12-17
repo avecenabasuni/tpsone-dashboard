@@ -144,6 +144,7 @@ export function stageIdOf(detail: ProjectDetailView, stage: StageKey): string {
 /**
  * Memastikan `current_stage` dan `is_closed` di respons, dan di cache tabel
  * `projects`, sama dengan hasil `deriveStageState` dari daftar stage.
+ * Status Dropped menutup deal tanpa stage penutup.
  */
 export async function expectCacheConsistent(
   actor: TestActor,
@@ -153,17 +154,20 @@ export async function expectCacheConsistent(
   const expected = deriveStageState(
     detail.stages.map((row) => ({ stage: row.stage, date: row.date })),
   );
+  const isClosed = expected.is_closed || detail.funnel_status === "dropped";
   expect(detail.current_stage).toBe(expected.current_stage);
-  expect(detail.is_closed).toBe(expected.is_closed);
+  expect(detail.is_closed).toBe(isClosed);
 
   const [row] = await getDb(env)
     .select({
       currentStage: schema.projects.currentStage,
       isClosed: schema.projects.isClosed,
+      funnelStatus: schema.projects.funnelStatus,
     })
     .from(schema.projects)
     .where(eq(schema.projects.id, projectId));
   expect(row?.currentStage ?? null).toBe(expected.current_stage);
-  expect(row?.isClosed).toBe(expected.is_closed);
+  expect(row?.isClosed).toBe(isClosed);
+  expect(row?.funnelStatus).toBe(detail.funnel_status);
   return detail;
 }
