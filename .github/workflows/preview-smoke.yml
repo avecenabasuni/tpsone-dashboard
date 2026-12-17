@@ -1,0 +1,37 @@
+name: Preview browser smoke
+on:
+  push:
+    branches: [fix/preview-runtime-smoke]
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Format fixtures
+        run: |
+          npx biome check --write --unsafe --max-diagnostics=none preview/mock-api.ts || true
+          sed 's/^/FORMATTED: /' preview/mock-api.ts
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install chromium
+      - name: Browser smoke
+        run: |
+          npx vite --config preview/vite.config.ts --host 127.0.0.1 > /tmp/vite.log 2>&1 &
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
+          node --input-type=module <<'JS'
+          import { chromium } from 'playwright';
+          const browser = await chromium.launch({headless:true});
+          const page = await browser.newPage({viewport:{width:1280,height:900}});
+          page.on('pageerror',e=>console.log('PAGEERROR',e.stack));
+          page.on('console',m=>{if(m.type()==='error')console.log('CONSOLE',m.text())});
+          for(const path of ['/dashboard','/dashboard?as=manager','/dashboard?as=spv','/dashboard?as=staff','/funnel','/activities','/certifications','/team']){
+            await page.goto('http://127.0.0.1:5173'+path);
+            await page.waitForTimeout(2000);
+            console.log('PAGE',path,(await page.locator('body').innerText()).slice(0,650));
+          }
+          await browser.close();
+          JS
