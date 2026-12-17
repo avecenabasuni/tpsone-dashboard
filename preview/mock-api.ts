@@ -1,5 +1,7 @@
 // Synthetic fixtures for the standalone UI preview. Never imported by the production build.
+import { statusOfStage } from "../shared/funnel-status";
 import { STAGES } from "../shared/stages";
+import type { ProjectView } from "../shared/types";
 
 const tenant = { id: "demo-team", name: "Demo Team" };
 const people = ["Alex", "Morgan", "Taylor", "Jordan"].map((name, i) => ({
@@ -183,7 +185,7 @@ function report(url: URL) {
     },
   };
 }
-const projects = Array.from({ length: 5 }, (_, i) => ({
+const projects: ProjectView[] = Array.from({ length: 5 }, (_, i) => ({
   id: "demo-project-" + (i + 1),
   tenant,
   customer: {
@@ -198,19 +200,40 @@ const projects = Array.from({ length: 5 }, (_, i) => ({
   is_bundle: false,
   deal_value: 950_000_000 - i * 125_000_000,
   deal_currency: "IDR",
-  bant_budget: 2,
-  bant_authority: 2,
-  bant_need: 3,
-  bant_timeline: 2,
-  bant_total: 9,
+  bant_budget: 25,
+  bant_authority: 0,
+  bant_need: 25,
+  bant_timeline: 0,
+  bant_total: 50,
   priority: "medium",
-  poc_decision: "consider",
+  poc_decision: "review",
   poc_start: null,
   poc_end: null,
   poc_result: null,
   notes: null,
   current_stage: STAGES[(i + 2) % 6].key,
   is_closed: false,
+  funnel_status: statusOfStage(STAGES[(i + 2) % 6].key),
+  divisions: [
+    {
+      tenant,
+      division: "tps",
+      owner: people[i % people.length],
+      is_origin: true,
+      can_leave: false,
+    },
+    ...(i === 0
+      ? [
+          {
+            tenant: { id: "demo-ps-team", name: "Demo PS Team" },
+            division: "ps" as const,
+            owner: people[1],
+            is_origin: false,
+            can_leave: false,
+          },
+        ]
+      : []),
+  ],
   first_activity: "2026-12-01",
   last_update: "2026-12-10",
   days_since_update: 7,
@@ -220,6 +243,7 @@ const projects = Array.from({ length: 5 }, (_, i) => ({
   is_stale: false,
   is_poc_too_long: false,
   can_edit: false,
+  can_delete: false,
   created_at: 0,
   updated_at: 0,
 }));
@@ -253,6 +277,7 @@ globalThis.fetch = async (input, init) => {
       page: 1,
       page_size: 20,
     });
+  if (p === "/api/projects/link-candidates") return Response.json([]);
   if (p.startsWith("/api/projects/")) {
     const item = projects.find((x) => x.id === p.split("/").pop());
     if (item) return Response.json({ ...item, stages: [] });
