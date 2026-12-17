@@ -34,6 +34,7 @@ import { TurnBudget } from "./budget";
 import { createChatModel } from "./openrouter";
 import { buildSystemPrompt } from "./prompt";
 import { createProviderModel } from "./providers";
+import { createChartTools } from "./tools/chart";
 import { createDbTools } from "./tools/db";
 import { createGoogleTools } from "./tools/google";
 import { createWriteTools } from "./tools/write";
@@ -142,6 +143,7 @@ export async function handleChat(input: ChatInput): Promise<Response> {
       requestId: input.requestId,
     }),
     ...createWriteTools(toolCtx, { requestId: input.requestId, budget }),
+    ...createChartTools({ requestId: input.requestId }),
   };
 
   const result = streamText({
