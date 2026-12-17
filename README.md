@@ -14,6 +14,8 @@ Produksi: https://tpsone-dashboard.rroihans.id (nama Worker, database D1, dan do
   - Edit langsung di tabel ala Notion dan "Tambah baris".
   - Filter status funnel, jenis deal, kuartal, dan deal bersama.
   - Import XLSX/CSV dengan pratinjau dan template per divisi; export XLSX/CSV dengan kolom depan mengikuti sheet PS.
+  - Tampilan Kanban per status funnel (seret kartu atau menu "Pindah ke"), tampilan tersimpan, pilihan kolom, dan bulk edit deal terpilih.
+  - Detail deal: riwayat perubahan (dari audit log), komentar dengan mention @, dan lampiran (proposal, PO; maks. 10 MB, disimpan di R2 privat).
 - **Aktivitas dan Sertifikasi:** edit langsung di tabel, tambah baris cepat, tampilan kartu di HP.
 - **Import dari Google** (menu Import Google): pindai agenda Calendar dan email Gmail milik user sendiri. AI menyusun usulan aktivitas, update deal, dan sertifikasi, yang dikonfirmasi di layar tinjauan: ganti tujuan, edit, korelasi ke project, bulk, dan abaikan pengirim. Tidak ada yang tersimpan sebelum disetujui.
 - **Asisten AI:** jawaban dengan bukti, grafik (bar/line/area/pie/tabel) yang bisa diunduh PNG/CSV, dan failover antar provider (OpenAI-compatible/Anthropic, OpenRouter bawaan sebagai cadangan terakhir).
@@ -118,14 +120,14 @@ Saat ini aplikasi hanya meminta scope read-only. Import dari Google juga hanya m
 2. Periksa file SQL yang dihasilkan di `migrations/`, lalu commit bersama perubahan schema.
 3. Terapkan ke lokal dengan `npm run db:migrate:local`.
 4. Jangan mengedit migrasi yang sudah diterapkan ke remote. Buat migrasi baru.
-5. Migrasi terbaru: `0027_product_targets`. Migrasi 0023 sampai 0027 (status funnel bersama, provider AI, kolom deal PS, import Google, target produk) belum diterapkan ke remote; jalankan saat rilis berikutnya.
+5. Migrasi terbaru: `0030_project_attachments`. Migrasi 0023 sampai 0030 (status funnel bersama, provider AI, kolom deal PS, import Google, target produk, tampilan tersimpan, komentar, lampiran) belum diterapkan ke remote; jalankan saat rilis berikutnya.
 
 ## Alur rilis
 
 Deploy otomatis (staging setelah CI hijau, production manual dengan approval) dijelaskan di `docs/DEPLOY-CLOUDFLARE.md`. Langkah manual di bawah tetap berlaku jika deploy dilakukan dari laptop.
 
 1. Pastikan `npm run typecheck`, `npm run lint`, `npm run build`, dan `npm test` lulus, lalu CI hijau.
-2. Pastikan secret `AI_PROVIDER_SECRET` sudah diset di produksi (`npx wrangler secret put AI_PROVIDER_SECRET`).
+2. Pastikan secret `AI_PROVIDER_SECRET` sudah diset di produksi (`npx wrangler secret put AI_PROVIDER_SECRET`) dan bucket lampiran sudah dibuat (`npx wrangler r2 bucket create tpsone-attachments`).
 3. Catat bookmark Time Travel sebelum migrasi remote. Bookmark dipakai untuk memulihkan database jika migrasi gagal:
 
    ```sh

@@ -39,6 +39,7 @@ import { summarizeRecentChanges } from "../../worker/services/recent-changes";
 import { reportSummary } from "../../worker/services/reports";
 import { loadTeam } from "../../worker/services/team";
 import { api, type ErrorBody, ORIGIN, readJson } from "../helpers/api";
+import { uploadAttachment } from "../helpers/attachment-api";
 import { createTestActor, type TestActor } from "../helpers/create-test-actor";
 import { seedGoogleAccount } from "../helpers/google-account";
 import { scriptedModel, textStep, toolCallStep } from "../helpers/mock-model";
@@ -569,6 +570,52 @@ describe("Anti bocor: project-comments.ts dan project-history.ts", () => {
         (item) => item.body,
       ),
     ).toEqual(["Milik B"]);
+    expect(await snapshotSide(b)).toEqual(before);
+  });
+});
+
+describe("Anti bocor: project-attachments.ts", () => {
+  it("lampiran project B dibalas 404 untuk actor A, tanpa mengubah data B maupun objek R2", async () => {
+    const { a, b } = await buildTwoTenantFixture();
+    const adminA = await createTestActor({ role: "manager", isAdmin: true });
+    const uploaded = await uploadAttachment(b.projectId, {
+      ...scoped(b.staff1, b.tenantId),
+    });
+    expect(uploaded.status).toBe(201);
+    const attachmentId = (await readJson<{ id: string }>(uploaded)).id;
+    const key = `projects/${b.projectId}/${attachmentId}`;
+    const before = await snapshotSide(b);
+
+    for (const actor of [a.manager, a.tenantAdmin, a.staff1, adminA]) {
+      const opts = scoped(actor, a.tenantId);
+      const base = `/projects/${b.projectId}/attachments`;
+      expect((await api("GET", base, opts)).status).toBe(404);
+      expect((await uploadAttachment(b.projectId, opts)).status).toBe(404);
+      const file = await api("GET", `${base}/${attachmentId}/download`, opts);
+      expect(file.status).toBe(404);
+      expect(
+        (await api("DELETE", `${base}/${attachmentId}`, opts)).status,
+      ).toBe(404);
+
+      // Lampiran B lewat URL project A juga 404.
+      const viaA = `/projects/${a.projectId}/attachments/${attachmentId}`;
+      expect((await api("GET", `${viaA}/download`, opts)).status).toBe(404);
+      expect((await api("DELETE", viaA, opts)).status).toBe(404);
+    }
+
+    const stillThere = await api(
+      "GET",
+      `/projects/${b.projectId}/attachments`,
+      {
+        ...scoped(b.staff1, b.tenantId),
+      },
+    );
+    expect(
+      (await readJson<{ items: { id: string }[] }>(stillThere)).items.map(
+        (item) => item.id,
+      ),
+    ).toEqual([attachmentId]);
+    expect(await env.ATTACHMENTS.head(key)).not.toBeNull();
     expect(await snapshotSide(b)).toEqual(before);
   });
 });

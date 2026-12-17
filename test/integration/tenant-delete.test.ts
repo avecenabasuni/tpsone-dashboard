@@ -2,12 +2,13 @@
 // Tenant aktif ditolak, pratinjau jumlah dan teks retensi, nama yang tidak
 // sama persis ditolak tanpa perubahan, dan non Admin_Global 403.
 import { env } from "cloudflare:workers";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { TENANT_DELETE_RETENTION_NOTE } from "../../shared/tenant";
 import type { TenantDeletePreview } from "../../shared/types";
 import { getDb, schema } from "../../worker/db/client";
 import { api, type ErrorBody, readJson } from "../helpers/api";
+import { uploadAttachment } from "../helpers/attachment-api";
 import { createTestActor, type TestActor } from "../helpers/create-test-actor";
 import {
   buildTenantSide,
@@ -119,6 +120,8 @@ describe("hapus permanen Tenant (Req 17.1, 17.2, 17.3)", () => {
         // Admin_Tenant dan dua staff memegang produk Tenant itu.
         personnel_products: 3,
         audit_log: 0,
+        project_comments: 0,
+        project_attachments: 0,
       },
       retention_note: TENANT_DELETE_RETENTION_NOTE,
     });
@@ -223,5 +226,158 @@ describe("hapus permanen Tenant (Req 17.1, 17.2, 17.3)", () => {
       "Data tim ini masih dirujuk tim lain.",
     );
     expect(await state(side)).toEqual(before);
+  });
+});
+
+describe("hapus Tenant membawa komentar dan lampiran deal", () => {
+  async function comment(actor: TestActor, projectId: string, body: string) {
+    const response = await api("POST", `/projects/${projectId}/comments`, {
+      cookie: actor.cookie,
+      body: { body },
+    });
+    expect(response.status).toBe(201);
+  }
+
+  async function attach(actor: TestActor, projectId: string, name: string) {
+    const response = await uploadAttachment(projectId, {
+      cookie: actor.cookie,
+      name,
+    });
+    expect(response.status).toBe(201);
+    const view = await readJson<{ id: string }>(response);
+    return { id: view.id, key: `projects/${projectId}/${view.id}` };
+  }
+
+  /** Project kedua (soft delete) di Tenant itu, dengan komentar dan lampiran. */
+  async function seedDeletedProject(side: TenantSide) {
+    const db = getDb(env);
+    const now = Date.now();
+    const projectId = `prj_del_${crypto.randomUUID().slice(0, 8)}`;
+    const attachmentId = crypto.randomUUID();
+    const key = `projects/${projectId}/${attachmentId}`;
+    await db.insert(schema.projects).values({
+      id: projectId,
+      customerId: side.customerId,
+      ownerId: side.staff1.actor.personnelId,
+      currentStage: "presentation",
+      createdBy: side.staff1.actor.personnelId,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: now,
+      tenantId: side.tenantId,
+    });
+    await db.insert(schema.projectComments).values({
+      id: crypto.randomUUID(),
+      projectId,
+      authorPersonnelId: side.staff1.actor.personnelId,
+      body: "komentar project terhapus",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.insert(schema.projectAttachments).values({
+      id: attachmentId,
+      projectId,
+      uploaderPersonnelId: side.staff1.actor.personnelId,
+      fileName: "lama.pdf",
+      contentType: "application/pdf",
+      size: 4,
+      storageKey: key,
+      createdAt: now,
+      deletedAt: null,
+    });
+    await env.ATTACHMENTS.put(key, new Uint8Array([1, 2, 3, 4]));
+    return { projectId, attachmentId, key };
+  }
+
+  async function rowsFor(table: "comments" | "attachments", ids: string[]) {
+    const db = getDb(env);
+    const t =
+      table === "comments" ? schema.projectComments : schema.projectAttachments;
+    const rows = await db.select({ projectId: t.projectId }).from(t);
+    return rows.filter((row) => ids.includes(row.projectId)).length;
+  }
+
+  it("pratinjau menghitung komentar dan lampiran (termasuk project soft delete); hapus menghapus baris dan objek R2; Tenant lain utuh", async () => {
+    const admin = await adminActor();
+    const name = uniqueName("Tim Lampiran");
+    const side = await buildTenantSide(await insertTenant({ name }));
+    const other = await buildTenantSide(await insertTenant());
+
+    await comment(side.staff1, side.projectId, "satu");
+    await comment(side.staff1, side.projectId, "dua");
+    const live1 = await attach(side.staff1, side.projectId, "a.pdf");
+    const live2 = await attach(side.staff1, side.projectId, "b.pdf");
+    const gone = await attach(side.staff1, side.projectId, "c.pdf");
+    // Lampiran yang sudah dihapus pengguna: baris soft delete tetap dihitung.
+    const removed = await api(
+      "DELETE",
+      `/projects/${side.projectId}/attachments/${gone.id}`,
+      { cookie: side.staff1.cookie },
+    );
+    expect(removed.status).toBe(200);
+    const deletedProject = await seedDeletedProject(side);
+
+    await comment(other.staff1, other.projectId, "milik tim lain");
+    const otherAttachment = await attach(
+      other.staff1,
+      other.projectId,
+      "o.pdf",
+    );
+
+    await getDb(env)
+      .update(schema.tenants)
+      .set({ status: "archived", archivedAt: Date.now() })
+      .where(eq(schema.tenants.id, side.tenantId));
+
+    const previewResponse = await api(
+      "GET",
+      `/tenants/${side.tenantId}/delete-preview`,
+      { cookie: admin.cookie },
+    );
+    expect(previewResponse.status).toBe(200);
+    const preview = await readJson<TenantDeletePreview>(previewResponse);
+    expect(preview.counts.project_comments).toBe(3);
+    expect(preview.counts.project_attachments).toBe(4);
+
+    const projectIds = [side.projectId, deletedProject.projectId];
+    const response = await deleteTenant(admin, side.tenantId, name);
+    expect(response.status).toBe(200);
+
+    expect(await rowsFor("comments", projectIds)).toBe(0);
+    expect(await rowsFor("attachments", projectIds)).toBe(0);
+    for (const key of [live1.key, live2.key, gone.key, deletedProject.key]) {
+      expect(await env.ATTACHMENTS.head(key), key).toBeNull();
+    }
+
+    expect(await rowsFor("comments", [other.projectId])).toBe(1);
+    expect(await rowsFor("attachments", [other.projectId])).toBe(1);
+    expect(await env.ATTACHMENTS.head(otherAttachment.key)).not.toBeNull();
+
+    const [audit] = await getDb(env)
+      .select()
+      .from(schema.auditLog)
+      .where(
+        and(
+          eq(schema.auditLog.entity, "tenant"),
+          eq(schema.auditLog.entityId, side.tenantId),
+          eq(schema.auditLog.action, "delete"),
+        ),
+      );
+    const counts = JSON.parse(audit?.changesJson ?? "{}").counts;
+    expect(counts.project_comments).toBe(3);
+    expect(counts.project_attachments).toBe(4);
+    expect(counts.projects).toBe(2);
+  });
+
+  it("Tenant tanpa lampiran dihapus tanpa menyentuh objek R2 lain", async () => {
+    const admin = await adminActor();
+    const name = uniqueName("Tim Kosong");
+    const side = await sideWithName(name, "archived");
+    const other = await buildTenantSide(await insertTenant());
+    const keep = await attach(other.staff1, other.projectId, "tetap.pdf");
+
+    const response = await deleteTenant(admin, side.tenantId, name);
+    expect(response.status).toBe(200);
+    expect(await env.ATTACHMENTS.head(keep.key)).not.toBeNull();
   });
 });

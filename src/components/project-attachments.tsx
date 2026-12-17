@@ -1,0 +1,263 @@
+// Lampiran deal: unggah (klik atau seret file), unduh, dan hapus.
+import {
+  ATTACHMENT_ACCEPT,
+  ATTACHMENT_MAX_BYTES,
+  extensionOf,
+  formatFileSize,
+} from "@shared/attachments";
+import type { ProjectAttachmentView } from "@shared/types";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Download,
+  FileImage,
+  FileSpreadsheet,
+  FileText,
+  Loader2,
+  Paperclip,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import { useRef, useState } from "react";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { QueryError } from "@/components/query-error";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { errorMessage, toastApiError } from "@/lib/api-error";
+import {
+  activityDateFormat,
+  deleteAttachment,
+  downloadAttachment,
+  projectAttachmentsKey,
+  projectAttachmentsQueryOptions,
+  uploadAttachment,
+} from "@/lib/project-activity";
+import { cn } from "@/lib/utils";
+
+function FileIcon({ name }: { name: string }) {
+  const ext = extensionOf(name);
+  const Icon =
+    ext === "png" || ext === "jpg" || ext === "jpeg"
+      ? FileImage
+      : ext === "xlsx" || ext === "csv"
+        ? FileSpreadsheet
+        : FileText;
+  return (
+    <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-raised">
+      <Icon className="size-4 text-muted-foreground" />
+    </span>
+  );
+}
+
+/** Cek ringan di browser supaya galat jelas sebelum unggah (server tetap memvalidasi). */
+function precheck(file: File): string | null {
+  if (!extensionOf(file.name)) {
+    return `${file.name}: tipe file tidak didukung.`;
+  }
+  if (file.size > ATTACHMENT_MAX_BYTES) {
+    return `${file.name}: ukuran lebih dari 10 MB.`;
+  }
+  return null;
+}
+
+function AttachmentRow({
+  projectId,
+  attachment,
+}: {
+  projectId: string;
+  attachment: ProjectAttachmentView;
+}) {
+  const queryClient = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const remove = useMutation({
+    mutationFn: () => deleteAttachment(projectId, attachment.id),
+    onSuccess: async () => {
+      setConfirming(false);
+      toast.success(`${attachment.file_name} dihapus.`);
+      await queryClient.invalidateQueries({
+        queryKey: projectAttachmentsKey(projectId),
+      });
+    },
+    onError: toastApiError,
+  });
+
+  return (
+    <li className="motion-enter flex items-center gap-3 rounded-2xl bg-raised/60 p-2.5">
+      <FileIcon name={attachment.file_name} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span
+          className="truncate font-medium text-sm"
+          title={attachment.file_name}
+        >
+          {attachment.file_name}
+        </span>
+        <span className="truncate text-muted-foreground text-xs">
+          {formatFileSize(attachment.size)} · {attachment.uploader.full_name} ·{" "}
+          {activityDateFormat.format(attachment.created_at)}
+        </span>
+      </div>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-8 shrink-0"
+        aria-label={`Unduh ${attachment.file_name}`}
+        disabled={downloading}
+        onClick={async () => {
+          setDownloading(true);
+          try {
+            await downloadAttachment(projectId, attachment);
+          } catch (error) {
+            toastApiError(error);
+          } finally {
+            setDownloading(false);
+          }
+        }}
+      >
+        {downloading ? <Loader2 className="animate-spin" /> : <Download />}
+      </Button>
+      {attachment.can_delete ? (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-8 shrink-0 text-muted-foreground hover:text-destructive"
+          aria-label={`Hapus ${attachment.file_name}`}
+          onClick={() => setConfirming(true)}
+        >
+          <Trash2 />
+        </Button>
+      ) : null}
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="Hapus lampiran?"
+        description={`${attachment.file_name} akan dihapus dari deal ini dan tidak bisa diunduh lagi.`}
+        confirmLabel="Hapus"
+        destructive
+        pending={remove.isPending}
+        onConfirm={() => remove.mutate()}
+      />
+    </li>
+  );
+}
+
+export function ProjectAttachments({ projectId }: { projectId: string }) {
+  const queryClient = useQueryClient();
+  const query = useQuery(projectAttachmentsQueryOptions(projectId));
+  const input = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const [uploading, setUploading] = useState<string[]>([]);
+
+  async function upload(files: FileList | File[]) {
+    const list = [...files];
+    if (list.length === 0) return;
+    let ok = 0;
+    for (const file of list) {
+      const problem = precheck(file);
+      if (problem) {
+        toast.error(problem);
+        continue;
+      }
+      setUploading((prev) => [...prev, file.name]);
+      try {
+        await uploadAttachment(projectId, file);
+        ok += 1;
+      } catch (error) {
+        toast.error(`${file.name}: ${errorMessage(error)}`);
+      } finally {
+        setUploading((prev) => prev.filter((name) => name !== file.name));
+      }
+    }
+    if (ok > 0) {
+      toast.success(
+        ok === 1 ? "Lampiran diunggah." : `${ok} lampiran diunggah.`,
+      );
+      await queryClient.invalidateQueries({
+        queryKey: projectAttachmentsKey(projectId),
+      });
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <button
+        type="button"
+        onClick={() => input.current?.click()}
+        onDragOver={(event) => {
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(event) => {
+          event.preventDefault();
+          setDragging(false);
+          void upload(event.dataTransfer.files);
+        }}
+        className={cn(
+          "flex flex-col items-center gap-2 rounded-2xl border border-dashed p-6 text-center text-sm transition-[background-color,border-color] duration-200 ease-enterprise hover:bg-raised/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          dragging && "border-ring bg-raised",
+        )}
+      >
+        <span className="flex size-10 items-center justify-center rounded-full bg-brand-gradient text-white">
+          <Upload className="size-4" />
+        </span>
+        <span className="font-medium">
+          Seret file ke sini atau klik untuk memilih
+        </span>
+        <span className="text-muted-foreground text-xs">
+          PDF, Word, Excel, PowerPoint, PNG/JPG, CSV, TXT. Maks. 10 MB per file.
+        </span>
+      </button>
+      <input
+        ref={input}
+        type="file"
+        multiple
+        accept={ATTACHMENT_ACCEPT}
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(event) => {
+          const files = event.target.files;
+          if (files) void upload(files);
+          event.target.value = "";
+        }}
+      />
+      {uploading.length > 0 ? (
+        <ul className="flex flex-col gap-2" aria-live="polite">
+          {uploading.map((name) => (
+            <li
+              key={name}
+              className="flex items-center gap-3 rounded-2xl bg-raised/60 p-2.5 text-sm"
+            >
+              <Loader2 className="size-4 animate-spin text-muted-foreground" />
+              <span className="truncate">Mengunggah {name}…</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {query.isPending ? (
+        <div className="flex flex-col gap-2">
+          <Skeleton className="h-14" />
+          <Skeleton className="h-14" />
+        </div>
+      ) : query.isError ? (
+        <QueryError error={query.error} onRetry={() => void query.refetch()} />
+      ) : query.data.items.length === 0 ? (
+        <p className="flex items-center gap-2 text-muted-foreground text-sm">
+          <Paperclip className="size-4" />
+          Belum ada lampiran. Simpan proposal, PO, atau dokumen deal di sini.
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-2" aria-label="Lampiran">
+          {query.data.items.map((attachment) => (
+            <AttachmentRow
+              key={attachment.id}
+              projectId={projectId}
+              attachment={attachment}
+            />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

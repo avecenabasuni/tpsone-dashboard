@@ -2,6 +2,8 @@
 // service. Tidak ada logika bisnis atau pengecekan role di sini.
 
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { ATTACHMENT_MAX_BYTES } from "../../shared/attachments";
 import { idParamSchema } from "../../shared/schemas/common";
 import {
   linkCandidatesQuerySchema,
@@ -10,6 +12,7 @@ import {
   projectListQuerySchema,
   projectUpdateSchema,
 } from "../../shared/schemas/project";
+import { projectAttachmentParamSchema } from "../../shared/schemas/project-attachment";
 import {
   projectCommentCreateSchema,
   projectCommentParamSchema,
@@ -21,12 +24,20 @@ import {
 } from "../../shared/schemas/project-import";
 import { projectBulkUpdateSchema } from "../../shared/schemas/saved-views";
 import type { AppEnv } from "../app-env";
+import { AppError } from "../errors";
 import { validate } from "../middleware/validate";
 import { createServiceCtx } from "../services/context";
+import {
+  deleteProjectAttachment,
+  getProjectAttachmentFile,
+  listProjectAttachments,
+  uploadProjectAttachment,
+} from "../services/project-attachments";
 import {
   createProjectComment,
   deleteProjectComment,
   listProjectComments,
+  loadVisibleProject,
   updateProjectComment,
 } from "../services/project-comments";
 import { getProjectHistory } from "../services/project-history";
@@ -42,6 +53,15 @@ import {
   updateProject,
 } from "../services/projects";
 import { stageRoutes } from "./stages";
+
+/** Ruang untuk header multipart di luar isi file. */
+const UPLOAD_OVERHEAD_BYTES = 64 * 1024;
+
+/** Header unduhan: nama ASCII aman + nama asli (RFC 5987). */
+function contentDisposition(fileName: string): string {
+  const ascii = fileName.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
+}
 
 export const projectRoutes = new Hono<AppEnv>()
   .get("/", validate("query", projectListQuerySchema), async (c) => {
@@ -157,6 +177,86 @@ export const projectRoutes = new Hono<AppEnv>()
       const { id, commentId } = c.req.valid("param");
       return c.json(
         await deleteProjectComment(createServiceCtx(c), id, commentId),
+      );
+    },
+  )
+  .get("/:id/attachments", validate("param", idParamSchema), async (c) => {
+    const { id } = c.req.valid("param");
+    return c.json(await listProjectAttachments(createServiceCtx(c), id));
+  })
+  .post(
+    "/:id/attachments",
+    validate("param", idParamSchema),
+    // Akses project dicek sebelum body dibaca, supaya unggahan besar ke
+    // project yang tidak terlihat langsung ditolak.
+    async (c, next) => {
+      await loadVisibleProject(createServiceCtx(c), c.req.valid("param").id);
+      await next();
+    },
+    // Menghitung byte stream (juga untuk body chunked tanpa Content-Length).
+    bodyLimit({
+      maxSize: ATTACHMENT_MAX_BYTES + UPLOAD_OVERHEAD_BYTES,
+      onError: () => {
+        throw new AppError("validation", "Ukuran file maksimal 10 MB.", {
+          file: "Ukuran file maksimal 10 MB.",
+        });
+      },
+    }),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const body = await c.req.parseBody();
+      const file = body.file;
+      if (!(file instanceof File)) {
+        throw new AppError("validation", "Pilih file untuk diunggah.", {
+          file: "Pilih file untuk diunggah.",
+        });
+      }
+      return c.json(
+        await uploadProjectAttachment(
+          createServiceCtx(c),
+          c.env.ATTACHMENTS,
+          id,
+          file,
+        ),
+        201,
+      );
+    },
+  )
+  .get(
+    "/:id/attachments/:attachmentId/download",
+    validate("param", projectAttachmentParamSchema),
+    async (c) => {
+      const { id, attachmentId } = c.req.valid("param");
+      const { body, row } = await getProjectAttachmentFile(
+        createServiceCtx(c),
+        c.env.ATTACHMENTS,
+        id,
+        attachmentId,
+      );
+      return new Response(body, {
+        headers: {
+          "Content-Type": row.contentType,
+          "Content-Length": String(row.size),
+          "Content-Disposition": contentDisposition(row.fileName),
+          "X-Content-Type-Options": "nosniff",
+          "Content-Security-Policy": "sandbox; default-src 'none'",
+          "Cache-Control": "private, no-store",
+        },
+      });
+    },
+  )
+  .delete(
+    "/:id/attachments/:attachmentId",
+    validate("param", projectAttachmentParamSchema),
+    async (c) => {
+      const { id, attachmentId } = c.req.valid("param");
+      return c.json(
+        await deleteProjectAttachment(
+          createServiceCtx(c),
+          c.env.ATTACHMENTS,
+          id,
+          attachmentId,
+        ),
       );
     },
   )

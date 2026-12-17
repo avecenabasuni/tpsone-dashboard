@@ -88,6 +88,7 @@ export const tenantRoutes = new Hono<AppEnv>()
         createServiceCtx(c),
         id,
         c.req.valid("json"),
+        c.env.ATTACHMENTS,
       );
       return c.json(deleted);
     },

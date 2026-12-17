@@ -89,6 +89,8 @@ const DELETE_COUNT_LABELS: {
 }[] = [
   { key: "projects", label: "Project (termasuk yang sudah dihapus)" },
   { key: "project_stages", label: "Riwayat stage" },
+  { key: "project_comments", label: "Komentar deal" },
+  { key: "project_attachments", label: "Lampiran deal (file ikut dihapus)" },
   { key: "activities", label: "Aktivitas" },
   { key: "evidence", label: "Bukti aktivitas" },
   { key: "products", label: "Produk" },

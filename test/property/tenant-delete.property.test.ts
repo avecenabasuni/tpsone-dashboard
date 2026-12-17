@@ -482,6 +482,9 @@ describe("Property 21: Hapus permanen tepat, aman diulang, dan tercatat", () => 
               project_stages: ofX(before.projectStages),
               project_products: ofX(before.projectProducts),
               projects: ofX(before.projects),
+              // Property ini tidak membuat komentar atau lampiran deal.
+              project_comments: 0,
+              project_attachments: 0,
               personnel_products: ofX(before.personnelProducts),
               certifications_product_cleared: before.certifications.filter(
                 (row) => row.productId !== null && xProducts.has(row.productId),

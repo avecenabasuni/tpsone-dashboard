@@ -10,6 +10,7 @@ import {
 } from "@/components/funnel-status-badge";
 import { PocResultBadge } from "@/components/poc-result-badge";
 import { BundleBadge, ProductBadge } from "@/components/product-badge";
+import { ProjectAttachments } from "@/components/project-attachments";
 import { ProjectComments } from "@/components/project-comments";
 import { ProjectDivisions } from "@/components/project-divisions";
 import { ProjectHistory } from "@/components/project-history";
@@ -130,6 +131,7 @@ function ProjectDrawerBody({
           <TabsTrigger value="detail">Detail</TabsTrigger>
           <TabsTrigger value="history">Riwayat</TabsTrigger>
           <TabsTrigger value="comments">Komentar</TabsTrigger>
+          <TabsTrigger value="attachments">Lampiran</TabsTrigger>
         </TabsList>
         <TabsContent value="detail" className="flex flex-col gap-6">
           <ProjectSummary project={project} />
@@ -144,6 +146,9 @@ function ProjectDrawerBody({
         </TabsContent>
         <TabsContent value="comments">
           <ProjectComments projectId={project.id} />
+        </TabsContent>
+        <TabsContent value="attachments">
+          <ProjectAttachments projectId={project.id} />
         </TabsContent>
       </Tabs>
     </>

@@ -102,10 +102,10 @@ describe("skema komentar (fungsi murni)", () => {
     expect(isCommentText("a\u0000b")).toBe(false);
     expect(isCommentText("a\u0007b")).toBe(false);
     expect(isCommentText("a\u007fb")).toBe(false);
-    expect(isCommentText("a​b")).toBe(false);
-    expect(isCommentText("a b")).toBe(false);
-    expect(isCommentText("a b")).toBe(false);
-    expect(isCommentText("a‮b")).toBe(false);
+    expect(isCommentText("a\u200Bb")).toBe(false);
+    expect(isCommentText("a\u2028b")).toBe(false);
+    expect(isCommentText("a\u2029b")).toBe(false);
+    expect(isCommentText("a\u202Eb")).toBe(false);
   });
 
   it("mentionIds mengambil ID unik sesuai urutan muncul", () => {
@@ -215,8 +215,8 @@ describe("POST /api/projects/:id/comments", () => {
       "",
       "   \n\t  ",
       "x".repeat(COMMENT_MAX + 1),
-      "halo​dunia",
-      "halo dunia",
+      "halo\u200Bdunia",
+      "halo\u2028dunia",
       "halo\u0000dunia",
       123,
       null,
@@ -370,7 +370,7 @@ describe("PATCH /api/projects/:id/comments/:commentId", () => {
   it("validasi isi dan mention berlaku juga saat edit (400)", async () => {
     const { staff, projectId } = await buildDeal();
     const original = await create(staff, projectId, "Awal");
-    for (const body of ["", "   ", "a​b", "x".repeat(COMMENT_MAX + 1)]) {
+    for (const body of ["", "   ", "a\u200Bb", "x".repeat(COMMENT_MAX + 1)]) {
       expect((await patch(staff, projectId, original.id, body)).status).toBe(
         400,
       );
@@ -603,5 +603,76 @@ describe("komentar di deal bersama dan antar tim", () => {
 
     const after = await list(b.staff1, b.projectId);
     expect(after.items.map((c) => c.body)).toEqual(["Milik B"]);
+  });
+});
+
+describe("mention dibatasi jangkauan actor", () => {
+  async function outsider() {
+    const tenantId = await insertTenant();
+    return createTestActor({ role: "staff", memberships: [{ tenantId }] });
+  }
+
+  it("staff menyebut personnel dari tim yang tidak bisa diaksesnya 400 dengan fields.body", async () => {
+    const { staff, projectId } = await buildDeal();
+    const stranger = await outsider();
+    const response = await post(
+      staff,
+      projectId,
+      `Halo @{${stranger.actor.personnelId}}`,
+    );
+    expect(response.status).toBe(400);
+    const error = await errorOf(response);
+    expect(error.code).toBe("validation");
+    expect(error.fields).toHaveProperty("body");
+    expect((await list(staff, projectId)).items).toHaveLength(0);
+  });
+
+  it("satu mention di luar jangkauan menggagalkan seluruh komentar, juga saat edit", async () => {
+    const { staff, manager, projectId } = await buildDeal();
+    const stranger = await outsider();
+    const mixed = `@{${manager.actor.personnelId}} @{${stranger.actor.personnelId}}`;
+    expect((await post(staff, projectId, mixed)).status).toBe(400);
+
+    const ok = await create(staff, projectId, "Awal");
+    const edit = await patch(staff, projectId, ok.id, mixed);
+    expect(edit.status).toBe(400);
+    expect((await errorOf(edit)).fields).toHaveProperty("body");
+  });
+
+  it("non-admin menyebut admin global 400", async () => {
+    const { staff, manager, admin, projectId } = await buildDeal();
+    for (const actor of [staff, manager]) {
+      const response = await post(
+        actor,
+        projectId,
+        `Cc @{${admin.actor.personnelId}}`,
+      );
+      expect(response.status).toBe(400);
+      expect((await errorOf(response)).fields).toHaveProperty("body");
+    }
+  });
+
+  it("admin menyebut anggota tim mana pun yang bisa diaksesnya", async () => {
+    const { admin, projectId } = await buildDeal();
+    const stranger = await outsider();
+    const view = await create(
+      admin,
+      projectId,
+      `Halo @{${stranger.actor.personnelId}}`,
+    );
+    expect(view.mentions).toEqual([
+      { id: stranger.actor.personnelId, full_name: stranger.actor.fullName },
+    ]);
+  });
+
+  it("rekan satu tim dengan actor tetap boleh disebut", async () => {
+    const { staff, projectId } = await buildDeal();
+    const peer = await createTestActor({ role: "staff" });
+    const view = await create(
+      staff,
+      projectId,
+      `Cek @{${peer.actor.personnelId}}`,
+    );
+    expect(view.mentions.map((m) => m.id)).toEqual([peer.actor.personnelId]);
   });
 });

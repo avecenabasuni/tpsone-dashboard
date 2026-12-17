@@ -16,6 +16,7 @@ import * as googleImport from "../../worker/services/google-import";
 import * as insights from "../../worker/services/insights";
 import * as personnel from "../../worker/services/personnel";
 import * as products from "../../worker/services/products";
+import * as projectAttachments from "../../worker/services/project-attachments";
 import * as projectComments from "../../worker/services/project-comments";
 import * as projectHistory from "../../worker/services/project-history";
 import * as projectImport from "../../worker/services/project-import";
@@ -125,6 +126,27 @@ const REGISTRY: Record<
       deleteProjectComment: {
         case: "Anti bocor: project-comments.ts dan project-history.ts",
         marker: "komentar dan riwayat project B dibalas 404",
+      },
+    },
+  },
+  "services/project-attachments.ts": {
+    module: projectAttachments,
+    entries: {
+      listProjectAttachments: {
+        case: "Anti bocor: project-attachments.ts",
+        marker: "lampiran project B dibalas 404",
+      },
+      uploadProjectAttachment: {
+        case: "Anti bocor: project-attachments.ts",
+        marker: "lampiran project B dibalas 404",
+      },
+      getProjectAttachmentFile: {
+        case: "Anti bocor: project-attachments.ts",
+        marker: "lampiran project B dibalas 404",
+      },
+      deleteProjectAttachment: {
+        case: "Anti bocor: project-attachments.ts",
+        marker: "lampiran project B dibalas 404",
       },
     },
   },
