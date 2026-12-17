@@ -176,6 +176,13 @@
       "when": 1797491126833,
       "tag": "0024_ai_providers",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1797508725578,
+      "tag": "0025_ps_deal_fields",
+      "breakpoints": true
     }
   ]
 }

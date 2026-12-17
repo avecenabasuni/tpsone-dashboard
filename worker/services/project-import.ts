@@ -10,7 +10,15 @@
 //
 // Update hanya MENAMBAH stage dan produk dari file (tidak menghapus riwayat
 // yang ada). Import tidak bergabung otomatis ke deal divisi lain (`link: new`).
+
 import { and, eq, inArray, isNull } from "drizzle-orm";
+import {
+  DEAL_REG_MAX,
+  type DealType,
+  DISTRIBUTOR_MAX,
+  parseDealType,
+  parseTargetClose,
+} from "../../shared/deal-fields";
 import { formatDealValue } from "../../shared/format";
 import {
   FUNNEL_STATUS_LABELS,
@@ -101,6 +109,11 @@ type ResolvedRow = {
   pocResult: PocResult | null;
   stages: StageKey[];
   funnelStatus: FunnelStatus | null;
+  /** Kolom deal PS. `undefined` = kolom kosong (update tidak menimpa). */
+  dealType: DealType | undefined;
+  targetCloseMonth: string | undefined;
+  distributor: string | undefined;
+  dealReg: string | undefined;
   notes: string | null;
 };
 
@@ -364,6 +377,23 @@ function resolveRow(
   const funnelStatus = parseFunnelStatus(raw.funnel_status);
   if (funnelStatus === undefined) errors.push("Status funnel tidak dikenal.");
 
+  const dealType = parseDealType(raw.deal_type);
+  if (dealType === undefined) errors.push("Jenis deal harus New atau Renewal.");
+  const targetClose = parseTargetClose(raw.target_close);
+  if (targetClose === undefined) {
+    errors.push(
+      "Target close tidak terbaca. Contoh: 2026-12 atau DEC-Q4-FY26.",
+    );
+  }
+  const distributor = (raw.distributor ?? "").trim();
+  if (distributor.length > DISTRIBUTOR_MAX) {
+    errors.push(`Distributor maksimal ${DISTRIBUTOR_MAX} karakter.`);
+  }
+  const dealReg = (raw.deal_reg ?? "").trim();
+  if (dealReg.length > DEAL_REG_MAX) {
+    errors.push(`Deal reg maksimal ${DEAL_REG_MAX} karakter.`);
+  }
+
   const notesText = (raw.notes ?? "").trim();
   if (notesText.length > NOTES_MAX) {
     errors.push(`Catatan maksimal ${NOTES_MAX} karakter.`);
@@ -393,6 +423,10 @@ function resolveRow(
       pocResult: pocResult ?? null,
       stages,
       funnelStatus: funnelStatus ?? null,
+      dealType: dealType ?? undefined,
+      targetCloseMonth: targetClose ?? undefined,
+      distributor: distributor || undefined,
+      dealReg: dealReg || undefined,
       notes: notesText || null,
     },
     errors,
@@ -582,6 +616,10 @@ async function createFromRow(
     poc_end: row.pocEnd,
     poc_result: row.pocResult,
     notes: row.notes,
+    deal_type: row.dealType ?? null,
+    target_close_month: row.targetCloseMonth ?? null,
+    distributor: row.distributor ?? null,
+    deal_reg: row.dealReg ?? null,
     stage_keys: row.stages,
     funnel_status: row.funnelStatus ?? undefined,
     link: "new",
@@ -611,6 +649,10 @@ async function updateFromRow(
     poc_end: row.pocEnd,
     poc_result: row.pocResult,
     notes: row.notes,
+    deal_type: row.dealType,
+    target_close_month: row.targetCloseMonth,
+    distributor: row.distributor,
+    deal_reg: row.dealReg,
     stage_keys: stageKeys,
     funnel_status: row.funnelStatus ?? undefined,
   });

@@ -1,6 +1,8 @@
 // Import project Funnel dari XLSX/CSV: definisi kolom template dan parser
 // nilai sel. Murni dan agnostik runtime: dipakai browser (template, pratinjau
 // lokal) dan server (validasi ulang sebelum menyimpan).
+
+import { DEAL_REG_MAX, DISTRIBUTOR_MAX } from "./deal-fields";
 import {
   FUNNEL_STATUS_LABELS,
   FUNNEL_STATUSES,
@@ -28,6 +30,10 @@ export const IMPORT_COLUMNS = [
   "poc_result",
   "stages",
   "funnel_status",
+  "deal_type",
+  "target_close",
+  "distributor",
+  "deal_reg",
   "notes",
 ] as const;
 export type ImportColumn = (typeof IMPORT_COLUMNS)[number];
@@ -41,6 +47,8 @@ export type ImportColumnDef = {
   header: string;
   required: boolean;
   help: string;
+  /** Judul lain yang juga dikenali, mis. judul kolom sheet PS. */
+  aliases?: string[];
 };
 
 export const IMPORT_COLUMN_DEFS: ImportColumnDef[] = [
@@ -141,6 +149,33 @@ export const IMPORT_COLUMN_DEFS: ImportColumnDef[] = [
     help: `${FUNNEL_STATUSES.map((s) => FUNNEL_STATUS_LABELS[s]).join(", ")}. Kosong = mengikuti stage.`,
   },
   {
+    key: "deal_type",
+    header: "Jenis deal",
+    required: false,
+    help: "New atau Renewal.",
+    aliases: ["New/Renewal"],
+  },
+  {
+    key: "target_close",
+    header: "Target close",
+    required: false,
+    help: "Bulan target close: 2026-12, DEC-Q4-FY26, atau Dec 2026.",
+    aliases: ["Target Close Date"],
+  },
+  {
+    key: "distributor",
+    header: "Distributor",
+    required: false,
+    help: `Nama distributor, mis. Tech Data. Maksimal ${DISTRIBUTOR_MAX} karakter.`,
+    aliases: ["Disty"],
+  },
+  {
+    key: "deal_reg",
+    header: "Deal reg",
+    required: false,
+    help: `Nomor atau catatan deal registration. Maksimal ${DEAL_REG_MAX} karakter.`,
+  },
+  {
     key: "notes",
     header: "Catatan",
     required: false,
@@ -171,6 +206,10 @@ export const IMPORT_EXAMPLES: Record<TenantDivision, ImportRawRow> = {
     poc_result: "Success",
     stages: "Presentation, Demo Solution, POC",
     funnel_status: "",
+    deal_type: "New",
+    target_close: "2026-12",
+    distributor: "",
+    deal_reg: "",
     notes: "Menunggu approval budget dari divisi IT.",
   },
   ps: {
@@ -190,7 +229,11 @@ export const IMPORT_EXAMPLES: Record<TenantDivision, ImportRawRow> = {
     poc_result: "",
     stages: "",
     funnel_status: "Commit",
-    notes: "Renewal lisensi, target close Q4.",
+    deal_type: "Renewal",
+    target_close: "DEC-Q4-FY26",
+    distributor: "Tech Data",
+    deal_reg: "",
+    notes: "Renewal lisensi, menunggu PO.",
   },
 };
 
@@ -198,7 +241,10 @@ export const IMPORT_EXAMPLES: Record<TenantDivision, ImportRawRow> = {
 export function columnForHeader(header: string): ImportColumn | null {
   const wanted = header.trim().toLowerCase().replace(/\s+/g, " ");
   const def = IMPORT_COLUMN_DEFS.find(
-    (column) => column.header.toLowerCase() === wanted || column.key === wanted,
+    (column) =>
+      column.header.toLowerCase() === wanted ||
+      column.key === wanted ||
+      (column.aliases ?? []).some((alias) => alias.toLowerCase() === wanted),
   );
   return def?.key ?? null;
 }

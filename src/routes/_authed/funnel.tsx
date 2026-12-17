@@ -1,3 +1,6 @@
+import { todayJakarta } from "@shared/dates";
+import { DEAL_TYPE_LABELS, DEAL_TYPES } from "@shared/deal-fields";
+import { FUNNEL_STATUS_LABELS, FUNNEL_STATUSES } from "@shared/funnel-status";
 import {
   PROJECT_SORTS,
   PROJECT_STATUSES,
@@ -14,6 +17,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
+import { FunnelExportButton } from "@/components/funnel-export-button";
 import { PageHeader } from "@/components/page-header";
 import { ProjectDrawer } from "@/components/project-drawer";
 import { ProjectFormDialog } from "@/components/project-form";
@@ -56,6 +60,14 @@ const searchSchema = z.object({
   division: z.string().max(64).optional().catch(undefined),
   status: z.enum(PROJECT_STATUSES).optional().catch(undefined),
   stage: z.enum(STAGE_KEYS).optional().catch(undefined),
+  funnel_status: z.enum(FUNNEL_STATUSES).optional().catch(undefined),
+  deal_type: z.enum(DEAL_TYPES).optional().catch(undefined),
+  target_quarter: z
+    .string()
+    .regex(/^\d{4}-Q[1-4]$/)
+    .optional()
+    .catch(undefined),
+  shared: z.literal("1").optional().catch(undefined),
   q: z.string().max(200).optional().catch(undefined),
   sort: z.enum(PROJECT_SORTS).optional().catch(undefined),
   page: z.number().int().min(1).optional().catch(undefined),
@@ -68,6 +80,17 @@ export const Route = createFileRoute("/_authed/funnel")({
 });
 
 const ALL = "__all__";
+
+/** Kuartal tahun lalu sampai tahun depan, label gaya sheet PS (Q4-FY26). */
+const TARGET_QUARTER_OPTIONS = (() => {
+  const year = Number(todayJakarta().slice(0, 4));
+  return [year - 1, year, year + 1].flatMap((y) =>
+    [1, 2, 3, 4].map((q) => ({
+      value: `${y}-Q${q}`,
+      label: `Q${q}-FY${String(y % 100).padStart(2, "0")}`,
+    })),
+  );
+})();
 
 const SORT_LABELS: Record<ProjectSort, string> = {
   updated_desc: "Terakhir diubah",
@@ -100,7 +123,10 @@ function FilterSelect({
       value={value ?? ALL}
       onValueChange={(next) => onChange(next === ALL ? undefined : next)}
     >
-      <SelectTrigger className="w-full sm:w-40" aria-label={label}>
+      <SelectTrigger
+        className="w-full sm:w-auto sm:min-w-40"
+        aria-label={label}
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -182,6 +208,10 @@ function FunnelPage() {
     search.division ||
     search.status ||
     search.stage ||
+    search.funnel_status ||
+    search.deal_type ||
+    search.target_quarter ||
+    search.shared ||
     search.q;
 
   return (
@@ -191,27 +221,33 @@ function FunnelPage() {
         title="Funnel"
         description="Project yang ditangani tim TPS dan PS."
         actions={
-          creatableTenants(me, "can_create").length > 0 ? (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                className="border-border"
-                onClick={() => setImportOpen(true)}
-              >
-                <FileUp />
-                Import
-              </Button>
-              <Button
-                onClick={() => {
-                  setEditing(null);
-                  setFormOpen(true);
-                }}
-              >
-                <Plus />
-                Tambah project
-              </Button>
-            </div>
-          ) : null
+          <div className="flex flex-wrap gap-2">
+            <FunnelExportButton
+              filters={filters}
+              disabled={!data || data.total === 0}
+            />
+            {creatableTenants(me, "can_create").length > 0 ? (
+              <>
+                <Button
+                  variant="outline"
+                  className="border-border"
+                  onClick={() => setImportOpen(true)}
+                >
+                  <FileUp />
+                  Import
+                </Button>
+                <Button
+                  onClick={() => {
+                    setEditing(null);
+                    setFormOpen(true);
+                  }}
+                >
+                  <Plus />
+                  Tambah project
+                </Button>
+              </>
+            ) : null}
+          </div>
         }
       />
 
@@ -267,6 +303,44 @@ function FunnelPage() {
             value: status,
             label: STATUS_LABELS[status],
           }))}
+        />
+        <FilterSelect
+          label="funnel"
+          value={search.funnel_status}
+          onChange={(value) =>
+            setFilter({
+              funnel_status: value as FunnelFilters["funnel_status"],
+            })
+          }
+          options={FUNNEL_STATUSES.map((status) => ({
+            value: status,
+            label: FUNNEL_STATUS_LABELS[status],
+          }))}
+        />
+        <FilterSelect
+          label="jenis deal"
+          value={search.deal_type}
+          onChange={(value) =>
+            setFilter({ deal_type: value as FunnelFilters["deal_type"] })
+          }
+          options={DEAL_TYPES.map((type) => ({
+            value: type,
+            label: DEAL_TYPE_LABELS[type],
+          }))}
+        />
+        <FilterSelect
+          label="kuartal"
+          value={search.target_quarter}
+          onChange={(target_quarter) => setFilter({ target_quarter })}
+          options={TARGET_QUARTER_OPTIONS}
+        />
+        <FilterSelect
+          label="deal"
+          value={search.shared}
+          onChange={(value) =>
+            setFilter({ shared: value === "1" ? "1" : undefined })
+          }
+          options={[{ value: "1", label: "Deal bersama TPS–PS" }]}
         />
         <Select
           value={search.sort ?? "updated_desc"}

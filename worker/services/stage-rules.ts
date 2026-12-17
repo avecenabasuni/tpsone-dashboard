@@ -142,6 +142,9 @@ export function projectCacheStatement(
       funnelStatus: funnelStatusSql(projectId, nextStage),
       // Dropped menutup deal tanpa stage penutup.
       isClosed: sql`(EXISTS (SELECT 1 FROM project_stages ps WHERE ps.project_id = ${projectId} AND ps.stage IN (${closeStageKeysSql})) OR ${projects.funnelStatus} = 'dropped')`,
+      // Stage penutup mengalahkan Dropped (status jadi Won/Lost), jadi
+      // tanggal drop ikut dihapus.
+      droppedOn: sql`CASE WHEN EXISTS (SELECT 1 FROM project_stages ps WHERE ps.project_id = ${projectId} AND ps.stage IN (${closeStageKeysSql})) THEN NULL ELSE ${projects.droppedOn} END`,
       updatedAt: ctx.now,
     })
     .where(

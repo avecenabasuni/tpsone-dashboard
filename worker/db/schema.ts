@@ -20,6 +20,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import { AI_PROVIDER_KINDS } from "../../shared/ai-provider";
+import { DEAL_TYPES } from "../../shared/deal-fields";
 import { FUNNEL_STATUSES } from "../../shared/funnel-status";
 import { ROLES } from "../../shared/org";
 import {
@@ -366,6 +367,16 @@ export const projects = sqliteTable(
     tenantId: text("tenant_id")
       .notNull()
       .references(() => tenants.id),
+    // Kolom di bawah ditambah belakangan (migrasi 0025): urutan ini dipakai
+    // INSERT ... SELECT saat melepas deal bersama (projects.ts).
+    /** Tanggal (Asia/Jakarta) status menjadi Dropped; null bila tidak dropped. */
+    droppedOn: text("dropped_on"),
+    /** Kolom deal ala sheet PS (shared/deal-fields.ts). Semua opsional. */
+    dealType: text("deal_type", { enum: DEAL_TYPES }),
+    /** Bulan target close `YYYY-MM`. */
+    targetCloseMonth: text("target_close_month"),
+    distributor: text("distributor"),
+    dealReg: text("deal_reg"),
   },
   (table) => [
     index("projects_owner_idx").on(table.ownerId),

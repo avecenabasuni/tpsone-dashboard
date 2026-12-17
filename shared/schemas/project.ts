@@ -3,7 +3,14 @@
 //
 // Aturan yang bergantung pada DB (produk dipegang pemilik, pemilik staff
 // aktif, customer dan sales ada) dicek di `worker/services/projects.ts`.
+
 import { z } from "zod";
+import {
+  DEAL_REG_MAX,
+  DEAL_TYPES,
+  DISTRIBUTOR_MAX,
+  TARGET_CLOSE_PATTERN,
+} from "../deal-fields";
 import { FUNNEL_STATUSES } from "../funnel-status";
 import { STAGE_KEYS } from "../stages";
 import { isoDateSchema } from "./common";
@@ -134,6 +141,25 @@ const notesSchema = z
   .max(NOTES_MAX, { error: `Catatan maksimal ${NOTES_MAX} karakter.` })
   .transform((value) => (value === "" ? null : value));
 
+/** Teks opsional pendek. String kosong disimpan sebagai null. */
+function optionalTextSchema(label: string, max: number) {
+  return z
+    .string({ error: `${label} harus berupa teks.` })
+    .trim()
+    .max(max, { error: `${label} maksimal ${max} karakter.` })
+    .transform((value) => (value === "" ? null : value));
+}
+
+const dealTypeSchema = z.enum(DEAL_TYPES, {
+  error: "Jenis deal harus New atau Renewal.",
+});
+
+const targetCloseSchema = z
+  .string({ error: "Target close harus berupa bulan." })
+  .regex(TARGET_CLOSE_PATTERN, {
+    error: "Target close harus berformat YYYY-MM.",
+  });
+
 /** Field yang sama untuk create dan update, tanpa default. */
 const projectFields = {
   customer_id: idSchema("Customer wajib dipilih."),
@@ -154,6 +180,10 @@ const projectFields = {
   poc_end: isoDateSchema.nullable(),
   poc_result: pocResultSchema.nullable(),
   notes: notesSchema.nullable(),
+  deal_type: dealTypeSchema.nullable(),
+  target_close_month: targetCloseSchema.nullable(),
+  distributor: optionalTextSchema("Distributor", DISTRIBUTOR_MAX).nullable(),
+  deal_reg: optionalTextSchema("Deal reg", DEAL_REG_MAX).nullable(),
 };
 
 const funnelStatusSchema = z.enum(FUNNEL_STATUSES, {
@@ -203,6 +233,10 @@ export const projectCreateSchema = z
     poc_end: projectFields.poc_end.optional(),
     poc_result: projectFields.poc_result.optional(),
     notes: projectFields.notes.optional(),
+    deal_type: projectFields.deal_type.optional(),
+    target_close_month: projectFields.target_close_month.optional(),
+    distributor: projectFields.distributor.optional(),
+    deal_reg: projectFields.deal_reg.optional(),
     /** Stage yang dicentang. Kosong jika tidak dikirim. */
     stage_keys: stageKeysSchema.default([]),
     /** Status funnel awal. Tanpa nilai: diturunkan dari stage. */
@@ -233,6 +267,10 @@ export const projectUpdateSchema = z
     poc_end: projectFields.poc_end.optional(),
     poc_result: projectFields.poc_result.optional(),
     notes: projectFields.notes.optional(),
+    deal_type: projectFields.deal_type.optional(),
+    target_close_month: projectFields.target_close_month.optional(),
+    distributor: projectFields.distributor.optional(),
+    deal_reg: projectFields.deal_reg.optional(),
     /** Daftar stage pengganti. `[]` menghapus semua stage. */
     stage_keys: stageKeysSchema.optional(),
     /**
@@ -279,6 +317,14 @@ export const projectListQuerySchema = z.object({
   /** Filter berdasarkan `current_stage`. */
   stage: z.enum(STAGE_KEYS, { error: "Stage tidak dikenal." }).optional(),
   funnel_status: funnelStatusSchema.optional(),
+  deal_type: dealTypeSchema.optional(),
+  /** Kuartal target close, mis. `2026-Q4`. */
+  target_quarter: z
+    .string()
+    .regex(/^\d{4}-Q[1-4]$/, { error: "Kuartal harus berformat YYYY-Qn." })
+    .optional(),
+  /** `1` = hanya deal bersama (diikuti lebih dari satu divisi). */
+  shared: z.literal("1", { error: "shared hanya boleh 1." }).optional(),
   q: z
     .string()
     .trim()
