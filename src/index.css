@@ -41,6 +41,21 @@
   --hero-via: #17706a;
   --hero-to: #0f5f73;
   --hero-foreground: #ffffff;
+  /*
+   * "Deck": panel gelap di puncak dashboard (gaya hybrid). Tinta teal, bukan
+   * hitam netral, supaya menyatu dengan aksen teal. Teks muted >= 7:1.
+   */
+  --deck: #0b1716;
+  --deck-raised: #13221f;
+  --deck-line: rgb(255 255 255 / 0.09);
+  --deck-foreground: #eef4f2;
+  --deck-muted: #93a8a3;
+  --deck-glow: #17706a;
+  --deck-glow-2: #1d4f8f;
+  --deck-accent: #5fd3b6;
+  /* Seri grafik di deck, lolos validasi CVD di permukaan deck. */
+  --deck-series-1: #2db08a;
+  --deck-series-2: #3987e5;
   --chart-1: #2a78d6;
   --chart-2: #1baf7a;
   --chart-3: #6250d6;
@@ -93,6 +108,17 @@
   --hero-via: #145a55;
   --hero-to: #0d4b5c;
   --hero-foreground: #ffffff;
+  --deck: #0e1c1b;
+  --deck-raised: #162725;
+  --deck-line: rgb(255 255 255 / 0.1);
+  --deck-foreground: #eef4f2;
+  --deck-muted: #93a8a3;
+  --deck-glow: #17706a;
+  --deck-glow-2: #1d4f8f;
+  --deck-accent: #5fd3b6;
+  /* Seri grafik di deck, lolos validasi CVD di permukaan deck. */
+  --deck-series-1: #2db08a;
+  --deck-series-2: #3987e5;
   --chart-1: #3987e5;
   --chart-2: #199e70;
   --chart-3: #9085e9;
@@ -150,6 +176,12 @@
   --color-negative: var(--negative);
   --color-warning: var(--warning);
   --color-hero-foreground: var(--hero-foreground);
+  --color-deck: var(--deck);
+  --color-deck-raised: var(--deck-raised);
+  --color-deck-line: var(--deck-line);
+  --color-deck-foreground: var(--deck-foreground);
+  --color-deck-muted: var(--deck-muted);
+  --color-deck-accent: var(--deck-accent);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -383,6 +415,41 @@
   .login-wave {
     animation: login-wave-flow var(--wave-duration, 30s) linear infinite;
     will-change: transform;
+  }
+}
+
+/*
+ * Deck dashboard (components/dashboard/deck.tsx): dua cahaya lembut di sudut
+ * atas, tidak bergerak. Satu-satunya gerak di deck adalah angka dan penanda
+ * skor saat data masuk.
+ */
+.deck-surface {
+  background-color: var(--deck);
+  background-image:
+    radial-gradient(
+      60% 80% at 12% -10%,
+      color-mix(in oklch, var(--deck-glow) 55%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      50% 70% at 100% 0%,
+      color-mix(in oklch, var(--deck-glow-2) 40%, transparent),
+      transparent 70%
+    );
+  color: var(--deck-foreground);
+}
+/* Garis skor: biru ke teal ke mint, penanda menunjukkan posisi nilai. */
+.deck-scorebar {
+  background: linear-gradient(
+    90deg,
+    var(--chart-1) 0%,
+    var(--deck-glow) 55%,
+    var(--deck-accent) 100%
+  );
+}
+@media (prefers-reduced-motion: no-preference) {
+  .deck-marker {
+    transition: transform 900ms var(--ease-enterprise);
   }
 }
 

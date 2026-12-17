@@ -1,11 +1,9 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-// Landing per role (requirements 9.1): manager membuka Management View,
-// staff membuka Dashboard Saya.
+// Landing: semua role membuka Dashboard, yang memilih susunan sesuai role
+// (Staff, SPV, Manager, atau eksekutif untuk GM dan Admin).
 export const Route = createFileRoute("/_authed/")({
-  beforeLoad: ({ context }) => {
-    throw redirect({
-      to: context.me.actor.role === "manager" ? "/dashboard" : "/me",
-    });
+  beforeLoad: () => {
+    throw redirect({ to: "/dashboard" });
   },
 });
