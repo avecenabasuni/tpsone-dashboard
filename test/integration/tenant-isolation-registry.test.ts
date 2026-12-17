@@ -9,10 +9,12 @@ import * as aiDbTools from "../../worker/ai/tools/db";
 import * as aiGoogleTools from "../../worker/ai/tools/google";
 import * as aiWriteTools from "../../worker/ai/tools/write";
 import * as activities from "../../worker/services/activities";
+import * as aiProviders from "../../worker/services/ai-providers";
 import * as certifications from "../../worker/services/certifications";
 import * as customers from "../../worker/services/customers";
 import * as personnel from "../../worker/services/personnel";
 import * as products from "../../worker/services/products";
+import * as projectImport from "../../worker/services/project-import";
 import * as projects from "../../worker/services/projects";
 import * as recentChanges from "../../worker/services/recent-changes";
 import * as reportAggregate from "../../worker/services/report-aggregate";
@@ -88,6 +90,19 @@ const REGISTRY: Record<
       loadProjectStages: {
         except:
           "Hanya dipanggil sesudah project dimuat lewat scope (getProject, updateProject, stages.ts).",
+      },
+    },
+  },
+  "services/project-import.ts": {
+    module: projectImport,
+    entries: {
+      previewImport: {
+        except:
+          "Tenant tujuan lewat resolveWriteTenant (wajib anggota); semua lookup dan pencocokan difilter tenantId; tim asing ditolak 400 di project-import.test.ts.",
+      },
+      commitImport: {
+        except:
+          "Tenant tujuan lewat resolveWriteTenant dan penyimpanan lewat createProject/updateProject (sudah punya kasus isolasi); dicakup project-import.test.ts.",
       },
     },
   },
@@ -434,6 +449,39 @@ const REGISTRY: Record<
       deleteTenant: {
         case: "Anti bocor: tenants.ts",
         marker: '{ confirm_name: "Hapus Paksa" }',
+      },
+    },
+  },
+  "services/ai-providers.ts": {
+    module: aiProviders,
+    entries: {
+      listAiProviders: {
+        except:
+          "Data global admin (provider AI), bukan data per Tenant; akses dibatasi admin di service.",
+      },
+      createAiProvider: {
+        except:
+          "Data global admin (provider AI), bukan data per Tenant; akses dibatasi admin di service.",
+      },
+      updateAiProvider: {
+        except:
+          "Data global admin (provider AI), bukan data per Tenant; akses dibatasi admin di service.",
+      },
+      deleteAiProvider: {
+        except:
+          "Data global admin (provider AI), bukan data per Tenant; akses dibatasi admin di service.",
+      },
+      setActiveAiProvider: {
+        except:
+          "Data global admin (provider AI), bukan data per Tenant; akses dibatasi admin di service.",
+      },
+      testAiProvider: {
+        except:
+          "Data global admin (provider AI), bukan data per Tenant; akses dibatasi admin di service.",
+      },
+      loadActiveProvider: {
+        except:
+          "Setelan global provider AI aktif untuk chat semua pengguna; tidak membaca data per Tenant.",
       },
     },
   },

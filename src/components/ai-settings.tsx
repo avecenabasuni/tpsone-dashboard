@@ -6,6 +6,7 @@ import {
 } from "@shared/schemas/settings";
 import type { SettingsView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -35,6 +36,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { aiProvidersQueryOptions } from "@/lib/ai-providers";
 import { api } from "@/lib/api";
 import { errorMessage, toastApiError, unwrap } from "@/lib/api-error";
 import { queryKeys } from "@/lib/query-keys";
@@ -51,6 +53,27 @@ const integer = new Intl.NumberFormat("id-ID");
 
 function isFullSettings(value: unknown): value is SettingsView {
   return typeof value === "object" && value !== null && "ai_model" in value;
+}
+
+/**
+ * Bila admin mengaktifkan provider di menu API, model OpenRouter di bawah
+ * tidak dipakai Asisten AI. Batas harian tetap berlaku untuk semua provider.
+ */
+function ActiveProviderNote() {
+  const { data } = useQuery(aiProvidersQueryOptions);
+  const active = data?.providers.find((p) => p.id === data.active_id);
+  if (!active) return null;
+  return (
+    <p className="max-w-xl rounded-xl bg-raised p-4 text-sm">
+      Asisten AI sedang memakai provider <strong>{active.name}</strong> (model{" "}
+      {active.model}) dari menu{" "}
+      <Link to="/api-providers" className="underline underline-offset-4">
+        API
+      </Link>
+      . Model OpenRouter di bawah baru dipakai lagi bila provider bawaan
+      dipilih. Batas harian tetap berlaku.
+    </p>
+  );
 }
 
 export function AiSettings() {
@@ -119,6 +142,7 @@ export function AiSettings() {
 
   return (
     <div className="flex flex-col gap-8">
+      <ActiveProviderNote />
       <form
         className="flex max-w-xl flex-col gap-5"
         onSubmit={(event) => {
@@ -205,7 +229,7 @@ function ModelCombobox({
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          className="w-full justify-between font-normal"
+          className="w-full justify-between border-input font-normal hover:border-input"
         >
           <span className={cn("truncate", !value && "text-muted-foreground")}>
             {value ?? "Belum dipilih"}

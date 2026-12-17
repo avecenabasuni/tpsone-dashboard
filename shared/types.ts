@@ -1,5 +1,6 @@
 // Tipe bersama browser dan Worker. Agnostik runtime: hanya tipe.
 
+import type { AiProviderKind } from "./ai-provider";
 import type { ExpiryStatus } from "./expiry";
 import type { FunnelStatus } from "./funnel-status";
 import type { OrgReach, Role } from "./org";
@@ -155,6 +156,8 @@ export type Permissions = {
   mergeMasterData: boolean;
   /** Lihat daftar saran dan ubah statusnya. */
   manageSuggestions: boolean;
+  /** Menu API: provider AI (OpenAI-compatible, Anthropic). Khusus admin. */
+  manageAiProviders: boolean;
 };
 
 /** Satu Tenant di Tenant_Akses beserta peran dan flag izin actor di Tenant itu. */
@@ -373,6 +376,67 @@ export type SettingsView = PublicSettingsView & {
   /** Hanya rute OpenRouter dengan Zero Data Retention. */
   ai_zdr_only: boolean;
 };
+/** Provider AI di menu API. API key tidak pernah dikirim; hanya `api_key_hint`. */
+export type AiProviderView = {
+  id: string;
+  name: string;
+  kind: AiProviderKind;
+  base_url: string | null;
+  /** Empat karakter terakhir API key, mis. "…a1b2". */
+  api_key_hint: string;
+  model: string;
+  updated_at: number;
+};
+
+/** Respons `GET /api/ai-providers`. `active_id` null = OpenRouter bawaan. */
+export type AiProvidersResponse = {
+  active_id: string | null;
+  providers: AiProviderView[];
+  /** Provider bawaan server (OpenRouter) dan model yang dipilih di Settings. */
+  builtin: { configured: boolean; model: string | null };
+};
+
+/** Hasil tes koneksi provider: daftar model (maks. 100) bila berhasil. */
+export type AiProviderTestResult = {
+  ok: boolean;
+  message: string;
+  models: string[];
+};
+
+/** Hasil pratinjau satu baris import Funnel. */
+export type ImportRowResult = {
+  /** Nomor baris data di file (0 = baris pertama setelah judul kolom). */
+  index: number;
+  /** new = project baru, match = cocok dengan project yang ada, error = tidak bisa diimpor. */
+  status: "new" | "match" | "error";
+  errors: string[];
+  /** Catatan yang tidak menggagalkan baris (mis. customer baru dibuat). */
+  notes: string[];
+  match: { id: string; customer_name: string; owner_short_name: string } | null;
+  summary: {
+    customer: string;
+    owner: string;
+    products: string[];
+    deal: string;
+    stages: string[];
+    funnel_status: string | null;
+  } | null;
+};
+
+export type ImportPreviewResponse = {
+  rows: ImportRowResult[];
+  counts: { new: number; match: number; error: number };
+};
+
+export type ImportCommitResult = {
+  index: number;
+  status: "created" | "updated" | "skipped" | "error";
+  project_id: string | null;
+  message: string | null;
+};
+
+export type ImportCommitResponse = { results: ImportCommitResult[] };
+
 /** Hasil find-or-create: `created = false` jika entri lama dipakai. */
 export type FindOrCreateResult<T> = { item: T; created: boolean };
 

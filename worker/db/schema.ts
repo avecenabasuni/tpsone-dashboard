@@ -19,6 +19,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+import { AI_PROVIDER_KINDS } from "../../shared/ai-provider";
 import { FUNNEL_STATUSES } from "../../shared/funnel-status";
 import { ROLES } from "../../shared/org";
 import {
@@ -246,6 +247,26 @@ export const appSettings = sqliteTable("app_settings", {
   updatedAt: integer("updated_at").notNull(),
   updatedBy: text("updated_by").references(() => personnel.id),
 });
+
+/**
+ * Provider AI yang diatur admin di menu API: endpoint OpenAI-compatible atau
+ * Anthropic. API key disimpan terenkripsi (worker/crypto/secret-box.ts);
+ * `api_key_hint` hanya 4 karakter terakhir untuk UI. Provider aktif dipilih
+ * lewat app_settings `ai_provider_id` (kosong = OpenRouter bawaan).
+ */
+export const aiProviders = sqliteTable("ai_providers", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  kind: text("kind", { enum: AI_PROVIDER_KINDS }).notNull(),
+  baseUrl: text("base_url"),
+  apiKeySealed: text("api_key_sealed").notNull(),
+  apiKeyHint: text("api_key_hint").notNull(),
+  model: text("model").notNull(),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+  updatedBy: text("updated_by").references(() => personnel.id),
+});
+export type AiProvider = typeof aiProviders.$inferSelect;
 
 export type Product = typeof products.$inferSelect;
 export type SalesDivision = typeof salesDivisions.$inferSelect;

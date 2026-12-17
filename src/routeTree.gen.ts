@@ -13,6 +13,7 @@ import { Route as AuthedRouteImport } from './routes/_authed'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AuthedIndexRouteImport } from './routes/_authed/index'
 import { Route as AuthedActivitiesRouteImport } from './routes/_authed/activities'
+import { Route as AuthedApiProvidersRouteImport } from './routes/_authed/api-providers'
 import { Route as AuthedCertificationsRouteImport } from './routes/_authed/certifications'
 import { Route as AuthedChangelogRouteImport } from './routes/_authed/changelog'
 import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
@@ -42,6 +43,11 @@ const AuthedIndexRoute = AuthedIndexRouteImport.update({
 const AuthedActivitiesRoute = AuthedActivitiesRouteImport.update({
   id: '/activities',
   path: '/activities',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedApiProvidersRoute = AuthedApiProvidersRouteImport.update({
+  id: '/api-providers',
+  path: '/api-providers',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedCertificationsRoute = AuthedCertificationsRouteImport.update({
@@ -104,6 +110,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AuthedIndexRoute
   '/login': typeof LoginRoute
   '/activities': typeof AuthedActivitiesRoute
+  '/api-providers': typeof AuthedApiProvidersRoute
   '/certifications': typeof AuthedCertificationsRoute
   '/changelog': typeof AuthedChangelogRoute
   '/dashboard': typeof AuthedDashboardRoute
@@ -119,6 +126,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/activities': typeof AuthedActivitiesRoute
+  '/api-providers': typeof AuthedApiProvidersRoute
   '/certifications': typeof AuthedCertificationsRoute
   '/changelog': typeof AuthedChangelogRoute
   '/dashboard': typeof AuthedDashboardRoute
@@ -137,6 +145,7 @@ export interface FileRoutesById {
   '/_authed': typeof AuthedRouteWithChildren
   '/login': typeof LoginRoute
   '/_authed/activities': typeof AuthedActivitiesRoute
+  '/_authed/api-providers': typeof AuthedApiProvidersRoute
   '/_authed/certifications': typeof AuthedCertificationsRoute
   '/_authed/changelog': typeof AuthedChangelogRoute
   '/_authed/dashboard': typeof AuthedDashboardRoute
@@ -156,6 +165,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/activities'
+    | '/api-providers'
     | '/certifications'
     | '/changelog'
     | '/dashboard'
@@ -171,6 +181,7 @@ export interface FileRouteTypes {
   to:
     | '/login'
     | '/activities'
+    | '/api-providers'
     | '/certifications'
     | '/changelog'
     | '/dashboard'
@@ -188,6 +199,7 @@ export interface FileRouteTypes {
     | '/_authed'
     | '/login'
     | '/_authed/activities'
+    | '/_authed/api-providers'
     | '/_authed/certifications'
     | '/_authed/changelog'
     | '/_authed/dashboard'
@@ -235,6 +247,13 @@ declare module '@tanstack/react-router' {
       path: '/activities'
       fullPath: '/activities'
       preLoaderRoute: typeof AuthedActivitiesRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/api-providers': {
+      id: '/_authed/api-providers'
+      path: '/api-providers'
+      fullPath: '/api-providers'
+      preLoaderRoute: typeof AuthedApiProvidersRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/certifications': {
@@ -344,6 +363,7 @@ const AuthedSettingsRouteWithChildren = AuthedSettingsRoute._addFileChildren(
 
 interface AuthedRouteChildren {
   AuthedActivitiesRoute: typeof AuthedActivitiesRoute
+  AuthedApiProvidersRoute: typeof AuthedApiProvidersRoute
   AuthedCertificationsRoute: typeof AuthedCertificationsRoute
   AuthedChangelogRoute: typeof AuthedChangelogRoute
   AuthedDashboardRoute: typeof AuthedDashboardRoute
@@ -358,6 +378,7 @@ interface AuthedRouteChildren {
 
 const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedActivitiesRoute: AuthedActivitiesRoute,
+  AuthedApiProvidersRoute: AuthedApiProvidersRoute,
   AuthedCertificationsRoute: AuthedCertificationsRoute,
   AuthedChangelogRoute: AuthedChangelogRoute,
   AuthedDashboardRoute: AuthedDashboardRoute,
