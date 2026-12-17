@@ -11,6 +11,11 @@ import {
   projectUpdateSchema,
 } from "../../shared/schemas/project";
 import {
+  projectCommentCreateSchema,
+  projectCommentParamSchema,
+  projectCommentUpdateSchema,
+} from "../../shared/schemas/project-comment";
+import {
   importCommitSchema,
   importPreviewSchema,
 } from "../../shared/schemas/project-import";
@@ -18,6 +23,13 @@ import { projectBulkUpdateSchema } from "../../shared/schemas/saved-views";
 import type { AppEnv } from "../app-env";
 import { validate } from "../middleware/validate";
 import { createServiceCtx } from "../services/context";
+import {
+  createProjectComment,
+  deleteProjectComment,
+  listProjectComments,
+  updateProjectComment,
+} from "../services/project-comments";
+import { getProjectHistory } from "../services/project-history";
 import { commitImport, previewImport } from "../services/project-import";
 import {
   bulkUpdateProjects,
@@ -95,6 +107,56 @@ export const projectRoutes = new Hono<AppEnv>()
       return c.json(
         await leaveSharedProject(createServiceCtx(c), id, c.req.valid("json")),
         201,
+      );
+    },
+  )
+  .get("/:id/history", validate("param", idParamSchema), async (c) => {
+    const { id } = c.req.valid("param");
+    return c.json(await getProjectHistory(createServiceCtx(c), id));
+  })
+  .get("/:id/comments", validate("param", idParamSchema), async (c) => {
+    const { id } = c.req.valid("param");
+    return c.json(await listProjectComments(createServiceCtx(c), id));
+  })
+  .post(
+    "/:id/comments",
+    validate("param", idParamSchema),
+    validate("json", projectCommentCreateSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      return c.json(
+        await createProjectComment(
+          createServiceCtx(c),
+          id,
+          c.req.valid("json"),
+        ),
+        201,
+      );
+    },
+  )
+  .patch(
+    "/:id/comments/:commentId",
+    validate("param", projectCommentParamSchema),
+    validate("json", projectCommentUpdateSchema),
+    async (c) => {
+      const { id, commentId } = c.req.valid("param");
+      return c.json(
+        await updateProjectComment(
+          createServiceCtx(c),
+          id,
+          commentId,
+          c.req.valid("json"),
+        ),
+      );
+    },
+  )
+  .delete(
+    "/:id/comments/:commentId",
+    validate("param", projectCommentParamSchema),
+    async (c) => {
+      const { id, commentId } = c.req.valid("param");
+      return c.json(
+        await deleteProjectComment(createServiceCtx(c), id, commentId),
       );
     },
   )

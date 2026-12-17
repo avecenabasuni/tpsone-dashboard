@@ -16,6 +16,8 @@ import * as googleImport from "../../worker/services/google-import";
 import * as insights from "../../worker/services/insights";
 import * as personnel from "../../worker/services/personnel";
 import * as products from "../../worker/services/products";
+import * as projectComments from "../../worker/services/project-comments";
+import * as projectHistory from "../../worker/services/project-history";
 import * as projectImport from "../../worker/services/project-import";
 import * as projects from "../../worker/services/projects";
 import * as recentChanges from "../../worker/services/recent-changes";
@@ -98,6 +100,40 @@ const REGISTRY: Record<
       loadProjectStages: {
         except:
           "Hanya dipanggil sesudah project dimuat lewat scope (getProject, updateProject, stages.ts).",
+      },
+    },
+  },
+  "services/project-comments.ts": {
+    module: projectComments,
+    entries: {
+      loadVisibleProject: {
+        case: "Anti bocor: project-comments.ts dan project-history.ts",
+        marker: "komentar dan riwayat project B dibalas 404",
+      },
+      listProjectComments: {
+        case: "Anti bocor: project-comments.ts dan project-history.ts",
+        marker: "komentar dan riwayat project B dibalas 404",
+      },
+      createProjectComment: {
+        case: "Anti bocor: project-comments.ts dan project-history.ts",
+        marker: "komentar dan riwayat project B dibalas 404",
+      },
+      updateProjectComment: {
+        case: "Anti bocor: project-comments.ts dan project-history.ts",
+        marker: "komentar dan riwayat project B dibalas 404",
+      },
+      deleteProjectComment: {
+        case: "Anti bocor: project-comments.ts dan project-history.ts",
+        marker: "komentar dan riwayat project B dibalas 404",
+      },
+    },
+  },
+  "services/project-history.ts": {
+    module: projectHistory,
+    entries: {
+      getProjectHistory: {
+        case: "Anti bocor: project-comments.ts dan project-history.ts",
+        marker: "komentar dan riwayat project B dibalas 404",
       },
     },
   },
