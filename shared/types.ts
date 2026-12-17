@@ -707,6 +707,67 @@ export type ImplementedSuggestionView = {
   implemented_version: string;
 };
 
+/** Target satu produk/principal untuk satu tahun dan mata uang. */
+export type ProductTargetView = {
+  id: string;
+  product_name: string;
+  year: number;
+  currency: DealCurrency;
+  q1: number;
+  q2: number;
+  q3: number;
+  q4: number;
+  /** Jumlah keempat kuartal. */
+  total: number;
+  updated_at: number;
+};
+
+/** Nilai per mata uang. IDR dan USD tidak pernah dijumlahkan. */
+export type MoneyPair = { idr: number; usd: number };
+
+/** Satu kuartal di insight dashboard. */
+export type InsightQuarter = {
+  quarter: number;
+  /** Close Won yang tanggal penutupnya di kuartal ini. */
+  won: MoneyPair;
+  /** Deal open dengan target close di kuartal ini, per status funnel. */
+  commit: MoneyPair;
+  in_funnel: MoneyPair;
+  above_funnel: MoneyPair;
+  target: MoneyPair;
+};
+
+/** Respons `GET /api/reports/insights`. */
+export type InsightsResponse = {
+  year: number;
+  quarter: number;
+  quarters: InsightQuarter[];
+  /** Pipeline open per status funnel (seluruh tahun, semua deal open). */
+  funnel: {
+    status: "above_funnel" | "in_funnel" | "commit";
+    count: number;
+    value: MoneyPair;
+  }[];
+  /** Per produk di kuartal terpilih. Deal multi-produk dibagi rata. */
+  products: {
+    name: string;
+    target: MoneyPair;
+    won: MoneyPair;
+    forecast: MoneyPair;
+  }[];
+  /** Komposisi deal open. */
+  deal_mix: { type: "new" | "renewal" | "unset"; count: number }[];
+  distributors: { name: string; count: number; value: MoneyPair }[];
+  /** Close Won kuartal terpilih per pemilik deal. */
+  leaderboard: {
+    personnel: { id: string; full_name: string; short_name: string };
+    won_count: number;
+    won: MoneyPair;
+    lost_count: number;
+    win_rate: number | null;
+  }[];
+};
+
 /** Satu kandidat import dari Google, menunggu konfirmasi user. */
 export type ImportCandidateView = {
   id: string;
