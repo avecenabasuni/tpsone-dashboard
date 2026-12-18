@@ -1,5 +1,9 @@
 # RADAR — Report & Daily Activity Record
 
+> **Pengembangan lokal di branch ini** menggunakan Rust, Axum, dan PostgreSQL.
+> Ikuti [panduan migrasi dan pengujian lokal](MIGRATION.md). Bagian Cloudflare,
+> D1, dan deployment di bawah tetap tersedia sebagai referensi implementasi lama.
+
 RADAR (sebelumnya TPS One Dashboard) adalah dashboard internal divisi TPS (Technical Product Specialist) dan PS (Product Specialist) Berca. RADAR menggantikan Google Sheets "TPS - Pipeline & Activity Tracking" dan sheet pipeline PS untuk tracking funnel, aktivitas, training/sertifikasi, target, dan laporan per role. Asisten AI di dalamnya menjawab pertanyaan dengan bukti dari database, Gmail, dan Google Calendar, bisa menampilkan grafik, dan hanya menulis setelah pengguna menyetujui usulan.
 
 Produksi: https://tpsone-dashboard.rroihans.id (nama Worker, database D1, dan domain tetap memakai `tpsone`). Login hanya untuk akun `@berca.co.id` yang terdaftar dan aktif di tabel `personnel`.

@@ -1,0 +1,349 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "search_email",
+      "description": "Cari email (metadata saja, maks 8). Tanpa person_email: mailbox pengguna. Manager boleh mengisi person_email staff aktif di tim (bukan manager lain atau admin) untuk mencari di mailbox orang itu. Staff hanya boleh mengosongkannya atau memakai email sendiri.",
+      "parameters": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "person_email": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "newer_than_days": {
+            "default": 90,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "max": {
+            "default": 8,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8
+          }
+        },
+        "required": ["query"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "read_email",
+      "description": "Baca isi satu email berdasarkan gmail_id hasil search_email (maks 3.000 karakter, maks 3 email per giliran). Jika gmail_id berasal dari search_email dengan person_email, isi person_email yang sama.",
+      "parameters": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "gmail_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "person_email": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": ["gmail_id"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "list_events",
+      "description": "Lihat event kalender (maks 20) dalam rentang tanggal YYYY-MM-DD, maksimal 62 hari. Tanpa person_email: kalender pengguna. Manager boleh mengisi person_email staff aktif di tim (bukan manager lain atau admin) untuk membaca kalender orang itu. Staff hanya kalender sendiri.",
+      "parameters": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "person_email": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": ["from", "to"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "show_chart",
+      "description": "Menampilkan grafik atau tabel di chat dari angka yang SUDAH didapat dari tool lain di giliran ini (funnel_summary, cert_summary, search_projects, recent_changes, dll.). Jangan mengarang atau memperkirakan angka.",
+      "parameters": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["bar", "line", "area", "pie", "table"],
+            "description": "bar untuk membandingkan kategori, line/area untuk tren waktu, pie untuk porsi satu total (maks 5 irisan), table untuk angka rinci."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Judul singkat grafik."
+          },
+          "description": {
+            "description": "Keterangan sumber atau periode data, mis. 'Laporan Desember 2026'.",
+            "type": "string",
+            "maxLength": 300
+          },
+          "unit": {
+            "default": "number",
+            "type": "string",
+            "enum": ["number", "idr", "usd", "percent"]
+          },
+          "categories": {
+            "minItems": 1,
+            "maxItems": 40,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            "description": "Label sumbu X (bulan, nama orang, stage, dll.), urut sesuai tampilan."
+          },
+          "series": {
+            "minItems": 1,
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "values": {
+                  "maxItems": 40,
+                  "type": "array",
+                  "items": {
+                    "type": ["number", "null"]
+                  },
+                  "description": "Satu nilai per kategori, urutan sama dengan categories. null = tidak ada data."
+                }
+              },
+              "required": ["name", "values"]
+            }
+          },
+          "stacked": {
+            "description": "Bar/area bertumpuk.",
+            "type": "boolean"
+          }
+        },
+        "required": ["type", "title", "categories", "series"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "search_projects",
+      "description": "Cari project di funnel. Filter opsional: kata kunci customer, email TPS, nama produk, stage saat ini, dan status (open, closed, all, atau needs_update = 'Perlu diupdate': project open yang Days Since Update-nya melewati ambang settings, sama dengan filter di halaman Funnel).",
+      "parameters": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "tps_email": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "product": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "presentation",
+              "demo_solution",
+              "sizing",
+              "assessment",
+              "poc",
+              "tech_proposal",
+              "close_won",
+              "close_lost"
+            ]
+          },
+          "status": {
+            "default": "open",
+            "type": "string",
+            "enum": ["open", "closed", "all", "needs_update"]
+          },
+          "limit": {
+            "default": 10,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          }
+        }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_project",
+      "description": "Detail satu project: ringkasan dan riwayat stage. Aktivitas TPS tidak terhubung ke project.",
+      "parameters": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": ["project_id"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "funnel_summary",
+      "description": "Ringkasan funnel (KPI, selisih bulan, funnel per stage, breakdown per TPS) untuk satu bulan atau semua periode. Angkanya sama dengan dashboard.",
+      "parameters": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "month": {
+            "default": "all",
+            "type": "string",
+            "pattern": "^(all|\\d{4}-(0[1-9]|1[0-2]))$"
+          },
+          "tps_email": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "cert_summary",
+      "description": "Rekap training dan sertifikasi per TPS, ditambah sertifikasi yang segera expired (maks 20).",
+      "parameters": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "month": {
+            "default": "all",
+            "type": "string",
+            "pattern": "^(all|\\d{4}-(0[1-9]|1[0-2]))$"
+          },
+          "tps_email": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "expiring_within_days": {
+            "default": 90,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          }
+        }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "recent_changes",
+      "description": "Siapa yang menginput atau mengubah data (project, stage, aktivitas, training/sertifikasi) pada rentang tanggal tertentu, berdasarkan waktu input di audit log. Mengembalikan jumlah perubahan per orang dan daftar anggota tim yang tidak punya perubahan. Pakai ini untuk pertanyaan 'siapa yang sudah/belum input/update hari ini' dalam satu panggilan.",
+      "parameters": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "tps_email": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "add_stage",
+      "description": "Mengusulkan stage baru untuk satu project. Tool ini baru berjalan setelah pengguna menekan Setujui di kartu usulan. Panggil get_project lebih dulu.",
+      "parameters": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "presentation",
+              "demo_solution",
+              "sizing",
+              "assessment",
+              "poc",
+              "tech_proposal",
+              "close_won",
+              "close_lost"
+            ]
+          },
+          "date": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": ["project_id", "stage", "date"]
+      }
+    }
+  }
+]

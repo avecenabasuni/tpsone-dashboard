@@ -11,8 +11,15 @@ export default defineConfig({
     tanstackRouter({ target: "react", autoCodeSplitting: true }),
     react(),
     tailwindcss(),
-    cloudflare(),
+    process.env.RADAR_REFERENCE === "1" && cloudflare(),
   ],
+  server:
+    process.env.RADAR_REFERENCE === "1"
+      ? {}
+      : {
+          strictPort: true,
+          proxy: { "/api": "http://127.0.0.1:3100" },
+        },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
