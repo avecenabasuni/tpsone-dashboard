@@ -1,6 +1,22 @@
 use super::*;
 use axum::extract::Multipart;
 
+// Limit concurrent buffered bodies. Download permits travel with the response bytes.
+static TRANSFERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(8);
+struct FileBody {
+    data: Vec<u8>,
+    _permit: tokio::sync::SemaphorePermit<'static>,
+}
+impl AsRef<[u8]> for FileBody {
+    fn as_ref(&self) -> &[u8] {
+        &self.data
+    }
+}
+fn reserve() -> Result<tokio::sync::SemaphorePermit<'static>, Error> {
+    TRANSFERS
+        .try_acquire()
+        .map_err(|_| Error(503, "busy", "Silakan coba unggah atau unduh lagi.", None))
+}
 const LIMIT: usize = 10 * 1024 * 1024;
 fn name_and_mime(raw: &str, data: &[u8]) -> Result<(String, &'static str), Error> {
     let name:String=raw.rsplit(['/', '\\']).next().unwrap_or_default().chars()
@@ -59,7 +75,7 @@ pub(super) async fn upload(
     State(db): State<PgPool>,
     Extension(a): Extension<Actor>,
     Path(key): Path<String>,
-    mut form: Multipart,
+    form: Result<Multipart, axum::extract::multipart::MultipartRejection>,
 ) -> Result<(StatusCode, Json<Value>), Error> {
     // Reject inaccessible deals before buffering the upload. Recheck under the write lock below.
     {
@@ -67,6 +83,8 @@ pub(super) async fn upload(
         one(&mut conn, &a, &key).await?;
     }
     let bad = || Error::field("file", "Unggah satu file, maksimal 10 MB.");
+    let _transfer = reserve()?;
+    let mut form = form.map_err(|_| bad())?;
     let f = form
         .next_field()
         .await
@@ -121,10 +139,27 @@ pub(super) async fn download(
 ) -> Result<Response, Error> {
     let mut conn = db.acquire().await?;
     one(&mut conn, &a, &key).await?;
+    let permit = reserve()?;
     let (name,mime,bytes):(String,String,Vec<u8>)=sqlx::query_as("select f.file_name,f.content_type,b.content from project_attachments f join project_attachment_bytes b on b.attachment_id=f.id where f.id=$1 and f.project_id=$2 and f.deleted_at is null").bind(file).bind(key).fetch_one(&mut *conn).await?;
+    let ascii: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii() && !c.is_control() && !matches!(c, '"' | '\\') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
     let escaped = name
         .bytes()
-        .map(|b| format!("%{b:02X}"))
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
         .collect::<String>();
     Ok((
         [
@@ -132,7 +167,7 @@ pub(super) async fn download(
             ("content-length", bytes.len().to_string()),
             (
                 "content-disposition",
-                format!("attachment; filename*=UTF-8''{escaped}"),
+                format!("attachment; filename=\"{ascii}\"; filename*=UTF-8''{escaped}"),
             ),
             ("x-content-type-options", "nosniff".into()),
             (
@@ -141,7 +176,10 @@ pub(super) async fn download(
             ),
             ("cache-control", "private, no-store".into()),
         ],
-        bytes,
+        axum::body::Bytes::from_owner(FileBody {
+            data: bytes,
+            _permit: permit,
+        }),
     )
         .into_response())
 }

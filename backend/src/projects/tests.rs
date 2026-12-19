@@ -174,6 +174,7 @@ async fn shared_access_and_leave(db: PgPool) {
     )
     .await
     .unwrap()
+    .1
     .0;
     assert_ne!(copy["id"], k);
     assert_eq!(copy["product_ids"], json!(["pb"]));
@@ -214,7 +215,7 @@ async fn import_preview_and_commit(db: PgPool) {
     .unwrap()
     .0;
     assert_eq!(preview["counts"], json!({"error":1,"new":1,"match":0}));
-    assert_eq!(preview["rows"][0]["summary"]["deal"], "Rp1.234.500");
+    assert_eq!(preview["rows"][0]["summary"]["deal"], "Rp\u{a0}1.234.500");
     assert_eq!(
         sqlx::query_scalar::<_, i64>("select count(*) from customers")
             .fetch_one(&db)
@@ -281,8 +282,29 @@ async fn upload_roundtrip_and_scope(db: PgPool) {
     assert_eq!(res.status(), StatusCode::OK);
     assert_eq!(res.headers()["x-content-type-options"], "nosniff");
     assert_eq!(
+        res.headers()["content-disposition"],
+        "attachment; filename=\"demo.pdf\"; filename*=UTF-8''demo.pdf"
+    );
+    assert_eq!(
         to_bytes(res.into_body(), 1000).await.unwrap().as_ref(),
         b"%PDF-local"
+    );
+    // Rehearse a metadata-only import followed by restoration from a verified object.
+    let file = f["id"].as_str().unwrap();
+    let original: Vec<u8> = sqlx::query_scalar(
+        "delete from project_attachment_bytes where attachment_id=$1 returning content",
+    )
+    .bind(file)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(app.clone().oneshot(get_file()).await.unwrap().status(), 404);
+    sqlx::query("insert into project_attachment_bytes(attachment_id,content) select id,$2 from project_attachments where id=$1 and uploader_personnel_id='o' and size=octet_length($2::bytea)").bind(file).bind(&original).execute(&db).await.unwrap();
+    let restored = app.clone().oneshot(get_file()).await.unwrap();
+    assert_eq!(restored.status(), 200);
+    assert_eq!(
+        to_bytes(restored.into_body(), 1000).await.unwrap().as_ref(),
+        original.as_slice()
     );
     let res = app
         .clone()

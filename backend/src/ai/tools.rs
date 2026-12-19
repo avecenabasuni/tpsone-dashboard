@@ -157,13 +157,13 @@ async fn recent(db: &PgPool, a: &Actor, v: &Value, tps: Option<&String>) -> Resu
     let mut result:Value=sqlx::query_scalar(r#"
  with team as (
  select p.id,p.short_name,lower(p.email) email,p.full_name from personnel p
- where p.active and p.id=any($1) and ($3 or p.role<>'admin')
+ where p.active and p.id IN (SELECT radar_people($1)) and ($3 or p.role<>'admin')
  and exists(select 1 from tenant_members m where m.personnel_id=p.id and m.tenant_id=any($2) and m.active)
  ), changes as (
  select actor_personnel_id id,entity,max(at) last_at,count(*) total,count(*) filter(where source='ai') via_ai,
  jsonb_build_object('create',count(*) filter(where action='create'),'delete',count(*) filter(where action='delete'),'update',count(*) filter(where action in ('update','merge'))) counts
  from audit_log l
- where l.actor_personnel_id=any($1) and ($4::text is null or l.actor_personnel_id=$4)
+ where l.actor_personnel_id IN (SELECT radar_people($1)) and ($4::text is null or l.actor_personnel_id=$4)
  and at>=extract(epoch from ($5::text::date::timestamp at time zone 'Asia/Jakarta'))*1000
  and at<extract(epoch from (($6::text::date+1)::timestamp at time zone 'Asia/Jakarta'))*1000
  and ((entity in ('project','project_stage','activity') and l.tenant_id=any($2))
@@ -176,7 +176,7 @@ async fn recent(db: &PgPool, a: &Actor, v: &Value, tps: Option<&String>) -> Resu
  )
  select jsonb_build_object('people',coalesce((select jsonb_agg(to_jsonb(p)-'id' order by last_change_at desc) from people p),'[]'),
  'no_changes',coalesce((select jsonb_agg(short_name order by full_name) from team where id not in (select id from people)),'[]'))
- "#).bind(&a.reach).bind(&a.selected).bind(a.admin).bind(tps).bind(from.to_string()).bind(to.to_string()).fetch_one(db).await?;
+ "#).bind(a.scope(None)).bind(&a.selected).bind(a.admin).bind(tps).bind(from.to_string()).bind(to.to_string()).fetch_one(db).await?;
     if tps.is_some() {
         result.as_object_mut().unwrap().remove("no_changes");
     }
@@ -219,7 +219,7 @@ async fn run(db: &PgPool, a: &Actor, name: &str, v: &Value) -> Result<Value, Err
     }
     let mut q = Params::new();
     if let Some(email) = text(v, "tps_email", 200)?.filter(|s| !s.is_empty()) {
-        let person:String=sqlx::query_scalar("select p.id from personnel p join tenant_members m on m.personnel_id=p.id where lower(p.email)=lower($1) and p.id=any($2) and m.tenant_id=any($3) and p.active and m.active and ($4 or p.role<>'admin') limit 1").bind(email).bind(&a.reach).bind(&a.selected).bind(a.admin).fetch_optional(db).await?.ok_or(Error::missing().fix("TPS tidak ditemukan di tim aktif."))?;
+        let person:String=sqlx::query_scalar("select p.id from personnel p join tenant_members m on m.personnel_id=p.id where lower(p.email)=lower($1) and p.id IN (SELECT radar_people($2)) and m.tenant_id=any($3) and p.active and m.active and ($4 or p.role<>'admin') limit 1").bind(email).bind(a.scope(None)).bind(&a.selected).bind(a.admin).fetch_optional(db).await?.ok_or(Error::missing().fix("TPS tidak ditemukan di tim aktif."))?;
         q.insert("tps".into(), person);
     }
     match name {
@@ -269,9 +269,9 @@ async fn run(db: &PgPool, a: &Actor, name: &str, v: &Value) -> Result<Value, Err
                 "select jsonb_build_object('id',item->'id','tps',item#>'{{personnel,short_name}}','name',item->'name','issuer',item->'issuer','expiry',item->'expiry','status',item->'status') from ({}) cert where item->>'expiry' between (now() at time zone 'Asia/Jakarta')::date::text and ((now() at time zone 'Asia/Jakarta')::date+$13::integer)::text order by item->>'expiry' limit 20",
                 certifications::VIEW
             );
-            let expiring: Vec<Value> = sqlx::query_scalar(&sql)
+            let expiring: Vec<Value> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
                 .bind(&a.selected)
-                .bind(&a.reach)
+                .bind(a.scope(None))
                 .bind(false)
                 .bind(&a.id)
                 .bind(a.admin)

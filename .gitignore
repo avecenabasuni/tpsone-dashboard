@@ -9,8 +9,8 @@ dist
 
 # local secrets (never commit) — keep only the example
 .dev.vars*
-!.dev.vars.example
 .env*
+!.env.example
 
 # logs and misc
 *.log

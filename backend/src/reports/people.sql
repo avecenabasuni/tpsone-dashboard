@@ -10,7 +10,7 @@ WITH members AS (
     FROM tenant_members m
     JOIN tenants t ON t.id = m.tenant_id
     JOIN personnel p ON p.id = m.personnel_id
-    WHERE m.tenant_id = ANY($1) AND m.personnel_id = ANY($2)
+    WHERE m.tenant_id = ANY($1) AND m.personnel_id IN (SELECT radar_people($2))
 ), memberships AS (
     SELECT personnel_id,
            array_agg(tenant_id) FILTER (WHERE active) AS active_teams,
@@ -45,7 +45,7 @@ WITH members AS (
     SELECT personnel_id, tenant_id, (date::date - $5::text::date) / 7 AS week,
            count(*) FILTER (WHERE date >= $5) AS n
     FROM activities
-    WHERE tenant_id = ANY($1) AND personnel_id = ANY($2)
+    WHERE tenant_id = ANY($1) AND personnel_id IN (SELECT radar_people($2))
       AND ($3 IS NULL OR left(date,7) = $3)
     GROUP BY personnel_id, tenant_id, week
 ), productivity AS (
@@ -64,5 +64,5 @@ LEFT JOIN memberships m ON m.personnel_id = p.id
 LEFT JOIN recap r ON r.personnel_id = p.id
 LEFT JOIN productivity a ON a.personnel_id = p.id
 LEFT JOIN expiring e ON e.personnel_id = p.id
-WHERE p.id = ANY($2)
+WHERE p.id IN (SELECT radar_people($2))
 ORDER BY lower(p.short_name), p.id;

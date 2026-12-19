@@ -39,6 +39,10 @@ async fn oauth_round_trip(r: &Router, session: Option<&str>) -> Response {
     assert_eq!(url.host_str(), Some("accounts.google.com"));
     let params: Params = url.query_pairs().into_owned().collect();
     assert_eq!(params["hd"], "berca.co.id");
+    assert_eq!(params["code_challenge_method"], "S256");
+    assert_eq!(params["code_challenge"].len(), 43);
+    assert!(!params.contains_key("code_verifier"));
+    let code = format!("{code}.{}", params["code_challenge"]);
     if session.is_some() {
         assert_eq!(params["access_type"], "offline");
         assert_eq!(params["include_granted_scopes"], "true");
@@ -78,7 +82,20 @@ async fn oauth_round_trip(r: &Router, session: Option<&str>) -> Response {
 }
 
 async fn google_token(axum::Form(form): axum::Form<Params>) -> Json<Value> {
-    if form.get("code").is_some_and(|code| code == "signin") {
+    if let Some(code) = form.get("code") {
+        use base64::Engine;
+        use sha2::Digest;
+        let (_, challenge) = code.split_once('.').unwrap();
+        assert_eq!(
+            challenge,
+            base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .encode(sha2::Sha256::digest(form["code_verifier"].as_bytes()))
+        );
+    }
+    if form
+        .get("code")
+        .is_some_and(|code| code.starts_with("signin."))
+    {
         return Json(
             json!({"access_token":"signin-only","expires_in":3600,"scope":"openid email profile"}),
         );
@@ -86,7 +103,7 @@ async fn google_token(axum::Form(form): axum::Form<Params>) -> Json<Value> {
     if form["grant_type"] == "refresh_token" {
         assert_eq!(form["refresh_token"], "fixture-grant");
     } else {
-        assert_eq!(form["code"], "consent");
+        assert!(form["code"].starts_with("consent."));
     }
     Json(
         json!({"access_token":"fixture-credential","refresh_token":"fixture-grant","expires_in":3600,
@@ -135,6 +152,31 @@ async fn google_redirect_session_and_workspace(db: PgPool) {
         assert_eq!(result["events"][0]["summary"],"Local event");
     }).await
 }
+#[sqlx::test]
+async fn google_state_without_a_valid_verifier_never_creates_a_session(db: PgPool) {
+    let r = fixture(&db).await;
+    let stub = Router::new().route(
+        "/token",
+        post(|axum::Form(f): axum::Form<Params>| async move {
+            assert_ne!(f["code_verifier"], "expected-verifier");
+            (
+                StatusCode::BAD_REQUEST,
+                Json(json!({"error":"invalid_grant"})),
+            )
+        }),
+    );
+    auth::GOOGLE_FIXTURE.scope(serve(stub).await,async{
+      for (data,status) in [(json!({}),403),(json!({"verifier":"X".repeat(64)}),409)]{
+        sqlx::query("insert into verification(id,identifier,value,expires_at) values('attempt','nonce',$1,$2)").bind(data.to_string()).bind(now()+30000).execute(&db).await.unwrap();
+        let cb=Request::builder().uri("/api/auth/callback/google?code=fixture&state=attempt").header("cookie","radar_oauth=nonce").body(Body::empty()).unwrap();
+        let res=r.clone().oneshot(cb).await.unwrap();
+        assert_eq!(res.status(),status);
+        assert!(!res.headers().contains_key("set-cookie"));
+      }
+      assert_eq!(sqlx::query_scalar::<_,i64>("select count(*) from session").fetch_one(&db).await.unwrap(),2);
+    }).await;
+}
+
 async fn stream(r: &Router, v: Value) -> String {
     let req = Request::builder()
         .uri("/api/chat")

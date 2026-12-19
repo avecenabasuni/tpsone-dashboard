@@ -110,6 +110,7 @@ pub(super) async fn create(
     Path(k): Path<String>,
     Json(v): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), Error> {
+    nonempty(&v)?;
     Ok((StatusCode::CREATED, mutate(db, a, k, None, Some(v)).await?))
 }
 pub(super) async fn change(
@@ -118,6 +119,7 @@ pub(super) async fn change(
     Path((k, c)): Path<(String, String)>,
     Json(v): Json<Value>,
 ) -> Reply {
+    nonempty(&v)?;
     mutate(db, a, k, Some(c), Some(v)).await
 }
 pub(super) async fn remove(

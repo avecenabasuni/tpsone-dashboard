@@ -19,6 +19,10 @@ impl Provider {
         item
     }
     pub fn base(&self) -> &str {
+        #[cfg(test)]
+        if let Some(url) = crate::http_tests::UPSTREAM_MOCK.get() {
+            return url;
+        }
         self.base_url
             .as_deref()
             .unwrap_or("https://api.anthropic.com/v1")
@@ -86,10 +90,20 @@ async fn resolve(db: &PgPool) -> Result<(Chain, Vec<Provider>), Error> {
     });
     Ok((c, rows))
 }
+fn unreadable_warning(id: &str) -> String {
+    format!("AI provider {id} has an unreadable API key")
+}
+
 pub(super) async fn candidates(db: &PgPool, settings: &Value) -> Result<Vec<Provider>, Error> {
     let (c, mut rows) = resolve(db).await?;
     rows.truncate(c.order.len());
-    rows.retain(|p| auth::open(&p.api_key_sealed, true).is_ok());
+    rows.retain(|p| {
+        let readable = auth::open(&p.api_key_sealed, true).is_ok();
+        if !readable {
+            eprintln!("{}", unreadable_warning(&p.id));
+        }
+        readable
+    });
     if let Some(model) = settings["ai_model"]
         .as_str()
         .filter(|_| c.order.is_empty() || c.builtin_fallback)
@@ -171,6 +185,7 @@ pub(super) async fn create(
     Extension(a): Extension<Actor>,
     Json(v): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), Error> {
+    nonempty(&v)?;
     Ok((StatusCode::CREATED, write(db, a, None, v).await?))
 }
 pub(super) async fn edit(
@@ -179,6 +194,7 @@ pub(super) async fn edit(
     Path(k): Path<String>,
     Json(v): Json<Value>,
 ) -> Reply {
+    nonempty(&v)?;
     write(db, a, Some(k), v).await
 }
 async fn write(db: PgPool, a: Actor, k: Option<String>, v: Value) -> Reply {
@@ -334,4 +350,39 @@ pub(super) async fn test(
         )
     };
     Ok(Json(json!({"ok":true,"models":models,"message":message})))
+}
+
+#[cfg(test)]
+mod candidate_tests {
+    use super::*;
+
+    #[sqlx::test]
+    async fn rotated_secret_skips_unreadable_provider_and_respects_fallback(db: PgPool) {
+        let sealed = auth::seal("valid-fixture-key", true).unwrap();
+        sqlx::query("insert into ai_providers(id,name,kind,model,base_url,api_key_hint,api_key_sealed,created_at,updated_at) values ('bad','Bad','openai_compatible','m','https://example.invalid','', $1,0,0),('good','Good','openai_compatible','m','https://example.invalid','', $2,0,0)")
+            .bind("rotated-secret-ciphertext").bind(sealed).execute(&db).await.unwrap();
+        let write_chain = |fallback: bool| {
+            sqlx::query("insert into app_settings(key,value_json,updated_at) values('ai_provider_chain',$1,0) on conflict(key) do update set value_json=excluded.value_json")
+            .bind(json!({"order":["bad","good"],"builtin_fallback":fallback}).to_string()).execute(&db)
+        };
+        write_chain(false).await.unwrap();
+        let rows = candidates(&db, &json!({"ai_model":"builtin-model"}))
+            .await
+            .unwrap();
+        assert_eq!(
+            rows.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
+            vec!["good"]
+        );
+        write_chain(true).await.unwrap();
+        let rows = candidates(&db, &json!({"ai_model":"builtin-model"}))
+            .await
+            .unwrap();
+        assert_eq!(
+            rows.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
+            vec!["good", "builtin"]
+        );
+        let warning = unreadable_warning("bad");
+        assert!(warning.contains("bad"));
+        assert!(!warning.contains("rotated-secret-ciphertext"));
+    }
 }

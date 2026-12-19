@@ -12,6 +12,16 @@ pub struct Actor {
 }
 const DENIED: &str = "Anda tidak punya akses ke tim yang dipilih.";
 impl Actor {
+    pub fn scope(&self, filter: Option<&str>) -> Value {
+        let role = if self.admin {
+            "admin"
+        } else if self.person["role"] == "gm" {
+            "gm"
+        } else {
+            "team"
+        };
+        json!({"role":role,"filter":filter,"ids":self.reach})
+    }
     pub fn can_edit(&self, owner: &str) -> bool {
         self.admin || self.id == owner || self.subs.iter().any(|s| s == owner)
     }
@@ -73,10 +83,8 @@ pub async fn load(db: &PgPool, h: &HeaderMap, ignore: bool) -> Result<Actor, Err
  .bind(&id).bind(admin).bind(gm||p["role"]=="manager").bind(admin||gm).fetch_all(db).await?;
     let subs:Vec<String>=sqlx::query_scalar("with recursive tree(id) as (select id from personnel where supervisor_id=$1 union select p.id from personnel p join tree t on p.supervisor_id=t.id) select id from tree where id<>$1").bind(&id).fetch_all(db).await?;
     let reach = if admin || gm {
-        sqlx::query_scalar("select id from personnel where $1 or role<>'admin'")
-            .bind(admin)
-            .fetch_all(db)
-            .await?
+        // Resolve organization-wide membership inside each scoped database query.
+        vec![]
     } else {
         let mut r = subs.clone();
         r.push(id.clone());

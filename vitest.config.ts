@@ -13,7 +13,7 @@ export default defineConfig({
       );
 
       return {
-        wrangler: { configPath: "./wrangler.jsonc" },
+        wrangler: { configPath: "./test/wrangler.jsonc" },
         miniflare: {
           // D1 kedua khusus test migrasi 0018 (`test/integration/migration-0018.test.ts`).
           // Setup global hanya memigrasi `DB`, jadi database ini mulai kosong.

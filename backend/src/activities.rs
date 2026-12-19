@@ -15,7 +15,7 @@ select jsonb_build_object('id',a.id,'personnel',jsonb_build_object('id',p.id,'fu
 from evidence e where e.activity_id=a.id and e.tenant_id=any($1)),'[]'::jsonb))
 from activities a join personnel p on p.id=a.personnel_id join tenants t on t.id=a.tenant_id
 left join activity_types k on k.id=a.type
-where a.tenant_id=any($1) and a.personnel_id=any($2)
+where a.tenant_id=any($1) and a.personnel_id IN (SELECT radar_people($2))
 and ($6::text is null or a.id=$6) and ($7::text is null or a.personnel_id=$7)
 and ($8::text is null or a.type=$8) and ($9::text is null or a.date>=$9)
 and ($10::text is null or a.date<=$10)
@@ -28,7 +28,7 @@ async fn views(
 ) -> Result<Vec<Value>, Error> {
     Ok(sqlx::query_scalar(VIEW)
         .bind(&a.selected)
-        .bind(&a.reach)
+        .bind(a.scope(None))
         .bind(a.admin)
         .bind(&a.id)
         .bind(&a.subs)
@@ -98,6 +98,7 @@ async fn create(
     Extension(a): Extension<Actor>,
     Json(v): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), Error> {
+    nonempty(&v)?;
     let mut tx = db.begin().await?;
     let item = insert(&mut tx, &a, v).await?;
     tx.commit().await?;
@@ -149,7 +150,7 @@ pub(crate) async fn insert(
     Ok(item)
 }
 async fn lock(tx: &mut sqlx::PgConnection, a: &Actor, key: &str) -> Result<String, Error> {
-    let(t,owner):(String,String)=sqlx::query_as("select tenant_id,personnel_id from activities where id=$1 and tenant_id=any($2) and personnel_id=any($3) for update").bind(key).bind(&a.selected).bind(&a.reach).fetch_one(tx).await?;
+    let(t,owner):(String,String)=sqlx::query_as("select tenant_id,personnel_id from activities where id=$1 and tenant_id=any($2) and personnel_id IN (SELECT radar_people($3)) for update").bind(key).bind(&a.selected).bind(a.scope(None)).fetch_one(tx).await?;
     if !a.can_edit(&owner) {
         return Err(Error::forbidden());
     }
@@ -161,6 +162,7 @@ async fn update(
     Path(key): Path<String>,
     Json(mut v): Json<Value>,
 ) -> Reply {
+    nonempty(&v)?;
     let mut tx = db.begin().await?;
     let t = lock(&mut tx, &a, &key).await?;
     validate(&mut tx, &mut v, false).await?;

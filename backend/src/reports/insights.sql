@@ -12,7 +12,7 @@ WITH visible AS (
     LEFT JOIN project_stages ps ON ps.project_id = p.id AND ps.stage IN ('close_won', 'close_lost')
     WHERE p.deleted_at IS NULL AND EXISTS (
         SELECT 1 FROM project_divisions d
-        WHERE d.project_id = p.id AND d.tenant_id = ANY($1) AND d.owner_id = ANY($2)
+        WHERE d.project_id = p.id AND d.tenant_id = ANY($1) AND d.owner_id IN (SELECT radar_people($2))
     )
 ), open_deals AS (
     SELECT * FROM visible WHERE NOT is_closed

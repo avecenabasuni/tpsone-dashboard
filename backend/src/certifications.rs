@@ -18,7 +18,7 @@ with visible as (
  case when c.expiry is null then null when c.expiry<(now() at time zone 'Asia/Jakarta')::date::text then 'expired'
  when c.expiry<=((now() at time zone 'Asia/Jakarta')::date+90)::text then 'expiring' else 'valid' end expiry_status
  from certifications c join personnel p on p.id=c.personnel_id left join visible v on v.personnel_id=p.id left join products s on s.id=c.product_id
- where c.personnel_id=any($2) and (v.teams is not null or ($3 and c.personnel_id=$4))
+ where c.personnel_id IN (SELECT radar_people($2)) and (v.teams is not null or ($3 and c.personnel_id=$4))
 )
 select (to_jsonb(r)-'full_name'-'short_name'-'personnel_id'-'product_id'-'product_name'-'teams')||
 jsonb_build_object('personnel',jsonb_build_object('id',personnel_id,'full_name',full_name,'short_name',short_name),
@@ -41,9 +41,9 @@ async fn views(
     } else {
         format!("{VIEW} limit 200")
     };
-    Ok(sqlx::query_scalar(&sql)
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(&a.selected)
-        .bind(&a.reach)
+        .bind(a.scope(None))
         .bind(after)
         .bind(&a.id)
         .bind(a.admin)
@@ -62,6 +62,22 @@ async fn list(
     Extension(a): Extension<Actor>,
     Query(q): Query<Params>,
 ) -> Reply {
+    query_enum(&q, "kind", &["certification", "training"])?;
+    query_enum(
+        &q,
+        "status",
+        &["planned", "ongoing", "done", "pass", "failed"],
+    )?;
+    query_enum(&q, "expiry", &["expired", "expiring", "valid"])?;
+    let mut q = q;
+    for (k, max) in [("issuer", 100), ("tps", 64)] {
+        if let Some(s) = q.get_mut(k) {
+            *s = s.trim().to_string();
+            if s.encode_utf16().count() > max {
+                return Err(Error::field(k, "Terlalu panjang."));
+            }
+        }
+    }
     let items = views(&mut *db.acquire().await?, &a, None, &q, false, false).await?;
     Ok(Json(json!({"items":items})))
 }
@@ -83,6 +99,7 @@ async fn create(
     Extension(a): Extension<Actor>,
     Json(v): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), Error> {
+    nonempty(&v)?;
     Ok((StatusCode::CREATED, write(db, a, None, Some(v)).await?))
 }
 async fn update(
@@ -91,6 +108,7 @@ async fn update(
     Path(key): Path<String>,
     Json(v): Json<Value>,
 ) -> Reply {
+    nonempty(&v)?;
     write(db, a, Some(key), Some(v)).await
 }
 async fn remove(
@@ -117,7 +135,7 @@ pub(crate) async fn write_in(
     let mut old = json!({});
     let mut snapshot = json!({});
     if edit {
-        old=sqlx::query_scalar("select to_jsonb(c) from certifications c where id=$1 and personnel_id=any($2) for update").bind(&key).bind(&a.reach).fetch_one(&mut *tx).await?;
+        old=sqlx::query_scalar("select to_jsonb(c) from certifications c where id=$1 and personnel_id IN (SELECT radar_people($2)) for update").bind(&key).bind(a.scope(None)).fetch_one(&mut *tx).await?;
         snapshot = views(tx, a, Some(&key), &Params::new(), false, false)
             .await?
             .pop()

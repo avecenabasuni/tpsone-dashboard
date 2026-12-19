@@ -5,6 +5,7 @@ use aes_gcm::{
 };
 use axum::response::Redirect;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
+use sha2::{Digest, Sha256};
 
 pub const UPSTREAM: Error = Error(
     502,
@@ -19,7 +20,13 @@ pub fn endpoint(url: &str) -> String {
     #[cfg(test)]
     {
         let path = reqwest::Url::parse(url).unwrap();
-        GOOGLE_FIXTURE.with(|base| format!("{base}{}", path.path()))
+        let base = GOOGLE_FIXTURE.try_with(Clone::clone).unwrap_or_else(|_| {
+            crate::http_tests::UPSTREAM_MOCK
+                .get()
+                .expect("external requests disabled")
+                .to_string()
+        });
+        format!("{base}{}", path.path())
     }
     #[cfg(not(test))]
     url.to_owned()
@@ -148,6 +155,9 @@ async fn start(db: PgPool, v: Value, user: Option<String>) -> Result<Response, E
     cipher(false)?;
     let state = id();
     let nonce = id();
+    // RFC 7636: keep the verifier in the one-time, cookie-bound state record.
+    let verifier = format!("{}{}", id(), id());
+    let challenge = B64.encode(Sha256::digest(verifier.as_bytes()));
     let mut url = reqwest::Url::parse("https://accounts.google.com/o/oauth2/v2/auth").unwrap();
     let scope = if user.is_some() {
         "openid email profile https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.readonly"
@@ -160,6 +170,8 @@ async fn start(db: PgPool, v: Value, user: Option<String>) -> Result<Response, E
         .append_pair("response_type", "code")
         .append_pair("hd", "berca.co.id")
         .append_pair("state", &state)
+        .append_pair("code_challenge_method", "S256")
+        .append_pair("code_challenge", &challenge)
         .append_pair("scope", scope)
         .append_pair(
             "prompt",
@@ -174,7 +186,7 @@ async fn start(db: PgPool, v: Value, user: Option<String>) -> Result<Response, E
             .append_pair("access_type", "offline")
             .append_pair("include_granted_scopes", "true");
     }
-    let data = json!({"user":user,"next":local_path(&v["callbackURL"],"/"),"error":local_path(&v["errorCallbackURL"],"/login")});
+    let data = json!({"verifier":verifier,"user":user,"next":local_path(&v["callbackURL"],"/"),"error":local_path(&v["errorCallbackURL"],"/login")});
     sqlx::query("insert into verification(id,identifier,value,expires_at) values($1,$2,$3,$4)")
         .bind(&state)
         .bind(&nonce)
@@ -245,6 +257,13 @@ async fn callback(
     };
     let tokens = exchange(&[
         ("code", code),
+        (
+            "code_verifier",
+            data["verifier"]
+                .as_str()
+                .filter(|s| (43..=128).contains(&s.len()))
+                .ok_or(Error::forbidden())?,
+        ),
         ("redirect_uri", &callback_url()),
         ("grant_type", "authorization_code"),
     ])

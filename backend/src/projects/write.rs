@@ -215,6 +215,7 @@ pub(super) async fn create(
     Extension(a): Extension<Actor>,
     Json(v): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), Error> {
+    nonempty(&v)?;
     let mut tx = db.begin().await?;
     let res = insert(&mut tx, &a, v).await?;
     tx.commit().await?;
@@ -396,6 +397,7 @@ pub(super) async fn update(
     Path(key): Path<String>,
     Json(v): Json<Value>,
 ) -> Reply {
+    nonempty(&v)?;
     let mut tx = db.begin().await?;
     let res = modify(&mut tx, &a, &key, v).await?;
     tx.commit().await?;
@@ -434,6 +436,7 @@ pub(super) async fn bulk(
     Extension(a): Extension<Actor>,
     Json(v): Json<Value>,
 ) -> Reply {
+    nonempty(&v)?;
     let keys = ids(&v["ids"], 100)?;
     if keys.len() != v["ids"].as_array().unwrap().len()
         || !v["patch"].as_object().is_some_and(|obj| {
@@ -474,10 +477,11 @@ pub(super) async fn leave(
     Extension(a): Extension<Actor>,
     Path(key): Path<String>,
     Json(v): Json<Value>,
-) -> Reply {
+) -> Result<(StatusCode, Json<Value>), Error> {
+    nonempty(&v)?;
+    let t = field(&v, "tenant_id")?;
     let mut tx = db.begin().await?;
     let p = lock(&mut tx, &a, &key, false).await?;
-    let t = field(&v, "tenant_id")?;
     let d = p["divisions"]
         .as_array()
         .unwrap()
@@ -540,5 +544,5 @@ pub(super) async fn leave(
     .await?;
     let res = one(&mut tx, &a, &copy).await?;
     tx.commit().await?;
-    Ok(Json(res))
+    Ok((StatusCode::CREATED, Json(res)))
 }

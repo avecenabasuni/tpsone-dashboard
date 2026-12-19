@@ -39,6 +39,7 @@ fn request(
     messages: &[Value],
     stream: bool,
     zdr: bool,
+    schema: Option<&Value>,
 ) -> Result<reqwest::RequestBuilder, Error> {
     let (url, mut body) = if p.kind == "anthropic" {
         let mut v = json!({"system":system,"messages":anthropic(messages),"max_tokens":8192});
@@ -46,6 +47,10 @@ fn request(
             v["tools"]=Value::Array(TOOLS.as_array().unwrap().iter().map(|t|{
  let f=&t["function"];json!({"name":f["name"],"description":f["description"],"input_schema":f["parameters"]})
  }).collect());
+        }
+        if let Some(schema) = schema {
+            v["tools"] = json!([{"name":"classification","description":"Return the classified items","input_schema":schema}]);
+            v["tool_choice"] = json!({"type":"tool","name":"classification"});
         }
         ("messages", v)
     } else {
@@ -55,6 +60,9 @@ fn request(
         if stream {
             v["tools"] = TOOLS.clone();
             v["stream_options"] = json!({"include_usage":true})
+        }
+        if let Some(schema) = schema {
+            v["response_format"] = json!({"type":"json_schema","json_schema":{"name":"classification","strict":true,"schema":schema}});
         }
         if p.kind == "builtin" {
             v["usage"] = json!({"include":true});
@@ -144,7 +152,11 @@ impl Answer {
             Some("message_stop") => self.ended = true,
             Some("message") => {
                 for b in v["content"].as_array().into_iter().flatten() {
-                    text.push_str(b["text"].as_str().unwrap_or(""))
+                    if b["type"] == "tool_use" && b["name"] == "classification" {
+                        text.push_str(&b["input"].to_string());
+                    } else {
+                        text.push_str(b["text"].as_str().unwrap_or(""))
+                    }
                 }
                 self.ended = true
             }
@@ -182,13 +194,21 @@ async fn read(
     answer: &mut Answer,
     out: Option<&Sender>,
 ) -> Result<(), Error> {
+    const MAX_RESPONSE_BYTES: usize = 8_388_608;
     if out.is_none()
         || res
             .headers()
             .get("content-type")
             .is_some_and(|v| v.as_bytes().starts_with(b"application/json"))
     {
-        answer.consume(&res.json::<Value>().await.map_err(|_| FAILURE)?)?;
+        let mut bytes = Vec::new();
+        while let Some(chunk) = res.chunk().await.map_err(|_| FAILURE)? {
+            if bytes.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
+                return Err(FAILURE);
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        answer.consume(&serde_json::from_slice::<Value>(&bytes).map_err(|_| FAILURE)?)?;
         if let Some(tx) = out.filter(|_| !answer.text.is_empty()) {
             text_events(tx, &answer.text).await
         }
@@ -198,9 +218,14 @@ async fn read(
     let key = id();
     let mut buf = vec![];
     let mut started = false;
+    let mut total = 0usize;
     'stream: while let Some(bytes) = res.chunk().await.map_err(|_| FAILURE)? {
+        total = total.saturating_add(bytes.len());
+        if total > MAX_RESPONSE_BYTES {
+            return Err(FAILURE);
+        }
         buf.extend_from_slice(&bytes);
-        if buf.len() > 8_388_608 {
+        if buf.len() > MAX_RESPONSE_BYTES {
             return Err(FAILURE);
         }
         while let Some(index) = buf.iter().position(|&b| b == b'\n') {
@@ -247,6 +272,7 @@ pub(super) async fn attempt(
     messages: &[Value],
     out: Option<&Sender>,
     zdr: bool,
+    schema: Option<&Value>,
 ) -> Result<Value, Error> {
     let mut order: Vec<_> = providers.iter().collect();
     {
@@ -254,7 +280,7 @@ pub(super) async fn attempt(
         order.sort_by_key(|p| cooldown.get(&p.id).is_some_and(|&d| d > now()));
     }
     for p in order {
-        let req = request(p, system, messages, out.is_some(), zdr)?;
+        let req = request(p, system, messages, out.is_some(), zdr, schema)?;
         let response = tokio::time::timeout(Duration::from_secs(30), req.send()).await;
         if let Ok(Ok(res)) = response {
             if res.status().is_success() {
@@ -284,6 +310,72 @@ pub(super) async fn attempt(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn rejects_accumulated_stream_and_json_over_limit() {
+        use axum::{Router, routing::get};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let app = Router::new()
+            .route(
+                "/stream",
+                get(|| async {
+                    let line = format!(
+                        "data: {{\"choices\":[{{\"delta\":{{\"content\":\"{}\"}}}}]}}\n",
+                        "x".repeat(1024)
+                    );
+                    ([("content-type", "text/event-stream")], line.repeat(8200))
+                }),
+            )
+            .route("/json", get(|| async { "x".repeat(8_388_609) }));
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let client = reqwest::Client::new();
+        let (tx, mut rx) = tokio::sync::mpsc::channel(100);
+        tokio::spawn(async move { while rx.recv().await.is_some() {} });
+        let res = client
+            .get(format!("http://{addr}/stream"))
+            .send()
+            .await
+            .unwrap();
+        assert!(read(res, &mut Answer::default(), Some(&tx)).await.is_err());
+        let res = client
+            .get(format!("http://{addr}/json"))
+            .send()
+            .await
+            .unwrap();
+        assert!(read(res, &mut Answer::default(), None).await.is_err());
+    }
+    #[test]
+    fn classification_request_enforces_schema_for_both_provider_types() {
+        let schema =
+            json!({"type":"object","properties":{"items":{"type":"array"}},"required":["items"]});
+        for kind in ["openai_compatible", "anthropic"] {
+            let provider = Provider {
+                id: "p".into(),
+                name: "p".into(),
+                kind: kind.into(),
+                model: "m".into(),
+                base_url: Some("https://example.invalid".into()),
+                api_key_hint: String::new(),
+                api_key_sealed: auth::seal("fixture-secret", true).unwrap(),
+                updated_at: 0,
+            };
+            let req = request(&provider, "system", &[], false, false, Some(&schema))
+                .unwrap()
+                .build()
+                .unwrap();
+            let body: Value =
+                serde_json::from_slice(req.body().unwrap().as_bytes().unwrap()).unwrap();
+            if kind == "anthropic" {
+                assert_eq!(body["tool_choice"]["name"], "classification");
+                assert_eq!(body["tools"][0]["input_schema"], schema);
+                let mut answer = Answer::default();
+                answer.consume(&json!({"type":"message","content":[{"type":"tool_use","name":"classification","input":{"items":[]}}]})).unwrap();
+                assert_eq!(answer.text, "{\"items\":[]}");
+            } else {
+                assert_eq!(body["response_format"]["json_schema"]["schema"], schema);
+            }
+        }
+    }
     #[test]
     fn streamed_calls_and_cost() {
         let mut a = Answer::default();

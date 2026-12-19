@@ -43,6 +43,7 @@ pub(super) async fn create(
     Extension(a): Extension<Actor>,
     Json(v): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), Error> {
+    nonempty(&v)?;
     let mut tx = admin_tx(&db, &a).await?;
     let key = format!("tnt_{}", id());
     let name = required(&v, "name", 60)?;
@@ -70,6 +71,7 @@ pub(super) async fn rename(
     Path(key): Path<String>,
     Json(v): Json<Value>,
 ) -> Reply {
+    nonempty(&v)?;
     let mut tx = admin_tx(&db, &a).await?;
     let old = view(&mut tx, &key).await?;
     let name = required(&v, "name", 60)?;
@@ -199,6 +201,7 @@ pub(super) async fn remove(
     Path(key): Path<String>,
     Json(v): Json<Value>,
 ) -> Reply {
+    nonempty(&v)?;
     let mut tx = admin_tx(&db, &a).await?;
     let (name, status): (String, String) =
         sqlx::query_as("SELECT name,status FROM tenants WHERE id=$1 FOR UPDATE")

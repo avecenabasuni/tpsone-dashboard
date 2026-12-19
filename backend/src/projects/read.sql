@@ -15,7 +15,7 @@ WITH config AS (
     FROM project_stages s WHERE s.project_id=p.id
   ) dates
   WHERE p.deleted_at IS NULL AND ($4::text IS NULL OR p.id=$4)
-    AND EXISTS(SELECT FROM project_divisions d WHERE d.project_id=p.id AND d.tenant_id=ANY($1) AND d.owner_id=ANY($2))
+    AND EXISTS(SELECT FROM project_divisions d WHERE d.project_id=p.id AND d.tenant_id=ANY($1) AND d.owner_id IN (SELECT radar_people($2)))
     AND ($3::jsonb->>'tps' IS NULL OR p.owner_id=$3->>'tps')
     AND ($3->>'division' IS NULL OR p.sales_division_id=$3->>'division')
     AND ($3->>'stage' IS NULL OR p.current_stage=$3->>'stage')

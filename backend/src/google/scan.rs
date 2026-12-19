@@ -136,6 +136,31 @@ async fn filter(db: &PgPool, a: &Actor, items: Vec<Source>) -> Result<Vec<Source
         .collect())
 }
 
+fn classification_schema() -> Value {
+    let nullable_text = |max| json!({"type":["string","null"],"maxLength":max});
+    let nullable_enum = |values: Vec<&str>| {
+        let mut values: Vec<Value> = values.into_iter().map(|v| json!(v)).collect();
+        values.push(Value::Null);
+        json!({"enum":values})
+    };
+    json!({"type":"object","additionalProperties":false,"required":["items"],"properties":{
+        "items":{"type":"array","items":{"type":"object","additionalProperties":false,
+        "required":["index","target","confidence","summary","customer","activity_type","product","funnel_status","deal_value","currency","cert_name","cert_issuer","cert_kind","cert_passed"],
+        "properties":{
+            "index":{"type":"integer","minimum":0},
+            "target":{"type":"string","enum":["activity","project","certification","ignore"]},
+            "confidence":{"type":"number","minimum":0,"maximum":100},
+            "summary":{"type":"string","maxLength":400},
+            "customer":nullable_text(200),"activity_type":nullable_text(60),"product":nullable_text(80),
+            "funnel_status":nullable_enum(vec!["above_funnel","in_funnel","commit","won","lost","dropped"]),
+            "deal_value":{"type":["number","null"],"minimum":0},
+            "currency":nullable_enum(vec!["IDR","USD"]),"cert_name":nullable_text(200),
+            "cert_issuer":nullable_text(100),"cert_kind":nullable_enum(vec!["training","certification"]),
+            "cert_passed":{"type":["boolean","null"]}
+        }}}
+    }})
+}
+
 async fn classify(db: &PgPool, items: &[Source]) -> Result<Vec<Value>, Error> {
     if items.is_empty() {
         return Ok(vec![]);
@@ -147,6 +172,7 @@ async fn classify(db: &PgPool, items: &[Source]) -> Result<Vec<Value>, Error> {
         db,
         SYSTEM,
         json!([{"role":"user","content":json!(input).to_string()}]),
+        &classification_schema(),
     )
     .await?;
     parse_proposals(result["text"].as_str().ok_or(INVALID)?, items.len())
@@ -162,18 +188,39 @@ fn parse_proposals(raw: &str, count: usize) -> Result<Vec<Value>, Error> {
     let rows: Vec<Value> =
         serde_json::from_value(obj.get_mut("items").ok_or(INVALID)?.take()).map_err(|_| INVALID)?;
     let mut seen = std::collections::HashSet::new();
-    for row in &rows {
-        let index = row["index"].as_u64().ok_or(INVALID)?;
-        if index >= count as u64
-            || !seen.insert(index)
-            || !row["summary"]
-                .as_str()
-                .is_some_and(|s| s.chars().count() <= 400)
-            || (!row["cert_passed"].is_null() && !row["cert_passed"].is_boolean())
-        {
-            return Err(INVALID);
-        }
-    }
+    let rows = rows
+        .into_iter()
+        .filter(|row| {
+            let Some(index) = row["index"].as_u64() else {
+                return false;
+            };
+            if index >= count as u64 || seen.contains(&index) {
+                return false;
+            }
+            let valid = target(&row["target"]).is_ok()
+                && row["confidence"]
+                    .as_f64()
+                    .is_some_and(|n| (0.0..=100.0).contains(&n))
+                && row["summary"]
+                    .as_str()
+                    .is_some_and(|s| s.chars().count() <= 400)
+                && (row["cert_passed"].is_null() || row["cert_passed"].is_boolean())
+                && (row["deal_value"].is_null()
+                    || row["deal_value"]
+                        .as_f64()
+                        .is_some_and(|n| (0.0..=9_007_199_254_740_991.0).contains(&n)));
+            let mut suggested = row.clone();
+            suggested["cert_status"] = Value::Null;
+            if let Some(n) = row["deal_value"].as_f64() {
+                suggested["deal_value"] = json!(n.round() as i64);
+            }
+            if !valid || fields(&suggested).is_err() {
+                return false;
+            }
+            seen.insert(index);
+            true
+        })
+        .collect();
     Ok(rows)
 }
 
@@ -185,10 +232,10 @@ async fn correlate(db: &mut PgConnection, a: &Actor, name: Option<&str>) -> Resu
         'kind',CASE WHEN j.id IS NULL THEN 'customer' ELSE 'project' END)
         FROM customers c LEFT JOIN LATERAL (
             SELECT p.id FROM projects p WHERE p.customer_id=c.id AND NOT p.is_closed AND p.deleted_at IS NULL
-            AND EXISTS(SELECT FROM project_divisions d WHERE d.project_id=p.id AND d.tenant_id=ANY($2) AND d.owner_id=ANY($3))
+            AND EXISTS(SELECT FROM project_divisions d WHERE d.project_id=p.id AND d.tenant_id=ANY($2) AND d.owner_id IN (SELECT radar_people($3)))
             ORDER BY p.updated_at DESC,p.id LIMIT 1
         ) j ON true WHERE c.normalized_name=$1")
-        .bind(key).bind(&a.selected).bind(&a.reach).fetch_optional(db).await?;
+        .bind(key).bind(&a.selected).bind(a.scope(None)).fetch_optional(db).await?;
     Ok(matched.unwrap_or(Value::Null))
 }
 
@@ -291,11 +338,25 @@ mod tests {
 
     #[test]
     fn model_response_accepts_fences_and_rejects_invalid_indices() {
-        let valid = "```json\n{\"items\":[{\"index\":0,\"summary\":\"Meeting\"}]}\n```";
+        let valid = "```json\n{\"items\":[{\"index\":0,\"target\":\"activity\",\"confidence\":90,\"summary\":\"Meeting\"}]}\n```";
         assert_eq!(parse_proposals(valid, 1).unwrap()[0]["summary"], "Meeting");
-        assert!(parse_proposals(valid, 0).is_err());
+        assert!(parse_proposals(valid, 0).unwrap().is_empty());
         assert!(parse_proposals("not JSON", 1).is_err());
         assert!(parse_proposals("[]", 1).is_err());
+    }
+
+    #[test]
+    fn malformed_individual_proposals_are_ignored() {
+        let raw = json!({"items":[
+            {"index":0,"target":"activity","confidence":90,"summary":"ok"},
+            {"index":1,"target":"invented","confidence":90,"summary":"bad"},
+            {"index":2,"target":"activity","confidence":200,"summary":"bad"}
+        ]});
+        let rows = parse_proposals(&raw.to_string(), 3).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["index"], 0);
+        assert_eq!(day("2026-12-31T16:59:59Z").unwrap(), "2026-12-31");
+        assert_eq!(day("2026-12-31T17:00:00Z").unwrap(), "2027-01-01");
     }
 
     fn actor(pid: &str) -> Actor {
@@ -354,6 +415,45 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(result["counts"]["pending"], 4);
+        sqlx::query(
+            "update import_candidates set fields_json='{}' where batch_id=$1 and source_id='a'",
+        )
+        .bind(&batch)
+        .execute(&db)
+        .await
+        .unwrap();
+        let Json(sparse) = detail(state.clone(), owner.clone(), Path(batch.clone()))
+            .await
+            .unwrap();
+        let fields = &sparse["candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["source"]["title"] == "Subject a")
+            .unwrap()["fields"];
+        assert_eq!(fields["summary"], "");
+        for key in [
+            "customer",
+            "activity_type",
+            "product",
+            "funnel_status",
+            "deal_value",
+            "currency",
+            "cert_name",
+            "cert_issuer",
+            "cert_kind",
+            "cert_status",
+        ] {
+            assert_eq!(fields.get(key), Some(&Value::Null));
+        }
+        sqlx::query(
+            "update import_candidates set fields_json=$2 where batch_id=$1 and source_id='a'",
+        )
+        .bind(&batch)
+        .bind(json!({"summary":"Completed meeting"}).to_string())
+        .execute(&db)
+        .await
+        .unwrap();
         let candidate = |key: &str| {
             result["candidates"]
                 .as_array()

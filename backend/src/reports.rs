@@ -22,7 +22,7 @@ async fn insights(
         .ok_or_else(|| Error::field("quarter", "Kuartal 1 sampai 4."))?;
     let data = sqlx::query_scalar(include_str!("reports/insights.sql"))
         .bind(&a.selected)
-        .bind(&a.reach)
+        .bind(a.scope(None))
         .bind(year)
         .bind(quarter)
         .fetch_one(&db)
@@ -389,10 +389,7 @@ async fn summary_on(db: PgPool, a: Actor, q: Params, today: NaiveDate) -> Reply 
     if tps.is_some_and(|s| s.is_empty() || s.encode_utf16().count() > 64) {
         return Err(Error::field("tps", "Filter TPS tidak valid."));
     }
-    let mut reach = a.reach;
-    if let Some(id) = tps {
-        reach.retain(|s| s == id)
-    }
+    let reach = a.scope(tps);
     // Keep projects, membership, settings and certifications on one snapshot.
     let mut tx = db.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")

@@ -5,7 +5,7 @@ use sqlx::{Acquire, PgConnection};
 
 mod scan;
 mod workspace;
-pub use workspace::tool;
+pub(crate) use workspace::{Workspace, tool_cached};
 
 pub fn routes() -> Router<PgPool> {
     Router::new()
@@ -114,7 +114,10 @@ GROUP BY b.id ORDER BY b.created_at DESC LIMIT 20"#;
 const CANDIDATE: &str = r#"
 SELECT jsonb_build_object('id',id,'batch_id',batch_id,'source',jsonb_build_object(
     'kind',source_kind,'title',source_title,'date',source_date,'from',source_from,'link',source_link),
-    'target',target,'confidence',confidence,'fields',fields_json::jsonb,
+    'target',target,'confidence',confidence,'fields',jsonb_build_object(
+        'summary','', 'customer',NULL, 'activity_type',NULL, 'product',NULL,
+        'funnel_status',NULL, 'deal_value',NULL, 'currency',NULL, 'cert_name',NULL,
+        'cert_issuer',NULL, 'cert_kind',NULL, 'cert_status',NULL) || fields_json::jsonb,
     'match',CASE WHEN match_id IS NOT NULL AND match_kind IS NOT NULL THEN
         jsonb_build_object('id',match_id,'kind',match_kind,'label',coalesce(match_label,'')) END,
     'status',status,'result_id',result_id,'error',error)
@@ -150,12 +153,14 @@ async fn detail(
     Ok(Json(item))
 }
 async fn own(db: &mut PgConnection, a: &Actor, key: &str) -> Result<Value, Error> {
-    Ok(sqlx::query_scalar(&format!("{CANDIDATE} FOR UPDATE"))
-        .bind(&a.id)
-        .bind(None::<String>)
-        .bind(key)
-        .fetch_one(db)
-        .await?)
+    Ok(
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("{CANDIDATE} FOR UPDATE")))
+            .bind(&a.id)
+            .bind(None::<String>)
+            .bind(key)
+            .fetch_one(db)
+            .await?,
+    )
 }
 
 async fn edit(
@@ -193,8 +198,8 @@ async fn edit(
             sqlx::query_scalar("SELECT jsonb_build_object('kind','project','id',p.id,'label',c.name)
                 FROM projects p JOIN customers c ON p.customer_id=c.id
                 WHERE p.id=$1 AND p.deleted_at IS NULL AND EXISTS(
-                    SELECT FROM project_divisions d WHERE d.project_id=p.id AND d.tenant_id=ANY($2) AND d.owner_id=ANY($3))")
-                .bind(required(&v,"match_project_id",64)?).bind(&a.selected).bind(&a.reach).fetch_one(&mut *tx).await?
+                    SELECT FROM project_divisions d WHERE d.project_id=p.id AND d.tenant_id=ANY($2) AND d.owner_id IN (SELECT radar_people($3)))")
+                .bind(required(&v,"match_project_id",64)?).bind(&a.selected).bind(a.scope(None)).fetch_one(&mut *tx).await?
         };
     }
     let m = &row["match"];
@@ -327,8 +332,8 @@ async fn import_one(tx: &mut PgConnection, a: &Actor, row: &Value) -> Result<Val
                 .ok_or_else(||conflict("Belum ada project yang cocok. Pilih project, atau buat project baru lewat Funnel."))?;
             let (notes,status):(Option<String>,String)=sqlx::query_as(
                 "SELECT notes,funnel_status FROM projects p WHERE p.id=$1 AND p.deleted_at IS NULL AND EXISTS(
-                     SELECT FROM project_divisions d WHERE d.project_id=p.id AND d.tenant_id=ANY($2) AND d.owner_id=ANY($3)) FOR UPDATE")
-                .bind(key).bind(&a.selected).bind(&a.reach).fetch_one(&mut *tx).await?;
+                     SELECT FROM project_divisions d WHERE d.project_id=p.id AND d.tenant_id=ANY($2) AND d.owner_id IN (SELECT radar_people($3))) FOR UPDATE")
+                .bind(key).bind(&a.selected).bind(a.scope(None)).fetch_one(&mut *tx).await?;
             let source = if src["kind"] == "gmail" {
                 "email"
             } else {

@@ -60,7 +60,9 @@ async fn usage(
 async fn models(Extension(a): Extension<Actor>) -> Reply {
     admin(&a)?;
     let body = client()?
-        .get("https://openrouter.ai/api/v1/models?supported_parameters=tools")
+        .get(auth::endpoint(
+            "https://openrouter.ai/api/v1/models?supported_parameters=tools",
+        ))
         .send()
         .await
         .map_err(|_| FAILURE)?
@@ -80,7 +82,12 @@ async fn models(Extension(a): Extension<Actor>) -> Reply {
 
 mod model;
 mod tools;
-pub async fn complete(db: &PgPool, system: &str, messages: Value) -> Result<Value, Error> {
+pub async fn complete(
+    db: &PgPool,
+    system: &str,
+    messages: Value,
+    schema: &Value,
+) -> Result<Value, Error> {
     let settings = preferences::load(db).await?;
     let providers = candidates(db, &settings).await?;
     model::attempt(
@@ -89,6 +96,7 @@ pub async fn complete(db: &PgPool, system: &str, messages: Value) -> Result<Valu
         messages.as_array().ok_or(FAILURE)?,
         None,
         settings["ai_zdr_only"] == true,
+        Some(schema),
     )
     .await
 }

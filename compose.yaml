@@ -8,9 +8,9 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports:
-      - "127.0.0.1:55432:5432"
+      - "127.0.0.1:${RADAR_DB_PORT:-55432}:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U radar"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U radar -d $$POSTGRES_DB"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -20,7 +20,7 @@ services:
     command: cargo run --locked
     environment:
       DATABASE_URL: postgres://radar:radar_local@db/radar
-      RADAR_ORIGIN: http://localhost:5173
+      RADAR_ORIGIN: ${RADAR_ORIGIN:-http://localhost:5173}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       AI_PROVIDER_SECRET: ${AI_PROVIDER_SECRET:-}
@@ -31,7 +31,7 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "127.0.0.1:3100:3100"
+      - "127.0.0.1:${RADAR_API_PORT:-3100}:3100"
     volumes:
       - ./backend:/app/backend
       - ./shared:/app/shared:ro

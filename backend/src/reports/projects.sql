@@ -19,5 +19,5 @@ CROSS JOIN LATERAL (
     SELECT jsonb_object_agg(stage, left(date,7)) AS stages, max(date)::date AS last_date
     FROM project_stages WHERE project_id = p.id
 ) s
-WHERE d.tenant_id = ANY($1) AND d.owner_id = ANY($2) AND p.deleted_at IS NULL
+WHERE d.tenant_id = ANY($1) AND d.owner_id IN (SELECT radar_people($2)) AND p.deleted_at IS NULL
 ORDER BY p.id, (d.tenant_id = p.tenant_id) DESC, d.tenant_id;

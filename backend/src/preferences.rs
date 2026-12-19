@@ -19,13 +19,20 @@ async fn views(
     if q.get("page").map(String::as_str) != Some("funnel") {
         return Err(Error::bad("Halaman tidak valid."));
     }
-    let items = sqlx::query_scalar::<_, Value>(&format!(
+    let items = sqlx::query_scalar::<_, Value>(sqlx::AssertSqlSafe(format!(
         "select {SAVED} from saved_views where personnel_id=$1 and page='funnel' order by name"
-    ))
+    )))
     .bind(&a.id)
     .fetch_all(&db)
     .await?;
     Ok(Json(json!({"items":items})))
+}
+fn view_name(v: &Value) -> Result<&str, Error> {
+    let name = required(v, "name", 60)?;
+    if name.encode_utf16().count()>60 || name.chars().any(|c| c.is_control() || matches!(c as u32,0xad|0x600..=0x605|0x61c|0x6dd|0x70f|0x890..=0x891|0x8e2|0x180e|0x200b..=0x200f|0x2028..=0x202e|0x2060..=0x2064|0x2066..=0x206f|0xfeff|0xfff9..=0xfffb|0x110bd|0x110cd|0x13430..=0x1343f|0x1bca0..=0x1bca3|0x1d173..=0x1d17a|0xe0001|0xe0020..=0xe007f)) {
+    return Err(Error::field("name","Nama tidak boleh berisi karakter khusus."))
+ }
+    Ok(name)
 }
 fn state(v: &Value) -> Result<String, Error> {
     let mut out = json!({"search":{},"hidden_columns":[],"mode":"table"});
@@ -68,6 +75,7 @@ async fn create(
     Extension(a): Extension<Actor>,
     Json(v): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), Error> {
+    nonempty(&v)?;
     if v["page"] != "funnel" {
         return Err(Error::bad("Halaman tidak valid."));
     }
@@ -91,13 +99,13 @@ async fn create(
             None,
         ));
     }
-    let item = sqlx::query_scalar(&format!(
+    let item = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "insert into saved_views(id,personnel_id,page,name,state_json,created_at,updated_at)
          values($1,$2,'funnel',$3,$4,$5,$5) returning {SAVED}"
-    ))
+    )))
     .bind(id())
     .bind(&a.id)
-    .bind(required(&v, "name", 60)?)
+    .bind(view_name(&v)?)
     .bind(state(&v["state"])?)
     .bind(now())
     .fetch_one(&mut *tx)
@@ -112,18 +120,16 @@ async fn edit(
     Path(k): Path<String>,
     Json(v): Json<Value>,
 ) -> Reply {
-    let name = v
-        .get("name")
-        .map(|_| required(&v, "name", 60))
-        .transpose()?;
+    nonempty(&v)?;
+    let name = v.get("name").map(|_| view_name(&v)).transpose()?;
     let value = v.get("state").map(state).transpose()?;
     if name.is_none() && value.is_none() {
         return Err(Error::bad("Tidak ada perubahan yang dikirim."));
     }
-    let updated = sqlx::query_scalar(&format!(
+    let updated = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "update saved_views set name=coalesce($3,name),state_json=coalesce($4,state_json),
          updated_at=$5 where id=$1 and personnel_id=$2 returning {SAVED}"
-    ))
+    )))
     .bind(k)
     .bind(&a.id)
     .bind(name)
@@ -188,6 +194,7 @@ async fn configure(
     Extension(a): Extension<Actor>,
     Json(v): Json<Value>,
 ) -> Reply {
+    nonempty(&v)?;
     if !a.admin {
         return Err(Error::forbidden());
     }
@@ -232,9 +239,9 @@ async fn targets(State(db): State<PgPool>, Query(q): Query<Params>) -> Reply {
         .and_then(|s| s.parse::<i64>().ok())
         .filter(|n| (2020..=2100).contains(n))
         .ok_or(Error::bad("Tahun tidak valid."))?;
-    let items = sqlx::query_scalar::<_, Value>(&format!(
+    let items = sqlx::query_scalar::<_, Value>(sqlx::AssertSqlSafe(format!(
         "select {TARGET} from product_targets t where year=$1 order by product_key,currency"
-    ))
+    )))
     .bind(year)
     .fetch_all(&db)
     .await?;
@@ -245,6 +252,7 @@ async fn target(
     Extension(a): Extension<Actor>,
     Json(v): Json<Value>,
 ) -> Reply {
+    nonempty(&v)?;
     if !a.admin {
         return Err(Error::forbidden());
     }
@@ -267,8 +275,8 @@ async fn target(
             .ok_or(Error::field(k, "Target tidak valid."))
     };
     let mut tx = db.begin().await?;
-    let prev:Option<Value>=sqlx::query_scalar(&format!("select {TARGET} from product_targets t where product_key=$1 and year=$2 and currency=$3 for update")).bind(name.to_lowercase()).bind(year).bind(currency).fetch_optional(&mut *tx).await?;
-    let item:Value=sqlx::query_scalar(&format!("insert into product_targets as t(id,product_key,product_name,year,currency,q1,q2,q3,q4,updated_at,updated_by) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) on conflict(product_key,year,currency) do update set product_name=excluded.product_name,q1=excluded.q1,q2=excluded.q2,q3=excluded.q3,q4=excluded.q4,updated_at=excluded.updated_at,updated_by=excluded.updated_by returning {TARGET}")).bind(id()).bind(name.to_lowercase()).bind(name).bind(year).bind(currency).bind(amount("q1")?).bind(amount("q2")?).bind(amount("q3")?).bind(amount("q4")?).bind(now()).bind(&a.id).fetch_one(&mut *tx).await?;
+    let prev:Option<Value>=sqlx::query_scalar(sqlx::AssertSqlSafe(format!("select {TARGET} from product_targets t where product_key=$1 and year=$2 and currency=$3 for update"))).bind(name.to_lowercase()).bind(year).bind(currency).fetch_optional(&mut *tx).await?;
+    let item:Value=sqlx::query_scalar(sqlx::AssertSqlSafe(format!("insert into product_targets as t(id,product_key,product_name,year,currency,q1,q2,q3,q4,updated_at,updated_by) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) on conflict(product_key,year,currency) do update set product_name=excluded.product_name,q1=excluded.q1,q2=excluded.q2,q3=excluded.q3,q4=excluded.q4,updated_at=excluded.updated_at,updated_by=excluded.updated_by returning {TARGET}"))).bind(id()).bind(name.to_lowercase()).bind(name).bind(year).bind(currency).bind(amount("q1")?).bind(amount("q2")?).bind(amount("q3")?).bind(amount("q4")?).bind(now()).bind(&a.id).fetch_one(&mut *tx).await?;
     audit(
         &mut tx,
         &a,
@@ -291,9 +299,9 @@ async fn remove_target(
         return Err(Error::forbidden());
     }
     let mut tx = db.begin().await?;
-    let snapshot: Value = sqlx::query_scalar(&format!(
+    let snapshot: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "delete from product_targets t where id=$1 returning {TARGET}"
-    ))
+    )))
     .bind(&k)
     .fetch_one(&mut *tx)
     .await?;
@@ -322,7 +330,12 @@ async fn suggestions(
     if !a.admin {
         return Err(Error::forbidden());
     }
-    Ok(Json(json!(sqlx::query_scalar::<_,Value>(&format!("{SUGGESTIONS} where ($1::text is null or s.status=$1) order by s.created_at desc,s.id desc limit 200")).bind(q.get("status")).fetch_all(&db).await?)))
+    query_enum(
+        &q,
+        "status",
+        &["new", "in_review", "implemented", "rejected"],
+    )?;
+    Ok(Json(json!(sqlx::query_scalar::<_,Value>(sqlx::AssertSqlSafe(format!("{SUGGESTIONS} where ($1::text is null or s.status=$1) order by s.created_at desc,s.id desc limit 200"))).bind(q.get("status")).fetch_all(&db).await?)))
 }
 async fn implemented(State(db): State<PgPool>) -> Reply {
     Ok(Json(json!(sqlx::query_scalar::<_,Value>("select jsonb_build_object('id',id,'title',title,'implemented_version',implemented_version) from suggestions where status='implemented' and implemented_version is not null order by created_at desc limit 200").fetch_all(&db).await?)))
@@ -332,6 +345,7 @@ async fn submit(
     Extension(a): Extension<Actor>,
     Json(v): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), Error> {
+    nonempty(&v)?;
     if a.selected.is_empty() {
         return Err(Error::forbidden());
     }
@@ -364,6 +378,7 @@ async fn status(
     Path(k): Path<String>,
     Json(v): Json<Value>,
 ) -> Reply {
+    nonempty(&v)?;
     if !a.admin {
         return Err(Error::forbidden());
     }
@@ -395,7 +410,7 @@ async fn status(
         json!({"before":before,"after":{"status":status,"implemented_version":version}}),
     )
     .await?;
-    let item = sqlx::query_scalar(&format!("{SUGGESTIONS} where s.id=$1"))
+    let item = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("{SUGGESTIONS} where s.id=$1")))
         .bind(&k)
         .fetch_one(&mut *tx)
         .await?;

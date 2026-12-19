@@ -18,6 +18,9 @@ async fn threads(State(db): State<PgPool>, Extension(a): Extension<Actor>) -> Re
     Ok(Json(json!(rows)))
 }
 async fn owned(conn: &mut sqlx::PgConnection, a: &Actor, key: &str) -> Result<Value, Error> {
+    if key.len() != 36 || uuid::Uuid::parse_str(key).is_err() {
+        return Err(Error::field("id", "ID thread tidak valid."));
+    }
     let mut row: Value =
         sqlx::query_scalar("select to_jsonb(t) from chat_threads t where id=$1 for update")
             .bind(key)
@@ -203,7 +206,7 @@ async fn prompt(db: &PgPool, a: &Actor) -> Result<String, Error> {
     let people=sqlx::query_scalar::<_,Value>(r#"select jsonb_build_object('name',p.full_name,'short',p.short_name,'email',p.email,'role',p.role,
  'teams',array_agg(t.name order by t.name),'products',(select array_agg(s.name order by s.name) from products s join personnel_products l on s.id=l.product_id where l.personnel_id=p.id and s.active and s.tenant_id=any($1)))
  from personnel p join tenant_members m on m.personnel_id=p.id join tenants t on t.id=m.tenant_id
- where p.active and m.active and t.id=any($1) and p.id=any($2) and ($3 or p.role<>'admin') group by p.id order by p.full_name"#).bind(&a.selected).bind(&a.reach).bind(a.admin).fetch_all(db).await?;
+ where p.active and m.active and t.id=any($1) and p.id IN (SELECT radar_people($2)) and ($3 or p.role<>'admin') group by p.id order by p.full_name"#).bind(&a.selected).bind(a.scope(None)).bind(a.admin).fetch_all(db).await?;
     let teams: Vec<_> = a
         .access
         .iter()
@@ -222,36 +225,75 @@ struct Budget {
     google: u64,
     db: u64,
     reads: u64,
+    reserved_tokens: std::collections::HashSet<String>,
+    workspace: std::collections::HashMap<String, google::Workspace>,
 }
 impl Budget {
-    async fn run(&mut self, db: &PgPool, a: &Actor, name: &str, input: &Value) -> Value {
+    fn reserve(&mut self, a: &Actor, name: &str, input: &Value) -> Option<Value> {
         let google = matches!(name, "search_email" | "read_email" | "list_events");
-        let cost = match name {
+        let mut cost = match name {
             "get_project" => 4,
             "search_projects" => 5,
             "add_stage" => 7,
             "funnel_summary" => 2,
             "cert_summary" => 3,
             "recent_changes" => 1,
-            _ if google => 4,
+            _ if google => 0,
             _ => 0,
         };
-        self.db += cost;
+        let mut adjusted = input.clone();
+        let mut owner = None;
+        let mut google_cost = 0;
         if google {
-            self.google += if name == "search_email" {
-                input["max"].as_u64().unwrap_or(8).min(8) + 2
+            let email = input["person_email"]
+                .as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| a.person["email"].as_str().unwrap_or(""));
+            let key = email.to_lowercase();
+            let token = u64::from(!self.reserved_tokens.contains(&key));
+            if !email.eq_ignore_ascii_case(a.person["email"].as_str().unwrap_or("")) {
+                cost = 1 + 3 * token;
+            }
+            let available = 24u64.saturating_sub(self.google).saturating_sub(token);
+            google_cost = if name == "search_email" {
+                let requested = input.get("max").and_then(Value::as_u64).unwrap_or(8);
+                if (input.get("max").is_none() || input["max"].as_u64().is_some())
+                    && (1..=8).contains(&requested)
+                {
+                    let count = requested.min(available.saturating_sub(1));
+                    if count == 0 {
+                        return None;
+                    }
+                    adjusted["max"] = json!(count);
+                    1 + count + token
+                } else {
+                    1 + requested.min(8) + token
+                }
             } else {
-                2
+                1 + token
             };
+            owner = Some(key);
         }
-        if name == "read_email" {
-            self.reads += 1
+        let reads = u64::from(name == "read_email");
+        if self.db + cost > 20 || self.google + google_cost > 24 || self.reads + reads > 3 {
+            return None;
         }
-        if self.db > 20 || self.google > 24 || self.reads > 3 {
+        self.db += cost;
+        self.google += google_cost;
+        self.reads += reads;
+        if let Some(key) = owner {
+            self.reserved_tokens.insert(key);
+        }
+        Some(adjusted)
+    }
+    async fn run(&mut self, db: &PgPool, a: &Actor, name: &str, input: &Value) -> Value {
+        let Some(adjusted) = self.reserve(a, name, input) else {
             return json!({"ok":false,"code":"budget_exhausted","message":"Batas panggilan tool tercapai."});
-        }
+        };
+        let google = matches!(name, "search_email" | "read_email" | "list_events");
         let result = if google {
-            google::tool(db, a, name, input).await
+            google::tool_cached(db, a, name, &adjusted, &mut self.workspace).await
         } else {
             tools::execute(db, a, name, input).await
         };
@@ -313,7 +355,7 @@ impl Turn {
         }
         for _ in 0..8 {
             send(tx, json!({"type":"start-step"})).await;
-            let result = model::attempt(providers, system, &messages, Some(tx), zdr).await?;
+            let result = model::attempt(providers, system, &messages, Some(tx), zdr, None).await?;
             self.usage.input += result["input"].as_i64().unwrap_or_default();
             self.usage.output += result["output"].as_i64().unwrap_or_default();
             self.usage.cost += result["cost"].as_f64().unwrap_or_default();
@@ -477,6 +519,38 @@ async fn chat(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn google_budget_reuses_token_and_shrinks_last_search() {
+        let actor = Actor {
+            id: "a".into(),
+            user: "u".into(),
+            admin: false,
+            selected: vec![],
+            reach: vec![],
+            subs: vec![],
+            access: vec![],
+            person: json!({"email":"me@example.org"}),
+        };
+        let mut b = Budget::default();
+        let request = json!({"query":"meeting", "max":8});
+        assert_eq!(
+            b.reserve(&actor, "search_email", &request).unwrap()["max"],
+            8
+        );
+        assert_eq!(b.google, 10);
+        assert_eq!(
+            b.reserve(&actor, "search_email", &request).unwrap()["max"],
+            8
+        );
+        assert_eq!(b.google, 19);
+        assert_eq!(
+            b.reserve(&actor, "search_email", &request).unwrap()["max"],
+            4
+        );
+        assert_eq!(b.google, 24);
+        assert!(b.reserve(&actor, "search_email", &request).is_none());
+        assert_eq!(b.db, 0);
+    }
     #[test]
     fn decisions_are_bound_to_server_input() {
         let mut p = vec![

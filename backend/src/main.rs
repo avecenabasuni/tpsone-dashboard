@@ -189,6 +189,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 mod activities;
+fn nonempty(v: &Value) -> Result<(), Error> {
+    if v.as_object().is_some_and(|o| !o.is_empty()) {
+        Ok(())
+    } else {
+        Err(Error::bad("Input tidak valid"))
+    }
+}
+fn query_enum(q: &Params, key: &'static str, allowed: &[&str]) -> Result<(), Error> {
+    if q.get(key).is_some_and(|s| !allowed.contains(&s.as_str())) {
+        return Err(Error::field(key, "Pilihan tidak valid."));
+    }
+    Ok(())
+}
 fn required<'a>(v: &'a Value, k: &str, max: usize) -> Result<&'a str, Error> {
     v[k].as_str()
         .map(str::trim)

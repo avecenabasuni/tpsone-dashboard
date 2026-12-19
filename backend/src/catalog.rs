@@ -44,6 +44,15 @@ async fn people(
     Extension(a): Extension<Actor>,
     Query(q): Query<Params>,
 ) -> Reply {
+    query_enum(&q, "role", &["staff", "spv", "manager", "gm", "admin"])?;
+    query_enum(&q, "scope", &["all"])?;
+    query_enum(&q, "include_inactive", &["0", "1"])?;
+    if q.contains_key("scope") && q.contains_key("tenant_id") {
+        return Err(Error::field(
+            "tenant_id",
+            "tenant_id tidak dapat dipakai bersama scope=all.",
+        ));
+    }
     let all = q.get("scope").is_some_and(|s| s == "all");
     let inactive = q.get("include_inactive").is_some_and(|s| s == "1");
     if !a.admin && (all || inactive) {
@@ -87,6 +96,7 @@ async fn change_profile(
     Extension(a): Extension<Actor>,
     Json(v): Json<Value>,
 ) -> Reply {
+    nonempty(&v)?;
     let mut tx = db.begin().await?;
     if !v.as_object().is_some_and(|o| {
         o.keys()
@@ -157,6 +167,7 @@ async fn add_division(
     Extension(a): Extension<Actor>,
     Json(v): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), Error> {
+    nonempty(&v)?;
     Ok((StatusCode::CREATED, division(db, a, None, v).await?))
 }
 async fn edit_division(
@@ -165,6 +176,7 @@ async fn edit_division(
     Path(key): Path<String>,
     Json(v): Json<Value>,
 ) -> Reply {
+    nonempty(&v)?;
     division(db, a, Some(key), v).await
 }
 async fn division(db: PgPool, a: Actor, key: Option<String>, v: Value) -> Reply {
@@ -223,6 +235,8 @@ pub(crate) fn normalize(s: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ")
 }
+// Only these static identifiers and projections are composed into SQL.
+// Values supplied in a request are always bound separately.
 struct Master {
     table: &'static str,
     entity: &'static str,
@@ -264,7 +278,7 @@ async fn search(State(db): State<PgPool>, uri: OriginalUri, Query(q): Query<Para
         m.view, m.table
     );
     Ok(Json(json!(
-        sqlx::query_scalar::<_, Value>(&sql)
+        sqlx::query_scalar::<_, Value>(sqlx::AssertSqlSafe(sql))
             .bind(term)
             .bind(q.get("division_id"))
             .bind(limit)
@@ -278,6 +292,7 @@ async fn find_create(
     uri: OriginalUri,
     Json(v): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), Error> {
+    nonempty(&v)?;
     let m = master(&uri);
     let activity = m.entity == "activity_type";
     if activity && !a.admin {
@@ -318,7 +333,7 @@ async fn find_create(
         insert = insert.bind(d)
     }
     let created = insert.execute(&mut *tx).await?.rows_affected() > 0;
-    let item:Value=sqlx::query_scalar(&format!("select {} from {} r where normalized_name=$1 and ($2::text is null or to_jsonb(r)->>'division_id'=$2)",m.view,m.table)).bind(&norm).bind(div).fetch_one(&mut *tx).await?;
+    let item:Value=sqlx::query_scalar(sqlx::AssertSqlSafe(format!("select {} from {} r where normalized_name=$1 and ($2::text is null or to_jsonb(r)->>'division_id'=$2)",m.view,m.table))).bind(&norm).bind(div).fetch_one(&mut *tx).await?;
     if created {
         audit(
             &mut tx,
@@ -348,6 +363,7 @@ async fn rename(
     uri: OriginalUri,
     Json(v): Json<Value>,
 ) -> Reply {
+    nonempty(&v)?;
     if !a.admin {
         return Err(Error::forbidden());
     }
@@ -358,17 +374,17 @@ async fn rename(
         return Err(Error::bad("Nama tidak valid."));
     }
     let mut tx = db.begin().await?;
-    let before: Value = sqlx::query_scalar(&format!(
+    let before: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "select {} from {} r where id=$1 for update",
         m.view, m.table
-    ))
+    )))
     .bind(&key)
     .fetch_one(&mut *tx)
     .await?;
-    let item: Value = sqlx::query_scalar(&format!(
+    let item: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "update {} r set name=$2,normalized_name=$3,updated_at=$4 where id=$1 returning {}",
         m.table, m.view
-    ))
+    )))
     .bind(&key)
     .bind(name)
     .bind(norm)
@@ -395,6 +411,7 @@ async fn merge(
     uri: OriginalUri,
     Json(v): Json<Value>,
 ) -> Reply {
+    nonempty(&v)?;
     if !a.admin {
         return Err(Error::forbidden());
     }
@@ -404,10 +421,10 @@ async fn merge(
         return Err(Error::bad("Tujuan harus berbeda."));
     }
     let mut tx = db.begin().await?;
-    let rows = sqlx::query_scalar::<_, Value>(&format!(
+    let rows = sqlx::query_scalar::<_, Value>(sqlx::AssertSqlSafe(format!(
         "select {} from {} r where id in ($1,$2) order by id for update",
         m.view, m.table
-    ))
+    )))
     .bind(&key)
     .bind(target)
     .fetch_all(&mut *tx)
@@ -421,23 +438,26 @@ async fn merge(
             "Merge hanya untuk sales di divisi yang sama.",
         ));
     }
-    let moved = sqlx::query(&format!(
+    let moved = sqlx::query(sqlx::AssertSqlSafe(format!(
         "update projects set {0}=$2 where {0}=$1",
         m.column
-    ))
+    )))
     .bind(&key)
     .bind(target)
     .execute(&mut *tx)
     .await?
     .rows_affected();
-    sqlx::query(&format!("delete from {} where id=$1", m.table))
-        .bind(&key)
-        .execute(&mut *tx)
-        .await?;
-    let item: Value = sqlx::query_scalar(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "delete from {} where id=$1",
+        m.table
+    )))
+    .bind(&key)
+    .execute(&mut *tx)
+    .await?;
+    let item: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "update {} r set updated_at=$2 where id=$1 returning {}",
         m.table, m.view
-    ))
+    )))
     .bind(target)
     .bind(now())
     .fetch_one(&mut *tx)
@@ -452,9 +472,9 @@ async fn products(
     Extension(a): Extension<Actor>,
     Query(q): Query<Params>,
 ) -> Reply {
-    let items = sqlx::query_scalar::<_, Value>(&format!(
+    let items = sqlx::query_scalar::<_, Value>(sqlx::AssertSqlSafe(format!(
         "{PRODUCT} and (not $2 or p.active) order by p.name"
-    ))
+    )))
     .bind(narrow(&a, &q)?)
     .bind(q.get("active").is_some_and(|s| s == "1"))
     .fetch_all(&db)
@@ -469,6 +489,7 @@ async fn add_product(
     Extension(a): Extension<Actor>,
     Json(v): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), Error> {
+    nonempty(&v)?;
     Ok((StatusCode::CREATED, product(db, a, None, Some(v)).await?))
 }
 async fn edit_product(
@@ -477,6 +498,7 @@ async fn edit_product(
     Path(key): Path<String>,
     Json(v): Json<Value>,
 ) -> Reply {
+    nonempty(&v)?;
     product(db, a, Some(key), Some(v)).await
 }
 async fn delete_product(
@@ -487,7 +509,7 @@ async fn delete_product(
     product(db, a, Some(key), None).await
 }
 async fn product(db: PgPool, a: Actor, key: Option<String>, input: Option<Value>) -> Reply {
-    let mut tx = db.begin().await?;
+    let mut tx = admin::write_tx(&db).await?;
     let edit = key.is_some();
     let key = key.unwrap_or_else(id);
     let old: Value = if edit {
@@ -516,6 +538,11 @@ async fn product(db: PgPool, a: Actor, key: Option<String>, input: Option<Value>
         .iter()
         .any(|s| s["id"] == t && s[permission] == true)
     {
+        return Err(Error::forbidden());
+    }
+    // The session may have waited behind a role or membership change.
+    let permitted:bool=sqlx::query_scalar("select exists(select from personnel p join tenants t on t.id=$2 and t.status='active' left join tenant_members m on m.personnel_id=p.id and m.tenant_id=t.id and m.active where p.id=$1 and p.active and (p.role='admin' or (m.active and (not $3 or m.is_tenant_admin or p.role in ('manager','gm')))))").bind(&a.id).bind(&t).bind(edit).fetch_one(&mut *tx).await?;
+    if !permitted {
         return Err(Error::forbidden());
     }
     let (action, item) = if let Some(v) = input {
@@ -548,7 +575,7 @@ async fn product(db: PgPool, a: Actor, key: Option<String>, input: Option<Value>
         sqlx::query("insert into products(id,name,color,active,created_at,updated_at,tenant_id) values($1,$2,$3,$4,$5,$5,$6) on conflict(id) do update set name=excluded.name,color=excluded.color,active=excluded.active,updated_at=excluded.updated_at").bind(&key).bind(name).bind(color.to_ascii_lowercase()).bind(active).bind(now()).bind(&t).execute(&mut *tx).await?;
         (
             if edit { "update" } else { "create" },
-            sqlx::query_scalar(&format!("{PRODUCT} and p.id=$2"))
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("{PRODUCT} and p.id=$2")))
                 .bind(&a.selected)
                 .bind(&key)
                 .fetch_one(&mut *tx)

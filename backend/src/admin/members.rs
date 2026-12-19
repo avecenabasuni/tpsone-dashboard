@@ -122,6 +122,7 @@ pub(super) async fn assign(
     Path(pid): Path<String>,
     Json(v): Json<Value>,
 ) -> Reply {
+    nonempty(&v)?;
     if v.get("product_ids").is_none() {
         return Err(Error::field("product_ids", "Daftar produk wajib diisi."));
     }
@@ -260,6 +261,7 @@ pub(super) async fn create(
     Path(team): Path<String>,
     Json(v): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), Error> {
+    nonempty(&v)?;
     let mut tx = admin_tx(&db, &a).await?;
     let pid = required(&v, "personnel_id", 64)?;
     activate(
@@ -286,6 +288,7 @@ pub(super) async fn update(
     Path((team, pid)): Path<(String, String)>,
     Json(v): Json<Value>,
 ) -> Reply {
+    nonempty(&v)?;
     let mut tx = admin_tx(&db, &a).await?;
     let active = flag(&v, "active")?;
     let admin = flag(&v, "is_tenant_admin")?;

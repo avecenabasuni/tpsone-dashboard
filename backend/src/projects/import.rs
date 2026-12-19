@@ -1,6 +1,7 @@
 use super::*;
 use crate::catalog::normalize;
 use chrono::NaiveDate;
+use sqlx::Acquire;
 
 fn tokens(raw: &str) -> Vec<&str> {
     let mut items = vec![];
@@ -29,6 +30,9 @@ fn parse_date(raw: &str) -> Result<Value, Error> {
         let d = NaiveDate::parse_from_str("1899-12-30", "%Y-%m-%d").unwrap()
             + chrono::Duration::days(serial.parse::<i64>().map_err(|_| invalid())?);
         return Ok(json!(d.to_string()));
+    }
+    if let Ok(timestamp) = chrono::DateTime::parse_from_rfc3339(raw) {
+        return Ok(json!(timestamp.date_naive().to_string()));
     }
     let formatted = raw.replace(['/', '.'], "-");
     let day = NaiveDate::parse_from_str(&formatted, "%Y-%m-%d")
@@ -97,7 +101,7 @@ fn money(value: i64, code: &str) -> String {
         i -= 3;
         number.insert(i, '.')
     }
-    format!("{}{number}", if code == "USD" { "US$" } else { "Rp" })
+    format!("{}{number}", if code == "USD" { "US$" } else { "Rp\u{a0}" })
 }
 fn fields(raw: &Value) -> Result<Value, Error> {
     let cell = |k: &str| raw[k].as_str().unwrap_or("").trim();
@@ -176,6 +180,94 @@ fn fields(raw: &Value) -> Result<Value, Error> {
     Ok(v)
 }
 
+const COLUMNS: &[&str] = &[
+    "customer",
+    "owner_email",
+    "products",
+    "sales",
+    "sales_division",
+    "deal_value",
+    "deal_currency",
+    "bant_budget",
+    "bant_authority",
+    "bant_need",
+    "bant_timeline",
+    "poc_start",
+    "poc_end",
+    "poc_result",
+    "stages",
+    "funnel_status",
+    "deal_type",
+    "target_close",
+    "distributor",
+    "deal_reg",
+    "notes",
+];
+fn valid_row(raw: &Value) -> bool {
+    raw.as_object().is_some_and(|row| {
+        row.iter()
+            .filter(|(k, _)| COLUMNS.contains(&k.as_str()))
+            .all(|(_, v)| v.as_str().is_some_and(|s| s.encode_utf16().count() <= 5000))
+    })
+}
+
+struct Lookups {
+    people: Vec<(String, String, String, String)>,
+    products: Vec<(String, String, String)>,
+    customers: Vec<(String, String)>,
+    sales: Vec<(String, String, String, String)>,
+    divisions: Vec<(String, String)>,
+    matches: Vec<(String, String, String, String, String, String)>,
+}
+impl Lookups {
+    async fn load(conn: &mut PgConnection, t: &str, rows: &[Value]) -> Result<Self, Error> {
+        let emails: Vec<String> = rows
+            .iter()
+            .filter_map(|r| r["owner_email"].as_str())
+            .map(|v| v.trim().to_lowercase())
+            .collect();
+        let customers: Vec<String> = rows
+            .iter()
+            .filter_map(|r| r["customer"].as_str())
+            .map(normalize)
+            .collect();
+        let sales: Vec<String> = rows
+            .iter()
+            .filter_map(|r| r["sales"].as_str())
+            .map(normalize)
+            .collect();
+        let codes: Vec<String> = rows
+            .iter()
+            .filter_map(|r| r["sales_division"].as_str())
+            .map(|v| v.trim().to_lowercase())
+            .collect();
+        let people = sqlx::query_as("select lower(p.email),p.id,p.full_name,p.short_name from personnel p join tenant_members m on p.id=m.personnel_id where lower(p.email)=any($1) and m.tenant_id=$2 and p.active and m.active and p.role='staff'").bind(&emails).bind(t).fetch_all(&mut *conn).await?;
+        let products = sqlx::query_as("select pp.personnel_id,p.id,p.name from products p join personnel_products pp on pp.product_id=p.id where p.active and p.tenant_id=$1 and pp.tenant_id=$1 and pp.personnel_id in (select p.id from personnel p where lower(p.email)=any($2))").bind(t).bind(&emails).fetch_all(&mut *conn).await?;
+        let customers_found = sqlx::query_as(
+            "select normalized_name,id from customers where normalized_name=any($1)",
+        )
+        .bind(&customers)
+        .fetch_all(&mut *conn)
+        .await?;
+        let sales_found = sqlx::query_as("select s.normalized_name,s.id,d.id,lower(d.code) from sales_people s join sales_divisions d on s.division_id=d.id where s.normalized_name=any($1)").bind(&sales).fetch_all(&mut *conn).await?;
+        let divisions = sqlx::query_as(
+            "select lower(code),id from sales_divisions where lower(code)=any($1) and active",
+        )
+        .bind(&codes)
+        .fetch_all(&mut *conn)
+        .await?;
+        let matches = sqlx::query_as("select p.owner_id,p.customer_id,pp.product_id,p.id,c.name,p.created_at::text from projects p join project_products pp on pp.project_id=p.id join customers c on c.id=p.customer_id where p.tenant_id=$1 and p.deleted_at is null and c.normalized_name=any($2) and p.owner_id in (select id from personnel where lower(email)=any($3)) order by p.created_at,p.id").bind(t).bind(&customers).bind(&emails).fetch_all(&mut *conn).await?;
+        Ok(Self {
+            people,
+            products,
+            customers: customers_found,
+            sales: sales_found,
+            divisions,
+            matches,
+        })
+    }
+}
+
 struct Resolved {
     values: Value,
     summary: Value,
@@ -188,16 +280,8 @@ struct Resolved {
     sales_id: Option<String>,
 }
 
-async fn resolve(
-    conn: &mut PgConnection,
-    a: &Actor,
-    t: &str,
-    raw: &Value,
-) -> Result<Resolved, Error> {
-    if !raw.as_object().is_some_and(|row| {
-        row.values()
-            .all(|v| v.as_str().is_some_and(|s| s.chars().count() <= 5000))
-    }) {
+fn resolve(lookup: &Lookups, a: &Actor, raw: &Value) -> Result<Resolved, Error> {
+    if !valid_row(raw) {
         return Err(Error::bad("Isi sel tidak valid."));
     }
     let mut v = fields(raw)?;
@@ -208,7 +292,12 @@ async fn resolve(
     if normalize(&sales).is_empty() || normalize(&customer).is_empty() {
         return Err(Error::bad("Nama customer atau sales tidak valid."));
     }
-    let (person,name,short):(String,String,String)=sqlx::query_as("select p.id,p.full_name,p.short_name from personnel p join tenant_members m on p.id=m.personnel_id where lower(p.email)=lower($1) and m.tenant_id=$2 and p.active and m.active and p.role='staff'").bind(email).bind(t).fetch_optional(&mut *conn).await?.ok_or(Error::bad("Pemilik bukan staff aktif tim ini."))?;
+    let (_, person, name, short) = lookup
+        .people
+        .iter()
+        .find(|(e, _, _, _)| e == &email.to_lowercase())
+        .cloned()
+        .ok_or(Error::bad("Pemilik bukan staff aktif tim ini."))?;
     if !a.can_edit(&person) {
         return Err(Error::bad("Pemilik bukan Anda atau bawahan Anda."));
     }
@@ -219,31 +308,46 @@ async fn resolve(
     if names.is_empty() || names.len() > 20 {
         return Err(Error::bad("Pilih 1 sampai 20 produk."));
     }
-    let found:Vec<(String,String)>=sqlx::query_as("select p.id,p.name from products p join personnel_products pp on pp.product_id=p.id where p.active and p.tenant_id=$1 and pp.tenant_id=$1 and pp.personnel_id=$2 and lower(p.name)=any($3) order by array_position($3,lower(p.name))").bind(t).bind(&person).bind(&names).fetch_all(&mut *conn).await?;
+    let found: Vec<(String, String)> = names
+        .iter()
+        .filter_map(|name| {
+            lookup
+                .products
+                .iter()
+                .find(|(owner, _, n)| owner == &person && n.to_lowercase() == *name)
+                .map(|(_, id, n)| (id.clone(), n.clone()))
+        })
+        .collect();
     if names.len() != found.len() {
         return Err(Error::bad("Produk harus aktif dan dipegang pemilik."));
     }
     let (pids, product_names): (Vec<_>, Vec<_>) = found.into_iter().unzip();
-    let customer_id: Option<String> =
-        sqlx::query_scalar("select id from customers where normalized_name=$1")
-            .bind(normalize(&customer))
-            .fetch_optional(&mut *conn)
-            .await?;
+    let customer_id = lookup
+        .customers
+        .iter()
+        .find(|(n, _)| n == &normalize(&customer))
+        .map(|(_, id)| id.clone());
     if customer_id.is_none() {
         notes.push(format!("Customer baru \"{customer}\" akan dibuat."))
     }
     let code = raw["sales_division"].as_str().unwrap_or("").trim();
-    let candidates:Vec<(String,String)>=sqlx::query_as("select s.id,d.id from sales_people s join sales_divisions d on s.division_id=d.id where s.normalized_name=$1 and ($2='' or lower(d.code)=lower($2))").bind(normalize(&sales)).bind(code).fetch_all(&mut *conn).await?;
+    let candidates: Vec<(String, String)> = lookup
+        .sales
+        .iter()
+        .filter(|(n, _, _, c)| {
+            n == &normalize(&sales) && (code.is_empty() || c == &code.to_lowercase())
+        })
+        .map(|(_, id, div, _)| (id.clone(), div.clone()))
+        .collect();
     let (sales_id, division) = match candidates.as_slice() {
         [(sid, div)] => (Some(sid.clone()), div.clone()),
         [] => {
-            let div = sqlx::query_scalar::<_, String>(
-                "select id from sales_divisions where lower(code)=lower($1) and active",
-            )
-            .bind(code)
-            .fetch_optional(&mut *conn)
-            .await?
-            .ok_or(Error::bad("Isi kode divisi aktif untuk sales baru."))?;
+            let div = lookup
+                .divisions
+                .iter()
+                .find(|(c, _)| c == &code.to_lowercase())
+                .map(|(_, id)| id.clone())
+                .ok_or(Error::bad("Isi kode divisi aktif untuk sales baru."))?;
             notes.push(format!(
                 "Sales baru \"{sales}\" akan dibuat di divisi {code}."
             ));
@@ -255,10 +359,7 @@ async fn resolve(
             ));
         }
     };
-    let matched:Option<Value>=sqlx::query_scalar("select jsonb_build_object('id',p.id,'customer_name',c.name,'owner_short_name',$5::text)
- from projects p join project_products pp on pp.project_id=p.id join customers c on c.id=p.customer_id
- where p.tenant_id=$1 and p.owner_id=$2 and p.customer_id=$3 and pp.product_id=any($4) and p.deleted_at is null order by array_position($4,pp.product_id),p.created_at,p.id limit 1")
- .bind(t).bind(&person).bind(&customer_id).bind(&pids).bind(short).fetch_optional(&mut *conn).await?;
+    let matched = pids.iter().find_map(|pid| lookup.matches.iter().find(|(owner,customer,product,_,_,_)| owner == &person && Some(customer) == customer_id.as_ref() && product == pid).map(|(_,_,_,id,customer,_)| json!({"id":id,"customer_name":customer,"owner_short_name":short})));
     v["product_ids"] = json!(pids);
     v["owner_id"] = json!(person);
     let labels = [
@@ -319,11 +420,16 @@ pub(super) async fn preview(
         .as_array()
         .filter(|x| (1..=500).contains(&x.len()))
         .ok_or(Error::bad("Import 1 sampai 500 baris."))?;
+    if rows.iter().any(|raw| !valid_row(raw)) {
+        return Err(Error::bad("Isi sel tidak valid."));
+    }
     let mut conn = db.acquire().await?;
+    let lookup = Lookups::load(&mut conn, &t, rows).await?;
+    drop(conn);
     let mut out = vec![];
     let mut counts = json!({"new":0,"match":0,"error":0});
     for (index, raw) in rows.iter().enumerate() {
-        let row = match resolve(&mut conn, &a, &t, raw).await {
+        let row = match resolve(&lookup, &a, raw) {
             Ok(r) => {
                 json!({"index":index,"status":if r.matched.is_some(){"match"}else{"new"},"errors":[],"notes":r.notes,"match":r.matched,"summary":r.summary})
             }
@@ -340,14 +446,13 @@ pub(super) async fn preview(
 }
 
 async fn commit_row(
-    db: &PgPool,
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     a: &Actor,
     t: &str,
-    raw: &Value,
+    row: Resolved,
     update: bool,
 ) -> Result<String, Error> {
-    let mut tx = db.begin().await?;
-    let row = resolve(&mut tx, a, t, raw).await?;
+    let mut tx = tx.begin().await?;
     let mut v = row.values;
     let result = if update {
         let m = row
@@ -444,22 +549,38 @@ pub(super) async fn commit(
     for item in rows {
         if !matches!(item["index"].as_u64(), Some(0..=500))
             || !matches!(item["action"].as_str(), Some("update" | "skip" | "create"))
-            || !item["row"].is_object()
+            || !valid_row(&item["row"])
         {
             return Err(Error::bad("Baris tidak valid."));
         }
     }
-    let mut results = vec![];
+    let mut tx = db.begin().await?;
+    let raw_rows: Vec<Value> = rows.iter().map(|item| item["row"].clone()).collect();
+    let lookup = Lookups::load(&mut tx, &t, &raw_rows).await?;
+    let mut resolved = Vec::with_capacity(rows.len());
     for item in rows {
+        resolved.push(if item["action"] == "skip" {
+            None
+        } else {
+            Some(resolve(&lookup, &a, &item["row"]))
+        });
+    }
+    let mut results = vec![];
+    for (item, row) in rows.iter().zip(resolved) {
         let mut result =
             json!({"index":item["index"],"project_id":null,"status":"skipped","message":null});
         if item["action"] != "skip" {
             let update = item["action"] == "update";
-            match commit_row(&db, &a, &t, &item["row"], update).await {
+            let outcome = match row.unwrap() {
+                Ok(row) => commit_row(&mut tx, &a, &t, row, update).await,
+                Err(e) => Err(e),
+            };
+            match outcome {
                 Ok(key) => {
                     result["project_id"] = json!(key);
                     result["status"] = json!(if update { "updated" } else { "created" })
                 }
+                Err(e) if e.0 >= 500 => return Err(e),
                 Err(e) => {
                     result["message"] = json!(e.2);
                     result["status"] = json!("error")
@@ -468,5 +589,9 @@ pub(super) async fn commit(
         }
         results.push(result)
     }
+    tx.commit().await?;
     Ok(Json(json!({"results":results})))
 }
+
+#[cfg(test)]
+mod tests;

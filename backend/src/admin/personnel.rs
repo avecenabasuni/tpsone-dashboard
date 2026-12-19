@@ -134,6 +134,7 @@ pub(super) async fn create(
     Extension(a): Extension<Actor>,
     Json(v): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), Error> {
+    nonempty(&v)?;
     let mut tx = admin_tx(&db, &a).await?;
     let mut next = validate(&v, true)?;
     let pid = id();
@@ -209,6 +210,7 @@ pub(super) async fn update(
     Path(pid): Path<String>,
     Json(v): Json<Value>,
 ) -> Reply {
+    nonempty(&v)?;
     let mut tx = admin_tx(&db, &a).await?;
     let old: Value =
         sqlx::query_scalar("SELECT to_jsonb(p) FROM personnel p WHERE id=$1 FOR UPDATE")

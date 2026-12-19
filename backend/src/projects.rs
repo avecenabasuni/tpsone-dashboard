@@ -85,7 +85,7 @@ async fn views(
     editable.push(a.id.clone());
     let mut res: Value = sqlx::query_scalar(include_str!("projects/read.sql"))
         .bind(&a.selected)
-        .bind(&a.reach)
+        .bind(a.scope(None))
         .bind(q)
         .bind(key)
         .bind(access)
@@ -110,8 +110,8 @@ async fn one(conn: &mut PgConnection, a: &Actor, key: &str) -> Result<Value, Err
 
 // Serialise mutations of a deal and recheck visibility after acquiring its lock.
 async fn lock(conn: &mut PgConnection, a: &Actor, key: &str, edit: bool) -> Result<Value, Error> {
-    sqlx::query_scalar::<_,String>("select id from projects where id=$1 and deleted_at is null and exists(select from project_divisions d where d.project_id=$1 and d.tenant_id=any($2) and d.owner_id=any($3)) for update")
- .bind(key).bind(&a.selected).bind(&a.reach).fetch_one(&mut *conn).await?;
+    sqlx::query_scalar::<_,String>("select id from projects where id=$1 and deleted_at is null and exists(select from project_divisions d where d.project_id=$1 and d.tenant_id=any($2) and d.owner_id IN (SELECT radar_people($3))) for update")
+ .bind(key).bind(&a.selected).bind(a.scope(None)).fetch_one(&mut *conn).await?;
     let v = one(conn, a, key).await?;
     if edit && v["can_edit"] != true {
         return Err(Error::forbidden());

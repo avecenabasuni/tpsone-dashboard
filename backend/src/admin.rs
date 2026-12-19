@@ -57,7 +57,9 @@ fn flag(body: &Value, key: &str) -> Result<Option<bool>, Error> {
 // Membership changes, reactivation and role changes share cross-row rules
 // (one active team per staff member and at least one active global admin).
 // Serialize those infrequent writes and recheck rights after waiting.
-async fn write_tx(db: &PgPool) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, Error> {
+pub(crate) async fn write_tx(
+    db: &PgPool,
+) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, Error> {
     let mut tx = db.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext('radar:membership'))")
         .execute(&mut *tx)

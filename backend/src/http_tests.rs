@@ -449,7 +449,9 @@ async fn catalog_and_personal_views(db: PgPool) {
     assert_eq!(public, json!({"stale_days":6,"poc_warn_days":30}));
 }
 
+mod differential;
 mod integrations;
+pub(crate) static UPSTREAM_MOCK: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 // Snapshot of the 104 method/path pairs in worker/routes on 5f3aad8.
 // OPTIONS asks Axum which methods match without performing any writes.
