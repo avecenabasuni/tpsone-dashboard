@@ -85,7 +85,7 @@ async function isStaleSelection(response: Response): Promise<boolean> {
 }
 
 /**
- * `fetch` untuk klien Hono: menambah `X-Tenant-Ids`. Rute `/api/me` tidak
+ * `fetch` untuk klien API: menambah `X-Tenant-Ids`. Rute `/api/me` tidak
  * membaca header itu di server, jadi tidak dikirimi. Respons 403 karena
  * pilihan basi memicu pemulihan; respons aslinya tetap dikembalikan.
  */

@@ -9,8 +9,8 @@ dist
 
 # local secrets (never commit) — keep only the example
 .dev.vars*
-!.dev.vars.example
 .env*
+!.env.example
 
 # logs and misc
 *.log
@@ -19,3 +19,5 @@ dist
 # Build preview UI (preview/README.md)
 dist-preview
 .tanstack/
+
+/backend/target/

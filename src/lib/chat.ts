@@ -22,12 +22,7 @@ export type ChatThreadDetail = {
 export const chatThreadQueryOptions = (id: string) =>
   queryOptions({
     queryKey: queryKeys.chat.thread(id),
-    // Tipe UIMessage hasil inferensi RPC terlalu dalam untuk TypeScript, jadi
-    // bentuknya ditulis eksplisit (sama dengan ThreadDetail di chat-store).
-    queryFn: async (): Promise<ChatThreadDetail> =>
-      (await unwrap(
-        api.api.chat.threads[":id"].$get({ param: { id } }),
-      )) as unknown as ChatThreadDetail,
+    queryFn: () => unwrap(api.api.chat.threads[":id"].$get({ param: { id } })),
     staleTime: Number.POSITIVE_INFINITY,
   });
 

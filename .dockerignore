@@ -1,0 +1,11 @@
+**
+!backend/
+!backend/src/
+!backend/src/**
+!backend/migrations/
+!backend/migrations/**
+!backend/Cargo.toml
+!backend/Cargo.lock
+!shared/
+!shared/**
+!package.json

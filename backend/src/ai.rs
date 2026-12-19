@@ -1,0 +1,102 @@
+use crate::*;
+use serde::{Deserialize, Serialize};
+use std::{
+    sync::{LazyLock, Mutex},
+    time::Duration,
+};
+mod chat;
+mod providers;
+use providers::*;
+
+pub fn routes() -> Router<PgPool> {
+    chat::routes()
+        .route("/ai-providers", get(list).post(create))
+        .route("/ai-providers/chain", put(order))
+        .route("/ai-providers/{key}", patch(edit).delete(remove))
+        .route("/ai-providers/{key}/test", post(test))
+        .route("/settings/ai-models", get(models))
+        .route("/settings/ai-usage", get(usage))
+}
+const FAILURE: Error = Error(
+    502,
+    "upstream_error",
+    "AI sedang tidak bisa dihubungi. Coba lagi sebentar lagi.",
+    None,
+);
+fn client() -> Result<reqwest::Client, Error> {
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(90))
+        .connect_timeout(Duration::from_secs(30))
+        .build()
+        .map_err(|_| FAILURE)
+}
+fn admin(a: &Actor) -> Result<(), Error> {
+    if a.admin {
+        Ok(())
+    } else {
+        Err(Error::forbidden())
+    }
+}
+async fn usage(
+    State(db): State<PgPool>,
+    Extension(a): Extension<Actor>,
+    Query(q): Query<Params>,
+) -> Reply {
+    admin(&a)?;
+    let month = q.get("month").cloned().unwrap_or_else(|| {
+        (chrono::Utc::now() + chrono::Duration::hours(7))
+            .format("%Y-%m")
+            .to_string()
+    });
+    activities::date(&format!("{month}-01"))?;
+    Ok(Json(sqlx::query_scalar(r#"with rows as (
+ select u.personnel_id,p.full_name,count(*) turns,sum(u.input_tokens) input_tokens,sum(u.output_tokens) output_tokens,sum(u.cost_usd) cost_usd
+ from ai_usage u join personnel p on p.id=u.personnel_id
+ where to_char(to_timestamp(u.at/1000.0) at time zone 'Asia/Jakarta','YYYY-MM')=$1 group by u.personnel_id,p.full_name)
+ select jsonb_build_object('month',$1::text,'rows',coalesce(jsonb_agg(to_jsonb(rows) order by cost_usd desc,full_name),'[]'),
+ 'total',jsonb_build_object('turns',coalesce(sum(turns),0),'input_tokens',coalesce(sum(input_tokens),0),'output_tokens',coalesce(sum(output_tokens),0),'cost_usd',coalesce(sum(cost_usd),0))) from rows"#).bind(month).fetch_one(&db).await?))
+}
+async fn models(Extension(a): Extension<Actor>) -> Reply {
+    admin(&a)?;
+    let body = client()?
+        .get(auth::endpoint(
+            "https://openrouter.ai/api/v1/models?supported_parameters=tools",
+        ))
+        .send()
+        .await
+        .map_err(|_| FAILURE)?
+        .error_for_status()
+        .map_err(|_| FAILURE)?
+        .json::<Value>()
+        .await
+        .map_err(|_| FAILURE)?;
+    let mut rows:Vec<_>=body["data"].as_array().ok_or(FAILURE)?.iter().filter_map(|v|{
+ let key=v["id"].as_str()?;
+ let price=|k:&str|(v["pricing"][k].as_str().and_then(|s|s.parse::<f64>().ok()).unwrap_or_default()*1e9).round()/1000.;
+ Some(json!({"id":key,"name":v["name"].as_str().unwrap_or(key),"context_length":v["context_length"].as_i64().unwrap_or(0),"prompt_usd_per_mtok":price("prompt"),"completion_usd_per_mtok":price("completion")}))
+ }).collect();
+    rows.sort_by_cached_key(|r| r["name"].as_str().unwrap_or("").to_lowercase());
+    Ok(Json(json!(rows)))
+}
+
+mod model;
+mod tools;
+pub async fn complete(
+    db: &PgPool,
+    system: &str,
+    messages: Value,
+    schema: &Value,
+) -> Result<Value, Error> {
+    let settings = preferences::load(db).await?;
+    let providers = candidates(db, &settings).await?;
+    model::attempt(
+        &providers,
+        system,
+        messages.as_array().ok_or(FAILURE)?,
+        None,
+        settings["ai_zdr_only"] == true,
+        Some(schema),
+    )
+    .await
+}

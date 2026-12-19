@@ -35,14 +35,14 @@ type ErrorBody = {
   };
 };
 
-type JsonResponse<T> = {
+export type JsonResponse<T> = {
   ok: boolean;
   status: number;
   json: () => Promise<T>;
 };
 
 /**
- * Membaca body JSON respons Hono RPC. Respons non-2xx dilempar sebagai
+ * Membaca body JSON respons API. Respons non-2xx dilempar sebagai
  * `ApiError` dengan pesan dari server.
  */
 export async function unwrap<T>(

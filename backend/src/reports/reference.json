@@ -1,0 +1,657 @@
+{
+  "month": "2026-01",
+  "previous_month": "2025-12",
+  "kpi": {
+    "projects_handled": 2,
+    "close_won": 1,
+    "close_lost": 0,
+    "poc": 0,
+    "bundle": 1,
+    "pipeline_count": 1,
+    "pipeline_value_idr": 0,
+    "pipeline_value_usd": 100,
+    "win_rate": 1
+  },
+  "trend": [
+    {
+      "month": "2025-08",
+      "kpi": {
+        "projects_handled": 0,
+        "close_won": 0,
+        "close_lost": 0,
+        "poc": 0,
+        "bundle": 0,
+        "pipeline_count": 0,
+        "pipeline_value_idr": 0,
+        "pipeline_value_usd": 0,
+        "win_rate": null
+      }
+    },
+    {
+      "month": "2025-09",
+      "kpi": {
+        "projects_handled": 0,
+        "close_won": 0,
+        "close_lost": 0,
+        "poc": 0,
+        "bundle": 0,
+        "pipeline_count": 0,
+        "pipeline_value_idr": 0,
+        "pipeline_value_usd": 0,
+        "win_rate": null
+      }
+    },
+    {
+      "month": "2025-10",
+      "kpi": {
+        "projects_handled": 0,
+        "close_won": 0,
+        "close_lost": 0,
+        "poc": 0,
+        "bundle": 0,
+        "pipeline_count": 0,
+        "pipeline_value_idr": 0,
+        "pipeline_value_usd": 0,
+        "win_rate": null
+      }
+    },
+    {
+      "month": "2025-11",
+      "kpi": {
+        "projects_handled": 0,
+        "close_won": 0,
+        "close_lost": 0,
+        "poc": 0,
+        "bundle": 0,
+        "pipeline_count": 0,
+        "pipeline_value_idr": 0,
+        "pipeline_value_usd": 0,
+        "win_rate": null
+      }
+    },
+    {
+      "month": "2025-12",
+      "kpi": {
+        "projects_handled": 1,
+        "close_won": 0,
+        "close_lost": 0,
+        "poc": 0,
+        "bundle": 0,
+        "pipeline_count": 1,
+        "pipeline_value_idr": 500,
+        "pipeline_value_usd": 0,
+        "win_rate": null
+      }
+    },
+    {
+      "month": "2026-01",
+      "kpi": {
+        "projects_handled": 2,
+        "close_won": 1,
+        "close_lost": 0,
+        "poc": 0,
+        "bundle": 1,
+        "pipeline_count": 1,
+        "pipeline_value_idr": 0,
+        "pipeline_value_usd": 100,
+        "win_rate": 1
+      }
+    }
+  ],
+  "kpi_delta": {
+    "projects_handled": 1,
+    "close_won": 1,
+    "close_lost": 0,
+    "poc": 0,
+    "bundle": 1,
+    "pipeline_count": 0,
+    "pipeline_value_idr": -500,
+    "pipeline_value_usd": 100,
+    "win_rate": null
+  },
+  "funnel": [
+    {
+      "stage": "presentation",
+      "label": "Presentation",
+      "count": 0
+    },
+    {
+      "stage": "demo_solution",
+      "label": "Demo Solution",
+      "count": 0
+    },
+    {
+      "stage": "sizing",
+      "label": "Sizing",
+      "count": 0
+    },
+    {
+      "stage": "assessment",
+      "label": "Assessment",
+      "count": 0
+    },
+    {
+      "stage": "poc",
+      "label": "POC",
+      "count": 0
+    },
+    {
+      "stage": "tech_proposal",
+      "label": "Tech Proposal",
+      "count": 0
+    },
+    {
+      "stage": "close_won",
+      "label": "Close Won",
+      "count": 1
+    },
+    {
+      "stage": "close_lost",
+      "label": "Close Lost",
+      "count": 0
+    }
+  ],
+  "by_tenant": [
+    {
+      "tenant": {
+        "id": "a",
+        "name": "A"
+      },
+      "kpi": {
+        "projects_handled": 2,
+        "close_won": 1,
+        "close_lost": 0,
+        "poc": 0,
+        "bundle": 1,
+        "pipeline_count": 1,
+        "pipeline_value_idr": 0,
+        "pipeline_value_usd": 100,
+        "win_rate": 1
+      }
+    },
+    {
+      "tenant": {
+        "id": "b",
+        "name": "B"
+      },
+      "kpi": {
+        "projects_handled": 1,
+        "close_won": 1,
+        "close_lost": 0,
+        "poc": 0,
+        "bundle": 1,
+        "pipeline_count": 0,
+        "pipeline_value_idr": 0,
+        "pipeline_value_usd": 0,
+        "win_rate": 1
+      }
+    }
+  ],
+  "by_division": [
+    {
+      "division": "tps",
+      "tenants": [
+        {
+          "id": "a",
+          "name": "A"
+        }
+      ],
+      "members": 1,
+      "stale": 2,
+      "kpi": {
+        "projects_handled": 2,
+        "close_won": 1,
+        "close_lost": 0,
+        "poc": 0,
+        "bundle": 1,
+        "pipeline_count": 1,
+        "pipeline_value_idr": 0,
+        "pipeline_value_usd": 100,
+        "win_rate": 1
+      },
+      "trend": [
+        {
+          "month": "2025-08",
+          "kpi": {
+            "projects_handled": 0,
+            "close_won": 0,
+            "close_lost": 0,
+            "poc": 0,
+            "bundle": 0,
+            "pipeline_count": 0,
+            "pipeline_value_idr": 0,
+            "pipeline_value_usd": 0,
+            "win_rate": null
+          }
+        },
+        {
+          "month": "2025-09",
+          "kpi": {
+            "projects_handled": 0,
+            "close_won": 0,
+            "close_lost": 0,
+            "poc": 0,
+            "bundle": 0,
+            "pipeline_count": 0,
+            "pipeline_value_idr": 0,
+            "pipeline_value_usd": 0,
+            "win_rate": null
+          }
+        },
+        {
+          "month": "2025-10",
+          "kpi": {
+            "projects_handled": 0,
+            "close_won": 0,
+            "close_lost": 0,
+            "poc": 0,
+            "bundle": 0,
+            "pipeline_count": 0,
+            "pipeline_value_idr": 0,
+            "pipeline_value_usd": 0,
+            "win_rate": null
+          }
+        },
+        {
+          "month": "2025-11",
+          "kpi": {
+            "projects_handled": 0,
+            "close_won": 0,
+            "close_lost": 0,
+            "poc": 0,
+            "bundle": 0,
+            "pipeline_count": 0,
+            "pipeline_value_idr": 0,
+            "pipeline_value_usd": 0,
+            "win_rate": null
+          }
+        },
+        {
+          "month": "2025-12",
+          "kpi": {
+            "projects_handled": 1,
+            "close_won": 0,
+            "close_lost": 0,
+            "poc": 0,
+            "bundle": 0,
+            "pipeline_count": 1,
+            "pipeline_value_idr": 500,
+            "pipeline_value_usd": 0,
+            "win_rate": null
+          }
+        },
+        {
+          "month": "2026-01",
+          "kpi": {
+            "projects_handled": 2,
+            "close_won": 1,
+            "close_lost": 0,
+            "poc": 0,
+            "bundle": 1,
+            "pipeline_count": 1,
+            "pipeline_value_idr": 0,
+            "pipeline_value_usd": 100,
+            "win_rate": 1
+          }
+        }
+      ]
+    },
+    {
+      "division": "ps",
+      "tenants": [
+        {
+          "id": "b",
+          "name": "B"
+        }
+      ],
+      "members": 1,
+      "stale": 0,
+      "kpi": {
+        "projects_handled": 1,
+        "close_won": 1,
+        "close_lost": 0,
+        "poc": 0,
+        "bundle": 1,
+        "pipeline_count": 0,
+        "pipeline_value_idr": 0,
+        "pipeline_value_usd": 0,
+        "win_rate": 1
+      },
+      "trend": [
+        {
+          "month": "2025-08",
+          "kpi": {
+            "projects_handled": 0,
+            "close_won": 0,
+            "close_lost": 0,
+            "poc": 0,
+            "bundle": 0,
+            "pipeline_count": 0,
+            "pipeline_value_idr": 0,
+            "pipeline_value_usd": 0,
+            "win_rate": null
+          }
+        },
+        {
+          "month": "2025-09",
+          "kpi": {
+            "projects_handled": 0,
+            "close_won": 0,
+            "close_lost": 0,
+            "poc": 0,
+            "bundle": 0,
+            "pipeline_count": 0,
+            "pipeline_value_idr": 0,
+            "pipeline_value_usd": 0,
+            "win_rate": null
+          }
+        },
+        {
+          "month": "2025-10",
+          "kpi": {
+            "projects_handled": 0,
+            "close_won": 0,
+            "close_lost": 0,
+            "poc": 0,
+            "bundle": 0,
+            "pipeline_count": 0,
+            "pipeline_value_idr": 0,
+            "pipeline_value_usd": 0,
+            "win_rate": null
+          }
+        },
+        {
+          "month": "2025-11",
+          "kpi": {
+            "projects_handled": 0,
+            "close_won": 0,
+            "close_lost": 0,
+            "poc": 0,
+            "bundle": 0,
+            "pipeline_count": 0,
+            "pipeline_value_idr": 0,
+            "pipeline_value_usd": 0,
+            "win_rate": null
+          }
+        },
+        {
+          "month": "2025-12",
+          "kpi": {
+            "projects_handled": 0,
+            "close_won": 0,
+            "close_lost": 0,
+            "poc": 0,
+            "bundle": 0,
+            "pipeline_count": 0,
+            "pipeline_value_idr": 0,
+            "pipeline_value_usd": 0,
+            "win_rate": null
+          }
+        },
+        {
+          "month": "2026-01",
+          "kpi": {
+            "projects_handled": 1,
+            "close_won": 1,
+            "close_lost": 0,
+            "poc": 0,
+            "bundle": 1,
+            "pipeline_count": 0,
+            "pipeline_value_idr": 0,
+            "pipeline_value_usd": 0,
+            "win_rate": 1
+          }
+        }
+      ]
+    }
+  ],
+  "breakdown": {
+    "rows": [
+      {
+        "personnel": {
+          "id": "o",
+          "short_name": "O",
+          "full_name": "Origin",
+          "active": true,
+          "active_member": true
+        },
+        "projects_handled": 2,
+        "stages": {
+          "presentation": 0,
+          "demo_solution": 0,
+          "sizing": 0,
+          "assessment": 0,
+          "poc": 0,
+          "tech_proposal": 0,
+          "close_won": 1,
+          "close_lost": 0
+        },
+        "tenant": {
+          "id": "a",
+          "name": "A"
+        }
+      },
+      {
+        "personnel": {
+          "id": "p",
+          "short_name": "P",
+          "full_name": "Partner",
+          "active": true,
+          "active_member": true
+        },
+        "projects_handled": 1,
+        "stages": {
+          "presentation": 0,
+          "demo_solution": 0,
+          "sizing": 0,
+          "assessment": 0,
+          "poc": 0,
+          "tech_proposal": 0,
+          "close_won": 1,
+          "close_lost": 0
+        },
+        "tenant": {
+          "id": "b",
+          "name": "B"
+        }
+      },
+      {
+        "personnel": {
+          "id": "x",
+          "short_name": "X",
+          "full_name": "Former",
+          "active": false,
+          "active_member": false
+        },
+        "projects_handled": 0,
+        "stages": {
+          "presentation": 0,
+          "demo_solution": 0,
+          "sizing": 0,
+          "assessment": 0,
+          "poc": 0,
+          "tech_proposal": 0,
+          "close_won": 0,
+          "close_lost": 0
+        },
+        "tenant": {
+          "id": "b",
+          "name": "B"
+        }
+      }
+    ],
+    "total": {
+      "personnel": {
+        "id": "total",
+        "short_name": "TOTAL",
+        "full_name": "TOTAL",
+        "active": true
+      },
+      "projects_handled": 2,
+      "stages": {
+        "presentation": 0,
+        "demo_solution": 0,
+        "sizing": 0,
+        "assessment": 0,
+        "poc": 0,
+        "tech_proposal": 0,
+        "close_won": 1,
+        "close_lost": 0
+      }
+    }
+  },
+  "productivity": {
+    "weeks": [
+      {
+        "start": "2026-01-01",
+        "end": "2026-01-04"
+      },
+      {
+        "start": "2026-01-05",
+        "end": "2026-01-11"
+      },
+      {
+        "start": "2026-01-12",
+        "end": "2026-01-18"
+      },
+      {
+        "start": "2026-01-19",
+        "end": "2026-01-25"
+      },
+      {
+        "start": "2026-01-26",
+        "end": "2026-01-31"
+      }
+    ],
+    "series": [
+      {
+        "personnel_id": "o",
+        "short_name": "O",
+        "counts": [1, 0, 0, 0, 0]
+      },
+      {
+        "personnel_id": "p",
+        "short_name": "P",
+        "counts": [0, 0, 0, 0, 0]
+      },
+      {
+        "personnel_id": "x",
+        "short_name": "X",
+        "counts": [0, 0, 0, 0, 0]
+      }
+    ]
+  },
+  "cert_recap": {
+    "rows": [
+      {
+        "personnel": {
+          "id": "o",
+          "short_name": "O",
+          "full_name": "Origin",
+          "active": true
+        },
+        "training": 0,
+        "certification": 0,
+        "training_planned": 0,
+        "training_done": 0,
+        "certification_planned": 0,
+        "certification_passed": 0,
+        "certification_failed": 0,
+        "ongoing": 0,
+        "tenants": [
+          {
+            "id": "a",
+            "name": "A"
+          }
+        ]
+      },
+      {
+        "personnel": {
+          "id": "p",
+          "short_name": "P",
+          "full_name": "Partner",
+          "active": true
+        },
+        "training": 0,
+        "certification": 0,
+        "training_planned": 0,
+        "training_done": 0,
+        "certification_planned": 0,
+        "certification_passed": 0,
+        "certification_failed": 0,
+        "ongoing": 0,
+        "tenants": [
+          {
+            "id": "b",
+            "name": "B"
+          }
+        ]
+      },
+      {
+        "personnel": {
+          "id": "x",
+          "short_name": "X",
+          "full_name": "Former",
+          "active": false
+        },
+        "training": 0,
+        "certification": 1,
+        "training_planned": 0,
+        "training_done": 0,
+        "certification_planned": 0,
+        "certification_passed": 1,
+        "certification_failed": 0,
+        "ongoing": 0,
+        "tenants": [
+          {
+            "id": "b",
+            "name": "B"
+          }
+        ]
+      }
+    ],
+    "total": {
+      "personnel": {
+        "id": "total",
+        "short_name": "TOTAL",
+        "full_name": "TOTAL",
+        "active": true
+      },
+      "training": 0,
+      "certification": 1,
+      "training_planned": 0,
+      "training_done": 0,
+      "certification_planned": 0,
+      "certification_passed": 1,
+      "certification_failed": 0,
+      "ongoing": 0
+    }
+  },
+  "attention": {
+    "stale": [
+      {
+        "id": "old",
+        "customer_name": "Customer",
+        "owner_id": "o",
+        "owner_short_name": "O",
+        "days": 31
+      },
+      {
+        "id": "open",
+        "customer_name": "Customer",
+        "owner_id": "o",
+        "owner_short_name": "O",
+        "days": 30
+      }
+    ],
+    "poc_too_long": [],
+    "expiring_certs": [
+      {
+        "id": "cert",
+        "personnel_short_name": "X",
+        "name": "Cert",
+        "expiry": "2026-05-01"
+      }
+    ]
+  }
+}

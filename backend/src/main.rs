@@ -1,0 +1,213 @@
+use axum::{
+    Extension, Json, Router,
+    extract::{Path, Query, Request, State},
+    http::{HeaderMap, StatusCode},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+    routing::{delete, get, patch, post, put},
+};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use std::collections::HashMap;
+use tower::ServiceBuilder;
+use tower_http::trace::TraceLayer;
+mod admin;
+mod ai;
+mod auth;
+mod catalog;
+mod certifications;
+mod google;
+mod preferences;
+mod projects;
+mod reports;
+mod session;
+use session::Actor;
+type Params = HashMap<String, String>;
+type Reply = Result<Json<Value>, Error>;
+fn id() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+fn now() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}
+fn origin() -> String {
+    std::env::var("RADAR_ORIGIN").unwrap_or_else(|_| "http://localhost:5173".into())
+}
+
+#[derive(Debug)]
+struct Error(u16, &'static str, &'static str, Option<Value>);
+impl Error {
+    fn bad(msg: &'static str) -> Self {
+        Self(400, "validation", msg, None)
+    }
+    fn field(k: &str, msg: &str) -> Self {
+        Self(
+            400,
+            "validation",
+            "Input tidak valid",
+            Some(json!({(k):msg})),
+        )
+    }
+    fn forbidden() -> Self {
+        Self(403, "forbidden", "Permintaan ditolak", None)
+    }
+    fn missing() -> Self {
+        Self(404, "not_found", "Data tidak ditemukan", None)
+    }
+    fn login() -> Self {
+        Self(401, "unauthorized", "Silakan masuk terlebih dahulu.", None)
+    }
+    fn fix(mut self, msg: &'static str) -> Self {
+        self.2 = msg;
+        self
+    }
+}
+impl From<sqlx::Error> for Error {
+    fn from(e: sqlx::Error) -> Self {
+        match &e {
+            sqlx::Error::RowNotFound => Self::missing(),
+            sqlx::Error::Database(err) if err.is_unique_violation() => {
+                Self(409, "conflict", "Terjadi konflik data", None)
+            }
+            sqlx::Error::Database(err) if err.is_foreign_key_violation() => {
+                Self::bad("Referensi tidak valid")
+            }
+            _ => {
+                eprintln!(
+                    "SQL error: {}",
+                    e.as_database_error()
+                        .map(|x| x.message())
+                        .unwrap_or("connection or decoding")
+                );
+                Self(500, "internal", "Terjadi kesalahan internal", None)
+            }
+        }
+    }
+}
+tokio::task_local! {static REQUEST_ID:String;}
+impl IntoResponse for Error {
+    fn into_response(self) -> Response {
+        let mut body = json!({"code":self.1,"message":self.2,"requestId":REQUEST_ID.try_with(Clone::clone).unwrap_or_else(|_|id())});
+        if let Some(fields) = self.3 {
+            body["fields"] = fields;
+        }
+        (
+            StatusCode::from_u16(self.0).unwrap(),
+            Json(json!({"error":body})),
+        )
+            .into_response()
+    }
+}
+async fn boundary(req: Request, next: Next) -> Response {
+    let headers = req.headers();
+    let rid = headers
+        .get("cf-ray")
+        .or_else(|| headers.get("x-request-id"))
+        .cloned()
+        .unwrap_or_else(|| id().parse().unwrap());
+    let rejected = !matches!(req.method().as_str(), "GET" | "HEAD" | "OPTIONS")
+        && (headers
+            .get("origin")
+            .is_some_and(|o| o != origin().as_str())
+            || headers
+                .get("sec-fetch-site")
+                .is_some_and(|s| s != "same-origin" && s != "none"));
+    let mut res = REQUEST_ID
+        .scope(rid.to_str().unwrap_or_default().to_owned(), async move {
+            if rejected {
+                return Error::forbidden().into_response();
+            }
+            let res = next.run(req).await;
+            if matches!(res.status().as_u16(), 400 | 413 | 415 | 422)
+                && res
+                    .headers()
+                    .get("content-type")
+                    .is_some_and(|h| h.as_bytes().starts_with(b"text/plain"))
+            {
+                return Error::bad("Input tidak valid").into_response();
+            }
+            res
+        })
+        .await;
+    res.headers_mut().insert("x-request-id", rid);
+    res
+}
+async fn audit(
+    tx: &mut sqlx::PgConnection,
+    a: &Actor,
+    tenant: Option<&str>,
+    entity: &str,
+    key: &str,
+    action: &str,
+    changes: Value,
+) -> Result<(), Error> {
+    sqlx::query("insert into audit_log(id,actor_personnel_id,tenant_id,entity,entity_id,action,changes_json,at,source) values($1,$2,$3,$4,$5,$6,$7,$8,'manual')").bind(id()).bind(&a.id).bind(tenant).bind(entity).bind(key).bind(action).bind(changes.to_string()).bind(now()).execute(tx).await?;
+    Ok(())
+}
+fn app(db: PgPool) -> Router {
+    let secured = session::routes()
+        .merge(admin::routes())
+        .merge(google::routes())
+        .merge(reports::routes())
+        .merge(projects::routes())
+        .merge(ai::routes())
+        .merge(preferences::routes())
+        .merge(certifications::routes())
+        .merge(catalog::routes())
+        .merge(activities::routes())
+        .fallback(|| async { Error::missing().fix("Endpoint tidak ditemukan") })
+        .layer(middleware::from_fn_with_state(
+            db.clone(),
+            session::authorize,
+        ));
+    let api = Router::new()
+        .route(
+            "/health",
+            get(|| async {
+                let package: Value =
+                    serde_json::from_str(include_str!("../../package.json")).unwrap();
+                Json(json!({"status":"ok","version":package["version"]}))
+            }),
+        )
+        .merge(auth::routes())
+        .merge(secured);
+    Router::new()
+        .nest("/api", api)
+        .layer(
+            ServiceBuilder::new()
+                .layer(TraceLayer::new_for_http())
+                .layer(middleware::from_fn(boundary)),
+        )
+        .with_state(db)
+}
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let db = PgPool::connect(&std::env::var("DATABASE_URL")?).await?;
+    sqlx::migrate!().run(&db).await?;
+    let listener = tokio::net::TcpListener::bind("0.0.0.0:3100").await?;
+    axum::serve(listener, app(db)).await?;
+    Ok(())
+}
+mod activities;
+fn nonempty(v: &Value) -> Result<(), Error> {
+    if v.as_object().is_some_and(|o| !o.is_empty()) {
+        Ok(())
+    } else {
+        Err(Error::bad("Input tidak valid"))
+    }
+}
+fn query_enum(q: &Params, key: &'static str, allowed: &[&str]) -> Result<(), Error> {
+    if q.get(key).is_some_and(|s| !allowed.contains(&s.as_str())) {
+        return Err(Error::field(key, "Pilihan tidak valid."));
+    }
+    Ok(())
+}
+fn required<'a>(v: &'a Value, k: &str, max: usize) -> Result<&'a str, Error> {
+    v[k].as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && s.chars().count() <= max)
+        .ok_or(Error::field(k, "Input tidak valid"))
+}
+
+#[cfg(test)]
+mod http_tests;
