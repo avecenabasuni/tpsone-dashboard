@@ -201,6 +201,7 @@ async fn controls_and_mock(db: PgPool) {
             count
         );
     }
+    super::contextual::advance(&db).await;
     assert!(intelligence::process(&db).await.unwrap());
     assert!(!intelligence::process(&db).await.unwrap());
     let list = call(

@@ -53,7 +53,8 @@ pub(crate) async fn propose(
     let existing:Option<String>=sqlx::query_scalar("select c.id from change_proposals c join source_events e on e.id=$1
       where c.project_id=e.project_id and c.tenant_id=e.tenant_id and c.owner_id is not distinct from e.owner_id
       and (e.source not in ('gmail','calendar') or exists(select from proposal_evidence x where x.proposal_id=c.id and x.event_id=e.id))
-      and c.source=e.source and c.status='pending' and c.draft-'summary'=$2::jsonb-'summary'
+      and c.source=e.source and c.status='pending'
+      and (e.source<>'whatsapp' or c.policy_revision is not distinct from e.policy_revision) and c.draft-'summary'=$2::jsonb-'summary'
       and radar_text(c.draft->>'summary')=radar_text($2->>'summary')
       and c.baseline->'funnel_revision'=e.baseline->'funnel_revision'
       and exists(select from proposal_evidence pe join source_events s on s.id=pe.event_id
@@ -105,6 +106,30 @@ pub(super) async fn review(
     Json(v): Json<Value>,
 ) -> Reply {
     let mut tx = db.begin().await?;
+    if v["action"] == "reconcile" && v["confirmed"] == true {
+        // A withdrawn source cannot pass ordinary approval. Acknowledgement
+        // changes only the review flag and keeps the accepted record intact.
+        let (t,p):(String,String)=sqlx::query_as("select tenant_id,project_id from change_proposals
+            where id=$1 and automatic and reconciliation and owner_id is null and tenant_id=any($2)")
+            .bind(&key).bind(&a.selected).fetch_one(&mut *tx).await?;
+        scope(&mut tx, &a, &t, &p, true).await?;
+        let status:Option<String>=sqlx::query_scalar("update change_proposals set reconciliation=false,version=version+1,updated_at=$5
+            where id=$1 and project_id=$2 and tenant_id=$3 and version=$4 and automatic and reconciliation and status in ('applied','noop') returning status")
+            .bind(&key).bind(&p).bind(&t).bind(v["version"].as_i64()).bind(now()).fetch_optional(&mut *tx).await?;
+        let status = status.ok_or_else(|| conflict("Riwayat berubah. Muat ulang."))?;
+        audit(
+            &mut tx,
+            &a,
+            Some(&t),
+            "proposal",
+            &key,
+            "reconcile",
+            json!({"project_id":p,"version":v["version"]}),
+        )
+        .await?;
+        tx.commit().await?;
+        return Ok(Json(json!({"status":status})));
+    }
     let (row, current) = locked(&mut tx, &a, &key).await?;
     version(&row, &v)?;
     let action = required(&v, "action", 16)?;
@@ -340,7 +365,8 @@ pub(super) async fn record(
     Json(v): Json<Value>,
 ) -> Reply {
     let mut tx = db.begin().await?;
-    let (t,p):(String,String)=sqlx::query_as("select tenant_id,project_id from project_records where id=$1 and tenant_id=any($2) and kind in ('action','blocker')")
+    let (t,p):(String,String)=sqlx::query_as("select tenant_id,project_id from project_records where id=$1 and tenant_id=any($2) and (kind in ('action','blocker') or
+       (kind='update' and exists(select from change_proposals c where c.result_id=project_records.id and c.automatic and c.status='applied')))")
         .bind(&key).bind(&a.selected).fetch_one(&mut *tx).await?;
     scope(&mut tx, &a, &t, &p, true).await?;
     let old: Value =
@@ -356,7 +382,11 @@ pub(super) async fn record(
         }
     }
     let status = required(&data, "status", 12)?;
-    if !matches!(status, "open" | "resolved") {
+    if old["kind"] == "update" {
+        if status != "accepted" || !data["deadline"].is_null() || !data["assignee"].is_null() {
+            return Err(Error::bad("Hanya ringkasan perkembangan dapat dikoreksi."));
+        }
+    } else if !matches!(status, "open" | "resolved") {
         return Err(Error::bad("Status tidak valid."));
     }
     let d = validate(&data)?;

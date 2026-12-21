@@ -33,6 +33,19 @@ import { Button } from "./ui/button";
 import { Skeleton } from "./ui/skeleton";
 import { displayValue, UpdateEditor, UpdateSelect } from "./update-editor";
 
+const reasons: Record<string, string> = {
+  sender: "Pengirim belum terverifikasi untuk pemilik project ini.",
+  unverified: "Bukti belum cocok dengan rutinitas yang disetujui.",
+  contradiction: "Informasi bertentangan atau project telah berubah.",
+  historical: "Bukti historis. Periksa kondisi terbaru.",
+  duplicate: "Kemungkinan duplikat.",
+  resolution: "Periksa item yang akan diselesaikan.",
+  work_change: "Periksa perubahan atau duplikat pekerjaan yang ada.",
+  validation: "Pencatatan otomatis tertahan oleh validasi.",
+  funnel: "Perubahan funnel perlu persetujuan.",
+  review: "Perlu peninjauan.",
+};
+
 export function UpdateInbox({ initialProject }: { initialProject?: string }) {
   const [project, setProject] = useState(initialProject ?? "");
   const [status, setStatus] = useState("active");
@@ -96,6 +109,7 @@ export function UpdateInbox({ initialProject }: { initialProject?: string }) {
             active: "Perlu ditinjau",
             all: "Semua status",
             reconcile: "Perlu rekonsiliasi",
+            automatic: "Riwayat otomatis",
             ...updateStatuses,
           }}
           value={status}
@@ -306,7 +320,8 @@ function ProposalRow({
       ),
     onSuccess: ({ status }, input) => {
       setEditing(false);
-      if (input.action === "edit") toast.success("Usulan diperbarui.");
+      if (input.action === "reconcile") toast.success("Rekonsiliasi dicatat.");
+      else if (input.action === "edit") toast.success("Usulan diperbarui.");
       else if (
         status === "conflict" &&
         (isActivity || item.kind === "action" || item.kind === "blocker")
@@ -340,6 +355,15 @@ function ProposalRow({
         <Badge variant={item.status === "conflict" ? "destructive" : "outline"}>
           {updateStatuses[item.status]}
         </Badge>
+        {item.processing_mode && (
+          <Badge variant="outline">
+            {item.automatic
+              ? "Otomatis"
+              : item.processing_mode === "shadow"
+                ? "Shadow"
+                : "Assisted"}
+          </Badge>
+        )}
         <span className="text-muted-foreground text-xs sm:ml-auto">
           {updateSources[item.source]} · Diusulkan {updateTime(item.created_at)}
           {item.approved_at && " · Disetujui " + updateTime(item.approved_at)}
@@ -391,6 +415,59 @@ function ProposalRow({
                 </p>
               )}
             </div>
+          )}
+          {item.processing_mode === "shadow" && editable && (
+            <p className="text-muted-foreground">
+              Draf Shadow · belum diterapkan
+            </p>
+          )}
+          {editable &&
+            item.review_reason === "shadow" &&
+            item.classification &&
+            reasons[item.classification] && (
+              <p className="text-muted-foreground">
+                {reasons[item.classification]}
+              </p>
+            )}
+          {editable && item.review_reason && reasons[item.review_reason] && (
+            <p className="text-muted-foreground">
+              {reasons[item.review_reason]}
+            </p>
+          )}
+          {item.automatic && (
+            <div className="flex gap-2 text-xs">
+              <span>
+                Batch {item.batch_id?.slice(0, 8)} · Aturan{" "}
+                {item.policy_revision}
+              </span>
+              {isActivity ? (
+                <Link
+                  className="text-primary"
+                  to="/activities"
+                  search={{ project_id: item.project_id }}
+                >
+                  Periksa aktivitas
+                </Link>
+              ) : (
+                <Link
+                  className="text-primary"
+                  to="/funnel"
+                  search={{ project: item.project_id }}
+                >
+                  Periksa di Update project
+                </Link>
+              )}
+            </div>
+          )}
+          {item.automatic && item.reconciliation && project?.can_edit && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={pending}
+              onClick={() => setConfirm(true)}
+            >
+              Tandai sudah diperiksa
+            </Button>
           )}
           {item.reconciliation && (
             <Badge variant="destructive">
@@ -598,7 +675,20 @@ function ProposalRow({
           </Button>
         </div>
       )}
-      {confirm && (
+      {confirm && item.automatic && (
+        <ConfirmDialog
+          open
+          onOpenChange={setConfirm}
+          pending={pending}
+          title="Selesaikan rekonsiliasi?"
+          description="Pastikan catatan sudah diperiksa dan dikoreksi bila perlu. Tindakan ini hanya menutup tanda rekonsiliasi."
+          confirmLabel="Sudah diperiksa"
+          onConfirm={() =>
+            review.mutate({ action: "reconcile", confirmed: true })
+          }
+        />
+      )}
+      {confirm && !item.automatic && (
         <ConfirmDialog
           open
           onOpenChange={setConfirm}

@@ -95,6 +95,37 @@ export function ProjectUpdates({ projectId }: { projectId: string }) {
   );
   return (
     <div className="motion-enter flex min-w-0 flex-col gap-5 text-sm [overflow-wrap:anywhere]">
+      {updates.data.daily && (
+        <section className="grid gap-2 rounded-lg border p-4">
+          <h3 className="font-medium">
+            Ringkasan hari ini · {formatTanggal(updates.data.daily.date)}
+          </h3>
+          <p>
+            Aktivitas baru {updates.data.daily.activities} · Perkembangan baru{" "}
+            {updates.data.daily.progress}
+          </p>
+          <p>
+            Kendala baru {updates.data.daily.new_blockers} · Kendala selesai{" "}
+            {updates.data.daily.resolved_blockers}
+          </p>
+          <p>
+            Tindak lanjut terbuka {updates.data.daily.outstanding_actions} ·
+            Perlu ditinjau {updates.data.daily.pending_reviews}
+          </p>
+          <p className="font-medium">Tenggat 7 hari ke depan</p>
+          {updates.data.daily.deadlines.length ? (
+            <ul className="list-inside list-disc">
+              {updates.data.daily.deadlines.map((item) => (
+                <li key={item.id}>
+                  {formatTanggal(item.deadline)} · {item.summary}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground">Tidak ada tenggat terdekat.</p>
+          )}
+        </section>
+      )}
       <section className="grid gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-medium">Kondisi operasional</h3>
@@ -221,7 +252,7 @@ function WorkItem({
       status,
       data,
     }: {
-      status: "open" | "resolved";
+      status: "open" | "resolved" | "accepted";
       data: Pick<DraftFields, "summary" | "assignee" | "deadline">;
     }) =>
       unwrap(
@@ -243,6 +274,7 @@ function WorkItem({
     <li className="grid min-w-0 gap-2 py-3">
       <p className="text-muted-foreground text-xs">
         {updateTime(item.updated_at)} · {sourceNames[item.source]}
+        {item.automatic && " · Otomatis"}
         {team && ` · ${team}`}
       </p>
       {editing ? (
@@ -254,7 +286,7 @@ function WorkItem({
           onSave={({ summary, assignee, deadline }) =>
             save.mutate({
               data: { summary, assignee, deadline },
-              status: open ? "open" : "resolved",
+              status: item.status,
             })
           }
         />
@@ -279,6 +311,16 @@ function WorkItem({
                 <span className="text-destructive"> · Terlambat</span>
               )}
             </p>
+          )}
+          {editable && item.automatic && item.kind === "update" && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={save.isPending}
+              onClick={() => setEditing(true)}
+            >
+              Koreksi perkembangan
+            </Button>
           )}
           {editable && tracked && (
             <div className="flex flex-wrap gap-2">

@@ -55,7 +55,14 @@ export const manualUpdate = draftFields.extend({
   project_id: id,
 });
 export const reviewUpdate = draftFields.partial().extend({
-  action: z.enum(["edit", "approve", "reject", "dismiss", "rebase"]),
+  action: z.enum([
+    "edit",
+    "approve",
+    "reject",
+    "dismiss",
+    "rebase",
+    "reconcile",
+  ]),
   version: z.number().int(),
   confirmed: z.boolean().optional(),
   change_closed: z.boolean().optional(),
@@ -66,7 +73,7 @@ export const reviewUpdate = draftFields.partial().extend({
   type_id: id.optional(),
 });
 export const editRecord = recordFields.extend({
-  status: z.enum(["open", "resolved"]),
+  status: z.enum(["open", "resolved", "accepted"]),
   version: z.number().int(),
 });
 
@@ -80,7 +87,18 @@ export const whatsappAction = z.object({
     "unmap",
     "purge",
     "retry",
+    "configure",
+    "routines",
   ]),
+  mode: z.enum(["shadow", "assisted"]).optional(),
+  interval_minutes: z.number().int().min(15).max(30).optional(),
+  window_minutes: z.number().int().min(5).max(120).optional(),
+  confirmed: z.boolean().optional(),
+  owner_id: id.optional(),
+  routines: z
+    .array(z.object({ kind: z.string(), summary: z.string() }))
+    .optional(),
+  sender: z.string().optional(),
   group_id: z.string().endsWith("@g.us").optional(),
   project_id: id.optional(),
 });
@@ -144,6 +162,13 @@ export type Proposal = BaseUpdate &
   DraftFields & {
     status: keyof typeof updateStatuses;
     created_at: number;
+    processing_mode: "shadow" | "assisted" | null;
+    automatic: boolean;
+    classification: string | null;
+    review_reason: string | null;
+    policy_revision: number | null;
+    batch_id: string | null;
+    result_id: string | null;
     approved_at: number | null;
     related:
       | {
@@ -173,10 +198,21 @@ export type Proposal = BaseUpdate &
   };
 export type ProjectRecord = BaseUpdate &
   Omit<DraftFields, "value"> & {
+    automatic?: boolean;
     status: "open" | "resolved" | "accepted";
     updated_at: number;
   };
 export type IntelligenceView = {
+  daily?: {
+    date: string;
+    activities: number;
+    progress: number;
+    new_blockers: number;
+    resolved_blockers: number;
+    outstanding_actions: number;
+    pending_reviews: number;
+    deadlines: { id: string; summary: string; deadline: string }[];
+  } | null;
   items: Proposal[];
   has_more?: boolean;
   open_records?: ProjectRecord[];
@@ -189,6 +225,9 @@ export type IntelligenceView = {
   projects: ProjectOption[];
 };
 export type WhatsAppConnection = {
+  mode: "disabled" | "shadow" | "assisted";
+  interval_minutes: number;
+  window_minutes: number;
   tenant_id: string;
   status: "enabled" | "disabled" | "disconnected";
   gateway_state: string | null;
@@ -198,7 +237,15 @@ export type WhatsAppConnection = {
   gap_since: number | null;
   failed: number;
   queued: number;
-  groups: { group_id: string; project_id: string; enabled: boolean }[];
+  groups: {
+    group_id: string;
+    project_id: string;
+    enabled: boolean;
+    owner_id: string;
+    routine_owner: string | null;
+    sender: string | null;
+    routines: { kind: string; summary: string }[];
+  }[];
 };
 export type WhatsAppView = {
   available: boolean;

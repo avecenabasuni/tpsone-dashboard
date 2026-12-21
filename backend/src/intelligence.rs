@@ -1,10 +1,11 @@
-//! Source-independent review API. Only the reviewer can promote a draft into business state.
+//! Shared review API. Assisted processing uses the same locked approval service.
 use crate::*;
 use sqlx::PgConnection;
 pub(crate) mod decisions;
 mod extract;
 mod inbox;
 use decisions::funnel_conflict;
+mod policy;
 mod queue;
 mod review;
 mod whatsapp;

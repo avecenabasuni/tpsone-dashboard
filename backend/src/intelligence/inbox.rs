@@ -44,7 +44,8 @@ pub(super) async fn inbox(
         .unwrap_or(0)
         .max(0);
     let mut timeline_records: Vec<Value> = sqlx::query_scalar(
-        "select to_jsonb(r) from project_records r join projects p on p.id=r.project_id
+        "select to_jsonb(r)||jsonb_build_object('automatic',exists(select from change_proposals cp
+        where cp.result_id=r.id and cp.status='applied' and cp.automatic)) from project_records r join projects p on p.id=r.project_id
       join project_divisions d on d.project_id=p.id and d.tenant_id=r.tenant_id
       where p.deleted_at is null and d.tenant_id=any($1) and d.owner_id in(select radar_people($2))
       and ($3::text is null or p.id=$3) order by r.updated_at desc,r.id desc limit 51 offset $4",
@@ -58,7 +59,8 @@ pub(super) async fn inbox(
     let records_has_more = timeline_records.len() > 50;
     timeline_records.truncate(50);
     let open_records: Vec<Value> = sqlx::query_scalar(
-        "select to_jsonb(r) from project_records r join projects p on p.id=r.project_id
+        "select to_jsonb(r)||jsonb_build_object('automatic',exists(select from change_proposals cp
+        where cp.result_id=r.id and cp.status='applied' and cp.automatic)) from project_records r join projects p on p.id=r.project_id
       join project_divisions d on d.project_id=p.id and d.tenant_id=r.tenant_id
       where p.deleted_at is null and d.tenant_id=any($1) and d.owner_id in(select radar_people($2))
       and ($3::text is null or p.id=$3) and r.status='open' order by r.updated_at desc,r.id desc",
@@ -93,8 +95,21 @@ pub(super) async fn inbox(
     let pending_count: i64 = sqlx::query_scalar("select count(*) from change_proposals c join projects p on p.id=c.project_id
       join project_divisions d on d.project_id=p.id and d.tenant_id=c.tenant_id
       where p.deleted_at is null and d.tenant_id=any($1) and d.owner_id in(select radar_people($2))
-      and ($3::text is null or p.id=$3) and (c.owner_id is null or c.owner_id=$4) and c.status in ('pending','conflict')")
+      and ($3::text is null or p.id=$3) and (c.owner_id is null or c.owner_id=$4) and (c.status in ('pending','conflict') OR (c.automatic AND c.reconciliation))")
       .bind(&a.selected).bind(a.scope(None)).bind(q.get("project_id")).bind(&a.id).fetch_one(&db).await?;
+    let daily: Option<Value> = if q.get("project_id").is_some() {
+        Some(
+            sqlx::query_scalar(include_str!("daily.sql"))
+                .bind(&a.selected)
+                .bind(a.scope(None))
+                .bind(q.get("project_id"))
+                .bind(&a.id)
+                .fetch_one(&db)
+                .await?,
+        )
+    } else {
+        None
+    };
     let mut records = open_records.clone();
     records.extend(
         timeline_records
@@ -104,6 +119,6 @@ pub(super) async fn inbox(
     );
     Ok(Json(
         json!({"projects":projects,"items":items,"records":records,"open_records":open_records,
-        "latest_activity_at":latest_activity_at,"latest_record_at":latest_record_at,"timeline_records":timeline_records,"records_has_more":records_has_more,"pending_count":pending_count,"has_more":has_more}),
+        "latest_activity_at":latest_activity_at,"latest_record_at":latest_record_at,"timeline_records":timeline_records,"records_has_more":records_has_more,"pending_count":pending_count,"has_more":has_more,"daily":daily}),
     ))
 }

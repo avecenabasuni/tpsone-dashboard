@@ -152,7 +152,13 @@ function Connection({
     <section className="grid min-w-0 gap-4 rounded-2xl bg-card p-4 [overflow-wrap:anywhere] sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="font-medium text-base">{name}</h2>
-        <Badge variant="outline">{statusNames[c.status]}</Badge>
+        <Badge variant="outline">
+          {enabled && available
+            ? c.mode === "assisted"
+              ? "Assisted"
+              : "Shadow"
+            : statusNames[c.status]}
+        </Badge>
         <Button
           className="sm:ml-auto"
           size="sm"
@@ -202,6 +208,14 @@ function Connection({
           {c.last_error && <p>{c.last_error}</p>}
         </div>
       )}
+      {enabled && available && (
+        <ProcessingSettings
+          key={[c.mode, c.interval_minutes, c.window_minutes].join(":")}
+          connection={c}
+          busy={busy}
+          save={(input) => action.mutate(input)}
+        />
+      )}
       <h3 className="font-medium">Grup yang diizinkan</h3>
       <p className="text-muted-foreground">
         Hubungkan hanya grup yang telah menyetujui pemrosesan pesan untuk
@@ -230,6 +244,14 @@ function Connection({
               >
                 Cabut izin
               </Button>
+            )}
+            {g.enabled && enabled && available && (
+              <RoutineSettings
+                key={JSON.stringify(g)}
+                group={g}
+                busy={busy}
+                save={(input) => action.mutate(input)}
+              />
             )}
           </li>
         ))}
@@ -310,6 +332,176 @@ function Connection({
         />
       )}
     </section>
+  );
+}
+
+type PolicyProps = {
+  busy: boolean;
+  save: (input: Omit<WhatsAppAction, "tenant_id">) => void;
+};
+
+function ProcessingSettings({
+  connection: c,
+  busy,
+  save,
+}: PolicyProps & { connection: WhatsAppConnection }) {
+  const [mode, setMode] = useState(
+    c.mode === "assisted" ? "assisted" : "shadow",
+  );
+  const [interval, setIntervalMinutes] = useState(c.interval_minutes);
+  const [windowMinutes, setWindowMinutes] = useState(c.window_minutes);
+  const [consent, setConsent] = useState(false);
+  return (
+    <form
+      className="grid gap-3 rounded-xl bg-raised p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (mode === "assisted" && !consent) return;
+        save({
+          action: "configure",
+          mode: mode === "assisted" ? "assisted" : "shadow",
+          interval_minutes: interval,
+          window_minutes: windowMinutes,
+          confirmed: consent,
+        });
+      }}
+    >
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div>
+          Mode pemrosesan
+          <UpdateSelect
+            label="Mode pemrosesan"
+            options={{ shadow: "Shadow", assisted: "Assisted" }}
+            value={mode}
+            onChange={(value) => {
+              setMode(value);
+              setConsent(false);
+            }}
+          />
+        </div>
+        <label>
+          Interval (menit)
+          <Input
+            required
+            type="number"
+            min={15}
+            max={30}
+            value={interval}
+            onChange={(e) => setIntervalMinutes(Number(e.target.value))}
+          />
+        </label>
+        <label>
+          Konteks (menit)
+          <Input
+            required
+            type="number"
+            min={5}
+            max={120}
+            value={windowMinutes}
+            onChange={(e) => setWindowMinutes(Number(e.target.value))}
+          />
+        </label>
+      </div>
+      <p>
+        Shadow hanya membuat draf. Assisted mencatat rutinitas yang disetujui
+        untuk pengirim dan pemilik project yang cocok. Perubahan komitmen dan
+        funnel selalu ditinjau.
+      </p>
+      {mode === "assisted" && (
+        <label className="flex gap-2">
+          <Checkbox
+            checked={consent}
+            onCheckedChange={(v) => setConsent(v === true)}
+          />
+          Izinkan pencatatan otomatis untuk rutinitas terdaftar.
+        </label>
+      )}
+      <Button
+        className="justify-self-start"
+        size="sm"
+        type="submit"
+        disabled={busy || (mode === "assisted" && !consent)}
+      >
+        Simpan mode
+      </Button>
+    </form>
+  );
+}
+
+function RoutineSettings({
+  group: g,
+  busy,
+  save,
+}: PolicyProps & { group: WhatsAppConnection["groups"][number] }) {
+  const [sender, setSender] = useState(g.sender ?? "");
+  const [rules, setRules] = useState(
+    g.routines.map((r) => r.kind + " | " + r.summary).join("\n"),
+  );
+  return (
+    <details className="w-full">
+      <summary className="cursor-pointer text-primary">
+        Rutinitas Assisted ({g.routines.length})
+      </summary>
+      <form
+        className="mt-3 grid gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const routines = rules
+            .split("\n")
+            .filter((line) => line.trim())
+            .map((line) => {
+              const [kind = "", ...summary] = line.split("|");
+              return { kind: kind.trim(), summary: summary.join("|").trim() };
+            });
+          save({
+            action: "routines",
+            group_id: g.group_id,
+            project_id: g.project_id,
+            owner_id: g.owner_id,
+            sender: sender.trim(),
+            routines,
+          });
+        }}
+      >
+        <label>
+          Pengirim terverifikasi untuk pemilik project ({g.owner_id})
+          <Input
+            required={!!rules.trim()}
+            maxLength={120}
+            value={sender}
+            onChange={(e) => setSender(e.target.value)}
+            placeholder="Identitas persis pengirim"
+          />
+        </label>
+        {g.routine_owner && g.routine_owner !== g.owner_id && (
+          <p>
+            Pemilik berubah. Periksa kembali identitas pengirim sebelum
+            menyimpan.
+          </p>
+        )}
+        <label>
+          Satu rutinitas per baris · activity, update, action atau blocker
+          <Textarea
+            rows={3}
+            value={rules}
+            onChange={(e) => setRules(e.target.value)}
+            placeholder={"activity | Demo\nupdate | Pengujian berjalan"}
+          />
+        </label>
+        <p className="text-xs text-muted-foreground">
+          Cocokkan teks pekerjaan secara persis. Kosongkan daftar untuk mencabut
+          izin. Menonaktifkan integrasi juga menghapus izin rutin.
+        </p>
+        <Button
+          size="sm"
+          variant="outline"
+          className="justify-self-start"
+          disabled={busy || !g.owner_id}
+        >
+          Simpan izin rutinitas
+        </Button>
+      </form>
+    </details>
   );
 }
 

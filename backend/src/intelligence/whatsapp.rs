@@ -59,13 +59,17 @@ fn group(v: &Value) -> Result<&str, Error> {
 pub(super) async fn health(State(db): State<PgPool>, Extension(a): Extension<Actor>) -> Reply {
     admin(&a)?;
     let rows:Vec<Value>=sqlx::query_scalar("select jsonb_build_object('tenant_id',t.id,'status',coalesce(c.status,'disabled'),
+    'mode',case when c.status='enabled' and $3 then c.processing_mode else 'disabled' end,
+    'interval_minutes',coalesce(c.interval_minutes,20),'window_minutes',coalesce(c.window_minutes,30),
     'gateway_state',c.gateway_state,'gateway_at',c.gateway_at,'last_event_at',c.last_event_at,'last_error',c.last_error,'gap_since',c.gap_since,
     'failed',(select count(*) from source_events where source='whatsapp' and tenant_id=t.id and state='failed'),
     'queued',(select count(*) from source_events where source='whatsapp' and tenant_id=t.id and state in ('processing','queued')),
-    'groups',coalesce((select jsonb_agg(jsonb_build_object('group_id',s.group_id,'project_id',s.project_id,'enabled',s.enabled and s.account_scope=$2) order by group_id)
+    'groups',coalesce((select jsonb_agg(jsonb_build_object('group_id',s.group_id,'project_id',s.project_id,'sender',s.routine_sender,'routines',s.routines,'routine_owner',s.routine_owner,
+       'owner_id',(select owner_id from project_divisions where project_id=s.project_id and tenant_id=s.tenant_id),
+       'enabled',s.enabled and s.account_scope=$2) order by group_id)
       from project_sources s where s.tenant_id=t.id and s.provider='whatsapp'),'[]'))
     from tenants t left join integration_connections c on c.tenant_id=t.id and c.provider='whatsapp' where t.id=any($1) order by t.name")
-      .bind(&a.selected).bind(account_scope()).fetch_all(&db).await?;
+      .bind(&a.selected).bind(account_scope()).bind(enabled()).fetch_all(&db).await?;
     Ok(Json(
         json!({"available":enabled(),"live":live(),"connections":rows}),
     ))
@@ -85,14 +89,24 @@ pub(super) async fn settings(
     sqlx::query("insert into integration_connections(tenant_id,status) values($1,'disabled') on conflict do nothing").bind(&t).execute(&mut *tx).await?;
     let state:String=sqlx::query_scalar("select status from integration_connections where tenant_id=$1 and provider='whatsapp' for update").bind(&t).fetch_one(&mut *tx).await?;
     match action {
+        "configure" | "routines" => {
+            if state != "enabled" {
+                return Err(conflict("Aktifkan integrasi terlebih dahulu."));
+            }
+            policy::configure(&mut tx, &a, &t, &v).await?;
+        }
         "enable" | "disable" | "disconnect" => {
             let status = match action {
                 "enable" => "enabled",
                 "disable" => "disabled",
                 _ => "disconnected",
             };
-            sqlx::query("update integration_connections set status=$2,gap_since=case when $2='enabled' then gap_since else coalesce(gap_since,$3) end where tenant_id=$1 and provider='whatsapp'")
+            sqlx::query("update integration_connections set status=$2,processing_mode='shadow',configured_by=null,gap_since=case when $2='enabled' then gap_since else coalesce(gap_since,$3) end where tenant_id=$1 and provider='whatsapp'")
                .bind(&t).bind(status).bind(now()).execute(&mut *tx).await?;
+            if action != "enable" {
+                sqlx::query("update project_sources set routines='[]',routine_owner=null,routine_sender=null where tenant_id=$1 and provider='whatsapp'")
+                  .bind(&t).execute(&mut *tx).await?;
+            }
             if action == "disconnect" {
                 sqlx::query("update project_sources set enabled=false where tenant_id=$1 and provider='whatsapp'").bind(&t).execute(&mut *tx).await?;
             }
@@ -105,7 +119,7 @@ pub(super) async fn settings(
             let p = required(&v, "project_id", 64)?;
             scope(&mut tx, &a, &t, p, true).await?;
             let n=sqlx::query("insert into project_sources(tenant_id,group_id,project_id,approved_by,approved_at,account_scope) values($1,$2,$3,$4,$5,$6)
-              on conflict(provider,group_id) do update set enabled=true,approved_by=$4,approved_at=$5,account_scope=$6
+              on conflict(provider,group_id) do update set enabled=true,routines='[]',routine_owner=null,routine_sender=null,approved_by=$4,approved_at=$5,account_scope=$6
               where project_sources.tenant_id=$1 and project_sources.project_id=$3")
               .bind(&t).bind(g).bind(p).bind(&a.id).bind(now()).bind(account_scope()).execute(&mut *tx).await?;
             if n.rows_affected() != 1 {
@@ -128,6 +142,10 @@ pub(super) async fn settings(
         }
         _ => return Err(Error::bad("Tindakan tidak valid.")),
     }
+    if !matches!(action, "retry" | "purge") {
+        sqlx::query("update integration_connections set policy_revision=policy_revision+1 where tenant_id=$1 and provider='whatsapp'")
+          .bind(&t).execute(&mut *tx).await?;
+    }
     audit(
         &mut tx,
         &a,
@@ -135,7 +153,7 @@ pub(super) async fn settings(
         "integration",
         "whatsapp",
         action,
-        json!({"project_id":v["project_id"],"group_id":v["group_id"]}),
+        json!({"project_id":v["project_id"],"group_id":v["group_id"],"mode":v["mode"],"owner_id":v["owner_id"],"routines":v["routines"],"interval":v["interval_minutes"],"window":v["window_minutes"]}),
     )
     .await?;
     tx.commit().await?;
@@ -166,6 +184,13 @@ async fn ingest(
     sqlx::query_scalar::<_,String>("select p.id from projects p join project_divisions d on d.project_id=p.id where p.id=$1 and p.deleted_at is null and d.tenant_id=$2 for update of p,d")
       .bind(&p).bind(&t).fetch_one(&mut *tx).await?;
     let base = baseline(&mut tx, &p, &t).await?;
+    let (mode,revision,interval):(String,i64,i32)=sqlx::query_as(
+        "select processing_mode,policy_revision,interval_minutes from integration_connections where tenant_id=$1 and provider='whatsapp'")
+        .bind(&t).fetch_one(&mut *tx).await?;
+    // A fixed boundary never slides forward under continuous traffic.
+    let period = i64::from(interval) * 60_000;
+    let captured = now();
+    let due = (captured / period + 1) * period;
     let mut count = 0;
     let (mut replayed, mut stale, mut corrected, mut withdrawn) = (0, 0, 0, 0);
     for m in messages {
@@ -207,11 +232,12 @@ async fn ingest(
         if deleted {
             withdrawn += 1
         }
-        sqlx::query("insert into source_events(id,tenant_id,project_id,source,conversation,external_id,revision,sender,body,occurred_at,ingested_at,baseline,state,available_at)
-          values($1,$2,$3,'whatsapp',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)")
+        sqlx::query("insert into source_events(id,tenant_id,project_id,source,conversation,external_id,revision,sender,body,occurred_at,ingested_at,baseline,state,available_at,account_scope,policy_revision,captured_mode)
+          values($1,$2,$3,'whatsapp',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)")
           .bind(id()).bind(&t).bind(&p).bind(g).bind(m.external).bind(if deleted{i64::MAX}else{m.revision})
-          .bind(if deleted{None}else{Some(m.sender)}).bind(m.body).bind(m.at).bind(now()).bind(&base)
-          .bind(if deleted{"deleted"}else{"queued"}).bind(now()+if actor.is_some(){0}else{4000}).execute(&mut *tx).await?;
+          .bind(if deleted{None}else{Some(m.sender)}).bind(m.body).bind(m.at).bind(captured).bind(&base)
+          .bind(if deleted{"deleted"}else{"queued"}).bind(due).bind(account_scope()).bind(revision)
+          .bind(if actor.is_some() && live() {"shadow"}else{&mode}).execute(&mut *tx).await?;
         count += 1;
     }
     sqlx::query("update integration_connections set last_event_at=$2 where tenant_id=$1 and provider='whatsapp'").bind(&t).bind(now()).execute(&mut *tx).await?;

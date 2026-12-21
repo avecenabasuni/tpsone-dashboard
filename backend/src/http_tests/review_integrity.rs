@@ -26,6 +26,7 @@ async fn send(db: &PgPool, r: &Router, items: Value) -> Value {
     )
     .await;
     if out["accepted"] != 0 {
+        super::contextual::advance(db).await;
         intelligence::process(db).await.unwrap();
     }
     out

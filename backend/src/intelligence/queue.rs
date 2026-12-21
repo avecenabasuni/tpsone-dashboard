@@ -6,48 +6,87 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
     let mut tx = db.begin().await?;
     let start = now();
     let live = whatsapp::enabled();
-    let first: Option<(String, String, String, String, i64)> = sqlx::query_as(
-        "select e.tenant_id,e.project_id,e.source,e.conversation,e.occurred_at from source_events e
+    let first: Option<(String, String, String, String, i64,i32)> = sqlx::query_as(
+        "select e.tenant_id,e.project_id,e.source,e.conversation,e.occurred_at,
+       coalesce((select window_minutes from integration_connections c where c.tenant_id=e.tenant_id and c.provider=e.source),15) from source_events e
        join projects p on p.id=e.project_id and p.deleted_at is null
        join project_divisions d on d.project_id=p.id and d.tenant_id=e.tenant_id
        join tenants t on t.id=d.tenant_id and t.status='active'
        where e.state in ('queued','processing') and e.available_at<=$1 and e.body is not null
+       and not exists(select from source_events busy where busy.state='processing' and busy.available_at>$1
+         and (busy.tenant_id,busy.project_id,busy.source,busy.conversation)=(e.tenant_id,e.project_id,e.source,e.conversation))
        and (e.source<>'whatsapp' or ($2 and exists(
          select from project_sources s join integration_connections c using(tenant_id,provider)
          where s.tenant_id=e.tenant_id and s.project_id=e.project_id and s.group_id=e.conversation
-         and s.provider=e.source and s.account_scope=$3 and s.enabled and c.status='enabled')))
-       order by e.available_at,e.occurred_at limit 1 for update of e skip locked",
+         and s.provider=e.source and s.account_scope=$3 and e.account_scope=$3 and s.enabled and c.status='enabled')))
+       order by e.available_at,e.occurred_at,e.id limit 1 for update of e skip locked",
     )
     .bind(start)
     .bind(live)
     .bind(whatsapp::account_scope())
     .fetch_optional(&mut *tx)
     .await?;
-    let Some((t, p, source, conversation, stamp)) = first else {
+    let Some((t, p, source, conversation, stamp, minutes)) = first else {
         return Ok(false);
     };
+    if source == "whatsapp" {
+        // Serialize claims for a conversation only while obtaining a lease.
+        // No locks are held during extraction or between processing windows.
+        let locked: bool =
+            sqlx::query_scalar("select pg_try_advisory_xact_lock(hashtextextended($1,0))")
+                .bind(&conversation)
+                .fetch_one(&mut *tx)
+                .await?;
+        if !locked
+            || sqlx::query_scalar::<_, bool>(
+                "select exists(select from source_events where tenant_id=$1 and project_id=$2
+            and source='whatsapp' and conversation=$3 and state='processing' and available_at>$4)",
+            )
+            .bind(&t)
+            .bind(&p)
+            .bind(&conversation)
+            .bind(start)
+            .fetch_one(&mut *tx)
+            .await?
+        {
+            return Ok(false);
+        }
+    }
+    let window = i64::from(minutes) * 60_000;
     let token = id();
     let ids:Vec<String>=sqlx::query_scalar("update source_events set lease=$1,attempts=attempts+1,state='processing',available_at=$2+150000::bigint
       where id in(select id from source_events where tenant_id=$3 and project_id=$4 and source=$5 and conversation=$6
-      and state in ('queued','processing') and available_at<=$2 and occurred_at between $7::bigint-900000 and $7+900000
-      order by available_at,occurred_at limit 12 for update skip locked) returning id")
-      .bind(&token).bind(start).bind(&t).bind(&p).bind(&source).bind(&conversation).bind(stamp).fetch_all(&mut *tx).await?;
-    let events:Vec<Value>=sqlx::query_scalar("select jsonb_build_object('id',id,'body',body,'occurred_at',occurred_at,'source',source,'new',id=any($1))
+      and state in ('queued','processing') and available_at<=$2 and body is not null
+      and (source<>'whatsapp' or account_scope=$9)
+      and occurred_at between $7::bigint-$8::bigint and $7+$8
+      order by available_at,occurred_at,id limit 12 for update skip locked) returning id")
+      .bind(&token).bind(start).bind(&t).bind(&p).bind(&source).bind(&conversation).bind(stamp).bind(window).bind(whatsapp::account_scope()).fetch_all(&mut *tx).await?;
+    let events:Vec<Value>=sqlx::query_scalar("select jsonb_build_object('id',id,'body',body,'sender',sender,'occurred_at',occurred_at,'source',source,'new',id=any($1),
+      'captured_mode',captured_mode,'policy_revision',policy_revision,'revision',revision,'baseline',baseline,'ingested_at',ingested_at)
       from (select * from source_events where tenant_id=$2 and project_id=$3 and source=$4 and conversation=$5
-        and (id=any($1) or (state='processed' and occurred_at between $6::bigint-900000 and $6+900000))
-        and body is not null order by (id=any($1)) desc,occurred_at desc limit 16) x order by occurred_at,id")
-      .bind(&ids).bind(&t).bind(&p).bind(&source).bind(&conversation).bind(stamp).fetch_all(&mut *tx).await?;
+        and (source<>'whatsapp' or account_scope=$8)
+        and (id=any($1) or (state='processed' and occurred_at between $6::bigint-$7::bigint and $6+$7))
+        and body is not null order by (id=any($1)) desc,abs(occurred_at-$6),occurred_at,id limit 24) x order by occurred_at,ingested_at,id")
+      .bind(&ids).bind(&t).bind(&p).bind(&source).bind(&conversation).bind(stamp).bind(window).bind(whatsapp::account_scope()).fetch_all(&mut *tx).await?;
     tx.commit().await?;
-    let outcome = extract::run(db, &events).await;
+    let outcome = extract::run(db, &events, window).await;
     let mut tx = db.begin().await?;
-    if source == "whatsapp" {
-        let active:Option<bool>=sqlx::query_scalar("select s.enabled and c.status='enabled' from project_sources s join integration_connections c using(tenant_id,provider)
-          where s.project_id=$1 and s.tenant_id=$2 and s.group_id=$3 and s.provider='whatsapp' and s.account_scope=$4 for share of c,s")
-          .bind(&p).bind(&t).bind(&conversation).bind(whatsapp::account_scope()).fetch_optional(&mut *tx).await?;
-        if active != Some(true) {
+    let config = if source == "whatsapp" {
+        let Some(config) = policy::load(&mut tx, &t, &p, &conversation).await? else {
+            sqlx::query(
+                "update source_events set state='queued',lease=null,available_at=$2 where lease=$1",
+            )
+            .bind(&token)
+            .bind(now())
+            .execute(&mut *tx)
+            .await?;
+            tx.commit().await?;
             return Ok(true);
-        }
-    }
+        };
+        Some(config)
+    } else {
+        None
+    };
     decisions::lock_candidates(&mut tx, &ids).await?;
     sqlx::query_scalar::<_, String>(
         "select id from projects where id=$1 and deleted_at is null for update",
@@ -57,18 +96,39 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
     .await?;
     let claimed:Vec<String>=sqlx::query_scalar("select id from source_events where lease=$1 and id=any($2) and project_id=$3 and state='processing' for update")
         .bind(&token).bind(&ids).bind(&p).fetch_all(&mut *tx).await?;
-    if claimed.len() != ids.len() {
+    let context_ids: Vec<_> = events
+        .iter()
+        .filter(|e| e["new"] == false)
+        .filter_map(|e| e["id"].as_str())
+        .collect();
+    let valid_context=sqlx::query("select id from source_events where id=any($1) and project_id=$2 and state='processed' and body is not null for share")
+        .bind(&context_ids).bind(&p).fetch_all(&mut *tx).await?;
+    if claimed.len() != ids.len() || valid_context.len() != context_ids.len() {
         sqlx::query("update source_events set state='queued',lease=null,available_at=$2 where lease=$1 and state='processing'").bind(&token).bind(now()).execute(&mut *tx).await?;
     } else if let Ok(claims) = outcome {
-        for (i, draft) in claims {
-            let key = required(&events[i], "id", 64)?;
-            propose(&mut tx, key, &[key.to_owned()], &draft).await?;
+        let current = baseline(&mut tx, &p, &t).await?;
+        for claim in &claims {
+            let event = &events[claim.index];
+            let key = required(event, "id", 64)?;
+            let mut evidence = vec![key.to_owned()];
+            for &i in &claim.context {
+                evidence.push(required(&events[i], "id", 64)?.to_owned());
+            }
+            if let Some(config) = &config {
+                policy::publish(
+                    &mut tx, config, &token, &current, &events, &claims, claim, &evidence,
+                )
+                .await?;
+            } else {
+                propose(&mut tx, key, &evidence, &claim.draft).await?;
+            }
         }
         sqlx::query(
-            "update source_events set state='processed',lease=null where lease=$1 and id=any($2)",
+            "update source_events set state='processed',lease=null,batch_id=$1,processed_at=$3 where lease=$1 and id=any($2)",
         )
         .bind(&token)
         .bind(&ids)
+        .bind(now())
         .execute(&mut *tx)
         .await?;
     } else {
@@ -107,10 +167,11 @@ pub(super) async fn redact(
     };
     // A surviving citation still needs a fresh human review.
     sqlx::query("update change_proposals c set version=version+1,extraction=null,reason=$2,updated_at=$3
-        where status in ('pending','conflict') and exists(select from proposal_evidence pe where pe.proposal_id=c.id and pe.event_id=any($1))")
+        where status in ('pending','conflict') and coalesce(extraction->>'contextual','false')<>'true'
+        and exists(select from proposal_evidence pe where pe.proposal_id=c.id and pe.event_id=any($1))")
         .bind(ids).bind(reason).bind(now()).execute(&mut *tx).await?;
     sqlx::query("delete from proposal_evidence pe using change_proposals c
-       where c.id=pe.proposal_id and c.status in ('pending','conflict') and pe.event_id=any($1)
+       where c.id=pe.proposal_id and c.status in ('pending','conflict') and pe.event_id=any($1) and coalesce(c.extraction->>'contextual','false')<>'true'
        and exists(select from proposal_evidence x join source_events e on e.id=x.event_id
          where x.proposal_id=c.id and not (x.event_id=any($1)) and e.state='processed' and e.body is not null)")
         .bind(ids).execute(&mut *tx).await?;
