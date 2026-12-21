@@ -52,11 +52,12 @@ pub(crate) async fn propose(
     let draft = validate(raw)?;
     let existing:Option<String>=sqlx::query_scalar("select c.id from change_proposals c join source_events e on e.id=$1
       where c.project_id=e.project_id and c.tenant_id=e.tenant_id and c.owner_id is not distinct from e.owner_id
+      and (e.source not in ('gmail','calendar') or exists(select from proposal_evidence x where x.proposal_id=c.id and x.event_id=e.id))
       and c.source=e.source and c.status='pending' and c.draft-'summary'=$2::jsonb-'summary'
       and radar_text(c.draft->>'summary')=radar_text($2->>'summary')
       and c.baseline->'funnel_revision'=e.baseline->'funnel_revision'
       and exists(select from proposal_evidence pe join source_events s on s.id=pe.event_id
-        where pe.proposal_id=c.id and s.conversation=e.conversation and abs(s.occurred_at-e.occurred_at)<86400000)
+        where pe.proposal_id=c.id and s.sender is not distinct from e.sender and s.conversation=e.conversation and abs(s.occurred_at-e.occurred_at)<86400000)
       limit 1").bind(event).bind(&draft).fetch_optional(&mut *tx).await?;
     let key = if let Some(k) = existing {
         // A reviewer must see any newly attached evidence before confirming.
@@ -85,6 +86,7 @@ fn version(row: &Value, v: &Value) -> Result<(), Error> {
 async fn locked(tx: &mut PgConnection, a: &Actor, key: &str) -> Result<(Value, Value), Error> {
     let (t,p):(String,String)=sqlx::query_as("select tenant_id,project_id from change_proposals where id=$1 and tenant_id=any($2) and (owner_id is null or owner_id=$3)")
       .bind(key).bind(&a.selected).bind(&a.id).fetch_one(&mut *tx).await?;
+    decisions::check_sources(tx, key).await?;
     let current = scope(tx, a, &t, &p, true).await?;
     let row: Value =
         sqlx::query_scalar("select to_jsonb(c) from change_proposals c where id=$1 for update")
@@ -107,7 +109,7 @@ pub(super) async fn review(
     version(&row, &v)?;
     let action = required(&v, "action", 16)?;
     let status = match action {
-        "approve" => apply(&mut tx, &a, &key, &v).await?,
+        "approve" => apply_locked(&mut tx, &a, &key, &v, row, current, false).await?,
         "edit" | "reject" | "dismiss" | "rebase" => {
             let mut draft = row["draft"].clone();
             if action == "edit" {
@@ -125,13 +127,28 @@ pub(super) async fn review(
                 _ if row["status"] == "conflict" => "conflict",
                 _ => "pending",
             };
+            if action == "rebase"
+                && (row["status"] != "conflict"
+                    || v["funnel_revision"] != current["funnel_revision"])
+            {
+                return Err(conflict("Project berubah. Muat ulang sebelum meninjau."));
+            }
+            if action == "rebase"
+                && matches!(draft["kind"].as_str(), Some("stage" | "funnel_status"))
+                && decisions::closed(&current)
+                && v["change_closed"] != true
+            {
+                return Err(conflict("Konfirmasikan perubahan deal yang ditutup."));
+            }
             let base = if action == "rebase" {
                 &current
             } else {
                 &row["baseline"]
             };
-            sqlx::query("update change_proposals set draft=$2,status=$3,baseline=$4,reason=case when $3='conflict' then reason end,version=version+1,updated_at=$5 where id=$1")
-                .bind(&key).bind(draft).bind(status).bind(base).bind(now()).execute(&mut *tx).await?;
+            sqlx::query("update change_proposals set draft=$2,status=$3,baseline=$4,
+                reviewed_revision=case when $6 then ($4::jsonb->>'funnel_revision')::bigint end,
+                related=null,conflict_code=null,reason=case when $3='conflict' then reason end,version=version+1,updated_at=$5 where id=$1")
+                .bind(&key).bind(draft).bind(status).bind(base).bind(now()).bind(action=="rebase").execute(&mut *tx).await?;
             audit(
                 &mut tx,
                 &a,
@@ -139,7 +156,7 @@ pub(super) async fn review(
                 "proposal",
                 &key,
                 action,
-                json!({"project_id":row["project_id"],"version":row["version"]}),
+                json!({"project_id":row["project_id"],"version":row["version"],"change_closed":v["change_closed"],"funnel_revision":v["funnel_revision"]}),
             )
             .await?;
             status
@@ -158,7 +175,19 @@ pub(crate) async fn apply(
     v: &Value,
 ) -> Result<&'static str, Error> {
     let (row, current) = locked(tx, a, key).await?;
-    if row["status"] == "conflict" {
+    apply_locked(tx, a, key, v, row, current, true).await
+}
+
+async fn apply_locked(
+    tx: &mut PgConnection,
+    a: &Actor,
+    key: &str,
+    v: &Value,
+    row: Value,
+    current: Value,
+    batch: bool,
+) -> Result<&'static str, Error> {
+    if row["status"] == "conflict" && (row["related"].is_null() || v.get("decision").is_none()) {
         return Err(conflict("Tinjau perubahan dan perbarui acuan dahulu."));
     }
     let t = required(&row, "tenant_id", 64)?;
@@ -171,9 +200,10 @@ pub(crate) async fn apply(
     let value = &d["value"];
     provenance(tx, source).await?;
     let mut result = p.to_owned();
+    let mut related: Option<Vec<Value>> = None;
     let mut reason = None;
     let mut status = "applied";
-    let at:i64=sqlx::query_scalar("select max(e.occurred_at) from proposal_evidence pe join source_events e on pe.event_id=e.id where pe.proposal_id=$1")
+    let at:i64=sqlx::query_scalar("select min(e.occurred_at) from proposal_evidence pe join source_events e on pe.event_id=e.id where pe.proposal_id=$1")
         .bind(key).fetch_one(&mut *tx).await?;
     match kind {
         "funnel_status" | "stage" => {
@@ -185,9 +215,11 @@ pub(crate) async fn apply(
                 || (kind == "funnel_status" && current["funnel_status"] == *value)
             {
                 status = "noop"
-            } else if base["funnel_revision"] != current["funnel_revision"] {
+            } else if funnel_conflict(base, &current, at, &row["reviewed_revision"]) {
                 status = "conflict";
-                reason = Some("Funnel atau stage berubah sejak usulan dibuat.");
+                reason = Some(
+                    "Bukti historis, project berubah, atau deal ditutup. Tinjau keputusan terbaru sebelum melanjutkan.",
+                );
             } else {
                 let patch = if kind == "stage" {
                     if stages.iter().any(|k| k == "close_won" || k == "close_lost") {
@@ -208,10 +240,20 @@ pub(crate) async fn apply(
             if matches!(source, "gmail" | "calendar") && v["evidence_links"].is_array() {
                 input["evidence_links"] = v["evidence_links"].clone();
             }
-            let (id, duplicate) = activity(tx, a, t, p, input).await?;
-            result = id;
-            if duplicate {
-                status = "noop"
+            input["personnel_id"] = json!(a.id);
+            input["tenant_id"] = json!(t);
+            input["project_id"] = json!(p);
+            let mut request = v.clone();
+            request["batch"] = json!(batch);
+            match activities::store(tx, a, input, Some((&row, &request))).await? {
+                activities::Outcome::Created(item) => {
+                    result = required(&item, "id", 64)?.to_owned()
+                }
+                activities::Outcome::Linked(id) => {
+                    result = id;
+                    status = "noop"
+                }
+                activities::Outcome::Review(options) => related = Some(options),
             }
         }
         "resolution" => {
@@ -220,7 +262,10 @@ pub(crate) async fn apply(
               .bind(&result).bind(p).bind(t).fetch_one(&mut *tx).await?;
             if work["status"] == "resolved" {
                 status = "noop"
-            } else if base["work"][&result] != work["version"] {
+            } else if base["work"][&result] != work["version"]
+                || (at < work["updated_at"].as_i64().unwrap_or(0)
+                    && row["reviewed_revision"].is_null())
+            {
                 status = "conflict";
                 reason = Some("Tindak lanjut berubah. Tinjau ulang.");
             } else {
@@ -229,24 +274,29 @@ pub(crate) async fn apply(
         }
         _ => {
             let open = matches!(kind, "action" | "blocker");
-            let existing:Option<String>=sqlx::query_scalar("select r.id from project_records r where tenant_id=$1 and project_id=$2 and kind=$3
-               and radar_text(summary)=radar_text($4) and radar_text(assignee) is not distinct from radar_text($5) and deadline is not distinct from $6
-               and (status='open' or exists(select from change_proposals c join proposal_evidence pe on pe.proposal_id=c.id
-                 join source_events e on e.id=pe.event_id where c.result_id=r.id and (e.occurred_at/86400000=$7::bigint/86400000 or (r.status='resolved' and $7<=r.updated_at)))) limit 1")
-              .bind(t).bind(p).bind(kind).bind(summary).bind(d["assignee"].as_str()).bind(d["deadline"].as_str()).bind(at).fetch_optional(&mut *tx).await?;
-            if let Some(id) = existing {
-                result = id;
-                status = "noop"
-            } else if open && sqlx::query_scalar::<_,bool>("select exists(select from project_records r
-              join change_proposals old on old.result_id=r.id and old.status='applied'
-              where r.tenant_id=$1 and r.project_id=$2 and r.kind=$3 and old.draft->>'kind'=$3
-              and radar_text(old.draft->>'summary')=radar_text($4)
-              and old.draft->>'assignee' is not distinct from $5 and old.draft->>'deadline' is not distinct from $6
-              and r.status='open' and r.version>1 and ($7::jsonb->'work'->>r.id)::bigint is distinct from r.version)")
-                .bind(t).bind(p).bind(kind).bind(summary).bind(d["assignee"].as_str()).bind(d["deadline"].as_str())
-                .bind(base).fetch_one(&mut *tx).await?{
-                status="conflict";
-                reason=Some("Item terkait telah dikoreksi. Periksa tindak lanjut sebelum membuat yang baru.");
+            let options = if open {
+                decisions::work_matches(tx, &row).await?
+            } else {
+                vec![]
+            };
+            use decisions::Choice;
+            let selected = decisions::choice(&row, v, &options)?;
+            if !options.is_empty() && selected.is_none(){
+                related=Some(options);
+            } else if let Some((action,target))=selected.filter(|(action,_)|*action!=Choice::New) {
+                result=target;
+                if action==Choice::Reopen {
+                    let changed=sqlx::query("update project_records set status='open',version=version+1,updated_at=$2 where id=$1 and status='resolved'")
+                        .bind(&result).bind(now()).execute(&mut *tx).await?;
+                    if changed.rows_affected()!=1{return Err(conflict("Item sudah terbuka."))}
+                } else {status="noop"}
+            } else if !open && let Some(existing)=sqlx::query_scalar::<_,String>(
+              "select r.id from project_records r join change_proposals c on c.result_id=r.id
+                join proposal_evidence pe on pe.proposal_id=c.id join source_events e on e.id=pe.event_id
+                where r.tenant_id=$1 and r.project_id=$2 and r.kind=$3 and radar_text(r.summary)=radar_text($4)
+                and (e.occurred_at+25200000)/86400000=($5::bigint+25200000)/86400000 limit 1")
+                .bind(t).bind(p).bind(kind).bind(summary).bind(at).fetch_optional(&mut *tx).await? {
+                status="noop";result=existing;
             } else {
                 result = id();
                 sqlx::query("insert into project_records(id,tenant_id,project_id,kind,summary,assignee,deadline,source,status,created_at,updated_at) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10)")
@@ -255,9 +305,19 @@ pub(crate) async fn apply(
             }
         }
     }
-    sqlx::query("update change_proposals set status=$2,result_id=$3,reason=$4,updated_at=$5,version=version+1 where id=$1")
-       .bind(key).bind(status).bind(if status=="conflict"{None}else{Some(&result)}).bind(reason).bind(now()).execute(&mut *tx).await?;
-    audit(tx,a,Some(t),"proposal",key,status,json!({"project_id":p,"kind":kind,"result_id":result,"version":row["version"],"baseline":base["funnel_revision"]})).await?;
+    let code = if related.is_some() {
+        status = "conflict";
+        reason = Some("Kemungkinan duplikat. Tautkan bukti atau konfirmasi item berbeda.");
+        Some("possible_duplicate")
+    } else if status == "conflict" {
+        Some("stale_baseline")
+    } else {
+        None
+    };
+    sqlx::query("update change_proposals set status=$2,result_id=$3,reason=$4,updated_at=$5,version=version+1,
+       conflict_code=$6,related=$7,related_owner=$8,approved_at=case when $2<>'conflict' then $5 end where id=$1")
+       .bind(key).bind(status).bind(if status=="conflict"{None}else{Some(&result)}).bind(reason).bind(now()).bind(code).bind(related.map(Value::from)).bind((kind=="activity").then_some(&a.id)).execute(&mut *tx).await?;
+    audit(tx,a,Some(t),"proposal",key,status,json!({"project_id":p,"kind":kind,"decision":v["decision"],"result_id":if status=="conflict"{Value::Null}else{json!(result)},"version":row["version"],"baseline":base["funnel_revision"]})).await?;
     Ok(status)
 }
 pub(crate) async fn activity_type(
@@ -273,25 +333,6 @@ pub(crate) async fn activity_type(
     .fetch_one(tx)
     .await?)
 }
-pub(crate) async fn activity(
-    tx: &mut PgConnection,
-    a: &Actor,
-    t: &str,
-    p: &str,
-    mut v: Value,
-) -> Result<(String, bool), Error> {
-    let old:Option<String>=sqlx::query_scalar("select id from activities where tenant_id=$1 and project_id=$2 and personnel_id=$3 and date=$4 and radar_text(summary)=radar_text($5) limit 1 for update")
-        .bind(t).bind(p).bind(&a.id).bind(v["date"].as_str()).bind(v["summary"].as_str()).fetch_optional(&mut *tx).await?;
-    if let Some(k) = old {
-        return Ok((k, true));
-    }
-    v["personnel_id"] = json!(a.id);
-    v["tenant_id"] = json!(t);
-    v["project_id"] = json!(p);
-    let res = activities::insert(tx, a, v).await?;
-    Ok((required(&res, "id", 64)?.to_owned(), false))
-}
-
 pub(super) async fn record(
     State(db): State<PgPool>,
     Extension(a): Extension<Actor>,

@@ -71,6 +71,10 @@ export type ImportFields = z.output<typeof importFieldsSchema>;
 /** Body `PATCH /api/google-import/candidates/:id`: ganti tujuan/isian/korelasi. */
 export const importCandidateUpdateSchema = z
   .object({
+    version: z.number().int().optional(),
+    rebase: z.boolean().optional(),
+    change_closed: z.boolean().optional(),
+    funnel_revision: z.number().int().optional(),
     target: z.enum(IMPORT_TARGET_VALUES).optional(),
     fields: importFieldsSchema.partial().optional(),
     /** ID project yang dikoreksi user, atau null = buat baru. */
@@ -86,6 +90,8 @@ export type ImportCandidateUpdate = z.output<
 /** Body `POST /api/google-import/commit` dan `/skip`. */
 export const importIdsSchema = z.object({
   confirmed: z.boolean().optional(),
+  snapshots: z.record(z.string(), z.unknown()).optional(),
+  distinct: z.record(z.string(), z.boolean()).optional(),
   versions: z.record(z.string(), z.number().int()).optional(),
   ids: z
     .array(z.string().min(1).max(64))

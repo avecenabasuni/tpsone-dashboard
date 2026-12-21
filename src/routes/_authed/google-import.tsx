@@ -282,6 +282,7 @@ function BatchReview({ batchId }: { batchId: string }) {
   const [confirmation, setConfirmation] = useState<{
     ids: string[];
     description: string;
+    rows: ImportCandidateView[];
   } | null>(null);
   const [progress, setProgress] = useState<{
     done: number;
@@ -322,7 +323,24 @@ function BatchReview({ batchId }: { batchId: string }) {
   );
   const chosen = actionable.filter((c) => selected.has(c.id));
 
-  async function commit(ids: string[], confirmed = false) {
+  async function commit(
+    ids: string[],
+    frozen?: ImportCandidateView[],
+    distinct = false,
+  ) {
+    const confirmed = !!frozen;
+    const rows = frozen ?? candidates.filter((c) => ids.includes(c.id));
+    if (
+      frozen &&
+      frozen.some(
+        (row) =>
+          candidates.find((c) => c.id === row.id)?.version !== row.version,
+      )
+    ) {
+      setConfirmation(null);
+      toast.error("Data berubah. Periksa dan konfirmasikan kembali.");
+      return;
+    }
     const changes = candidates.filter(
       (c) =>
         ids.includes(c.id) && c.target === "project" && c.fields.funnel_status,
@@ -330,10 +348,11 @@ function BatchReview({ batchId }: { batchId: string }) {
     if (changes.length && !confirmed) {
       setConfirmation({
         ids,
+        rows: structuredClone(rows),
         description: changes
           .map(
             (c) =>
-              `${c.match?.label ?? c.source.title} → ${c.fields.funnel_status ? FUNNEL_STATUS_LABELS[c.fields.funnel_status] : ""}`,
+              `${c.match ? c.match.label + " · " + c.match.id : c.source.title} · ${c.fields.summary} → ${c.fields.funnel_status ? FUNNEL_STATUS_LABELS[c.fields.funnel_status] : ""}`,
           )
           .join(" · "),
       });
@@ -350,8 +369,25 @@ function BatchReview({ batchId }: { batchId: string }) {
             json: {
               ids: chunk,
               confirmed,
+              snapshots: Object.fromEntries(
+                rows
+                  .filter((c) => chunk.includes(c.id))
+                  .map((c) => [
+                    c.id,
+                    {
+                      version: c.version,
+                      association_revision: c.association_revision,
+                      fields: c.fields,
+                      target: c.target,
+                      match: c.match,
+                    },
+                  ]),
+              ),
+              distinct: distinct
+                ? Object.fromEntries(chunk.map((id) => [id, true]))
+                : undefined,
               versions: Object.fromEntries(
-                candidates
+                rows
                   .filter((c) => chunk.includes(c.id))
                   .map((c) => [c.id, c.version ?? 0]),
               ),
@@ -455,7 +491,7 @@ function BatchReview({ batchId }: { batchId: string }) {
           description={confirmation.description}
           confirmLabel="Setujui dan simpan"
           pending={busy}
-          onConfirm={() => void commit(confirmation.ids, true)}
+          onConfirm={() => void commit(confirmation.ids, confirmation.rows)}
         />
       )}
       <div className="flex flex-wrap items-center gap-2">
@@ -569,7 +605,7 @@ function BatchReview({ batchId }: { batchId: string }) {
         <ul className="flex flex-col gap-3">
           {visible.map((candidate) => (
             <CandidateRow
-              key={candidate.id}
+              key={candidate.id + ":" + candidate.version}
               candidate={candidate}
               selected={selected.has(candidate.id)}
               onSelect={(checked) =>
@@ -581,7 +617,9 @@ function BatchReview({ batchId }: { batchId: string }) {
                 })
               }
               onChanged={(row) => replaceRows([row])}
-              onCommit={() => void commit([candidate.id])}
+              onCommit={(distinct) =>
+                void commit([candidate.id], undefined, distinct)
+              }
               disabled={busy}
             />
           ))}
@@ -609,19 +647,24 @@ function CandidateRow({
   selected: boolean;
   onSelect: (checked: boolean) => void;
   onChanged: (row: ImportCandidateView) => void;
-  onCommit: () => void;
+  onCommit: (distinct?: boolean) => void;
   disabled: boolean;
 }) {
   const [summary, setSummary] = useState(candidate.fields.summary);
-  const [extracting, setExtracting] = useState(false);
+  const [extracting, setExtracting] = useState<ImportCandidateView | null>(
+    null,
+  );
   const client = useQueryClient();
   const extract = useMutation({
     mutationFn: () =>
       unwrap(
-        api.api.intelligence.google({ param: { id: candidate.id }, json: {} }),
+        api.api.intelligence.google({
+          param: { id: candidate.id },
+          json: { version: extracting?.version ?? 0 },
+        }),
       ),
     onSuccess: async () => {
-      setExtracting(false);
+      setExtracting(null);
       toast.success("Permintaan diterima. Cek tab Usulan setelah pemrosesan.");
       await client.invalidateQueries({ queryKey: queryKeys.intelligence.all });
     },
@@ -638,7 +681,7 @@ function CandidateRow({
       unwrap(
         api.api["google-import"].candidates[":id"].$patch({
           param: { id: candidate.id },
-          json,
+          json: { ...json, version: candidate.version },
         }),
       ),
     onSuccess: onChanged,
@@ -819,33 +862,58 @@ function CandidateRow({
             candidate.match?.kind === "project" &&
             candidate.status !== "skipped" && (
               <div className="flex flex-wrap gap-2">
-                {candidate.status === "failed" && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={disabled || update.isPending}
-                    onClick={() =>
-                      update.mutate({ match_project_id: candidate.match?.id })
-                    }
-                  >
-                    Tinjau ulang dengan data terbaru
-                  </Button>
-                )}
+                {candidate.status === "failed" &&
+                  candidate.conflict_code === "funnel_conflict" &&
+                  candidate.review_state && (
+                    <p className="text-sm">
+                      Keputusan saat konflik ·{" "}
+                      {candidate.review_state.funnel_status} ·{" "}
+                      {candidate.review_state.current_stage ?? "—"}
+                    </p>
+                  )}
+                {candidate.status === "failed" &&
+                  candidate.conflict_code === "funnel_conflict" &&
+                  candidate.review_state && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={disabled || update.isPending}
+                      onClick={() =>
+                        update.mutate({
+                          match_project_id: candidate.match?.id,
+                          rebase: true,
+                          change_closed: ["won", "lost", "dropped"].includes(
+                            candidate.review_state?.funnel_status ?? "",
+                          ),
+                          funnel_revision:
+                            candidate.review_state?.funnel_revision,
+                        })
+                      }
+                    >
+                      {["won", "lost", "dropped"].includes(
+                        candidate.review_state.funnel_status,
+                      )
+                        ? "Izinkan perubahan deal tertutup"
+                        : "Gunakan keputusan terbaru sebagai acuan"}
+                    </Button>
+                  )}
                 <Button
                   size="sm"
                   variant="outline"
                   disabled={disabled || update.isPending || extract.isPending}
-                  onClick={() => setExtracting(true)}
+                  onClick={() => setExtracting(structuredClone(candidate))}
                 >
                   Usulkan update project
                 </Button>
                 {extracting && (
                   <ConfirmDialog
                     open
-                    onOpenChange={setExtracting}
+                    onOpenChange={(open) => {
+                      if (!open) setExtracting(null);
+                    }}
                     pending={extract.isPending}
                     title="Gunakan sumber Google untuk usulan?"
-                    description={`Judul, pengirim, tanggal, dan cuplikan sumber akan diproses untuk ${candidate.match.label}. Tinjau usulan terpisah sebelum diterapkan.`}
+                    description={`Judul, pengirim, tanggal, dan cuplikan sumber akan diproses untuk ${extracting.match?.label} · ${extracting.match?.id}. Tinjau usulan terpisah sebelum diterapkan.`}
                     confirmLabel="Proses sumber"
                     onConfirm={() => extract.mutate()}
                   />
@@ -864,13 +932,23 @@ function CandidateRow({
           >
             {STATUS_LABELS[candidate.status]}
           </Badge>
+          {editable && candidate.conflict_code === "duplicate_activity" && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={disabled || update.isPending}
+              onClick={() => onCommit(true)}
+            >
+              Konfirmasi aktivitas terpisah
+            </Button>
+          )}
           {editable && candidate.target !== "ignore" ? (
             <Button
               size="sm"
               variant="outline"
               className="border-border"
               disabled={disabled || update.isPending}
-              onClick={onCommit}
+              onClick={() => onCommit()}
             >
               Simpan
             </Button>

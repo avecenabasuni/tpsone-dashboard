@@ -18,7 +18,8 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
-import { toastApiError, unwrap } from "@/lib/api-error";
+import { ConfirmDialog } from "./confirm-dialog";
+import { ApiError, toastApiError, unwrap } from "@/lib/api-error";
 import { personnelQueryOptions } from "@/lib/master-data";
 import { canAssignTo, meQueryOptions } from "@/lib/me";
 import { queryKeys } from "@/lib/query-keys";
@@ -94,6 +95,7 @@ export function ActivityQuickAdd({
     onDirtyChange?.(form.formState.isDirty);
   }, [form.formState.isDirty, onDirtyChange]);
 
+  const [duplicate, setDuplicate] = useState<ActivityCreateInput | null>(null);
   const create = useMutation({
     mutationFn: (payload: ActivityCreateInput) =>
       unwrap(api.api.activities.$post({ json: payload })),
@@ -105,7 +107,11 @@ export function ActivityQuickAdd({
       });
       onDone?.();
     },
-    onError: toastApiError,
+    onError: (error, input) => {
+      if (error instanceof ApiError && error.code === "duplicate_activity")
+        setDuplicate(input);
+      else toastApiError(error);
+    },
   });
 
   const onSubmit = (values: FormValues) => {
@@ -124,6 +130,27 @@ export function ActivityQuickAdd({
       className="flex flex-col gap-3 rounded-lg bg-raised p-4"
       onSubmit={handleSubmit(onSubmit)}
     >
+      {duplicate && (
+        <ConfirmDialog
+          open
+          onOpenChange={(value) => {
+            if (!value) setDuplicate(null);
+          }}
+          title="Catat sebagai aktivitas berbeda?"
+          description={
+            duplicate.date +
+            " · " +
+            duplicate.summary +
+            ". Aktivitas serupa sudah tercatat. Lanjutkan hanya untuk pekerjaan terpisah."
+          }
+          pending={create.isPending}
+          confirmLabel="Catat terpisah"
+          onConfirm={() => {
+            create.mutate({ ...duplicate, allow_duplicate: true });
+            setDuplicate(null);
+          }}
+        />
+      )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {tenantField.visible ? (
           <TenantField

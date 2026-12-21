@@ -120,7 +120,9 @@ SELECT jsonb_build_object('id',id,'batch_id',batch_id,'source',jsonb_build_objec
         'cert_issuer',NULL, 'cert_kind',NULL, 'cert_status',NULL) || fields_json::jsonb,
     'match',CASE WHEN match_id IS NOT NULL AND match_kind IS NOT NULL THEN
         jsonb_build_object('id',match_id,'kind',match_kind,'label',coalesce(match_label,'')) END,
-    'version',review_version,'status',status,'result_id',result_id,'error',error)
+    'version',review_version,'association_revision',association_revision,'conflict_code',conflict_code,
+    'review_state',case when conflict_code='funnel_conflict' then baseline->'conflicting_state' end,
+    'status',status,'result_id',result_id,'error',error)
 FROM import_candidates WHERE personnel_id=$1
     AND ($2::text IS NULL OR batch_id=$2) AND ($3::text IS NULL OR id=$3)
 ORDER BY source_date DESC, id"#;
@@ -180,6 +182,9 @@ async fn edit(
     if row["status"] == "imported" {
         return Err(conflict("Baris ini sudah diimpor."));
     }
+    if v.get("version").is_some() && row["version"] != v["version"] {
+        return Err(conflict("Usulan berubah. Muat ulang."));
+    }
     let dest = target(v.get("target").unwrap_or(&row["target"]))?.to_owned();
     let mut data = row["fields"].clone();
     if let Some(patch) = v.get("fields") {
@@ -193,14 +198,7 @@ async fn edit(
     let data = fields(&data)?;
     let mut refresh = false;
     if let Some(project) = v.get("match_project_id") {
-        // Saving unrelated fields must not bless a stale status proposal.
-        refresh = row["match"]["id"] != *project
-            || row["match"]["kind"] != "project"
-            || (row["status"] == "failed"
-                && row["error"]
-                    .as_str()
-                    .is_some_and(|s| s.starts_with("Konflik funnel")));
-
+        refresh = row["match"]["id"] != *project || row["match"]["kind"] != "project";
         row["match"] = if project.is_null() {
             Value::Null
         } else {
@@ -212,11 +210,38 @@ async fn edit(
         };
     }
     let m = &row["match"];
+    let reconcile = v["rebase"] == true;
+    if reconcile {
+        if refresh
+            || v.get("fields").is_some()
+            || v.get("target").is_some()
+            || row["conflict_code"] != "funnel_conflict"
+            || row["version"] != v["version"]
+            || row["review_state"]["funnel_revision"] != v["funnel_revision"]
+        {
+            return Err(conflict("Periksa kembali konflik funnel."));
+        }
+        if intelligence::decisions::closed(&row["review_state"]) && v["change_closed"] != true {
+            return Err(conflict("Konfirmasikan perubahan deal yang ditutup."));
+        }
+        let revision: i64 = sqlx::query_scalar(
+            "select funnel_revision from projects where id=$1 and deleted_at is null for update",
+        )
+        .bind(m["id"].as_str())
+        .fetch_one(&mut *tx)
+        .await?;
+        if revision != v["funnel_revision"] {
+            return Err(conflict("Project berubah. Tinjau ulang."));
+        }
+        audit(&mut tx,&a,None,"import_candidate",&key,"rebase",json!({"project_id":m["id"],"review_state":row["review_state"],"version":row["version"],"change_closed":v["change_closed"]})).await?;
+        refresh = true;
+    }
     sqlx::query("UPDATE import_candidates SET target=$3,fields_json=$4,match_kind=$5,match_id=$6,match_label=$7,
         baseline=case when $9 then (select radar_baseline(p) from projects p where p.id=$6 and $5='project') else baseline end,
+        reviewed_revision=case when $10 then $11 end,conflict_code=null,
         status=CASE WHEN status='failed' THEN 'pending' ELSE status END,error=NULL,updated_at=$8 WHERE id=$1 AND personnel_id=$2")
         .bind(&key).bind(&a.id).bind(dest).bind(data.to_string()).bind(m["kind"].as_str()).bind(m["id"].as_str())
-        .bind(m["label"].as_str()).bind(now()).bind(refresh).execute(&mut *tx).await?;
+        .bind(m["label"].as_str()).bind(now()).bind(refresh).bind(reconcile).bind(v["funnel_revision"].as_i64()).execute(&mut *tx).await?;
     let item = own(&mut tx, &a, &key).await?;
     tx.commit().await?;
     Ok(Json(item))
@@ -280,6 +305,7 @@ async fn import_one(
     a: &Actor,
     row: &Value,
     confirmed: bool,
+    distinct: bool,
 ) -> Result<Value, Error> {
     let f = fields(&row["fields"])?;
     let src = &row["source"];
@@ -314,6 +340,12 @@ async fn import_one(
             if row["match"]["kind"] == "project" {
                 let (event, _, _) =
                     intelligence::google_source(tx, a, required(row, "id", 64)?, false).await?;
+                let waiting:bool=sqlx::query_scalar("select exists(select from change_proposals c join proposal_evidence pe on c.id=pe.proposal_id
+                     where pe.event_id=$1 and c.status='conflict' and c.draft->>'kind'='activity' and c.conflict_code='possible_duplicate')")
+                     .bind(&event).fetch_one(&mut *tx).await?;
+                if waiting {
+                    return Ok(json!({"review":true}));
+                }
                 let k = intelligence::propose(
                     tx,
                     &event,
@@ -321,8 +353,12 @@ async fn import_one(
                     &json!({"kind":"activity","summary":summary,"value":day,"method":"google"}),
                 )
                 .await?;
-                intelligence::apply(tx, a, &k, &json!({"type_id":kind,"evidence_links":links}))
-                    .await?;
+                let status =
+                    intelligence::apply(tx, a, &k, &json!({"type_id":kind,"evidence_links":links}))
+                        .await?;
+                if status == "conflict" {
+                    return Ok(json!({"review":true}));
+                }
                 return Ok(
                     json!({"id":sqlx::query_scalar::<_,String>("select result_id from change_proposals where id=$1").bind(k).fetch_one(tx).await?}),
                 );
@@ -331,7 +367,7 @@ async fn import_one(
                 tx,
                 a,
                 json!({"personnel_id":a.id,"tenant_id":team,"type_id":kind,"date":day,
-                "summary":summary,"evidence_links":links}),
+                "summary":summary,"evidence_links":links,"allow_duplicate":distinct}),
             )
             .await
         }
@@ -366,34 +402,21 @@ async fn import_one(
             let (event, _, p) =
                 intelligence::google_source(tx, a, required(row, "id", 64)?, false).await?;
             if let Some(status) = f["funnel_status"].as_str() {
-                let current: Value =
-                    sqlx::query_scalar("select radar_baseline(p) from projects p where id=$1")
-                        .bind(&p)
-                        .fetch_one(&mut *tx)
-                        .await?;
-                let baseline: Option<Value> = sqlx::query_scalar(
-                    "select baseline from import_candidates where id=$1 and personnel_id=$2",
-                )
-                .bind(row["id"].as_str())
-                .bind(&a.id)
-                .fetch_one(&mut *tx)
-                .await?;
-                if status != current["funnel_status"]
-                    && baseline.as_ref().map(|b| &b["funnel_revision"])
-                        != Some(&current["funnel_revision"])
-                {
-                    return Err(conflict(
-                        "Konflik funnel. Periksa project lalu pilih ulang untuk memperbarui acuan.",
-                    ));
+                if !confirmed {
+                    return Err(Error::bad("Konfirmasi perubahan funnel."));
                 }
                 let k=intelligence::propose(tx,&event,&[event.clone()],&json!({"kind":"funnel_status","summary":summary,"value":status,"method":"google"})).await?;
-                // The scan (or explicit re-match), not the later extraction, owns this baseline.
-                sqlx::query("update change_proposals set baseline=$2 where id=$1")
-                    .bind(&k)
-                    .bind(baseline.as_ref().unwrap_or(&current))
-                    .execute(&mut *tx)
-                    .await?;
-                intelligence::apply(tx, a, &k, &json!({"confirmed":confirmed})).await?;
+                sqlx::query("update change_proposals p set baseline=coalesce(c.baseline,'{}'::jsonb),reviewed_revision=c.reviewed_revision
+                         from import_candidates c where p.id=$1 and c.id=$2")
+                    .bind(&k).bind(row["id"].as_str()).execute(&mut *tx).await?;
+                if intelligence::apply(tx, a, &k, &json!({"confirmed":true})).await? == "conflict" {
+                    return Err(Error(
+                        409,
+                        "funnel_conflict",
+                        "Konflik funnel. Periksa keputusan terbaru sebelum mengubah status.",
+                        None,
+                    ));
+                }
             }
             let k = intelligence::propose(
                 tx,
@@ -409,11 +432,32 @@ async fn import_one(
     }
 }
 
+#[derive(serde::Deserialize)]
+struct CandidateSnapshot {
+    version: i64,
+    association_revision: i64,
+    target: String,
+    fields: Value,
+    #[serde(rename = "match")]
+    matched: Value,
+}
+impl CandidateSnapshot {
+    fn matches(&self, row: &Value) -> bool {
+        row["version"] == self.version
+            && row["association_revision"] == self.association_revision
+            && row["match"] == self.matched
+            && row["target"] == self.target
+            && row["fields"] == self.fields
+    }
+}
 async fn commit(
     State(db): State<PgPool>,
     Extension(a): Extension<Actor>,
     Json(v): Json<Value>,
 ) -> Reply {
+    let snapshots: Option<HashMap<String, CandidateSnapshot>> =
+        serde_json::from_value(v["snapshots"].clone())
+            .map_err(|_| Error::bad("Konfirmasi tidak valid."))?;
     let mut items = vec![];
     let mut seen = std::collections::HashSet::new();
     for key in ids(&v)? {
@@ -433,24 +477,46 @@ async fn commit(
             continue;
         }
         let critical = row["target"] == "project" && !row["fields"]["funnel_status"].is_null();
-        if (critical || v["versions"].is_object()) && v["versions"][&key] != row["version"] {
+        let distinct = v["distinct"][&key] == true;
+        let stale_snapshot = snapshots
+            .as_ref()
+            .is_some_and(|all| !all.get(&key).is_some_and(|s| s.matches(&row)));
+        if stale_snapshot
+            || ((critical || distinct || v["versions"].is_object())
+                && v["versions"][&key] != row["version"])
+        {
             let mut stale = row;
             stale["status"] = json!("failed");
+            stale["conflict_code"] = json!("candidate_changed");
             stale["error"] = json!("Usulan berubah. Periksa kembali sebelum menyimpan.");
             items.push(stale);
             continue;
         }
+        let mut code = None;
         let (state, result, err) = if row["target"] == "ignore" {
             ("skipped", Value::Null, None)
         } else {
             let mut savepoint = tx.begin().await?;
-            match import_one(&mut savepoint, &a, &row, v["confirmed"] == true).await {
+            match import_one(&mut savepoint, &a, &row, v["confirmed"] == true, distinct).await {
+                Ok(item) if item["review"] == true => {
+                    savepoint.commit().await?;
+                    code = Some("review_activity");
+                    (
+                        "failed",
+                        Value::Null,
+                        Some(
+                            "Tinjau kemungkinan duplikat di tab Usulan lalu simpan kembali."
+                                .to_owned(),
+                        ),
+                    )
+                }
                 Ok(item) => {
                     savepoint.commit().await?;
                     ("imported", item["id"].clone(), None)
                 }
                 Err(e) => {
                     savepoint.rollback().await?;
+                    code = Some(e.1);
                     let messages =
                         e.3.as_ref()
                             .and_then(Value::as_object)
@@ -465,8 +531,9 @@ async fn commit(
                 }
             }
         };
-        sqlx::query("UPDATE import_candidates SET status=$3,result_id=$4,error=$5,updated_at=$6 WHERE id=$1 AND personnel_id=$2")
-            .bind(&key).bind(&a.id).bind(state).bind(result.as_str()).bind(err).bind(now()).execute(&mut *tx).await?;
+        sqlx::query("UPDATE import_candidates SET status=$3,result_id=$4,error=$5,updated_at=$6,conflict_code=$7,
+          baseline=case when $7='funnel_conflict' then coalesce(baseline,'{}'::jsonb)||jsonb_build_object('conflicting_state',(select radar_baseline(p) from projects p where p.id=match_id)) else baseline end WHERE id=$1 AND personnel_id=$2")
+            .bind(&key).bind(&a.id).bind(state).bind(result.as_str()).bind(err).bind(now()).bind(code).execute(&mut *tx).await?;
         items.push(own(&mut tx, &a, &key).await?);
         tx.commit().await?;
     }

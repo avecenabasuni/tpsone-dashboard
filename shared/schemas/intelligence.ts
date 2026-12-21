@@ -34,6 +34,12 @@ const id = z.string().min(1).max(64);
 export const intelligenceQuery = z.object({
   project_id: id.optional(),
   projects_only: z.literal("1").optional(),
+  status: z.string().optional(),
+  source: z.string().optional(),
+  kind: z.string().optional(),
+  limit: z.string().optional(),
+  offset: z.string().optional(),
+  record_offset: z.string().optional(),
 });
 const recordFields = z.object({
   summary: z.string().trim().min(1).max(2000),
@@ -52,6 +58,11 @@ export const reviewUpdate = draftFields.partial().extend({
   action: z.enum(["edit", "approve", "reject", "dismiss", "rebase"]),
   version: z.number().int(),
   confirmed: z.boolean().optional(),
+  change_closed: z.boolean().optional(),
+  funnel_revision: z.number().int().optional(),
+  decision: z.enum(["attach", "reopen", "new"]).optional(),
+  related_id: id.optional(),
+  related_version: z.number().int().optional(),
   type_id: id.optional(),
 });
 export const editRecord = recordFields.extend({
@@ -78,11 +89,23 @@ export const whatsappMessages = z
     z
       .object({
         id: z.string().trim().min(1).max(200),
+        revision: z.number().int().nonnegative().optional(),
+        withdrawn: z.literal(false).optional(),
         sender: z.string().trim().min(1).max(120),
         body: z.string().trim().min(1).max(4000),
         occurred_at: z.number().int().positive(),
       })
-      .strict(),
+      .strict()
+      .or(
+        z
+          .object({
+            id: z.string().trim().min(1).max(200),
+            occurred_at: z.number().int().positive(),
+            withdrawn: z.literal(true),
+            revision: z.number().int().positive(),
+          })
+          .strict(),
+      ),
   )
   .min(1)
   .max(100);
@@ -92,7 +115,7 @@ export const whatsappImport = z.object({
   approved: z.literal(true),
   messages: whatsappMessages,
 });
-export const googleExtraction = z.object({});
+export const googleExtraction = z.object({ version: z.number().int() });
 
 export type DraftFields = z.infer<typeof draftFields>;
 export type ReviewUpdate = z.infer<typeof reviewUpdate>;
@@ -103,7 +126,13 @@ export type ProjectOption = {
   label: string;
   can_edit: boolean;
 };
-type Snapshot = { funnel_status: string; current_stage: string | null };
+type Snapshot = {
+  customer_id?: string;
+  decision_at?: number;
+  funnel_revision: number;
+  funnel_status: string;
+  current_stage: string | null;
+};
 type BaseUpdate = {
   id: string;
   tenant_id: string;
@@ -115,7 +144,23 @@ export type Proposal = BaseUpdate &
   DraftFields & {
     status: keyof typeof updateStatuses;
     created_at: number;
+    approved_at: number | null;
+    related:
+      | {
+          unlinked?: boolean;
+          id: string;
+          version: number;
+          summary: string;
+          status?: string;
+          date?: string;
+          assignee?: string;
+          deadline?: string;
+        }[]
+      | null;
+    conflict_code: string | null;
+    reconciliation: boolean;
     evidence: {
+      ingested_at: number;
       event_id: string;
       revision: number;
       sender: string | null;
@@ -133,6 +178,13 @@ export type ProjectRecord = BaseUpdate &
   };
 export type IntelligenceView = {
   items: Proposal[];
+  has_more?: boolean;
+  open_records?: ProjectRecord[];
+  timeline_records?: ProjectRecord[];
+  records_has_more?: boolean;
+  pending_count?: number;
+  latest_activity_at?: number | null;
+  latest_record_at?: number | null;
   records: ProjectRecord[];
   projects: ProjectOption[];
 };

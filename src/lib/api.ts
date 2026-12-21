@@ -588,7 +588,13 @@ export const api = {
           typeof I.whatsappAction
         >(),
         import: endpoint("POST", "/intelligence/whatsapp/import")<
-          { accepted: number },
+          {
+            accepted: number;
+            replayed: number;
+            corrected: number;
+            withdrawn: number;
+            stale: number;
+          },
           typeof I.whatsappImport
         >(),
       },

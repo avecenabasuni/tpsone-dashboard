@@ -115,11 +115,34 @@ async fn create(
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(item)))
 }
+pub(crate) enum Outcome {
+    Created(Value),
+    Linked(String),
+    Review(Vec<Value>),
+}
+
 pub(crate) async fn insert(
     tx: &mut sqlx::PgConnection,
     a: &Actor,
-    mut v: Value,
+    v: Value,
 ) -> Result<Value, Error> {
+    match store(tx, a, v, None).await? {
+        Outcome::Created(item) => Ok(item),
+        _ => Err(Error(
+            409,
+            "duplicate_activity",
+            "Aktivitas serupa sudah ada. Periksa sebelum mencatat aktivitas berbeda.",
+            None,
+        )),
+    }
+}
+
+pub(crate) async fn store(
+    tx: &mut sqlx::PgConnection,
+    a: &Actor,
+    mut v: Value,
+    review: Option<(&Value, &Value)>,
+) -> Result<Outcome, Error> {
     let tenant = a.tenant(&v)?;
     let owner = if a.admin || !a.subs.is_empty() {
         required(&v, "personnel_id", 64)?
@@ -148,18 +171,83 @@ pub(crate) async fn insert(
     {
         return Err(Error::field("evidence_links", "Link bukti tidak valid."));
     }
-    let key = id();
-    let at = now();
-    sqlx::query("insert into activities(id,personnel_id,type,date,summary,source,created_by,created_at,updated_at,tenant_id,project_id) values($1,$2,$3,$4,$5,coalesce(nullif(current_setting('radar.source',true),''),'manual'),$6,$7,$7,$8,$9)").bind(&key).bind(&owner).bind(v["type_id"].as_str()).bind(v["date"].as_str()).bind(v["summary"].as_str()).bind(&a.id).bind(at).bind(&tenant).bind(v["project_id"].as_str()).execute(&mut *tx).await?;
-    for link in &links {
-        sqlx::query("insert into evidence(id,activity_id,kind,url,created_by,created_at,tenant_id) values($1,$2,'link',$3,$4,$5,$6)").bind(id()).bind(&key).bind(link.trim()).bind(&a.id).bind(at).bind(&tenant).execute(&mut *tx).await?;
+    // Serialize even unlinked/manual submissions for the same performer.
+    sqlx::query("select id from personnel where id=$1 for update")
+        .bind(&owner)
+        .execute(&mut *tx)
+        .await?;
+    let proposal = review.and_then(|(r, _)| r["id"].as_str());
+    let matches: Vec<Value> = sqlx::query_scalar(include_str!("activity_matches.sql"))
+        .bind(&tenant)
+        .bind(&owner)
+        .bind(v["project_id"].as_str())
+        .bind(v["date"].as_str())
+        .bind(v["summary"].as_str())
+        .bind(proposal)
+        .fetch_all(&mut *tx)
+        .await?;
+    let mut linked = None;
+    let exact: Vec<_> = matches.iter().filter(|m| m["same_event"] == true).collect();
+    if let Some((row, request)) = review {
+        use intelligence::decisions::{Choice, choice};
+        match choice(row, request, &matches)? {
+            Some((Choice::New, _)) => (),
+            Some((Choice::Attach, k)) => linked = Some(k),
+            Some((Choice::Reopen, _)) => {
+                return Err(Error::bad("Aktivitas tidak dapat dibuka ulang."));
+            }
+            None if exact.len() == 1 && request["batch"] == true => {
+                linked = Some(required(exact[0], "id", 64)?.to_owned())
+            }
+            None if !matches.is_empty() => return Ok(Outcome::Review(matches)),
+            None => (),
+        }
+    } else if !matches.is_empty() && v["allow_duplicate"] != true {
+        return Ok(Outcome::Review(matches));
     }
-    audit(tx,a,Some(&tenant),"activity",&key,"create",json!({"after":{"project_id":v["project_id"],"personnel_id":owner,"type_id":v["type_id"],"summary":v["summary"],"date":v["date"],"evidence_links":links,"evidence_link_count":links.len()}})).await?;
+    let key = linked.clone().unwrap_or_else(id);
+    let at = now();
+    if linked.is_none() {
+        sqlx::query("insert into activities(id,personnel_id,type,date,summary,source,created_by,created_at,updated_at,tenant_id,project_id) values($1,$2,$3,$4,$5,coalesce(nullif(current_setting('radar.source',true),''),'manual'),$6,$7,$7,$8,$9)").bind(&key).bind(&owner).bind(v["type_id"].as_str()).bind(v["date"].as_str()).bind(v["summary"].as_str()).bind(&a.id).bind(at).bind(&tenant).bind(v["project_id"].as_str()).execute(&mut *tx).await?;
+    }
+    if linked.is_some() && !v["project_id"].is_null() {
+        let attached = sqlx::query(
+            "update activities set project_id=$2,updated_at=$3 where id=$1 and project_id is null",
+        )
+        .bind(&key)
+        .bind(v["project_id"].as_str())
+        .bind(at)
+        .execute(&mut *tx)
+        .await?;
+        if attached.rows_affected() == 1 {
+            audit(
+                tx,
+                a,
+                Some(&tenant),
+                "activity",
+                &key,
+                "update",
+                json!({"before":{"project_id":null},"after":{"project_id":v["project_id"]}}),
+            )
+            .await?;
+        }
+    }
+    if let Some(k) = proposal {
+        sqlx::query("insert into activity_evidence(activity_id,event_id) select $1,event_id from proposal_evidence where proposal_id=$2 on conflict do nothing")
+            .bind(&key).bind(k).execute(&mut *tx).await?;
+    }
+    for link in &links {
+        sqlx::query("insert into evidence(id,activity_id,kind,url,created_by,created_at,tenant_id) select $1,$2,'link',$3,$4,$5,$6 where not exists(select from evidence where activity_id=$2 and url=$3)").bind(id()).bind(&key).bind(link.trim()).bind(&a.id).bind(at).bind(&tenant).execute(&mut *tx).await?;
+    }
+    if linked.is_some() {
+        return Ok(Outcome::Linked(key));
+    }
+    audit(tx,a,Some(&tenant),"activity",&key,"create",json!({"duplicate_override":v["allow_duplicate"]==true,"after":{"project_id":v["project_id"],"personnel_id":owner,"type_id":v["type_id"],"summary":v["summary"],"date":v["date"],"evidence_links":links,"evidence_link_count":links.len()}})).await?;
     let item = views(tx, a, Some(&key), &Params::new())
         .await?
         .pop()
         .ok_or(Error::missing())?;
-    Ok(item)
+    Ok(Outcome::Created(item))
 }
 async fn lock(tx: &mut sqlx::PgConnection, a: &Actor, key: &str) -> Result<String, Error> {
     let(t,owner):(String,String)=sqlx::query_as("select tenant_id,personnel_id from activities where id=$1 and tenant_id=any($2) and personnel_id IN (SELECT radar_people($3)) for update").bind(key).bind(&a.selected).bind(a.scope(None)).fetch_one(tx).await?;

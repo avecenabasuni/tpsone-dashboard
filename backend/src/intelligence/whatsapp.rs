@@ -124,7 +124,7 @@ pub(super) async fn settings(
         }
         "purge" => {
             let keys:Vec<String>=sqlx::query_scalar("select id from source_events where source='whatsapp' and tenant_id=$1 and body is not null for update").bind(&t).fetch_all(&mut *tx).await?;
-            queue::redact(&mut tx, &keys, "Bukti dihapus.").await?;
+            queue::redact(&mut tx, &keys, queue::Redaction::Purged).await?;
         }
         _ => return Err(Error::bad("Tindakan tidak valid.")),
     }
@@ -167,23 +167,46 @@ async fn ingest(
       .bind(&p).bind(&t).fetch_one(&mut *tx).await?;
     let base = baseline(&mut tx, &p, &t).await?;
     let mut count = 0;
+    let (mut replayed, mut stale, mut corrected, mut withdrawn) = (0, 0, 0, 0);
     for m in messages {
         if m.at <= 0 || m.at > now() + 300000 || m.revision < 0 {
             return Err(Error::bad("Waktu tidak valid."));
         }
-        let previous:Option<(String,i64,String)>=sqlx::query_as("select id,revision,state from source_events where tenant_id=$1 and source='whatsapp' and conversation=$2 and external_id=$3 and state<>'superseded' for update")
-           .bind(&t).bind(g).bind(&m.external).fetch_optional(&mut *tx).await?;
-        if let Some((old, rev, state)) = previous {
-            if state == "deleted" || (m.body.is_some() && m.revision <= rev) {
+        let previous:Option<(String,i64,String,bool)>=sqlx::query_as("select id,revision,state,(body is not distinct from $4 and sender is not distinct from $5 and occurred_at=$6) from source_events where tenant_id=$1 and source='whatsapp' and conversation=$2 and external_id=$3 and state<>'superseded' for update")
+           .bind(&t).bind(g).bind(&m.external).bind(&m.body).bind(&m.sender).bind(m.at).fetch_optional(&mut *tx).await?;
+        if let Some((old, rev, state, same)) = previous {
+            if state == "deleted" {
+                if m.body.is_none() {
+                    replayed += 1
+                } else {
+                    stale += 1
+                }
                 continue;
+            }
+            if actor.is_some() && m.revision == rev && !same && state != "expired" {
+                return Err(conflict("Isi pesan berubah. Gunakan revisi lebih tinggi."));
+            }
+            if (m.body.is_some() || actor.is_some()) && m.revision <= rev {
+                if m.revision == rev && same {
+                    replayed += 1
+                } else {
+                    stale += 1
+                }
+                continue;
+            }
+            if m.body.is_some() {
+                corrected += 1
             }
             sqlx::query("update source_events set state='superseded' where id=$1")
                 .bind(&old)
                 .execute(&mut *tx)
                 .await?;
-            queue::redact(&mut tx, &[old], "Sumber diubah atau ditarik.").await?;
+            queue::redact(&mut tx, &[old], queue::Redaction::Revised).await?;
         }
         let deleted = m.body.is_none();
+        if deleted {
+            withdrawn += 1
+        }
         sqlx::query("insert into source_events(id,tenant_id,project_id,source,conversation,external_id,revision,sender,body,occurred_at,ingested_at,baseline,state,available_at)
           values($1,$2,$3,'whatsapp',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)")
           .bind(id()).bind(&t).bind(&p).bind(g).bind(m.external).bind(if deleted{i64::MAX}else{m.revision})
@@ -205,7 +228,9 @@ async fn ingest(
         .await?
     }
     tx.commit().await?;
-    Ok(Json(json!({"accepted":count})))
+    Ok(Json(
+        json!({"accepted":count,"replayed":replayed,"stale":stale,"corrected":corrected,"withdrawn":withdrawn}),
+    ))
 }
 pub(super) async fn import(
     State(db): State<PgPool>,
@@ -224,14 +249,36 @@ pub(super) async fn import(
         .filter(|a| (1..=100).contains(&a.len()))
         .ok_or(Error::bad("Maksimal 100 pesan."))?
     {
+        let withdrawn = x["withdrawn"] == true;
+        if (withdrawn || x.get("revision").is_some()) && env("RADAR_WHATSAPP") != "mock" {
+            return Err(Error::bad(
+                "Revisi simulasi hanya tersedia dalam mode mock.",
+            ));
+        }
+        let revision = match x.get("revision") {
+            Some(r) => r
+                .as_i64()
+                .filter(|r| (0..=9007199254740991).contains(r))
+                .ok_or(Error::bad("Revisi tidak valid."))?,
+            None if withdrawn => return Err(Error::bad("Revisi penarikan wajib diisi.")),
+            None => 0,
+        };
         messages.push(Message {
             external: required(x, "id", 200)?.into(),
-            body: Some(required(x, "body", 4000)?.into()),
-            sender: required(x, "sender", 120)?.into(),
+            body: if withdrawn {
+                None
+            } else {
+                Some(required(x, "body", 4000)?.into())
+            },
+            sender: if withdrawn {
+                String::new()
+            } else {
+                required(x, "sender", 120)?.into()
+            },
             at: x["occurred_at"]
                 .as_i64()
                 .ok_or(Error::bad("Waktu tidak valid."))?,
-            revision: 0,
+            revision,
         });
     }
     ingest(&db, Some(&t), g, messages, Some(&a)).await

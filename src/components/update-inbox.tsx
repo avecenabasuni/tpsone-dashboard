@@ -37,22 +37,24 @@ export function UpdateInbox({ initialProject }: { initialProject?: string }) {
   const [project, setProject] = useState(initialProject ?? "");
   const [status, setStatus] = useState("active");
   const [source, setSource] = useState("all");
+  const [kind, setKind] = useState("all");
+  const [offset, setOffset] = useState(0);
   const [adding, setAdding] = useState(false);
-  const query = useQuery(intelligenceOptions(project || undefined));
+  const query = useQuery(
+    intelligenceOptions(project || undefined, {
+      status,
+      source,
+      kind,
+      offset: String(offset),
+    }),
+  );
   if (query.isError)
     return (
       <QueryError error={query.error} onRetry={() => void query.refetch()} />
     );
   if (query.isPending) return <Skeleton className="h-56 rounded-2xl" />;
   const { items, projects, records } = query.data;
-  const filtered = items.filter(
-    (item) =>
-      (source === "all" || source === item.source) &&
-      (status === "all" ||
-        (status === "active"
-          ? item.status === "pending" || item.status === "conflict"
-          : status === item.status)),
-  );
+  const filtered = items;
   const byId = new Map(projects.map((p) => [scopeKey(p), p]));
   const unique = new Map<string, ProjectOption>();
   for (const p of projects) {
@@ -76,23 +78,40 @@ export function UpdateInbox({ initialProject }: { initialProject?: string }) {
           onChange={(id) => {
             setAdding(false);
             setProject(id);
+            setOffset(0);
           }}
         />
         <UpdateSelect
           label="Filter sumber"
           options={{ all: "Semua sumber", ...updateSources }}
           value={source}
-          onChange={setSource}
+          onChange={(value) => {
+            setSource(value);
+            setOffset(0);
+          }}
         />
         <UpdateSelect
           label="Filter status"
           options={{
             active: "Perlu ditinjau",
             all: "Semua status",
+            reconcile: "Perlu rekonsiliasi",
             ...updateStatuses,
           }}
           value={status}
-          onChange={setStatus}
+          onChange={(value) => {
+            setStatus(value);
+            setOffset(0);
+          }}
+        />
+        <UpdateSelect
+          label="Filter jenis"
+          options={{ all: "Semua jenis", ...updateKinds }}
+          value={kind}
+          onChange={(value) => {
+            setKind(value);
+            setOffset(0);
+          }}
         />
         <div className="flex items-center gap-2">
           <Button
@@ -122,6 +141,8 @@ export function UpdateInbox({ initialProject }: { initialProject?: string }) {
             setAdding(false);
             setStatus("active");
             setSource("all");
+            setKind("all");
+            setOffset(0);
             setProject(id);
           }}
         />
@@ -147,6 +168,22 @@ export function UpdateInbox({ initialProject }: { initialProject?: string }) {
           ))}
         </ul>
       )}
+      <div className="flex gap-2">
+        <Button
+          variant="outline"
+          disabled={offset === 0}
+          onClick={() => setOffset(Math.max(0, offset - 50))}
+        >
+          Sebelumnya
+        </Button>
+        <Button
+          variant="outline"
+          disabled={!query.data.has_more}
+          onClick={() => setOffset(offset + 50)}
+        >
+          Berikutnya
+        </Button>
+      </div>
     </div>
   );
 }
@@ -234,7 +271,7 @@ function NewUpdate({
 }
 
 function snapshot(state: Proposal["current"]) {
-  return `Funnel ${displayValue("funnel_status", state.funnel_status)} · Stage ${displayValue("stage", state.current_stage)}`;
+  return `Customer ${state.customer_id ?? "—"} · Funnel ${displayValue("funnel_status", state.funnel_status)} · Stage ${displayValue("stage", state.current_stage)}`;
 }
 
 function ProposalRow({
@@ -270,6 +307,11 @@ function ProposalRow({
     onSuccess: ({ status }, input) => {
       setEditing(false);
       if (input.action === "edit") toast.success("Usulan diperbarui.");
+      else if (
+        status === "conflict" &&
+        (isActivity || item.kind === "action" || item.kind === "blocker")
+      )
+        toast.error("Periksa kemungkinan duplikat sebelum melanjutkan.");
       else if (status === "conflict")
         toast.error("Project berubah. Tinjau konflik sebelum melanjutkan.");
       else toast.success(updateStatuses[status] ?? "Usulan diperbarui.");
@@ -299,7 +341,8 @@ function ProposalRow({
           {updateStatuses[item.status]}
         </Badge>
         <span className="text-muted-foreground text-xs sm:ml-auto">
-          {updateSources[item.source]} · {updateTime(item.created_at)}
+          {updateSources[item.source]} · Diusulkan {updateTime(item.created_at)}
+          {item.approved_at && " · Disetujui " + updateTime(item.approved_at)}
         </span>
       </div>
       {editing ? (
@@ -342,7 +385,17 @@ function ProposalRow({
             <div className="rounded-xl bg-raised p-3">
               <p>Saat diusulkan · {snapshot(item.baseline)}</p>
               <p>Sekarang · {snapshot(item.current)}</p>
+              {!!item.current.decision_at && (
+                <p>
+                  Keputusan terakhir · {updateTime(item.current.decision_at)}
+                </p>
+              )}
             </div>
+          )}
+          {item.reconciliation && (
+            <Badge variant="destructive">
+              Perlu rekonsiliasi · hasil sebelumnya tetap tersimpan
+            </Badge>
           )}
           {item.reason && (
             <p className="text-muted-foreground">{item.reason}</p>
@@ -384,7 +437,8 @@ function ProposalRow({
             >
               <p className="text-muted-foreground text-xs">
                 {e.sender ?? updateSources[item.source]} ·{" "}
-                {updateTime(e.occurred_at)}
+                {updateTime(e.occurred_at)} · Diterima{" "}
+                {updateTime(e.ingested_at)}
               </p>
               <p className="mt-1 whitespace-pre-wrap">
                 {e.body ?? "Isi bukti tidak tersedia."}
@@ -395,13 +449,108 @@ function ProposalRow({
       )}
       {!editing && editable && (
         <div className="flex flex-wrap gap-2">
-          {item.status === "conflict" ? (
+          {item.status === "conflict" && item.related?.length ? (
+            <div className="grid w-full gap-2">
+              {item.related.map((target) => (
+                <div
+                  key={target.id}
+                  className="flex flex-wrap items-center gap-2 rounded-lg bg-raised p-2 text-sm"
+                >
+                  <span>
+                    {[
+                      target.summary,
+                      target.date,
+                      target.assignee,
+                      target.deadline,
+                      target.status === "resolved" ? "Selesai" : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={pending}
+                    onClick={() =>
+                      review.mutate({
+                        action: "approve",
+                        decision: "attach",
+                        related_id: target.id,
+                        related_version: target.version,
+                      })
+                    }
+                  >
+                    {target.unlinked
+                      ? "Tautkan project dan bukti"
+                      : "Tautkan bukti"}
+                  </Button>
+                  {target.status === "resolved" && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={pending}
+                      onClick={() =>
+                        review.mutate({
+                          action: "approve",
+                          decision: "reopen",
+                          related_id: target.id,
+                          related_version: target.version,
+                        })
+                      }
+                    >
+                      Buka kembali
+                    </Button>
+                  )}
+                </div>
+              ))}
+              <Button
+                size="sm"
+                disabled={pending}
+                onClick={() =>
+                  review.mutate({
+                    action: "approve",
+                    decision: "new",
+                    type_id:
+                      isActivity && type !== "default" ? type : undefined,
+                  })
+                }
+              >
+                Konfirmasi sebagai item berbeda
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={pending}
+                onClick={() =>
+                  review.mutate({
+                    action: "rebase",
+                    funnel_revision: item.current.funnel_revision,
+                  })
+                }
+              >
+                Periksa ulang kecocokan
+              </Button>
+            </div>
+          ) : item.status === "conflict" ? (
             <Button
               size="sm"
               disabled={pending}
-              onClick={() => review.mutate({ action: "rebase" })}
+              onClick={() =>
+                review.mutate({
+                  action: "rebase",
+                  change_closed:
+                    critical &&
+                    ["won", "lost", "dropped"].includes(
+                      item.current.funnel_status,
+                    ),
+                  funnel_revision: item.current.funnel_revision,
+                })
+              }
             >
-              Tinjau ulang data terbaru
+              {critical &&
+              ["won", "lost", "dropped"].includes(item.current.funnel_status)
+                ? "Izinkan perubahan deal tertutup"
+                : "Gunakan keputusan terbaru sebagai acuan"}
             </Button>
           ) : (
             <Button

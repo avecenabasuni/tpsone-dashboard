@@ -371,11 +371,11 @@ function ImportMessages({
         }),
       );
     },
-    onSuccess: async ({ accepted }) => {
+    onSuccess: async ({ accepted, replayed, stale, corrected, withdrawn }) => {
       setRaw("");
       setApproved(false);
       toast.success(
-        `${accepted} pesan baru diterima. Cek Usulan setelah antrean diproses.`,
+        `${accepted} diterima, termasuk ${corrected} koreksi dan ${withdrawn} penarikan. ${replayed} duplikat, ${stale} revisi lama.`,
       );
       await client.invalidateQueries({ queryKey: queryKeys.intelligence.all });
     },
@@ -387,6 +387,11 @@ function ImportMessages({
         Impor percakapan atau pesan simulasi
       </summary>
       <div className="mt-3 grid min-w-0 gap-3">
+        <p className="text-muted-foreground text-xs">
+          Untuk koreksi, gunakan id yang sama dan naikkan revision. Untuk
+          menarik pesan, kirim id, occurred_at, revision yang lebih tinggi dan
+          withdrawn bernilai true.
+        </p>
         <UpdateSelect
           options={options}
           label="Grup tujuan"

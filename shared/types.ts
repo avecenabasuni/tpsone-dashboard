@@ -774,6 +774,13 @@ export type InsightsResponse = {
 
 /** Satu kandidat import dari Google, menunggu konfirmasi user. */
 export type ImportCandidateView = {
+  association_revision?: number;
+  conflict_code?: string | null;
+  review_state?: {
+    funnel_revision: number;
+    funnel_status: string;
+    current_stage: string | null;
+  } | null;
   version?: number;
   id: string;
   batch_id: string;

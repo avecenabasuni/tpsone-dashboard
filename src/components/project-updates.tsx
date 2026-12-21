@@ -25,7 +25,10 @@ import { Skeleton } from "./ui/skeleton";
 import { UpdateEditor } from "./update-editor";
 
 export function ProjectUpdates({ projectId }: { projectId: string }) {
-  const updates = useQuery(intelligenceOptions(projectId));
+  const [recordOffset, setRecordOffset] = useState(0);
+  const updates = useQuery(
+    intelligenceOptions(projectId, { record_offset: String(recordOffset) }),
+  );
   const activities = useQuery(
     activitiesQueryOptions({ project_id: projectId }),
   );
@@ -49,26 +52,35 @@ export function ProjectUpdates({ projectId }: { projectId: string }) {
   const divisions = new Map(
     projects.filter((p) => p.id === projectId).map((p) => [p.tenant_id, p]),
   );
-  const pending = items.filter(
-    (p) => p.status === "pending" || p.status === "conflict",
-  ).length;
-  const open = records.filter((r) => r.status === "open");
+  const pending =
+    updates.data.pending_count ??
+    items.filter((p) => p.status === "pending" || p.status === "conflict")
+      .length;
+  const open =
+    updates.data.open_records ?? records.filter((r) => r.status === "open");
   const blocked = open.some((r) => r.kind === "blocker");
   const late = open.some((r) => r.deadline && r.deadline < todayJakarta());
   const timeline = [
-    ...records.map((record) => ({ time: record.updated_at, record })),
-    ...activities.data.items.map((activity) => ({
+    ...(updates.data.timeline_records ?? records).map((record) => ({
+      time: record.updated_at,
+      record,
+    })),
+    ...(recordOffset === 0 ? activities.data.items : []).map((activity) => ({
       time: activity.updated_at,
       activity,
     })),
   ].sort((a, b) => b.time - a.time);
+  const latest = Math.max(
+    updates.data.latest_record_at ?? 0,
+    updates.data.latest_activity_at ?? 0,
+  );
   const health = blocked
     ? "Terhambat"
     : late
       ? "Melewati tenggat"
       : open.length
         ? "Ada tindak lanjut"
-        : timeline.length
+        : latest
           ? "Tidak ada kendala terbuka"
           : "Belum ada update";
   const recordRow = (record: ProjectRecord) => (
@@ -91,7 +103,7 @@ export function ProjectUpdates({ projectId }: { projectId: string }) {
           </Badge>
         </div>
         <p className="text-muted-foreground">
-          Update terakhir · {updateTime(timeline[0]?.time ?? null)}
+          Pencatatan terakhir · {updateTime(latest || null)}
         </p>
         <Link
           className="text-primary hover:underline"
@@ -126,7 +138,7 @@ export function ProjectUpdates({ projectId }: { projectId: string }) {
             to="/activities"
             search={{ project_id: projectId }}
           >
-            Buka aktivitas ({activities.data.items.length})
+            Buka aktivitas
           </Link>
         </div>
         {!timeline.length && (
@@ -166,6 +178,22 @@ export function ProjectUpdates({ projectId }: { projectId: string }) {
             );
           })}
         </ul>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            disabled={recordOffset === 0}
+            onClick={() => setRecordOffset(Math.max(0, recordOffset - 50))}
+          >
+            Sebelumnya
+          </Button>
+          <Button
+            variant="outline"
+            disabled={!updates.data.records_has_more}
+            onClick={() => setRecordOffset(recordOffset + 50)}
+          >
+            Berikutnya
+          </Button>
+        </div>
       </section>
     </div>
   );

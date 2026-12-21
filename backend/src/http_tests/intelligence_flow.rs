@@ -1,8 +1,8 @@
 use super::*;
-const TEAM: &str = "tnt_tps1";
-const WA: &str = "/intelligence/whatsapp";
-const POST_EVENTS: &str = "/intelligence/whatsapp/import";
-async fn setup(db: &PgPool) -> Router {
+pub(super) const TEAM: &str = "tnt_tps1";
+pub(super) const WA: &str = "/intelligence/whatsapp";
+pub(super) const POST_EVENTS: &str = "/intelligence/whatsapp/import";
+pub(super) async fn setup(db: &PgPool) -> Router {
     let r = fixture(db).await;
     sqlx::raw_sql("insert into customers(id,name,normalized_name,created_by,created_at,updated_at) values('c','Example','example','staff',0,0);
     insert into projects(id,customer_id,owner_id,tenant_id,created_by,created_at,updated_at,notes) values('p','c','staff','tnt_tps1','staff',0,0,'Keep');
@@ -14,6 +14,10 @@ async fn setup(db: &PgPool) -> Router {
 #[sqlx::test]
 async fn stale_google_and_manual(db: PgPool) {
     let r = setup(&db).await;
+    sqlx::query("update import_candidates set source_title='Funnel: won' where id='g'")
+        .execute(&db)
+        .await
+        .unwrap();
     call(
         &r,
         "staff",
@@ -69,11 +73,43 @@ async fn stale_google_and_manual(db: PgPool) {
     )
     .await;
     assert_eq!(failed["items"][0]["status"], "failed", "{failed}");
-    assert!(
-        failed["items"][0]["error"]
-            .as_str()
-            .unwrap()
-            .contains("Konflik funnel")
+    assert_eq!(failed["items"][0]["conflict_code"], "funnel_conflict");
+    // Additional extraction must retain the scan baseline after a failed commit.
+    call(
+        &r,
+        "staff",
+        "POST",
+        "/intelligence/google/g",
+        TEAM,
+        json!({"version":2}),
+        200,
+    )
+    .await;
+    assert!(intelligence::process(&db).await.unwrap());
+    let proposals = call(
+        &r,
+        "staff",
+        "GET",
+        "/intelligence?source=gmail&kind=funnel_status",
+        TEAM,
+        Value::Null,
+        200,
+    )
+    .await;
+    let draft = &proposals["items"][0];
+    let path = format!("/intelligence/{}/review", draft["id"].as_str().unwrap());
+    assert_eq!(
+        call(
+            &r,
+            "staff",
+            "POST",
+            &path,
+            TEAM,
+            json!({"version":draft["version"],"action":"approve","confirmed":true}),
+            200
+        )
+        .await["status"],
+        "conflict"
     );
     call(
         &r,
@@ -81,7 +117,7 @@ async fn stale_google_and_manual(db: PgPool) {
         "PATCH",
         "/google-import/candidates/g",
         TEAM,
-        json!({"match_project_id":"p"}),
+        json!({"match_project_id":"p","rebase":true,"version":2,"funnel_revision":failed["items"][0]["review_state"]["funnel_revision"]}),
         200,
     )
     .await;

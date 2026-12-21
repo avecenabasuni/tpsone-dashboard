@@ -68,6 +68,7 @@ const activityTypeIdSchema = z
  * diabaikan untuk staff (service memakai actor). Project bersifat opsional.
  */
 export const activityCreateSchema = z.object({
+  allow_duplicate: z.boolean().optional(),
   project_id: z.string().min(1).max(64).nullable().optional(),
   /**
    * Tenant aktivitas baru. Wajib jika Pilihan_Tenant berisi lebih dari satu

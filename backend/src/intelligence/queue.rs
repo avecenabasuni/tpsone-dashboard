@@ -48,6 +48,7 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
             return Ok(true);
         }
     }
+    decisions::lock_candidates(&mut tx, &ids).await?;
     sqlx::query_scalar::<_, String>(
         "select id from projects where id=$1 and deleted_at is null for update",
     )
@@ -89,16 +90,37 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
 }
 
 // Keep opaque deduplication keys, never keep a revoked/expired message in a draft.
+pub(super) enum Redaction {
+    Expired,
+    Purged,
+    Revised,
+}
 pub(super) async fn redact(
     tx: &mut PgConnection,
     ids: &[String],
-    reason: &str,
+    cause: Redaction,
 ) -> Result<(), Error> {
+    let reason = match cause {
+        Redaction::Expired => "Bukti kedaluwarsa.",
+        Redaction::Purged => "Bukti dihapus.",
+        Redaction::Revised => "Sumber diubah atau ditarik.",
+    };
+    // A surviving citation still needs a fresh human review.
+    sqlx::query("update change_proposals c set version=version+1,extraction=null,reason=$2,updated_at=$3
+        where status in ('pending','conflict') and exists(select from proposal_evidence pe where pe.proposal_id=c.id and pe.event_id=any($1))")
+        .bind(ids).bind(reason).bind(now()).execute(&mut *tx).await?;
+    sqlx::query("delete from proposal_evidence pe using change_proposals c
+       where c.id=pe.proposal_id and c.status in ('pending','conflict') and pe.event_id=any($1)
+       and exists(select from proposal_evidence x join source_events e on e.id=x.event_id
+         where x.proposal_id=c.id and not (x.event_id=any($1)) and e.state='processed' and e.body is not null)")
+        .bind(ids).execute(&mut *tx).await?;
     sqlx::query("update change_proposals set extraction=null,reason=$2,version=version+1,updated_at=$3,
+      reconciliation=reconciliation or (status in ('applied','noop') and $4),
+      related=null,
       draft=case when status in ('applied','noop') then draft else jsonb_build_object('kind',draft->'kind','summary',$2::text,'assignee',null,'deadline',null,'value',null) end,
       status=case when status in ('pending','conflict') then 'dismissed' else status end
       where id in(select proposal_id from proposal_evidence where event_id=any($1))")
-      .bind(ids).bind(reason).bind(now()).execute(&mut *tx).await?;
+      .bind(ids).bind(reason).bind(now()).bind(matches!(cause,Redaction::Revised)).execute(&mut *tx).await?;
     sqlx::query("update source_events set sender=null,body=null,lease=null,state=case when state in ('superseded','deleted') then state else 'expired' end where id=any($1)").bind(ids).execute(tx).await?;
     Ok(())
 }
@@ -108,7 +130,7 @@ async fn expire(db: &PgPool) -> Result<(), Error> {
     let ids:Vec<String>=sqlx::query_scalar("select id from source_events where body is not null and ingested_at<$1 limit 2000 for update skip locked")
        .bind(cutoff).fetch_all(&mut *tx).await?;
     if !ids.is_empty() {
-        redact(&mut tx, &ids, "Bukti kedaluwarsa.").await?
+        redact(&mut tx, &ids, Redaction::Expired).await?
     }
     sqlx::query("update import_candidates set source_excerpt=null where created_at<$1 and source_excerpt is not null").bind(cutoff).execute(&mut *tx).await?;
     tx.commit().await?;

@@ -5,13 +5,26 @@ import { api } from "./api";
 import { unwrap } from "./api-error";
 import { queryKeys } from "./query-keys";
 
-export function intelligenceOptions(projectId?: string) {
+export function intelligenceOptions(
+  projectId?: string,
+  filters?: {
+    status?: string;
+    source?: string;
+    kind?: string;
+    offset?: string;
+    record_offset?: string;
+  },
+) {
   return queryOptions({
-    queryKey: queryKeys.intelligence.list(projectId),
+    queryKey: [...queryKeys.intelligence.list(projectId), filters],
     // Jangan tampilkan cuplikan bukti lama ketika pengguna kembali setelah penghapusan.
     gcTime: 0,
     queryFn: () =>
-      unwrap(api.api.intelligence.$get({ query: { project_id: projectId } })),
+      unwrap(
+        api.api.intelligence.$get({
+          query: { project_id: projectId, ...filters },
+        }),
+      ),
   });
 }
 
