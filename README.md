@@ -1,4 +1,4 @@
-# RADAR — Report & Daily Activity Record
+# RADAR â€” Report & Daily Activity Record
 
 RADAR (sebelumnya TPS One Dashboard) adalah dashboard internal divisi TPS (Technical Product Specialist) dan PS (Product Specialist) Berca. RADAR menggantikan Google Sheets "TPS - Pipeline & Activity Tracking" dan sheet pipeline PS untuk tracking funnel, aktivitas, training/sertifikasi, target, dan laporan per role. Asisten AI di dalamnya menjawab pertanyaan dengan bukti dari database, Gmail, dan Google Calendar, bisa menampilkan grafik, dan hanya menulis setelah pengguna menyetujui usulan.
 
@@ -18,10 +18,10 @@ Lihat [panduan pengembangan dan migrasi](MIGRATION.md) untuk sesi staf lokal tan
 
 ## Fitur
 
-- **Dashboard per role** (Staff, SPV, Manager, GM/Admin) dengan switch Tampilan untuk GM/Admin, pemilih tim TPS 1–2 dan PS 1–4 (per tim, per divisi, atau semua), perbandingan tim dan performa per divisi.
+- **Dashboard per role** (Staff, SPV, Manager, GM/Admin) dengan switch Tampilan untuk GM/Admin, pemilih tim TPS 1â€“2 dan PS 1â€“4 (per tim, per divisi, atau semua), perbandingan tim dan performa per divisi.
 - **Target & forecast:** target per produk/principal untuk seluruh perusahaan (per tahun, dipecah per kuartal, diisi di Settings > Target atau impor XLSX/CSV). Dashboard menampilkan gauge pencapaian kuartal, forecast per kuartal dengan garis target, pipeline per status, leaderboard, target per produk, serta jenis deal dan distributor.
 - **Funnel:**
-  - Deal bersama TPS ↔ PS (satu record dipakai dua divisi, status funnel bersama, gabung otomatis bila jelas, bisa dilepas).
+  - Deal bersama TPS â†” PS (satu record dipakai dua divisi, status funnel bersama, gabung otomatis bila jelas, bisa dilepas).
   - Kolom deal PS: New/Renewal, target close (`DEC-Q4-FY26`), distributor, deal reg; tanggal drop.
   - Edit langsung di tabel ala Notion dan "Tambah baris".
   - Filter status funnel, jenis deal, kuartal, dan deal bersama.
@@ -29,10 +29,10 @@ Lihat [panduan pengembangan dan migrasi](MIGRATION.md) untuk sesi staf lokal tan
   - Tampilan Kanban per status funnel (seret kartu atau menu "Pindah ke"), tampilan tersimpan, pilihan kolom, dan bulk edit deal terpilih.
   - Detail deal: riwayat perubahan (dari audit log), komentar dengan mention @, dan lampiran (proposal, PO; maks. 10 MB, disimpan di PostgreSQL).
 - **Aktivitas dan Sertifikasi:** edit langsung di tabel, tambah baris cepat, tampilan kartu di HP.
-- **Import dari Google** (menu Import Google): pindai agenda Calendar dan email Gmail milik user sendiri. AI menyusun usulan aktivitas, update deal, dan sertifikasi, yang dikonfirmasi di layar tinjauan: ganti tujuan, edit, korelasi ke project, bulk, dan abaikan pengirim. Tidak ada yang tersimpan sebelum disetujui.
+- **[Update Inbox](docs/project-intelligence.md)** menggabungkan usulan manual, pemindaian Google dan integrasi WhatsApp eksperimental yang nonaktif secara bawaan. Tinjau bukti, koreksi usulan, dan konfirmasikan perubahan funnel. Aktivitas terkait, kendala, dan tindak lanjut tersedia di detail project.
 - **Asisten AI:** jawaban dengan bukti, grafik (bar/line/area/pie/tabel) yang bisa diunduh PNG/CSV, dan failover antar provider (OpenAI-compatible/Anthropic, OpenRouter bawaan sebagai cadangan terakhir).
 - **Settings satu halaman:** Profil (edit nama/jabatan, produk yang dipegang, koneksi Google), master data, Ambang, Target, dan API & AI (admin).
-- **Tampilan:** "Enterprise Glass": gradien merek biru → ungu → magenta, glassmorphism di tema terang dan gelap, animasi halus yang berhenti saat "kurangi gerakan", tanpa scrollbar (area geser diberi fade di tepi), responsif sampai 390 px.
+- **Tampilan:** "Enterprise Glass": gradien merek biru â†’ ungu â†’ magenta, glassmorphism di tema terang dan gelap, animasi halus yang berhenti saat "kurangi gerakan", tanpa scrollbar (area geser diberi fade di tepi), responsif sampai 390 px.
 
 ## Referensi
 

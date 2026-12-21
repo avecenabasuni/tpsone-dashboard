@@ -483,3 +483,4 @@ async fn mounts_all_worker_routes(db: PgPool) {
         );
     }
 }
+mod intelligence_flow;

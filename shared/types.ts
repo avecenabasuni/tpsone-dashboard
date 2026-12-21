@@ -502,6 +502,8 @@ export type EvidenceView = {
 /** Aktivitas untuk halaman Aktivitas dan timeline project. */
 export type ActivityView = {
   id: string;
+  project_id?: string | null;
+  project_name?: string | null;
   personnel: { id: string; full_name: string; short_name: string };
   type: { id: string; name: string };
   /** Tenant pemilik aktivitas (kolom Tim saat Pilihan_Tenant > 1). */
@@ -509,7 +511,7 @@ export type ActivityView = {
   /** Tanggal bisnis `YYYY-MM-DD` (Asia/Jakarta). */
   date: string;
   summary: string;
-  source: "manual" | "ai";
+  source: "manual" | "ai" | "gmail" | "calendar" | "whatsapp";
   evidence: EvidenceView[];
   /** Actor boleh mengubah dan menghapus aktivitas ini. */
   can_edit: boolean;
@@ -772,6 +774,7 @@ export type InsightsResponse = {
 
 /** Satu kandidat import dari Google, menunggu konfirmasi user. */
 export type ImportCandidateView = {
+  version?: number;
   id: string;
   batch_id: string;
   source: {
@@ -839,7 +842,7 @@ export type HistoryValue = string | number | boolean | null;
 export type ProjectHistoryEntry = {
   id: string;
   at: number;
-  source: "manual" | "ai";
+  source: "manual" | "ai" | "gmail" | "calendar" | "whatsapp";
   actor: { id: string; short_name: string } | null;
   kind:
     | "created"

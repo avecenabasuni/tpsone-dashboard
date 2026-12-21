@@ -17,6 +17,7 @@ mod auth;
 mod catalog;
 mod certifications;
 mod google;
+mod intelligence;
 mod preferences;
 mod projects;
 mod reports;
@@ -141,13 +142,14 @@ async fn audit(
     action: &str,
     changes: Value,
 ) -> Result<(), Error> {
-    sqlx::query("insert into audit_log(id,actor_personnel_id,tenant_id,entity,entity_id,action,changes_json,at,source) values($1,$2,$3,$4,$5,$6,$7,$8,'manual')").bind(id()).bind(&a.id).bind(tenant).bind(entity).bind(key).bind(action).bind(changes.to_string()).bind(now()).execute(tx).await?;
+    sqlx::query("insert into audit_log(id,actor_personnel_id,tenant_id,entity,entity_id,action,changes_json,at,source) values($1,$2,$3,$4,$5,$6,$7,$8,coalesce(nullif(current_setting('radar.source',true),''),'manual'))").bind(id()).bind(&a.id).bind(tenant).bind(entity).bind(key).bind(action).bind(changes.to_string()).bind(now()).execute(tx).await?;
     Ok(())
 }
 fn app(db: PgPool) -> Router {
     let secured = session::routes()
         .merge(admin::routes())
         .merge(google::routes())
+        .merge(intelligence::routes())
         .merge(reports::routes())
         .merge(projects::routes())
         .merge(ai::routes())
@@ -170,6 +172,7 @@ fn app(db: PgPool) -> Router {
             }),
         )
         .merge(auth::routes())
+        .merge(intelligence::webhook())
         .merge(secured);
     Router::new()
         .nest("/api", api)
@@ -184,6 +187,7 @@ fn app(db: PgPool) -> Router {
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = PgPool::connect(&std::env::var("DATABASE_URL")?).await?;
     sqlx::migrate!().run(&db).await?;
+    tokio::spawn(intelligence::worker(db.clone()));
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3100").await?;
     axum::serve(listener, app(db)).await?;
     Ok(())

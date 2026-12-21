@@ -85,6 +85,8 @@ export type ImportCandidateUpdate = z.output<
 
 /** Body `POST /api/google-import/commit` dan `/skip`. */
 export const importIdsSchema = z.object({
+  confirmed: z.boolean().optional(),
+  versions: z.record(z.string(), z.number().int()).optional(),
   ids: z
     .array(z.string().min(1).max(64))
     .min(1, { error: "Pilih minimal satu baris." })

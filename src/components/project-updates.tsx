@@ -1,0 +1,284 @@
+import { todayJakarta } from "@shared/dates";
+import { formatTanggal } from "@shared/format";
+import {
+  type DraftFields,
+  type ProjectRecord,
+  updateKinds,
+} from "@shared/schemas/intelligence";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { toast } from "sonner";
+import { activitiesQueryOptions } from "@/lib/activities";
+import { api } from "@/lib/api";
+import { toastApiError, unwrap } from "@/lib/api-error";
+import {
+  intelligenceOptions,
+  sourceNames,
+  updateTime,
+} from "@/lib/intelligence";
+import { queryKeys } from "@/lib/query-keys";
+import { QueryError } from "./query-error";
+import { Badge } from "./ui/badge";
+import { Button } from "./ui/button";
+import { Skeleton } from "./ui/skeleton";
+import { UpdateEditor } from "./update-editor";
+
+export function ProjectUpdates({ projectId }: { projectId: string }) {
+  const updates = useQuery(intelligenceOptions(projectId));
+  const activities = useQuery(
+    activitiesQueryOptions({ project_id: projectId }),
+  );
+  if (updates.isPending || activities.isPending)
+    return <Skeleton className="h-48 rounded-xl" />;
+  if (updates.isError)
+    return (
+      <QueryError
+        error={updates.error}
+        onRetry={() => void updates.refetch()}
+      />
+    );
+  if (activities.isError)
+    return (
+      <QueryError
+        error={activities.error}
+        onRetry={() => void activities.refetch()}
+      />
+    );
+  const { items, records, projects } = updates.data;
+  const divisions = new Map(
+    projects.filter((p) => p.id === projectId).map((p) => [p.tenant_id, p]),
+  );
+  const pending = items.filter(
+    (p) => p.status === "pending" || p.status === "conflict",
+  ).length;
+  const open = records.filter((r) => r.status === "open");
+  const blocked = open.some((r) => r.kind === "blocker");
+  const late = open.some((r) => r.deadline && r.deadline < todayJakarta());
+  const timeline = [
+    ...records.map((record) => ({ time: record.updated_at, record })),
+    ...activities.data.items.map((activity) => ({
+      time: activity.updated_at,
+      activity,
+    })),
+  ].sort((a, b) => b.time - a.time);
+  const health = blocked
+    ? "Terhambat"
+    : late
+      ? "Melewati tenggat"
+      : open.length
+        ? "Ada tindak lanjut"
+        : timeline.length
+          ? "Tidak ada kendala terbuka"
+          : "Belum ada update";
+  const recordRow = (record: ProjectRecord) => (
+    <WorkItem
+      key={`${record.id}:${record.version}`}
+      item={record}
+      editable={!!divisions.get(record.tenant_id)?.can_edit}
+      team={
+        divisions.size > 1 ? divisions.get(record.tenant_id)?.label : undefined
+      }
+    />
+  );
+  return (
+    <div className="motion-enter flex min-w-0 flex-col gap-5 text-sm [overflow-wrap:anywhere]">
+      <section className="grid gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-medium">Kondisi operasional</h3>
+          <Badge variant={blocked || late ? "destructive" : "outline"}>
+            {health}
+          </Badge>
+        </div>
+        <p className="text-muted-foreground">
+          Update terakhir · {updateTime(timeline[0]?.time ?? null)}
+        </p>
+        <Link
+          className="text-primary hover:underline"
+          to="/google-import"
+          search={{ project: projectId }}
+        >
+          Update Inbox{pending ? ` · ${pending} perlu ditinjau` : ""}
+        </Link>
+      </section>
+      {(["blocker", "action"] as const).map((kind) => {
+        const work = open
+          .filter((r) => r.kind === kind)
+          .sort((a, b) =>
+            (a.deadline ?? "9999").localeCompare(b.deadline ?? "9999"),
+          );
+        return (
+          <section key={kind}>
+            <h3 className="font-medium">
+              {updateKinds[kind]} terbuka ({work.length})
+            </h3>
+            {!!work.length && (
+              <ul className="divide-y">{work.map(recordRow)}</ul>
+            )}
+          </section>
+        );
+      })}
+      <section>
+        <div className="flex flex-wrap justify-between gap-2">
+          <h3 className="font-medium">Riwayat operasional</h3>
+          <Link
+            className="text-primary hover:underline"
+            to="/activities"
+            search={{ project_id: projectId }}
+          >
+            Buka aktivitas ({activities.data.items.length})
+          </Link>
+        </div>
+        {!timeline.length && (
+          <p className="mt-2 text-muted-foreground">
+            Belum ada update atau aktivitas terkait.
+          </p>
+        )}
+        <ul className="divide-y">
+          {timeline.map((row) => {
+            if ("record" in row)
+              return row.record.status === "open" ? (
+                <li className="grid gap-1 py-3" key={row.record.id}>
+                  <p className="text-muted-foreground text-xs">
+                    {updateTime(row.time)} · {sourceNames[row.record.source]}
+                  </p>
+                  <p>
+                    {updateKinds[row.record.kind]} terbuka ·{" "}
+                    {row.record.summary}
+                  </p>
+                </li>
+              ) : (
+                recordRow(row.record)
+              );
+            const a = row.activity;
+            return (
+              <li key={a.id} className="grid gap-1 py-3">
+                <p className="text-muted-foreground text-xs">
+                  {updateTime(row.time)} · {sourceNames[a.source]} ·{" "}
+                  {a.tenant.name}
+                </p>
+                <p className="font-medium">
+                  {a.type.name} · {a.personnel.short_name} ·{" "}
+                  {formatTanggal(a.date)}
+                </p>
+                <p className="whitespace-pre-wrap">{a.summary}</p>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    </div>
+  );
+}
+
+function WorkItem({
+  item,
+  editable,
+  team,
+}: {
+  item: ProjectRecord;
+  editable: boolean;
+  team?: string;
+}) {
+  const [editing, setEditing] = useState(false);
+  const client = useQueryClient();
+  const open = item.status === "open";
+  const fields = {
+    summary: item.summary,
+    assignee: item.assignee,
+    deadline: item.deadline,
+  };
+  const save = useMutation({
+    mutationFn: ({
+      status,
+      data,
+    }: {
+      status: "open" | "resolved";
+      data: Pick<DraftFields, "summary" | "assignee" | "deadline">;
+    }) =>
+      unwrap(
+        api.api.intelligence.record({
+          param: { id: item.id },
+          json: { ...data, status, version: item.version },
+        }),
+      ),
+    onSuccess: () => {
+      setEditing(false);
+      toast.success("Item diperbarui.");
+    },
+    onError: toastApiError,
+    onSettled: () =>
+      client.invalidateQueries({ queryKey: queryKeys.intelligence.all }),
+  });
+  const tracked = item.kind === "blocker" || item.kind === "action";
+  return (
+    <li className="grid min-w-0 gap-2 py-3">
+      <p className="text-muted-foreground text-xs">
+        {updateTime(item.updated_at)} · {sourceNames[item.source]}
+        {team && ` · ${team}`}
+      </p>
+      {editing ? (
+        <UpdateEditor
+          fixedKind
+          pending={save.isPending}
+          onCancel={() => setEditing(false)}
+          initial={{ ...fields, kind: item.kind, value: null }}
+          onSave={({ summary, assignee, deadline }) =>
+            save.mutate({
+              data: { summary, assignee, deadline },
+              status: open ? "open" : "resolved",
+            })
+          }
+        />
+      ) : (
+        <>
+          <p className="whitespace-pre-wrap">
+            {!open && (
+              <strong className="font-medium">
+                {updateKinds[item.kind]}
+                {item.status === "resolved" ? " selesai" : ""} ·{" "}
+              </strong>
+            )}
+            {item.summary}
+          </p>
+          {tracked && (
+            <p className="text-muted-foreground text-xs">
+              {item.assignee ?? "Belum ditugaskan"} ·{" "}
+              {item.deadline
+                ? `Tenggat ${formatTanggal(item.deadline)}`
+                : "Tanpa tenggat"}
+              {open && item.deadline && item.deadline < todayJakarta() && (
+                <span className="text-destructive"> · Terlambat</span>
+              )}
+            </p>
+          )}
+          {editable && tracked && (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={save.isPending}
+                onClick={() =>
+                  save.mutate({
+                    status: open ? "resolved" : "open",
+                    data: fields,
+                  })
+                }
+              >
+                {open ? "Tandai selesai" : "Buka kembali"}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={save.isPending}
+                onClick={() => setEditing(true)}
+              >
+                Ubah
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </li>
+  );
+}

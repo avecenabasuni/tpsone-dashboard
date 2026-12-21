@@ -1,0 +1,135 @@
+use super::*;
+use tokio::time::{Duration, sleep};
+
+// Claim a bounded conversation slice. No database locks span a provider request.
+pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
+    let mut tx = db.begin().await?;
+    let start = now();
+    let live = whatsapp::enabled();
+    let first: Option<(String, String, String, String, i64)> = sqlx::query_as(
+        "select e.tenant_id,e.project_id,e.source,e.conversation,e.occurred_at from source_events e
+       join projects p on p.id=e.project_id and p.deleted_at is null
+       join project_divisions d on d.project_id=p.id and d.tenant_id=e.tenant_id
+       join tenants t on t.id=d.tenant_id and t.status='active'
+       where e.state in ('queued','processing') and e.available_at<=$1 and e.body is not null
+       and (e.source<>'whatsapp' or ($2 and exists(
+         select from project_sources s join integration_connections c using(tenant_id,provider)
+         where s.tenant_id=e.tenant_id and s.project_id=e.project_id and s.group_id=e.conversation
+         and s.provider=e.source and s.account_scope=$3 and s.enabled and c.status='enabled')))
+       order by e.available_at,e.occurred_at limit 1 for update of e skip locked",
+    )
+    .bind(start)
+    .bind(live)
+    .bind(whatsapp::account_scope())
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((t, p, source, conversation, stamp)) = first else {
+        return Ok(false);
+    };
+    let token = id();
+    let ids:Vec<String>=sqlx::query_scalar("update source_events set lease=$1,attempts=attempts+1,state='processing',available_at=$2+150000::bigint
+      where id in(select id from source_events where tenant_id=$3 and project_id=$4 and source=$5 and conversation=$6
+      and state in ('queued','processing') and available_at<=$2 and occurred_at between $7::bigint-900000 and $7+900000
+      order by available_at,occurred_at limit 12 for update skip locked) returning id")
+      .bind(&token).bind(start).bind(&t).bind(&p).bind(&source).bind(&conversation).bind(stamp).fetch_all(&mut *tx).await?;
+    let events:Vec<Value>=sqlx::query_scalar("select jsonb_build_object('id',id,'body',body,'occurred_at',occurred_at,'source',source,'new',id=any($1))
+      from (select * from source_events where tenant_id=$2 and project_id=$3 and source=$4 and conversation=$5
+        and (id=any($1) or (state='processed' and occurred_at between $6::bigint-900000 and $6+900000))
+        and body is not null order by (id=any($1)) desc,occurred_at desc limit 16) x order by occurred_at,id")
+      .bind(&ids).bind(&t).bind(&p).bind(&source).bind(&conversation).bind(stamp).fetch_all(&mut *tx).await?;
+    tx.commit().await?;
+    let outcome = extract::run(db, &events).await;
+    let mut tx = db.begin().await?;
+    if source == "whatsapp" {
+        let active:Option<bool>=sqlx::query_scalar("select s.enabled and c.status='enabled' from project_sources s join integration_connections c using(tenant_id,provider)
+          where s.project_id=$1 and s.tenant_id=$2 and s.group_id=$3 and s.provider='whatsapp' and s.account_scope=$4 for share of c,s")
+          .bind(&p).bind(&t).bind(&conversation).bind(whatsapp::account_scope()).fetch_optional(&mut *tx).await?;
+        if active != Some(true) {
+            return Ok(true);
+        }
+    }
+    sqlx::query_scalar::<_, String>(
+        "select id from projects where id=$1 and deleted_at is null for update",
+    )
+    .bind(&p)
+    .fetch_one(&mut *tx)
+    .await?;
+    let claimed:Vec<String>=sqlx::query_scalar("select id from source_events where lease=$1 and id=any($2) and project_id=$3 and state='processing' for update")
+        .bind(&token).bind(&ids).bind(&p).fetch_all(&mut *tx).await?;
+    if claimed.len() != ids.len() {
+        sqlx::query("update source_events set state='queued',lease=null,available_at=$2 where lease=$1 and state='processing'").bind(&token).bind(now()).execute(&mut *tx).await?;
+    } else if let Ok(claims) = outcome {
+        for (i, draft) in claims {
+            let key = required(&events[i], "id", 64)?;
+            propose(&mut tx, key, &[key.to_owned()], &draft).await?;
+        }
+        sqlx::query(
+            "update source_events set state='processed',lease=null where lease=$1 and id=any($2)",
+        )
+        .bind(&token)
+        .bind(&ids)
+        .execute(&mut *tx)
+        .await?;
+    } else {
+        sqlx::query(
+            "update source_events set state=case when attempts>=3 then 'failed' else 'queued' end,
+          available_at=$2::bigint+attempts*30000,lease=null where lease=$1 and id=any($3)",
+        )
+        .bind(&token)
+        .bind(now())
+        .bind(&ids)
+        .execute(&mut *tx)
+        .await?;
+        if source == "whatsapp" {
+            sqlx::query("update integration_connections set last_error='Ekstraksi gagal. Periksa provider dan coba lagi.' where tenant_id=$1 and provider='whatsapp'").bind(&t).execute(&mut *tx).await?;
+        }
+    }
+    tx.commit().await?;
+    Ok(true)
+}
+
+// Keep opaque deduplication keys, never keep a revoked/expired message in a draft.
+pub(super) async fn redact(
+    tx: &mut PgConnection,
+    ids: &[String],
+    reason: &str,
+) -> Result<(), Error> {
+    sqlx::query("update change_proposals set extraction=null,reason=$2,version=version+1,updated_at=$3,
+      draft=case when status in ('applied','noop') then draft else jsonb_build_object('kind',draft->'kind','summary',$2::text,'assignee',null,'deadline',null,'value',null) end,
+      status=case when status in ('pending','conflict') then 'dismissed' else status end
+      where id in(select proposal_id from proposal_evidence where event_id=any($1))")
+      .bind(ids).bind(reason).bind(now()).execute(&mut *tx).await?;
+    sqlx::query("update source_events set sender=null,body=null,lease=null,state=case when state in ('superseded','deleted') then state else 'expired' end where id=any($1)").bind(ids).execute(tx).await?;
+    Ok(())
+}
+async fn expire(db: &PgPool) -> Result<(), Error> {
+    let mut tx = db.begin().await?;
+    let cutoff = now() - 30 * 86400000_i64;
+    let ids:Vec<String>=sqlx::query_scalar("select id from source_events where body is not null and ingested_at<$1 limit 2000 for update skip locked")
+       .bind(cutoff).fetch_all(&mut *tx).await?;
+    if !ids.is_empty() {
+        redact(&mut tx, &ids, "Bukti kedaluwarsa.").await?
+    }
+    sqlx::query("update import_candidates set source_excerpt=null where created_at<$1 and source_excerpt is not null").bind(cutoff).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(())
+}
+pub async fn worker(db: PgPool) {
+    let mut next = 0;
+    loop {
+        if now() >= next {
+            if expire(&db).await.is_err() {
+                eprintln!("Intelligence retention failed")
+            }
+            next = now() + 3600000;
+        }
+        match process(&db).await {
+            Ok(true) => continue,
+            Ok(false) => sleep(Duration::from_secs(3)).await,
+            Err(_) => {
+                eprintln!("Intelligence processing failed");
+                sleep(Duration::from_secs(15)).await
+            }
+        }
+    }
+}

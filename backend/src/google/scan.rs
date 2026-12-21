@@ -231,9 +231,9 @@ async fn correlate(db: &mut PgConnection, a: &Actor, name: Option<&str>) -> Resu
     let matched=sqlx::query_scalar("SELECT jsonb_build_object('label',c.name,'id',coalesce(j.id,c.id),
         'kind',CASE WHEN j.id IS NULL THEN 'customer' ELSE 'project' END)
         FROM customers c LEFT JOIN LATERAL (
-            SELECT p.id FROM projects p WHERE p.customer_id=c.id AND NOT p.is_closed AND p.deleted_at IS NULL
+            SELECT min(p.id) as id FROM projects p WHERE p.customer_id=c.id AND NOT p.is_closed AND p.deleted_at IS NULL
             AND EXISTS(SELECT FROM project_divisions d WHERE d.project_id=p.id AND d.tenant_id=ANY($2) AND d.owner_id IN (SELECT radar_people($3)))
-            ORDER BY p.updated_at DESC,p.id LIMIT 1
+            HAVING count(*)=1
         ) j ON true WHERE c.normalized_name=$1")
         .bind(key).bind(&a.selected).bind(a.scope(None)).fetch_optional(db).await?;
     Ok(matched.unwrap_or(Value::Null))
@@ -290,12 +290,12 @@ async fn save(
             Value::Null
         };
         count+=sqlx::query("INSERT INTO import_candidates(id,batch_id,personnel_id,source_kind,source_id,source_title,
-          source_date,source_from,source_link,target,confidence,fields_json,match_kind,match_id,match_label,created_at,updated_at)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$16)
+          source_date,source_from,source_link,target,confidence,fields_json,match_kind,match_id,match_label,created_at,updated_at,source_excerpt)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$16,$17)
           ON CONFLICT(personnel_id,source_kind,source_id) DO NOTHING")
             .bind(id()).bind(&key).bind(&a.id).bind(s.kind).bind(&s.key).bind(truncate(&s.title,300)).bind(&s.day)
             .bind(s.sender.as_deref().map(|x|truncate(x,200))).bind(&s.link).bind(dest).bind(confidence)
-            .bind(data.to_string()).bind(m["kind"].as_str()).bind(m["id"].as_str()).bind(m["label"].as_str()).bind(now())
+            .bind(data.to_string()).bind(m["kind"].as_str()).bind(m["id"].as_str()).bind(m["label"].as_str()).bind(now()).bind(truncate(&s.snippet,300))
             .execute(&mut *tx).await?.rows_affected() as i64;
     }
     sqlx::query("UPDATE import_batches SET item_count=$2 WHERE id=$1")

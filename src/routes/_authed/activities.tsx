@@ -3,7 +3,7 @@ import { formatTanggal } from "@shared/format";
 import { ACTIVITY_LIST_LIMIT } from "@shared/schemas/activity";
 import type { ActivityView } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { z } from "zod";
@@ -52,12 +52,14 @@ import {
   activityTypesQueryOptions,
   useActivityInlineSave,
 } from "@/lib/activities";
+import { sourceNames } from "@/lib/intelligence";
 import { personnelQueryOptions } from "@/lib/master-data";
 import { canSeeDataOf } from "@/lib/me";
 import { creatableTenants } from "@/lib/tenant-create";
 
 /** Filter di URL. Nilai kosong atau `all` berarti tanpa filter. */
 const searchSchema = z.object({
+  project_id: z.string().max(64).optional(),
   tps: z.string().optional(),
   type: z.string().max(64).optional(),
   from: z.string().optional(),
@@ -70,6 +72,18 @@ export const Route = createFileRoute("/_authed/activities")({
   validateSearch: searchSchema,
   component: ActivitiesPage,
 });
+
+function ActivityProjectLink({ activity }: { activity: ActivityView }) {
+  return activity.project_id ? (
+    <Link
+      to="/funnel"
+      search={{ project: activity.project_id }}
+      className="block text-primary text-sm underline-offset-4 hover:underline [overflow-wrap:anywhere]"
+    >
+      {activity.project_name ?? "Buka project"}
+    </Link>
+  ) : null;
+}
 
 function ActivitiesPage() {
   const { me } = Route.useRouteContext();
@@ -109,7 +123,7 @@ function ActivitiesPage() {
       <PageHeader
         eyebrow="Catatan kerja"
         title="Aktivitas"
-        description="Catatan kerja TPS di luar funnel, seperti extra miles dan pekerjaan out of scope."
+        description="Catat pekerjaan harian dan tautkan ke project bila relevan."
         actions={
           creatableTenants(me, "can_create").length > 0 ? (
             <Button onClick={() => setQuickAddOpen(true)}>
@@ -180,6 +194,15 @@ function ActivitiesPage() {
         </FilterField>
       </div>
 
+      {search.project_id && (
+        <Button
+          className="self-start"
+          variant="outline"
+          onClick={() => setFilter("project_id", "")}
+        >
+          Tampilkan semua project
+        </Button>
+      )}
       {activities.isPending ? <Skeleton className="h-64 rounded-xl" /> : null}
       {activities.isError ? (
         <QueryError
@@ -198,7 +221,9 @@ function ActivitiesPage() {
                   <p className="text-muted-foreground text-xs tabular-nums">
                     {formatTanggal(activity.date)} ·{" "}
                     {activity.personnel.short_name}
-                    {activity.source === "ai" ? " · AI" : ""}
+                    {activity.source !== "manual"
+                      ? ` · ${sourceNames[activity.source]}`
+                      : ""}
                     {multiTenant ? ` · ${activity.tenant.name}` : ""}
                   </p>
                 </div>
@@ -223,6 +248,7 @@ function ActivitiesPage() {
                   </div>
                 ) : null}
               </div>
+              <ActivityProjectLink activity={activity} />
               {activity.summary ? (
                 <p className="mt-2 line-clamp-4 whitespace-pre-wrap text-sm">
                   {activity.summary}
@@ -271,9 +297,9 @@ function ActivitiesPage() {
                   ) : null}
                   <TableCell>
                     {activity.personnel.short_name}
-                    {activity.source === "ai" ? (
+                    {activity.source !== "manual" ? (
                       <span className="ml-1 text-muted-foreground text-xs">
-                        AI
+                        {sourceNames[activity.source]}
                       </span>
                     ) : null}
                   </TableCell>
@@ -300,6 +326,7 @@ function ActivitiesPage() {
                     />
                   </TableCell>
                   <TableCell className="max-w-md whitespace-pre-wrap">
+                    <ActivityProjectLink activity={activity} />
                     <EditableCell<string | null>
                       label="Ringkasan"
                       disabled={!activity.can_edit}
@@ -406,8 +433,7 @@ function ActivitiesPage() {
         <DialogHeader>
           <DialogTitle>Catat aktivitas</DialogTitle>
           <DialogDescription>
-            Catat pekerjaan di luar funnel, misalnya extra miles atau out of
-            scope. Tercatat atas nama Anda, atau personnel yang Anda pilih.
+            Aktivitas tercatat atas nama Anda atau personnel yang Anda pilih.
           </DialogDescription>
         </DialogHeader>
         <ActivityQuickAdd

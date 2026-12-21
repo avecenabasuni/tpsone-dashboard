@@ -14,6 +14,7 @@ import { ProjectAttachments } from "@/components/project-attachments";
 import { ProjectComments } from "@/components/project-comments";
 import { ProjectDivisions } from "@/components/project-divisions";
 import { ProjectHistory } from "@/components/project-history";
+import { ProjectUpdates } from "@/components/project-updates";
 import { QueryError } from "@/components/query-error";
 import { StageChip } from "@/components/stage-chip";
 import {
@@ -31,7 +32,7 @@ import { projectDetailQueryOptions } from "@/lib/projects";
 /**
  * Detail project dalam panel samping. Dibuka lewat `?project=<id>`. Stage
  * diubah lewat form project, sehingga timeline di sini hanya untuk dibaca.
- * Aktivitas TPS dicatat terpisah di halaman Aktivitas.
+ * Tab Update juga menampilkan aktivitas yang ditautkan dari halaman Aktivitas.
  */
 export function ProjectDrawer({
   projectId,
@@ -127,8 +128,9 @@ function ProjectDrawerBody({
         <SheetDescription>Owner {project.owner.full_name}</SheetDescription>
       </SheetHeader>
       <Tabs defaultValue="detail" className="gap-4 px-4 pb-6">
-        <TabsList className="w-full">
+        <TabsList className="w-full justify-start overflow-x-auto [&>button]:px-2">
           <TabsTrigger value="detail">Detail</TabsTrigger>
+          <TabsTrigger value="updates">Update</TabsTrigger>
           <TabsTrigger value="history">Riwayat</TabsTrigger>
           <TabsTrigger value="comments">Komentar</TabsTrigger>
           <TabsTrigger value="attachments">Lampiran</TabsTrigger>
@@ -137,6 +139,9 @@ function ProjectDrawerBody({
           <ProjectSummary project={project} />
           <ProjectDivisions project={project} onLeft={onOpen} />
           <ProjectTimeline project={project} />
+        </TabsContent>
+        <TabsContent value="updates" className="min-w-0">
+          <ProjectUpdates projectId={project.id} />
         </TabsContent>
         <TabsContent value="history">
           <ProjectHistory

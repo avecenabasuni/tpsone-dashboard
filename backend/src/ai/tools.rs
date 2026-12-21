@@ -205,6 +205,7 @@ async fn run(db: &PgPool, a: &Actor, name: &str, v: &Value) -> Result<Value, Err
                 key,
                 required(v, "stage", 32)?,
                 required(v, "date", 10)?,
+                &v["baseline"],
             )
             .await?
         } else {
@@ -350,13 +351,17 @@ mod tests {
             let out = execute(&db, &a, name, &json!({})).await.unwrap();
             assert_eq!(out["ok"], true, "{name} {out}");
         }
-        let input = json!({"project_id":key,"date":(chrono::Utc::now()+chrono::Duration::hours(7)).date_naive().to_string(),"stage":"tech_proposal","reason":"do not persist me"});
+        let input = json!({"project_id":key,"date":(chrono::Utc::now()+chrono::Duration::hours(7)).date_naive().to_string(),"stage":"tech_proposal","baseline":p["funnel_revision"],"reason":"do not persist me"});
         let result = execute(&db, &a, "add_stage", &input).await.unwrap();
         assert_eq!(
             result["project"]["current_stage"], "tech_proposal",
             "{result}"
         );
         let result = execute(&db, &a, "add_stage", &input).await.unwrap();
+        assert_eq!(result["ok"], true);
+        let mut stale = input.clone();
+        stale["stage"] = json!("close_won");
+        let result = execute(&db, &a, "add_stage", &stale).await.unwrap();
         assert_eq!(result["code"], "conflict");
         let out = execute(&db, &a, "recent_changes", &json!({}))
             .await

@@ -505,6 +505,20 @@ pub(super) async fn leave(
     let copy = id();
     sqlx::query("insert into projects(id,tenant_id,owner_id,customer_id,sales_person_id,sales_division_id,deal_value,deal_currency,bant_budget,bant_authority,bant_need,bant_timeline,poc_start,poc_end,poc_result,notes,funnel_status,deal_type,target_close_month,distributor,deal_reg,created_by,created_at,updated_at) select $1,$2,$3,customer_id,sales_person_id,sales_division_id,deal_value,deal_currency,bant_budget,bant_authority,bant_need,bant_timeline,poc_start,poc_end,poc_result,notes,funnel_status,deal_type,target_close_month,distributor,deal_reg,$4,$5,$5 from projects where id=$6").bind(&copy).bind(t).bind(person).bind(&a.id).bind(now()).bind(&key).execute(&mut *tx).await?;
     links(&mut tx, &copy, t, &pids).await?;
+    // A deliberate division split moves only that tenant's data. Never clone
+    // the other team's evidence or silently activate a new project mapping.
+    for sql in [
+        "update activities set project_id=$3 where project_id=$1 and tenant_id=$2",
+        "update project_records set project_id=$3 where project_id=$1 and tenant_id=$2",
+        "update project_sources set project_id=$3,enabled=false where project_id=$1 and tenant_id=$2",
+        "update source_events set project_id=$3,baseline=baseline-'funnel_revision' where project_id=$1 and tenant_id=$2",
+        "update change_proposals set project_id=$3,version=version+1,
+          status=case when status='pending' then 'conflict' else status end,
+          reason=case when status in ('pending','conflict') then 'Tim keluar dari deal bersama. Tinjau ulang.' else reason end
+          where project_id=$1 and tenant_id=$2"
+    ]{
+        sqlx::query(sqlx::AssertSqlSafe(sql)).bind(&key).bind(t).bind(&copy).execute(&mut *tx).await?;
+    }
     sqlx::query("delete from project_divisions where project_id=$1 and tenant_id=$2")
         .bind(&key)
         .bind(t)

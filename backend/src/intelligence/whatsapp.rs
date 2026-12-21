@@ -1,0 +1,393 @@
+//! Inbound only. No client for messaging, account pairing or session credentials.
+use super::*;
+use axum::{body::Bytes, extract::DefaultBodyLimit};
+use hmac::{Hmac, Mac};
+use sha2::Sha512;
+use std::sync::Mutex;
+
+fn env(k: &str) -> String {
+    std::env::var(k).unwrap_or_default()
+}
+fn live() -> bool {
+    env("RADAR_WHATSAPP") == "waha"
+        && env("RADAR_WAHA_HMAC").len() >= 32
+        && !env("RADAR_WAHA_SESSION").is_empty()
+        && !env("RADAR_WAHA_ACCOUNT").is_empty()
+}
+// Mock approvals must never become live approvals after an environment switch.
+pub(super) fn account_scope() -> String {
+    use sha2::Digest;
+    if live() {
+        format!(
+            "{:x}",
+            sha2::Sha256::digest(format!(
+                "{}:{}",
+                env("RADAR_WAHA_ACCOUNT"),
+                env("RADAR_WAHA_SESSION")
+            ))
+        )
+    } else {
+        "mock".into()
+    }
+}
+pub(super) fn enabled() -> bool {
+    env("RADAR_WHATSAPP") == "mock" || live()
+}
+pub fn webhook() -> Router<PgPool> {
+    Router::new()
+        .route("/webhooks/waha", post(receive))
+        .layer(DefaultBodyLimit::max(128 * 1024))
+}
+fn admin(a: &Actor) -> Result<(), Error> {
+    if a.admin {
+        Ok(())
+    } else {
+        Err(Error::forbidden())
+    }
+}
+fn group(v: &Value) -> Result<&str, Error> {
+    required(v, "group_id", 100)?
+        .strip_suffix("@g.us")
+        .filter(|s| {
+            !s.is_empty()
+                && s.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        })
+        .map(|_| v["group_id"].as_str().unwrap())
+        .ok_or(Error::bad("ID grup tidak valid."))
+}
+pub(super) async fn health(State(db): State<PgPool>, Extension(a): Extension<Actor>) -> Reply {
+    admin(&a)?;
+    let rows:Vec<Value>=sqlx::query_scalar("select jsonb_build_object('tenant_id',t.id,'status',coalesce(c.status,'disabled'),
+    'gateway_state',c.gateway_state,'gateway_at',c.gateway_at,'last_event_at',c.last_event_at,'last_error',c.last_error,'gap_since',c.gap_since,
+    'failed',(select count(*) from source_events where source='whatsapp' and tenant_id=t.id and state='failed'),
+    'queued',(select count(*) from source_events where source='whatsapp' and tenant_id=t.id and state in ('processing','queued')),
+    'groups',coalesce((select jsonb_agg(jsonb_build_object('group_id',s.group_id,'project_id',s.project_id,'enabled',s.enabled and s.account_scope=$2) order by group_id)
+      from project_sources s where s.tenant_id=t.id and s.provider='whatsapp'),'[]'))
+    from tenants t left join integration_connections c on c.tenant_id=t.id and c.provider='whatsapp' where t.id=any($1) order by t.name")
+      .bind(&a.selected).bind(account_scope()).fetch_all(&db).await?;
+    Ok(Json(
+        json!({"available":enabled(),"live":live(),"connections":rows}),
+    ))
+}
+pub(super) async fn settings(
+    State(db): State<PgPool>,
+    Extension(a): Extension<Actor>,
+    Json(v): Json<Value>,
+) -> Reply {
+    admin(&a)?;
+    let t = a.tenant(&v)?;
+    let action = required(&v, "action", 24)?;
+    if !enabled() && !matches!(action, "disable" | "disconnect" | "purge" | "unmap") {
+        return Err(Error::forbidden());
+    }
+    let mut tx = db.begin().await?;
+    sqlx::query("insert into integration_connections(tenant_id,status) values($1,'disabled') on conflict do nothing").bind(&t).execute(&mut *tx).await?;
+    let state:String=sqlx::query_scalar("select status from integration_connections where tenant_id=$1 and provider='whatsapp' for update").bind(&t).fetch_one(&mut *tx).await?;
+    match action {
+        "enable" | "disable" | "disconnect" => {
+            let status = match action {
+                "enable" => "enabled",
+                "disable" => "disabled",
+                _ => "disconnected",
+            };
+            sqlx::query("update integration_connections set status=$2,gap_since=case when $2='enabled' then gap_since else coalesce(gap_since,$3) end where tenant_id=$1 and provider='whatsapp'")
+               .bind(&t).bind(status).bind(now()).execute(&mut *tx).await?;
+            if action == "disconnect" {
+                sqlx::query("update project_sources set enabled=false where tenant_id=$1 and provider='whatsapp'").bind(&t).execute(&mut *tx).await?;
+            }
+        }
+        "map" => {
+            if state != "enabled" {
+                return Err(conflict("Aktifkan integrasi terlebih dahulu."));
+            }
+            let g = group(&v)?;
+            let p = required(&v, "project_id", 64)?;
+            scope(&mut tx, &a, &t, p, true).await?;
+            let n=sqlx::query("insert into project_sources(tenant_id,group_id,project_id,approved_by,approved_at,account_scope) values($1,$2,$3,$4,$5,$6)
+              on conflict(provider,group_id) do update set enabled=true,approved_by=$4,approved_at=$5,account_scope=$6
+              where project_sources.tenant_id=$1 and project_sources.project_id=$3")
+              .bind(&t).bind(g).bind(p).bind(&a.id).bind(now()).bind(account_scope()).execute(&mut *tx).await?;
+            if n.rows_affected() != 1 {
+                return Err(conflict("Grup sudah terhubung ke project lain."));
+            }
+        }
+        "unmap" => {
+            sqlx::query("update project_sources set enabled=false where tenant_id=$1 and provider='whatsapp' and group_id=$2")
+                .bind(&t).bind(group(&v)?).execute(&mut *tx).await?;
+            sqlx::query("update integration_connections set gap_since=coalesce(gap_since,$2) where tenant_id=$1 and provider='whatsapp'").bind(&t).bind(now()).execute(&mut *tx).await?;
+        }
+        "retry" => {
+            sqlx::query("update source_events set state='queued',attempts=0,available_at=$2 where tenant_id=$1 and source='whatsapp' and state='failed' and body is not null")
+                .bind(&t).bind(now()).execute(&mut *tx).await?;
+            sqlx::query("update integration_connections set last_error=null where tenant_id=$1 and provider='whatsapp'").bind(&t).execute(&mut *tx).await?;
+        }
+        "purge" => {
+            let keys:Vec<String>=sqlx::query_scalar("select id from source_events where source='whatsapp' and tenant_id=$1 and body is not null for update").bind(&t).fetch_all(&mut *tx).await?;
+            queue::redact(&mut tx, &keys, "Bukti dihapus.").await?;
+        }
+        _ => return Err(Error::bad("Tindakan tidak valid.")),
+    }
+    audit(
+        &mut tx,
+        &a,
+        Some(&t),
+        "integration",
+        "whatsapp",
+        action,
+        json!({"project_id":v["project_id"],"group_id":v["group_id"]}),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(json!({"ok":true})))
+}
+struct Message {
+    external: String,
+    sender: String,
+    body: Option<String>,
+    at: i64,
+    revision: i64,
+}
+async fn ingest(
+    db: &PgPool,
+    tenant: Option<&str>,
+    g: &str,
+    messages: Vec<Message>,
+    actor: Option<&Actor>,
+) -> Reply {
+    if !enabled() {
+        return Err(Error::forbidden());
+    }
+    let mut tx = db.begin().await?;
+    let (t,p):(String,String)=sqlx::query_as("select s.tenant_id,s.project_id from project_sources s join integration_connections c using(tenant_id,provider)
+        join tenants t on t.id=s.tenant_id and t.status='active'
+        where s.provider='whatsapp' and s.group_id=$1 and s.enabled and s.account_scope=$3 and c.status='enabled' and ($2::text is null or s.tenant_id=$2) for update of c,s")
+        .bind(g).bind(tenant).bind(account_scope()).fetch_optional(&mut *tx).await?.ok_or_else(Error::forbidden)?;
+    sqlx::query_scalar::<_,String>("select p.id from projects p join project_divisions d on d.project_id=p.id where p.id=$1 and p.deleted_at is null and d.tenant_id=$2 for update of p,d")
+      .bind(&p).bind(&t).fetch_one(&mut *tx).await?;
+    let base = baseline(&mut tx, &p, &t).await?;
+    let mut count = 0;
+    for m in messages {
+        if m.at <= 0 || m.at > now() + 300000 || m.revision < 0 {
+            return Err(Error::bad("Waktu tidak valid."));
+        }
+        let previous:Option<(String,i64,String)>=sqlx::query_as("select id,revision,state from source_events where tenant_id=$1 and source='whatsapp' and conversation=$2 and external_id=$3 and state<>'superseded' for update")
+           .bind(&t).bind(g).bind(&m.external).fetch_optional(&mut *tx).await?;
+        if let Some((old, rev, state)) = previous {
+            if state == "deleted" || (m.body.is_some() && m.revision <= rev) {
+                continue;
+            }
+            sqlx::query("update source_events set state='superseded' where id=$1")
+                .bind(&old)
+                .execute(&mut *tx)
+                .await?;
+            queue::redact(&mut tx, &[old], "Sumber diubah atau ditarik.").await?;
+        }
+        let deleted = m.body.is_none();
+        sqlx::query("insert into source_events(id,tenant_id,project_id,source,conversation,external_id,revision,sender,body,occurred_at,ingested_at,baseline,state,available_at)
+          values($1,$2,$3,'whatsapp',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)")
+          .bind(id()).bind(&t).bind(&p).bind(g).bind(m.external).bind(if deleted{i64::MAX}else{m.revision})
+          .bind(if deleted{None}else{Some(m.sender)}).bind(m.body).bind(m.at).bind(now()).bind(&base)
+          .bind(if deleted{"deleted"}else{"queued"}).bind(now()+if actor.is_some(){0}else{4000}).execute(&mut *tx).await?;
+        count += 1;
+    }
+    sqlx::query("update integration_connections set last_event_at=$2 where tenant_id=$1 and provider='whatsapp'").bind(&t).bind(now()).execute(&mut *tx).await?;
+    if let Some(a) = actor {
+        audit(
+            &mut tx,
+            a,
+            Some(&t),
+            "integration",
+            "whatsapp",
+            "import",
+            json!({"project_id":p,"count":count}),
+        )
+        .await?
+    }
+    tx.commit().await?;
+    Ok(Json(json!({"accepted":count})))
+}
+pub(super) async fn import(
+    State(db): State<PgPool>,
+    Extension(a): Extension<Actor>,
+    Json(v): Json<Value>,
+) -> Reply {
+    admin(&a)?;
+    if !enabled() || v["approved"] != true {
+        return Err(Error::forbidden());
+    }
+    let t = a.tenant(&v)?;
+    let g = group(&v)?;
+    let mut messages = vec![];
+    for x in v["messages"]
+        .as_array()
+        .filter(|a| (1..=100).contains(&a.len()))
+        .ok_or(Error::bad("Maksimal 100 pesan."))?
+    {
+        messages.push(Message {
+            external: required(x, "id", 200)?.into(),
+            body: Some(required(x, "body", 4000)?.into()),
+            sender: required(x, "sender", 120)?.into(),
+            at: x["occurred_at"]
+                .as_i64()
+                .ok_or(Error::bad("Waktu tidak valid."))?,
+            revision: 0,
+        });
+    }
+    ingest(&db, Some(&t), g, messages, Some(&a)).await
+}
+
+fn signature(h: &HeaderMap, body: &[u8], key: &[u8]) -> Result<(), Error> {
+    let header = |name: &str| h.get(name).and_then(|x| x.to_str().ok()).unwrap_or("");
+    let s = header("x-webhook-hmac");
+    if header("x-webhook-hmac-algorithm") != "sha512" || s.len() != 128 || !s.is_ascii() {
+        return Err(Error::forbidden());
+    }
+    let mut tag = [0; 64];
+    for (i, b) in tag.iter_mut().enumerate() {
+        *b = u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).map_err(|_| Error::forbidden())?
+    }
+    let mut mac = Hmac::<Sha512>::new_from_slice(key).map_err(|_| Error::forbidden())?;
+    mac.update(body);
+    mac.verify_slice(&tag).map_err(|_| Error::forbidden())
+}
+fn decode(v: &Value) -> Result<(String, Message), Error> {
+    let event = required(v, "event", 32)?;
+    let payload = &v["payload"];
+    let m = if event == "message.revoked" {
+        &payload["after"]
+    } else {
+        payload
+    };
+    let parts: Vec<_> = required(m, "id", 500)?.split('_').collect();
+    if parts.len() < 3 || parts[0] != "false" || !parts[1].ends_with("@g.us") || m["fromMe"] == true
+    {
+        return Err(Error::forbidden());
+    }
+    let g = parts[1];
+    if m["from"].as_str().is_some_and(|x| x != g) {
+        return Err(Error::forbidden());
+    }
+    let external = match event {
+        "message.edited" => required(payload, "editedMessageId", 200)?,
+        "message.revoked" => required(payload, "revokedMessageId", 200)?,
+        "message" if !parts[2].is_empty() && parts[2].len() <= 200 => parts[2],
+        _ => return Err(Error::bad("Event tidak didukung.")),
+    };
+    let stamp = v["timestamp"]
+        .as_i64()
+        .filter(|x| x.abs_diff(now()) <= 300000)
+        .ok_or_else(Error::forbidden)?;
+    let at = m["timestamp"]
+        .as_i64()
+        .and_then(|x| x.checked_mul(1000))
+        .unwrap_or(stamp);
+    let sender = m["participant"]
+        .as_str()
+        .or_else(|| parts.get(3).copied())
+        .unwrap_or("unknown");
+    Ok((
+        g.into(),
+        Message {
+            external: external.into(),
+            at,
+            sender: sender.chars().take(120).collect(),
+            body: if event == "message.revoked" {
+                None
+            } else {
+                Some(required(m, "body", 4000)?.into())
+            },
+            revision: if event == "message" { 0 } else { stamp },
+        },
+    ))
+}
+async fn receive(State(db): State<PgPool>, h: HeaderMap, body: Bytes) -> Reply {
+    if !live() {
+        return Err(Error::missing());
+    }
+    static WINDOW: Mutex<(i64, u32)> = Mutex::new((0, 0));
+    {
+        let mut limit = WINDOW.lock().unwrap();
+        if now() - limit.0 >= 60000 {
+            *limit = (now(), 0)
+        }
+        if limit.1 >= 300 {
+            return Err(Error(429, "rate_limit", "Terlalu banyak permintaan.", None));
+        }
+        limit.1 += 1;
+    }
+    signature(&h, &body, env("RADAR_WAHA_HMAC").as_bytes())?;
+    let v: Value = serde_json::from_slice(&body).map_err(|_| Error::bad("Payload tidak valid."))?;
+    if v["session"] != env("RADAR_WAHA_SESSION") {
+        return Err(Error::forbidden());
+    }
+    if v["event"] == "session.status" {
+        let stamp = v["timestamp"]
+            .as_i64()
+            .filter(|s| s.abs_diff(now()) <= 300000)
+            .ok_or_else(Error::forbidden)?;
+        let state = required(&v["payload"], "status", 32)?;
+        if !matches!(
+            state,
+            "WORKING"
+                | "STOPPED"
+                | "STARTING"
+                | "SCAN_QR_CODE"
+                | "FAILED"
+                | "PASSKEY_REQUIRED"
+                | "PASSKEY_CONFIRMATION_REQUIRED"
+        ) {
+            return Err(Error::bad("Status tidak valid."));
+        }
+        if state == "WORKING" && v["me"]["id"] != env("RADAR_WAHA_ACCOUNT") {
+            return Err(Error::forbidden());
+        }
+        sqlx::query("update integration_connections c set gateway_state=$1,gateway_at=$2,
+           gap_since=case when $1='WORKING' then gap_since else coalesce(gap_since,$2) end
+           where c.provider='whatsapp' and c.status='enabled' and coalesce(gateway_at,0)<$2
+           and exists(select from project_sources s where s.tenant_id=c.tenant_id and s.account_scope=$3 and s.enabled)")
+           .bind(state).bind(stamp).bind(account_scope()).execute(&db).await?;
+        return Ok(Json(json!({"ok":true})));
+    }
+    if v["me"]["id"] != env("RADAR_WAHA_ACCOUNT") {
+        return Err(Error::forbidden());
+    }
+    let (g, msg) = decode(&v)?;
+    let result = ingest(&db, None, &g, vec![msg], None).await;
+    if result.is_err() {
+        sqlx::query("update integration_connections c set last_error='Ingest gagal.',gap_since=coalesce(gap_since,$2) where c.provider='whatsapp' and exists(select from project_sources s where s.group_id=$1 and s.tenant_id=c.tenant_id and s.provider=c.provider and s.enabled)").bind(g).bind(now()).execute(&db).await?;
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn intelligence_flow_signed_group_envelopes() {
+        let key = b"local-synthetic-key";
+        let envelope = json!({"timestamp":now(),"event":"message","payload":{"id":"false_123@g.us_ABC_42@lid","body":"Update: ready"}});
+        let body = envelope.to_string();
+        let mut mac = Hmac::<Sha512>::new_from_slice(key).unwrap();
+        mac.update(body.as_bytes());
+        let sig = mac
+            .finalize()
+            .into_bytes()
+            .iter()
+            .map(|x| format!("{x:02x}"))
+            .collect::<String>();
+        let mut headers = HeaderMap::new();
+        headers.insert("x-webhook-hmac", sig.parse().unwrap());
+        headers.insert("x-webhook-hmac-algorithm", "sha512".parse().unwrap());
+        signature(&headers, body.as_bytes(), key).unwrap();
+        assert!(signature(&headers, b"changed", key).is_err());
+        let (g, msg) = decode(&envelope).unwrap();
+        assert_eq!((g.as_str(), msg.external.as_str()), ("123@g.us", "ABC"));
+        let mut direct = envelope;
+        direct["payload"]["id"] = json!("false_42@lid_ABC");
+        assert!(decode(&direct).is_err());
+        let (_,revoked)=decode(&json!({"timestamp":now(),"event":"message.revoked","payload":{"after":{"id":"false_123@g.us_B"},"revokedMessageId":"ABC"}})).unwrap();
+        assert!(revoked.body.is_none());
+        assert_eq!(revoked.external, "ABC");
+    }
+}

@@ -9,16 +9,20 @@ const VIEW: &str = r#"
 select jsonb_build_object('id',a.id,'personnel',jsonb_build_object('id',p.id,'full_name',p.full_name,'short_name',p.short_name),
 'type',jsonb_build_object('id',a.type,'name',coalesce(k.name,a.type)),
 'tenant',jsonb_build_object('id',t.id,'name',t.name),'date',a.date,'summary',a.summary,
-'source',a.source,'created_at',a.created_at,'updated_at',a.updated_at,
+'project_id',linked.id,'project_name',linked.name,'source',a.source,'created_at',a.created_at,'updated_at',a.updated_at,
 'can_edit',$3 or a.personnel_id=$4 or a.personnel_id=any($5),
 'evidence',coalesce((select jsonb_agg(jsonb_build_object('id',e.id,'kind',e.kind,'url',e.url,'subject',e.subject,'from_addr',e.from_addr,'occurred_at',e.occurred_at,'snippet',e.snippet) order by e.created_at)
 from evidence e where e.activity_id=a.id and e.tenant_id=any($1)),'[]'::jsonb))
 from activities a join personnel p on p.id=a.personnel_id join tenants t on t.id=a.tenant_id
 left join activity_types k on k.id=a.type
+left join lateral (select j.id,c.name from projects j join customers c on c.id=j.customer_id
+join project_divisions d on d.project_id=j.id and d.tenant_id=a.tenant_id
+where j.id=a.project_id and j.deleted_at is null and d.owner_id in (select radar_people($2))) linked on true
 where a.tenant_id=any($1) and a.personnel_id IN (SELECT radar_people($2))
 and ($6::text is null or a.id=$6) and ($7::text is null or a.personnel_id=$7)
 and ($8::text is null or a.type=$8) and ($9::text is null or a.date>=$9)
 and ($10::text is null or a.date<=$10)
+and ($11::text is null or linked.id=$11)
 order by a.date desc,a.created_at desc limit 200"#;
 async fn views(
     db: &mut sqlx::PgConnection,
@@ -37,6 +41,7 @@ async fn views(
         .bind(q.get("type"))
         .bind(q.get("from"))
         .bind(q.get("to"))
+        .bind(q.get("project_id"))
         .fetch_all(db)
         .await?)
 }
@@ -67,7 +72,7 @@ async fn list(
 }
 async fn validate(tx: &mut sqlx::PgConnection, v: &mut Value, create: bool) -> Result<(), Error> {
     if !create
-        && !["date", "summary", "type_id"]
+        && !["date", "summary", "type_id", "project_id"]
             .iter()
             .any(|k| v.get(k).is_some())
     {
@@ -90,6 +95,12 @@ async fn validate(tx: &mut sqlx::PgConnection, v: &mut Value, create: bool) -> R
             .await?
     {
         return Err(Error::field("type_id", "Tipe aktivitas tidak dikenal."));
+    }
+    Ok(())
+}
+async fn project(tx: &mut sqlx::PgConnection, a: &Actor, t: &str, v: &Value) -> Result<(), Error> {
+    if !v["project_id"].is_null() {
+        intelligence::scope(tx, a, t, required(v, "project_id", 64)?, false).await?;
     }
     Ok(())
 }
@@ -125,6 +136,7 @@ pub(crate) async fn insert(
     if !sqlx::query_scalar::<_,bool>("select exists(select from personnel p join tenant_members m on m.personnel_id=p.id where p.id=$1 and m.tenant_id=$2 and p.active and m.active)").bind(owner).bind(&tenant).fetch_one(&mut *tx).await?{return Err(Error::field("personnel_id","Personnel bukan anggota aktif tim."))}
     let owner = owner.to_owned();
     validate(tx, &mut v, true).await?;
+    project(tx, a, &tenant, &v).await?;
     let links: Vec<String> =
         serde_json::from_value(v.get("evidence_links").cloned().unwrap_or(json!([])))
             .map_err(|_| Error::bad("Link bukti tidak valid."))?;
@@ -138,11 +150,11 @@ pub(crate) async fn insert(
     }
     let key = id();
     let at = now();
-    sqlx::query("insert into activities(id,personnel_id,type,date,summary,source,created_by,created_at,updated_at,tenant_id) values($1,$2,$3,$4,$5,'manual',$6,$7,$7,$8)").bind(&key).bind(&owner).bind(v["type_id"].as_str()).bind(v["date"].as_str()).bind(v["summary"].as_str()).bind(&a.id).bind(at).bind(&tenant).execute(&mut *tx).await?;
+    sqlx::query("insert into activities(id,personnel_id,type,date,summary,source,created_by,created_at,updated_at,tenant_id,project_id) values($1,$2,$3,$4,$5,coalesce(nullif(current_setting('radar.source',true),''),'manual'),$6,$7,$7,$8,$9)").bind(&key).bind(&owner).bind(v["type_id"].as_str()).bind(v["date"].as_str()).bind(v["summary"].as_str()).bind(&a.id).bind(at).bind(&tenant).bind(v["project_id"].as_str()).execute(&mut *tx).await?;
     for link in &links {
         sqlx::query("insert into evidence(id,activity_id,kind,url,created_by,created_at,tenant_id) values($1,$2,'link',$3,$4,$5,$6)").bind(id()).bind(&key).bind(link.trim()).bind(&a.id).bind(at).bind(&tenant).execute(&mut *tx).await?;
     }
-    audit(tx,a,Some(&tenant),"activity",&key,"create",json!({"after":{"personnel_id":owner,"type_id":v["type_id"],"summary":v["summary"],"date":v["date"],"evidence_links":links,"evidence_link_count":links.len()}})).await?;
+    audit(tx,a,Some(&tenant),"activity",&key,"create",json!({"after":{"project_id":v["project_id"],"personnel_id":owner,"type_id":v["type_id"],"summary":v["summary"],"date":v["date"],"evidence_links":links,"evidence_link_count":links.len()}})).await?;
     let item = views(tx, a, Some(&key), &Params::new())
         .await?
         .pop()
@@ -166,17 +178,18 @@ async fn update(
     let mut tx = db.begin().await?;
     let t = lock(&mut tx, &a, &key).await?;
     validate(&mut tx, &mut v, false).await?;
-    let old:Value=sqlx::query_scalar("select jsonb_build_object('summary',summary,'type_id',type,'date',date) from activities where id=$1").bind(&key).fetch_one(&mut *tx).await?;
+    project(&mut tx, &a, &t, &v).await?;
+    let old:Value=sqlx::query_scalar("select jsonb_build_object('project_id',project_id,'summary',summary,'type_id',type,'date',date) from activities where id=$1").bind(&key).fetch_one(&mut *tx).await?;
     let mut before = json!({});
     let mut after = json!({});
-    for k in ["summary", "type_id", "date"] {
+    for k in ["summary", "type_id", "date", "project_id"] {
         if v.get(k).is_some() && old[k] != v[k] {
             before[k] = old[k].clone();
             after[k] = v[k].clone()
         }
     }
     if after != json!({}) {
-        sqlx::query("update activities set type=coalesce($3,type),date=coalesce($4,date),summary=coalesce($5,summary),updated_at=$6 where id=$1 and tenant_id=$2").bind(&key).bind(&t).bind(v["type_id"].as_str()).bind(v["date"].as_str()).bind(v["summary"].as_str()).bind(now()).execute(&mut *tx).await?;
+        sqlx::query("update activities set type=coalesce($3,type),date=coalesce($4,date),summary=coalesce($5,summary),project_id=case when $7 then $8 else project_id end,updated_at=$6 where id=$1 and tenant_id=$2").bind(&key).bind(&t).bind(v["type_id"].as_str()).bind(v["date"].as_str()).bind(v["summary"].as_str()).bind(now()).bind(v.get("project_id").is_some()).bind(v["project_id"].as_str()).execute(&mut *tx).await?;
         audit(
             &mut tx,
             &a,
