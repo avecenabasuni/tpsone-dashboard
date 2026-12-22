@@ -1,4 +1,6 @@
 // Synthetic fixtures for the standalone UI preview. Never imported by production.
+
+import type { DraftFields, IntelligenceView, ProjectRecord, Proposal, WhatsAppConnection } from "../shared/schemas/intelligence";
 import { bantPocDecision, bantPriority } from "../shared/bant";
 import { expiryStatus } from "../shared/expiry";
 import { initialStatus, isClosedFunnelStatus, stageKeysForStatus, statusOfStage } from "../shared/funnel-status";
@@ -140,6 +142,7 @@ const me: MeResponse = {
     manageTenants: true,
     manageActivityTypes: true,
     manageAiProviders: true,
+    projectIntelligence: true,
   },
   tenants: { access: teams, selected },
   org: { subordinate_ids: staff.map((p) => p.id) },
@@ -672,6 +675,64 @@ function insight(url: URL,ids:string[]):InsightsResponse {
     distributors:[...new Set(open.map(p=>p.distributor).filter((x):x is string=>!!x))].map(name=>{const v=open.filter(p=>p.distributor===name);return {name,count:v.length,value:money(v)}}),
     leaderboard:teamPeople(ids).map(personnel=>{const w=won(quarter).filter(p=>p.owner.id===personnel.id),l=rows.filter(p=>p.owner.id===personnel.id&&p.funnel_status==="lost"&&inQuarter(p.closed_on,quarter));return {personnel,won_count:w.length,won:money(w),lost_count:l.length,win_rate:w.length+l.length?w.length/(w.length+l.length):null}})};
 }
+
+/* Project Intelligence preview: all evidence and changes are synthetic and tab-local. */
+const demoProposals: Proposal[] = [];
+const demoRecords: ProjectRecord[] = [];
+const scopedProject = (projectId: string, tenantId: string) =>
+  required(projects.find(item => item.id === projectId && item.divisions.some(d => d.tenant.id === tenantId)), "Project");
+const snapshot = (p: ProjectDetailView): Proposal["baseline"] => ({
+  customer_id: p.customer.id, funnel_revision: 1, funnel_status: p.funnel_status, current_stage: p.current_stage
+});
+function createDraft(project: ProjectDetailView, tenantId: string, fields: DraftFields, source: Proposal["source"], evidence: string, options: Partial<Proposal> = {}): Proposal {
+  const at = Date.now();
+  return { id: uid(), tenant_id: tenantId, project_id: project.id, source, version: 1,
+    ...fields, status: "pending", created_at: at, processing_mode: source === "whatsapp" ? "shadow" : null,
+    automatic: false, classification: null, review_reason: source === "whatsapp" ? "shadow" : null,
+    policy_revision: null, batch_id: null, result_id: null, approved_at: null, related: null, conflict_code: null,
+    reconciliation: false, evidence: [{ event_id: uid(), revision: 1, sender: "Demo sender", body: evidence, occurred_at: at - 3600000, ingested_at: at }],
+    baseline: snapshot(project), current: snapshot(project), reason: null, ...options };
+}
+const demoOpenProjects = teams.map(t => required(projects.find(p => p.id.startsWith("demo-project-5-") && p.tenant.id === t.id && !p.is_closed), "Demo project"));
+const demoFields = (kind: DraftFields["kind"], summary: string, value: string | null = null, assignee: string | null = null, deadline: string | null = null): DraftFields => ({kind,summary,value,assignee,deadline});
+const nextDate = new Date(Date.now() + 3 * 86400000).toISOString().slice(0,10);
+const fixtureDrafts = [
+  { project: demoOpenProjects[0], source: "whatsapp" as const, fields: demoFields("update","POC agent rollout berhasil pada 12 endpoint demo."), evidence: "Demo group: 12 endpoint berhasil mengirim telemetri. Tim akan melanjutkan validasi." },
+  { project: demoOpenProjects[1], source: "gmail" as const, fields: demoFields("action","Kirim hasil validasi dan jadwal workshop berikutnya",null,"Alex Demo",nextDate), evidence: "Email simulasi: mohon kirim hasil validasi dan usulan jadwal workshop." },
+  { project: demoOpenProjects[2], source: "calendar" as const, fields: demoFields("activity","Workshop teknis dan validasi success criteria",today), evidence: "Calendar simulasi: workshop dengan tim teknis, agenda dan hasil validasi." },
+  { project: demoOpenProjects[3], source: "whatsapp" as const, fields: demoFields("blocker","Koneksi lab demo belum dapat menjangkau endpoint test.",null,"Reno Demo",nextDate), evidence: "Demo group: akses ke lab masih tertahan, perlu pengecekan firewall." },
+  { project: demoOpenProjects[4], source: "manual" as const, fields: demoFields("stage","Usulan melanjutkan project ke POC","poc"), evidence: "Catatan simulasi: customer menyetujui rencana evaluasi." },
+  { project: demoOpenProjects[5], source: "whatsapp" as const, fields: demoFields("update","Baseline monitoring sudah dicatat."), evidence: "Demo group: baseline metrik sudah tersedia.", options: {status:"applied",processing_mode:"assisted",automatic:true,policy_revision:1,batch_id:"demo-batch-1",approved_at:Date.now()} as Partial<Proposal> }
+];
+for (const f of fixtureDrafts) demoProposals.push(createDraft(f.project,f.project.tenant.id,f.fields,f.source,f.evidence,f.options));
+function addDemoRecord(item: Proposal) {
+  const record: ProjectRecord = {id:uid(),project_id:item.project_id,tenant_id:item.tenant_id,source:item.source,version:1,kind:item.kind,summary:item.summary,assignee:item.assignee,deadline:item.deadline,automatic:item.automatic,status:item.kind==="action"||item.kind==="blocker"?"open":"accepted",updated_at:Date.now()};
+  demoRecords.unshift(record);
+  item.result_id=record.id;
+}
+addDemoRecord(demoProposals[5]);
+demoRecords.push({id:uid(),project_id:demoOpenProjects[0].id,tenant_id:demoOpenProjects[0].tenant.id,source:"manual",version:1,kind:"action",summary:"Konfirmasi jadwal uji beban",assignee:"Alex Demo",deadline:nextDate,status:"open",updated_at:Date.now()});
+const demoConnections: WhatsAppConnection[] = teams.map((team,i) => ({
+  tenant_id:team.id,status:i===0?"enabled":"disabled",mode:i===0?"shadow":"disabled",interval_minutes:15,window_minutes:30,
+  gateway_state:null,gateway_at:null,last_event_at:i===0?Date.now()-3600000:null,last_error:null,gap_since:null,failed:0,queued:0,
+  groups:i===0?[{group_id:"100000000000000000@g.us",project_id:demoOpenProjects[0].id,enabled:true,owner_id:admin.id,routine_owner:null,sender:null,routines:[]}]:[]
+}));
+function viewIntelligence(q: URLSearchParams, ids: string[]): IntelligenceView {
+  const projectId=q.get("project_id"), status=q.get("status")??(projectId?"all":"active");
+  const scope = (item: {tenant_id:string;project_id:string}) => ids.includes(item.tenant_id) && (!projectId||item.project_id===projectId);
+  const all=demoProposals.filter(scope);
+  const records=demoRecords.filter(scope);
+  const open=records.filter(r=>r.status==="open");
+  const pending=all.filter(p=>p.status==="pending"||p.status==="conflict");
+  const offset=Math.max(0,Number(q.get("offset"))||0);
+  const visible=all.filter(p=>(status==="all"|| (status==="active"?pending.includes(p):status==="automatic"?p.automatic:status==="reconcile"?p.reconciliation:p.status===status))&&(!q.get("source")||q.get("source")==="all"||p.source===q.get("source"))&&(!q.get("kind")||q.get("kind")==="all"||p.kind===q.get("kind")));
+  const options=projects.filter(p=>!projectId||p.id===projectId).flatMap(p=>p.divisions.filter(d=>ids.includes(d.tenant.id)).map(d=>({id:p.id,tenant_id:d.tenant.id,label:p.customer.name+" · "+d.tenant.name,can_edit:true})));
+  const recent=activities.filter(a=>a.project_id===projectId&&ids.includes(a.tenant.id));
+  return {items:q.get("projects_only")==="1"?[]:visible.slice(offset,offset+50),has_more:visible.length>offset+50,records,projects:options,
+    open_records:open,timeline_records:records,records_has_more:false,pending_count:pending.length,latest_record_at:records.length?Math.max(...records.map(r=>r.updated_at)):null,latest_activity_at:recent.length?Math.max(...recent.map(a=>a.updated_at)):null,
+    daily:projectId?{date:today,activities:recent.filter(a=>a.date===today).length,progress:records.filter(r=>r.kind==="update").length,new_blockers:open.filter(r=>r.kind==="blocker").length,resolved_blockers:records.filter(r=>r.kind==="blocker"&&r.status==="resolved").length,outstanding_actions:open.filter(r=>r.kind==="action").length,pending_reviews:pending.length,deadlines:open.flatMap(r=>r.deadline?[{id:r.id,summary:r.summary,deadline:r.deadline}]:[])}:null};
+}
+
 const originalFetch = globalThis.fetch.bind(globalThis);
 globalThis.fetch = async (input, init) => {
   const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -698,6 +759,56 @@ globalThis.fetch = async (input, init) => {
   const multipart = init?.body instanceof FormData ? init.body : input instanceof Request && input.headers.get("content-type")?.includes("multipart/form-data") ? await input.formData() : null;
   const body = method === "GET" || multipart ? {} : init?.body ? JSON.parse(String(init.body)) : input instanceof Request && input.body ? await input.json() : {};
   try {
+
+    if (resource === "intelligence") {
+      if (!id && method==="GET") return json(viewIntelligence(q,ids));
+      if (id==="whatsapp" && method==="GET") return json({available:true,live:false,connections:demoConnections.filter(c=>ids.includes(c.tenant_id))});
+      if (id==="whatsapp" && method==="POST" && !action) {
+        const c=required(demoConnections.find(c=>c.tenant_id===body.tenant_id&&ids.includes(c.tenant_id)),"Tim");
+        if(body.action==="enable"){c.status="enabled";c.mode="shadow";}
+        else if(body.action==="disable"){c.status="disabled";c.mode="disabled";}
+        else if(body.action==="disconnect"){c.status="disconnected";c.mode="disabled";c.groups=[];}
+        else if(body.action==="configure"){c.mode=body.mode??"shadow";c.interval_minutes=body.interval_minutes??15;c.window_minutes=body.window_minutes??30;}
+        else if(body.action==="map"){const p=scopedProject(body.project_id,c.tenant_id);c.groups.push({group_id:body.group_id,project_id:p.id,enabled:true,owner_id:p.owner.id,routine_owner:null,sender:null,routines:[]});}
+        else if(body.action==="unmap"){c.groups=c.groups.filter(g=>g.group_id!==body.group_id);}
+        else return error("Aksi WhatsApp ini belum disimulasikan.",501);
+        return json({ok:true});
+      }
+      if (id==="manual" && method==="POST") {
+        if(!ids.includes(body.tenant_id)) return error("Tim di luar lingkup preview.",403);
+        const p=scopedProject(body.project_id,body.tenant_id);
+        demoProposals.unshift(createDraft(p,body.tenant_id,demoFields(body.kind,body.summary,body.value??null,body.assignee??null,body.deadline??null),"manual",body.summary));
+        return json({ok:true});
+      }
+      if (id==="records" && action && method==="POST") {
+        const r=required(demoRecords.find(r=>r.id===action&&ids.includes(r.tenant_id)),"Item");
+        if(r.version!==body.version)return error("Versi item berubah.",409);
+        Object.assign(r,{summary:body.summary,assignee:body.assignee,deadline:body.deadline,status:body.status,version:r.version+1,updated_at:Date.now()});
+        return json({ok:true});
+      }
+      if (action==="review" && method==="POST") {
+        const item=required(demoProposals.find(p=>p.id===id&&ids.includes(p.tenant_id)),"Usulan");
+        if(item.version!==body.version)return error("Versi usulan berubah.",409);
+        const project=scopedProject(item.project_id,item.tenant_id);
+        if(body.action==="edit"){for(const key of ["kind","summary","value","assignee","deadline"] as const)if(body[key]!==undefined)Object.assign(item,{[key]:body[key]});}
+        else if(body.action==="reject")item.status="rejected";
+        else if(body.action==="dismiss")item.status="dismissed";
+        else if(body.action==="reconcile")item.reconciliation=false;
+        else if(body.action==="rebase"){item.baseline=snapshot(project);item.current=snapshot(project);item.status="pending";}
+        else if(body.action==="approve"){
+          if(item.status!=="pending"&&item.status!=="conflict")return error("Usulan sudah ditinjau.",409);
+          if(item.kind==="stage"&&item.value&&STAGES.some(s=>s.key===item.value)){editProject(project,{stage_keys:[...project.stages.map(s=>s.stage),item.value as StageKey]});}
+          else if(item.kind==="funnel_status"&&item.value){editProject(project,{funnel_status:item.value as ProjectView["funnel_status"]});}
+          else if(item.kind==="activity"){const a:ActivityView={id:uid(),project_id:project.id,project_name:project.customer.name,tenant:getTeam(item.tenant_id),personnel:admin,type:activityTypes.find(t=>t.id===body.type_id)??activityTypes[0],summary:item.summary,date:item.value??today,source:item.source,evidence:[],can_edit:true,created_at:Date.now(),updated_at:Date.now()};activities.unshift(a);item.result_id=a.id;}
+          else if(item.kind==="resolution"){const r=demoRecords.find(r=>r.id===item.value&&r.project_id===item.project_id&&r.tenant_id===item.tenant_id);if(!r)return error("Item tidak ditemukan.");r.status="resolved";r.version++;r.updated_at=Date.now();item.result_id=r.id;}
+          else addDemoRecord(item);
+          item.status="applied";item.approved_at=Date.now();item.current=snapshot(project);
+        } else return error("Aksi review belum disimulasikan.",501);
+        item.version++;
+        return json({status:item.status});
+      }
+      return error("Endpoint Project Intelligence ini belum disimulasikan.",501);
+    }
     if (resource === "targets") {
       if (method==="GET") return json({items:targets.filter(t=>t.year===Number(q.get("year")??now.getFullYear()))});
       if (method==="PUT") {const t=targets.find(t=>t.product_name===body.product_name&&t.year===body.year&&t.currency===body.currency)??{id:uid()};Object.assign(t,body,{total:body.q1+body.q2+body.q3+body.q4,updated_at:Date.now()});if(!targets.includes(t as ProductTargetView))targets.push(t as ProductTargetView);return json(t);}
@@ -857,7 +968,7 @@ globalThis.fetch = async (input, init) => {
     }
     if(resource==="activities"&&method!=="GET"){
       if(method==="DELETE")return json(remove(activities,id));
-      const record:ActivityView=method==="POST"?{id:uid(),tenant:getTeam(body.tenant_id??ids[0]),personnel:getPerson(body.personnel_id),type:findById(activityTypes,body.type_id),date:body.date,summary:body.summary,source:"manual",evidence:(body.evidence_links??[]).map((url:string)=>({id:uid(),kind:"link",url,subject:null,from_addr:null,occurred_at:null,snippet:null})),can_edit:true,created_at:Date.now(),updated_at:Date.now()}:findById(activities,id);
+      const record:ActivityView=method==="POST"?{id:uid(),project_id:body.project_id??null,project_name:projects.find(p=>p.id===body.project_id)?.customer.name??null,tenant:getTeam(body.tenant_id??ids[0]),personnel:getPerson(body.personnel_id),type:findById(activityTypes,body.type_id),date:body.date,summary:body.summary,source:"manual",evidence:(body.evidence_links??[]).map((url:string)=>({id:uid(),kind:"link",url,subject:null,from_addr:null,occurred_at:null,snippet:null})),can_edit:true,created_at:Date.now(),updated_at:Date.now()}:findById(activities,id);
       if(body.type_id)record.type=findById(activityTypes,body.type_id);if(body.date)record.date=body.date;if(body.summary!==undefined)record.summary=body.summary;record.updated_at=Date.now();if(method==="POST")activities.unshift(record);return json(record,method==="POST"?201:200);
     }
     if(resource==="certifications"&&method!=="GET"){
@@ -885,7 +996,7 @@ globalThis.fetch = async (input, init) => {
   if (p === "/api/divisions") return Response.json(salesDivisions);
   if (p === "/api/activity-types") return Response.json(activityTypes);
   if (p === "/api/activities") return Response.json({ items: activities.filter((a) =>
-    ids.includes(a.tenant.id) && (!q.get("tps") || a.personnel.id === q.get("tps")) &&
+    ids.includes(a.tenant.id) && (!q.get("project_id") || a.project_id === q.get("project_id")) && (!q.get("tps") || a.personnel.id === q.get("tps")) &&
     (!q.get("type") || a.type.id === q.get("type")) &&
     (!q.get("from") || a.date >= q.get("from")!) && (!q.get("to") || a.date <= q.get("to")!),
   ).sort((a,b) => b.date.localeCompare(a.date)).slice(0,200) });
