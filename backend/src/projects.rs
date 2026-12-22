@@ -4,6 +4,7 @@ pub(crate) mod comments;
 mod files;
 mod import;
 pub(crate) mod stages;
+mod suggestions;
 #[cfg(test)]
 pub(crate) mod tests;
 pub(crate) mod write;
@@ -31,6 +32,11 @@ pub fn routes() -> Router<PgPool> {
         .route(
             "/projects/{key}/stages/{stage}",
             patch(stages::change).delete(stages::remove),
+        )
+        .route("/projects/{key}/suggestions", get(suggestions::list))
+        .route(
+            "/projects/{key}/suggestions/{kind}",
+            put(suggestions::dismiss),
         )
         .route("/projects/{key}/history", get(comments::history))
         .route(

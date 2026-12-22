@@ -8,7 +8,11 @@ import type {
 } from "@shared/schemas/project";
 import type { StageKey } from "@shared/stages";
 import type { TenantDivision } from "@shared/tenant";
-import type { ProjectListResponse, ProjectView } from "@shared/types";
+import type {
+  ProjectListResponse,
+  ProjectView,
+  RenewalDraft,
+} from "@shared/types";
 import {
   keepPreviousData,
   queryOptions,
@@ -84,6 +88,37 @@ export function projectDetailQueryOptions(id: string) {
     retry: (failureCount, error) =>
       !(error instanceof ApiError && error.status === 404) && failureCount < 3,
   });
+}
+
+/** Saran renewal dan stage untuk satu deal, dengan tautan ke deal sebelum dan sesudahnya. */
+export function projectSuggestionsQueryOptions(id: string) {
+  return queryOptions({
+    queryKey: queryKeys.projects.suggestions(id),
+    queryFn: () =>
+      unwrap(api.api.projects[":id"].suggestions.$get({ param: { id } })),
+  });
+}
+
+/**
+ * Body `POST /api/projects` untuk menyetujui renewal apa adanya. `link: "none"`:
+ * bila divisi lain punya deal yang sama, server menolak dan pengguna memilih di form.
+ */
+export function renewalBody(draft: RenewalDraft) {
+  return {
+    renewal_of: draft.renewal_of,
+    tenant_id: draft.tenant.id,
+    owner_id: draft.owner.id,
+    customer_id: draft.customer.id,
+    sales_person_id: draft.sales_person?.id,
+    sales_division_id: draft.sales_division?.id ?? null,
+    product_ids: draft.products.map((product) => product.id),
+    deal_type: draft.deal_type,
+    deal_value: draft.deal_value,
+    deal_currency: draft.deal_currency,
+    distributor: draft.distributor,
+    target_close_month: draft.target_close_month,
+    link: "none",
+  };
 }
 
 /**

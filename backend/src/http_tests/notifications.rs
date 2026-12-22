@@ -3,7 +3,7 @@ use super::*;
 
 /// `day(n)` is today plus n days in Jakarta, `month(n)` the month n months from now. "staff" works in
 /// the TPS team, "peer" in the PS team, "boss" leads both and "far" works in a third team.
-async fn seed(db: &PgPool) -> Router {
+pub(super) async fn seed(db: &PgPool) -> Router {
     let router = fixture(db).await;
     sqlx::raw_sql(r#"
         create function day(n int) returns text language sql as
@@ -33,11 +33,11 @@ async fn seed(db: &PgPool) -> Router {
     router
 }
 
-async fn sql(db: &PgPool, text: &'static str) {
+pub(super) async fn sql(db: &PgPool, text: &'static str) {
     sqlx::raw_sql(text).execute(db).await.unwrap();
 }
 
-async fn run(r: &Router, job: &str) -> i64 {
+pub(super) async fn run(r: &Router, job: &str) -> i64 {
     let v = call(
         r,
         "admin",
@@ -51,7 +51,7 @@ async fn run(r: &Router, job: &str) -> i64 {
     v["created"].as_i64().unwrap()
 }
 
-async fn panel(r: &Router, actor: &str, tab: &str) -> Value {
+pub(super) async fn panel(r: &Router, actor: &str, tab: &str) -> Value {
     call(
         r,
         actor,
@@ -78,7 +78,7 @@ async fn unread(r: &Router, actor: &str) -> i64 {
     v["unread"].as_i64().unwrap()
 }
 
-fn kinds(v: &Value) -> Vec<(&str, i64)> {
+pub(super) fn kinds(v: &Value) -> Vec<(&str, i64)> {
     let mut out: Vec<_> = v["items"]
         .as_array()
         .unwrap()
@@ -89,7 +89,7 @@ fn kinds(v: &Value) -> Vec<(&str, i64)> {
     out
 }
 
-fn of<'a>(v: &'a Value, kind: &str) -> &'a Value {
+pub(super) fn of<'a>(v: &'a Value, kind: &str) -> &'a Value {
     v["items"]
         .as_array()
         .unwrap()
@@ -98,7 +98,7 @@ fn of<'a>(v: &'a Value, kind: &str) -> &'a Value {
         .unwrap()
 }
 
-async fn due(db: &PgPool, person: &str) -> Vec<(String, String, Option<String>)> {
+pub(super) async fn due(db: &PgPool, person: &str) -> Vec<(String, String, Option<String>)> {
     sqlx::query_as("select kind,subject,state from radar_due(array[$1]) order by 1,2,3")
         .bind(person)
         .fetch_all(db)
@@ -106,7 +106,11 @@ async fn due(db: &PgPool, person: &str) -> Vec<(String, String, Option<String>)>
         .unwrap()
 }
 
-fn row(kind: &str, subject: &str, state: Option<&str>) -> (String, String, Option<String>) {
+pub(super) fn row(
+    kind: &str,
+    subject: &str,
+    state: Option<&str>,
+) -> (String, String, Option<String>) {
     (kind.into(), subject.into(), state.map(Into::into))
 }
 
@@ -127,6 +131,8 @@ async fn each_division_gets_its_own_reminders(db: PgPool) {
         ('old','ps','peer','c','peer',0,0,'above_funnel',null,false,month(0),null,null,null,null),
         ('soon','tnt_tps1','staff','c','staff',ms(),0,'in_funnel','poc',false,month(1),'R',null,day(-2),day(2));
         update projects set deleted_at=1 where id='gone';
+        insert into project_stages(id,project_id,tenant_id,stage,date,created_by,created_at)
+            select 'poc-'||id,id,tenant_id,'poc',poc_start,owner_id,0 from projects where current_stage='poc';
         insert into project_divisions(project_id,tenant_id,owner_id,joined_at) values ('both','ps','peer',0);
         insert into certifications(id,personnel_id,issuer,name,kind,status,date,expiry,created_at,updated_at) values
         ('soon','staff','Acme','Expert','certification','pass',day(-300),day(20),0,0),
@@ -148,8 +154,8 @@ async fn each_division_gets_its_own_reminders(db: PgPool) {
         [
             row("deal_reg", "both", None),
             row("license", "lic", Some("60")),
-            row("license", "won", Some("30")),
             row("overdue", "both", None),
+            row("renewal", "won", Some("30")),
             row("stale", "old", None),
         ]
     );

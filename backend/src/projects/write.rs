@@ -330,6 +330,7 @@ pub(crate) async fn insert(
     v["owner_id"] = json!(person);
     let pids = ids(&v["product_ids"], 20)?;
     products(conn, a, &t, &person, &pids, true).await?;
+    let renews = suggestions::source(conn, a, &v, &customer).await?;
     let link = if v.get("link").is_some() {
         field(&v, "link")?
     } else {
@@ -371,6 +372,7 @@ pub(crate) async fn insert(
                 changes,
             )
             .await?;
+            renew(conn, key, renews.as_deref()).await?;
             notifications::tell(conn, a, &person, "assigned", key).await?;
             let mut view = one(conn, a, key).await?;
             view["joined"] = json!(true);
@@ -389,6 +391,7 @@ pub(crate) async fn insert(
     sqlx::query("insert into projects(id,tenant_id,owner_id,customer_id,created_by,created_at,updated_at) values($1,$2,$3,$4,$5,$6,$6)").bind(&key).bind(&t).bind(&person).bind(customer).bind(&a.id).bind(now()).execute(&mut *conn).await?;
     save(conn, &key, &v).await?;
     links(conn, &key, &t, &pids).await?;
+    renew(conn, &key, renews.as_deref()).await?;
     let base = json!({"id":key,"tenant":{"id":t},"stages":[]});
     stages::sync(conn, a, &base, &v).await?;
     audit(
@@ -405,6 +408,20 @@ pub(crate) async fn insert(
     let mut view = one(conn, a, &key).await?;
     view["joined"] = json!(false);
     Ok(view)
+}
+/// Records which deal this one continues. A partner's deal that already continues another one keeps it.
+async fn renew(conn: &mut PgConnection, key: &str, source: Option<&str>) -> Result<(), Error> {
+    if source.is_none() {
+        return Ok(());
+    }
+    sqlx::query(
+        "update projects set renewed_from=$2 where id=$1 and id<>$2 and renewed_from is null",
+    )
+    .bind(key)
+    .bind(source)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 pub(crate) async fn modify(
     conn: &mut PgConnection,
@@ -571,6 +588,28 @@ pub(super) async fn bulk(
     Ok(Json(json!({"items":items})))
 }
 
+/// The deal's products in another team: one per brand, the same spelling first, then one the owner
+/// already holds.
+pub(super) async fn brand_products(
+    conn: &mut PgConnection,
+    t: &str,
+    person: &str,
+    key: &str,
+) -> Result<Vec<String>, Error> {
+    Ok(sqlx::query_scalar(
+        "select distinct on (w.key) r.id
+         from (select radar_product_key(x.name) as key,x.name from project_products pr join products x on x.id=pr.product_id where pr.project_id=$3) w
+         join products r on r.tenant_id=$1 and r.active and radar_product_key(r.name)=w.key
+         left join personnel_products pp on pp.product_id=r.id and pp.personnel_id=$2
+         order by w.key,lower(r.name)=lower(w.name) desc,pp.product_id is null,r.name,r.id",
+    )
+    .bind(t)
+    .bind(person)
+    .bind(key)
+    .fetch_all(conn)
+    .await?)
+}
+
 pub(super) async fn leave(
     State(db): State<PgPool>,
     Extension(a): Extension<Actor>,
@@ -597,19 +636,7 @@ pub(super) async fn leave(
     }
     let person = field(&d["owner"], "id")?;
     owner(&mut tx, &a, t, person).await?;
-    // One product per brand on the deal: the same spelling first, then one the owner already holds.
-    let pids: Vec<String> = sqlx::query_scalar(
-        "select distinct on (w.key) r.id
-         from (select radar_product_key(x.name) as key,x.name from project_products pr join products x on x.id=pr.product_id where pr.project_id=$3) w
-         join products r on r.tenant_id=$1 and r.active and radar_product_key(r.name)=w.key
-         left join personnel_products pp on pp.product_id=r.id and pp.personnel_id=$2
-         order by w.key,lower(r.name)=lower(w.name) desc,pp.product_id is null,r.name,r.id",
-    )
-    .bind(t)
-    .bind(person)
-    .bind(&key)
-    .fetch_all(&mut *tx)
-    .await?;
+    let pids = brand_products(&mut tx, t, person, &key).await?;
     if pids.is_empty() {
         return Err(conflict(
             "Tim ini belum punya produk yang sama. Tambahkan dulu di katalog produk.",

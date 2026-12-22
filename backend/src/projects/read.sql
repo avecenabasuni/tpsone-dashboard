@@ -18,7 +18,7 @@
 )
 SELECT jsonb_build_object('total',(SELECT count(*) FROM filtered),
   'items',coalesce(jsonb_agg(
-    (to_jsonb(p)-ARRAY['position','customer_name','tenant_name','created_date','last_activity','tenant_id','owner_id','customer_id','sales_division_id','sales_person_id','dropped_on','deleted_at','created_by'])
+    (to_jsonb(p)-ARRAY['position','customer_name','tenant_name','created_date','last_activity','tenant_id','owner_id','customer_id','sales_division_id','sales_person_id','dropped_on','deleted_at','created_by','renewed_from'])
     || jsonb_build_object(
       'customer',jsonb_build_object('id',p.customer_id,'name',p.customer_name),
       'tenant',jsonb_build_object('id',p.tenant_id,'name',CASE WHEN p.tenant_id=ANY($5) THEN p.tenant_name ELSE '' END),

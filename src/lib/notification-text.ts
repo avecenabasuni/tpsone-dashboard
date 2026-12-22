@@ -41,7 +41,8 @@ export const KIND_INFO: Record<
   },
   license: {
     label: "Lisensi segera berakhir",
-    description: "Lisensi deal yang berakhir dalam 90 hari atau sudah lewat.",
+    description:
+      "Lisensi deal open yang berakhir dalam 90 hari atau sudah lewat.",
   },
   deal_reg: {
     label: "Belum ada deal reg",
@@ -59,6 +60,19 @@ export const KIND_INFO: Record<
   certification: {
     label: "Sertifikat segera berakhir",
     description: "Sertifikat Anda yang berakhir dalam 90 hari.",
+  },
+  renewal: {
+    label: "Saran renewal",
+    description:
+      "Deal Close Won yang lisensinya berakhir dalam 90 hari dan belum punya renewal.",
+  },
+  next_stage: {
+    label: "Saran stage",
+    description: "Data POC menunjukkan deal sudah masuk stage berikutnya.",
+  },
+  dq: {
+    label: "DQ bulan lalu belum diisi",
+    description: "Setelah tanggal 5, bila angka DQ bulan lalu masih kosong.",
   },
   assigned: {
     label: "Deal diberikan kepada Anda",
@@ -107,6 +121,12 @@ export function notificationTitle({
       return `${n} deal perlu diupdate`;
     case "certification":
       return `${n} sertifikat segera berakhir`;
+    case "renewal":
+      return `${n} deal siap dibuatkan renewal`;
+    case "next_stage":
+      return `${n} deal bisa lanjut stage`;
+    case "dq":
+      return "DQ bulan lalu belum diisi";
     case "assigned":
       return `${n} deal diberikan kepada Anda`;
     case "mention":
@@ -170,8 +190,15 @@ export function itemState(item: NotificationItem, today: IsoDate): string {
     case "overdue":
       return due ? `Target close ${shortMonth(due)}` : "Lewat target close";
     case "license":
+    case "renewal":
     case "certification":
       return due ? expiryText(due, today) : "Segera berakhir";
+    case "next_stage":
+      return item.state === "tech_proposal"
+        ? "POC Success, lanjut ke Tech Proposal"
+        : "POC sudah mulai, stage belum dicatat";
+    case "dq":
+      return "Isi di Hoshin Plan supaya gap target benar";
     case "deal_reg":
       return "Deal reg belum diisi";
     case "poc":
@@ -193,8 +220,14 @@ function shortMonth(month: string): string {
   return `${name.slice(0, 3)} ${year}`;
 }
 
-/** Judul baris item: customer, atau nama sertifikat. */
-export function itemName({ project, certification }: NotificationItem): string {
+/** Judul baris item: customer, nama sertifikat, atau bulan DQ. */
+export function itemName({
+  kind,
+  due,
+  project,
+  certification,
+}: NotificationItem): string {
+  if (kind === "dq" && due) return `DQ ${monthLabel(due)}`;
   return project?.customer ?? certification?.name ?? "Tanpa nama";
 }
 

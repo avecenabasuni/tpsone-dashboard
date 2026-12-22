@@ -153,6 +153,8 @@ export const queryKeys = {
     summary: (filters: Record<string, unknown>) =>
       [selectionKey(), "projects", "summary", filters] as const,
     detail: (id: string) => [selectionKey(), "projects", "detail", id] as const,
+    suggestions: (id: string) =>
+      [selectionKey(), "projects", "suggestions", id] as const,
     linkCandidates: (params: Record<string, string>) =>
       [selectionKey(), "projects", "link-candidates", params] as const,
   },

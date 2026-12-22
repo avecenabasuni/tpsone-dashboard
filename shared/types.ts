@@ -1088,6 +1088,9 @@ export const NOTIFICATION_KINDS = [
   "poc",
   "stale",
   "certification",
+  "renewal",
+  "next_stage",
+  "dq",
   "assigned",
   "mention",
   "escalation",
@@ -1101,11 +1104,12 @@ export type NotificationItem = {
   /** Di dalam eskalasi, jenis pengingat aslinya. */
   kind: Exclude<NotificationKind, "escalation" | "digest">;
   /**
-   * `license` dan `certification`: "past" | "30" | "60" | "90".
+   * `license`, `renewal`, dan `certification`: "past" | "30" | "60" | "90".
+   * `next_stage`: stage yang disarankan ("poc" | "tech_proposal").
    * `poc`: "soon" | "overdue" | "long" | "unresolved". Selain itu null.
    */
   state: string | null;
-  /** Tanggal yang relevan (`YYYY-MM-DD`), atau bulan (`YYYY-MM`) untuk `overdue`. */
+  /** Tanggal yang relevan (`YYYY-MM-DD`), atau bulan (`YYYY-MM`) untuk `overdue` dan `dq`. */
   due: string | null;
   project: {
     id: string;
@@ -1189,4 +1193,43 @@ export type AutomationView = {
       finished_at: number | null;
     } | null;
   }[];
+};
+
+/** Renewal yang siap dibuat, diisi dari deal yang sudah menang. */
+export type RenewalDraft = {
+  renewal_of: string;
+  tenant: { id: string; name: string };
+  owner: { id: string; full_name: string; short_name: string };
+  customer: { id: string; name: string };
+  sales_person: { id: string; name: string } | null;
+  sales_division: { id: string; code: string } | null;
+  products: { id: string; name: string }[];
+  deal_type: "renewal";
+  deal_value: number;
+  deal_currency: DealCurrency;
+  distributor: string | null;
+  target_close_month: string;
+};
+
+/** Saran untuk satu deal (`GET /api/projects/:id/suggestions`). */
+export type ProjectSuggestions = {
+  items: (
+    | { kind: "renewal"; state: string; due: string }
+    | {
+        kind: "next_stage";
+        state: "poc" | "tech_proposal";
+        due: string | null;
+      }
+  )[];
+  /** Null bila tidak ada saran renewal atau actor tidak boleh membuatnya. */
+  draft: RenewalDraft | null;
+  /** Deal sebelumnya dan deal lanjutannya, bila actor boleh membukanya. */
+  renews: RenewalLink | null;
+  renewed_by: RenewalLink | null;
+};
+
+export type RenewalLink = {
+  id: string;
+  funnel_status: FunnelStatus;
+  license_end: string | null;
 };
