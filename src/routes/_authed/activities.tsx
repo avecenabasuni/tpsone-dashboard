@@ -5,7 +5,7 @@ import type { ActivityView } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { z } from "zod";
 import {
   ActivityDeleteDialog,
@@ -14,6 +14,7 @@ import {
 import { ActivityQuickAdd } from "@/components/activity-quick-add";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
+import { FilterField } from "@/components/filter-field";
 import { FormDialog } from "@/components/form-dialog";
 import {
   DateEditor,
@@ -462,21 +463,6 @@ function ActivitiesPage() {
           onClose={() => setDeleting(null)}
         />
       ) : null}
-    </div>
-  );
-}
-
-function FilterField({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="text-muted-foreground text-xs">{label}</span>
-      {children}
     </div>
   );
 }

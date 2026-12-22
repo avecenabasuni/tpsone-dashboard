@@ -75,16 +75,20 @@ function UpdateInboxPage() {
     );
   }
   return (
-    <div className="flex min-w-0 flex-col gap-6">
-      <PageHeader title="Update Inbox" />
+    <div className="flex min-w-0 flex-col gap-8">
+      <PageHeader
+        eyebrow="Catatan kerja"
+        title="Update Inbox"
+        description="Tinjau usulan perubahan project atau pindai agenda dan email dari Google."
+      />
       <Tabs
         defaultValue="review"
         key={`${selectionKey()}:${project}`}
         className="min-w-0 gap-5"
       >
         <TabsList
-          variant="line"
-          className="w-full justify-start gap-2 border-b px-0 sm:gap-6 [&_button]:flex-none [&_button]:px-2 [&_button]:font-semibold [&_button]:after:bg-primary [&_button[data-state=active]]:text-primary dark:[&_button[data-state=active]]:text-violet-300"
+          aria-label="Update Inbox"
+          className="max-w-full justify-start overflow-x-auto"
         >
           <TabsTrigger value="review">Usulan</TabsTrigger>
           <TabsTrigger value="google">Google</TabsTrigger>
@@ -169,7 +173,7 @@ function GoogleImportPage() {
       <Card>
         <CardContent className="flex flex-col gap-4">
           <form
-            className="grid gap-4 sm:grid-cols-[repeat(2,minmax(0,10rem))_auto_auto] sm:items-end"
+            className="grid gap-4 sm:grid-cols-2 xl:grid-cols-[repeat(2,minmax(0,10rem))_auto_auto] sm:items-end"
             onSubmit={(event) => {
               event.preventDefault();
               if (sources.length > 0) scan.mutate();
@@ -249,7 +253,7 @@ function GoogleImportPage() {
               <span className="text-muted-foreground">Riwayat pindai</span>
               <Select value={activeId} onValueChange={setBatchId}>
                 <SelectTrigger
-                  className="w-auto min-w-64"
+                  className="w-full min-w-0 sm:w-auto"
                   aria-label="Riwayat pindai"
                 >
                   <SelectValue />

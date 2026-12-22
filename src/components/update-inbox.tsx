@@ -26,10 +26,12 @@ import {
 import { queryKeys } from "@/lib/query-keys";
 import { ConfirmDialog } from "./confirm-dialog";
 import { EmptyState } from "./empty-state";
+import { FilterField } from "./filter-field";
 import { ProjectSelect } from "./project-select";
 import { QueryError } from "./query-error";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
+import { Card, CardContent } from "./ui/card";
 import { Skeleton } from "./ui/skeleton";
 import { displayValue, UpdateEditor, UpdateSelect } from "./update-editor";
 
@@ -67,7 +69,8 @@ export function UpdateInbox({ initialProject }: { initialProject?: string }) {
     );
   if (query.isPending) return <Skeleton className="h-56 rounded-2xl" />;
   const { items, projects, records } = query.data;
-  const filtered = items;
+  const hasFilters =
+    !!project || status !== "active" || source !== "all" || kind !== "all";
   const byId = new Map(projects.map((p) => [scopeKey(p), p]));
   const unique = new Map<string, ProjectOption>();
   for (const p of projects) {
@@ -82,52 +85,86 @@ export function UpdateInbox({ initialProject }: { initialProject?: string }) {
   );
   return (
     <div className="motion-enter flex min-w-0 flex-col gap-4">
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_12rem_12rem_auto]">
-        <ProjectSelect
-          projects={[...unique.values()]}
-          label="Filter project"
-          empty="Semua project"
-          value={project}
-          onChange={(id) => {
-            setAdding(false);
-            setProject(id);
-            setOffset(0);
-          }}
-        />
-        <UpdateSelect
-          label="Filter sumber"
-          options={{ all: "Semua sumber", ...updateSources }}
-          value={source}
-          onChange={(value) => {
-            setSource(value);
-            setOffset(0);
-          }}
-        />
-        <UpdateSelect
-          label="Filter status"
-          options={{
-            active: "Perlu ditinjau",
-            all: "Semua status",
-            reconcile: "Perlu rekonsiliasi",
-            automatic: "Riwayat otomatis",
-            ...updateStatuses,
-          }}
-          value={status}
-          onChange={(value) => {
-            setStatus(value);
-            setOffset(0);
-          }}
-        />
-        <UpdateSelect
-          label="Filter jenis"
-          options={{ all: "Semua jenis", ...updateKinds }}
-          value={kind}
-          onChange={(value) => {
-            setKind(value);
-            setOffset(0);
-          }}
-        />
-        <div className="flex items-center gap-2">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
+        <FilterField label="Project">
+          <ProjectSelect
+            projects={[...unique.values()]}
+            label="Filter project"
+            empty="Semua project"
+            value={project}
+            onChange={(id) => {
+              setAdding(false);
+              setProject(id);
+              setOffset(0);
+            }}
+          />
+        </FilterField>
+        <FilterField label="Sumber">
+          <UpdateSelect
+            label="Filter sumber"
+            options={{ all: "Semua sumber", ...updateSources }}
+            value={source}
+            onChange={(value) => {
+              setSource(value);
+              setOffset(0);
+            }}
+          />
+        </FilterField>
+        <FilterField label="Status">
+          <UpdateSelect
+            label="Filter status"
+            options={{
+              active: "Perlu ditinjau",
+              all: "Semua status",
+              reconcile: "Perlu rekonsiliasi",
+              automatic: "Riwayat otomatis",
+              ...updateStatuses,
+            }}
+            value={status}
+            onChange={(value) => {
+              setStatus(value);
+              setOffset(0);
+            }}
+          />
+        </FilterField>
+        <FilterField label="Jenis">
+          <UpdateSelect
+            label="Filter jenis"
+            options={{ all: "Semua jenis", ...updateKinds }}
+            value={kind}
+            onChange={(value) => {
+              setKind(value);
+              setOffset(0);
+            }}
+          />
+        </FilterField>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-medium" aria-live="polite">
+          Daftar usulan{" "}
+          <span className="ml-1 text-muted-foreground text-sm tabular-nums">
+            {items.length > 0 &&
+              (offset || query.data.has_more
+                ? `${offset + 1}–${offset + items.length}`
+                : items.length)}
+          </span>
+        </h2>
+        <div className="flex flex-wrap items-center gap-2">
+          {hasFilters && !adding && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setProject("");
+                setSource("all");
+                setStatus("active");
+                setKind("all");
+                setOffset(0);
+              }}
+            >
+              Reset filter
+            </Button>
+          )}
           <Button
             size="icon"
             variant="outline"
@@ -161,43 +198,59 @@ export function UpdateInbox({ initialProject }: { initialProject?: string }) {
           }}
         />
       )}
-      {filtered.length === 0 ? (
-        <EmptyState
-          title="Tidak ada usulan untuk filter ini"
-          description="Ubah filter atau tambahkan usulan dari sumber yang tersedia."
-        />
+      {items.length === 0 ? (
+        adding ? null : (
+          <EmptyState
+            title={
+              hasFilters || offset
+                ? "Tidak ada usulan untuk filter ini"
+                : "Tidak ada usulan yang perlu ditinjau"
+            }
+            description={
+              hasFilters || offset
+                ? "Ubah filter atau kembali ke daftar sebelumnya."
+                : "Pilih Semua status untuk melihat riwayat usulan."
+            }
+          />
+        )
       ) : (
-        <ul className="divide-y rounded-2xl bg-card px-4 sm:px-6">
-          {filtered.map((item) => (
-            <ProposalRow
-              key={`${item.id}:${item.version}`}
-              item={item}
-              project={byId.get(`${item.tenant_id}:${item.project_id}`)}
-              records={records.filter(
-                (r) =>
-                  r.project_id === item.project_id &&
-                  r.tenant_id === item.tenant_id,
-              )}
-            />
-          ))}
-        </ul>
+        <Card className="min-w-0 py-0">
+          <CardContent className="px-4 sm:px-6">
+            <ul className="divide-y">
+              {items.map((item) => (
+                <ProposalRow
+                  key={`${item.id}:${item.version}`}
+                  item={item}
+                  project={byId.get(`${item.tenant_id}:${item.project_id}`)}
+                  records={records.filter(
+                    (r) =>
+                      r.project_id === item.project_id &&
+                      r.tenant_id === item.tenant_id,
+                  )}
+                />
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
       )}
-      <div className="flex gap-2">
-        <Button
-          variant="outline"
-          disabled={offset === 0}
-          onClick={() => setOffset(Math.max(0, offset - 50))}
-        >
-          Sebelumnya
-        </Button>
-        <Button
-          variant="outline"
-          disabled={!query.data.has_more}
-          onClick={() => setOffset(offset + 50)}
-        >
-          Berikutnya
-        </Button>
-      </div>
+      {(offset > 0 || query.data.has_more) && (
+        <div className="flex justify-between gap-2">
+          <Button
+            variant="outline"
+            disabled={offset === 0}
+            onClick={() => setOffset(Math.max(0, offset - 50))}
+          >
+            Sebelumnya
+          </Button>
+          <Button
+            variant="outline"
+            disabled={!query.data.has_more}
+            onClick={() => setOffset(offset + 50)}
+          >
+            Berikutnya
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -346,7 +399,7 @@ function ProposalRow({
     <li className="grid min-w-0 gap-3 py-5 text-sm [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center gap-2">
         <Link
-          className="font-medium hover:underline"
+          className="font-semibold text-base hover:underline"
           to="/funnel"
           search={{ project: item.project_id }}
         >

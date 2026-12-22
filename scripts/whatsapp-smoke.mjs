@@ -8,7 +8,12 @@ const projects = [
   "Migrasi Cloud",
   "Implementasi CRM",
   "Modernisasi Jaringan",
-].map((label, i) => ({ id: `p${i}`, label, tenant_id: team.id }));
+].map((label, i) => ({
+  id: `p${i}`,
+  label,
+  can_edit: true,
+  tenant_id: team.id,
+}));
 const groups = projects.map((p, i) => ({
   group_id: `1203630000031${24 + i}@g.us`,
   project_id: p.id,
@@ -74,6 +79,7 @@ try {
     const json =
       {
         "/api/me": me,
+        "/api/google-import/batches": { items: [] },
         "/api/google/status": { status: "connected" },
         "/api/intelligence": { projects, items: [], records: [], total: 0 },
         "/api/intelligence/whatsapp": {
@@ -95,6 +101,25 @@ try {
       true,
     );
   await page.goto("/google-import");
+  await btn("Usulan baru").waitFor();
+  await checkWidth();
+  await snapshot("inbox");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await checkWidth();
+  await snapshot("inbox-mobile");
+  assert.equal(await btn("Berikutnya").count(), 0);
+  const status = page.getByRole("combobox", { name: "Filter status" });
+  await status.click();
+  await page.getByRole("option", { name: "Semua status" }).click();
+  await click("Reset filter");
+  await page.getByText("Tidak ada usulan yang perlu ditinjau").waitFor();
+  assert.equal(await status.innerText(), "Perlu ditinjau");
+  await click("Usulan baru");
+  await click("Batal");
+  await page.getByRole("tab", { name: "Google" }).click();
+  await page.getByText("Belum ada hasil pindai").waitFor();
+  await checkWidth();
+  await page.setViewportSize({ width: 1200, height: 840 });
   await tab.click();
   await btn("Impor pesan").waitFor();
   await checkWidth();
