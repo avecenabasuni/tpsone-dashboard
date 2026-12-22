@@ -19,7 +19,8 @@ Lihat [panduan pengembangan dan migrasi](MIGRATION.md) untuk sesi staf lokal tan
 ## Fitur
 
 - **Dashboard per role** (Staff, SPV, Manager, GM/Admin) dengan switch Tampilan untuk GM/Admin, pemilih tim TPS 1–2 dan PS 1–4 (per tim, per divisi, atau semua), perbandingan tim dan performa per divisi.
-- **Target & forecast:** target per produk/principal untuk seluruh perusahaan (per tahun, dipecah per kuartal, diisi di Settings > Target atau impor XLSX/CSV). Dashboard menampilkan gauge pencapaian kuartal, forecast per kuartal dengan garis target, pipeline per status, leaderboard, target per produk, serta jenis deal dan distributor.
+- **Hoshin Plan:** target per brand untuk seluruh perusahaan, dipecah per bulan, dengan realisasi bulanan dari laporan DQ atau Close Won RADAR, FY dan YTD versi principal, serta gap ke target. Admin mengisinya per brand atau lewat import workbook quota (sheet "Quota Division"), file Hoshin Plan, dan tabel Q1-Q4. Halaman ini bisa diekspor ke Excel dengan kolom yang sama. Lihat [aturan hitungnya](docs/metrics.md#hoshin-plan).
+- **Target & forecast:** kurs perencanaan per tahun menggabungkan target USD dan deal IDR. Dashboard menampilkan gauge pencapaian kuartal, forecast per kuartal dengan garis target, pipeline per status, leaderboard, target per produk, serta jenis deal dan distributor.
 - **Funnel:**
   - Deal bersama TPS ↔ PS (satu record dipakai dua divisi, status funnel bersama, gabung otomatis bila jelas, bisa dilepas).
   - Kolom deal PS: New/Renewal, target close (`DEC-Q4-FY26`), distributor, deal reg; tanggal drop.
@@ -32,7 +33,7 @@ Lihat [panduan pengembangan dan migrasi](MIGRATION.md) untuk sesi staf lokal tan
 - **Import dari Google** (menu Import Google): pindai agenda Calendar dan email Gmail milik user sendiri. AI menyusun usulan aktivitas, update deal, dan sertifikasi, yang dikonfirmasi di layar tinjauan: ganti tujuan, edit, korelasi ke project, bulk, dan abaikan pengirim. Tidak ada yang tersimpan sebelum disetujui.
 - **[Project Intelligence](docs/project-intelligence.md)** bersifat eksperimental. Update Inbox, pemrosesan percakapan, dan WhatsApp nonaktif secara bawaan.
 - **Asisten AI:** jawaban dengan bukti, grafik (bar/line/area/pie/tabel) yang bisa diunduh PNG/CSV, dan failover antar provider (OpenAI-compatible/Anthropic, OpenRouter bawaan sebagai cadangan terakhir).
-- **Settings satu halaman:** Profil (edit nama/jabatan, produk yang dipegang, koneksi Google), master data, Ambang, Target, dan API & AI (admin).
+- **Settings satu halaman:** Profil (edit nama/jabatan, produk yang dipegang, koneksi Google), master data, Ambang, dan API & AI (admin).
 - **Tampilan:** "Enterprise Glass": gradien merek biru → ungu → magenta, glassmorphism di tema terang dan gelap, animasi halus yang berhenti saat "kurangi gerakan", tanpa scrollbar (area geser diberi fade di tepi), responsif sampai 390 px.
 
 ## Referensi

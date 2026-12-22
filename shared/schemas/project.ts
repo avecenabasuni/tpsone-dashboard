@@ -184,6 +184,8 @@ const projectFields = {
   target_close_month: targetCloseSchema.nullable(),
   distributor: optionalTextSchema("Distributor", DISTRIBUTOR_MAX).nullable(),
   deal_reg: optionalTextSchema("Deal reg", DEAL_REG_MAX).nullable(),
+  /** Hari terakhir lisensi customer. */
+  license_end: isoDateSchema.nullable(),
 };
 
 const funnelStatusSchema = z.enum(FUNNEL_STATUSES, {
@@ -237,6 +239,7 @@ export const projectCreateSchema = z
     target_close_month: projectFields.target_close_month.optional(),
     distributor: projectFields.distributor.optional(),
     deal_reg: projectFields.deal_reg.optional(),
+    license_end: projectFields.license_end.optional(),
     /** Stage yang dicentang. Kosong jika tidak dikirim. */
     stage_keys: stageKeysSchema.default([]),
     /** Status funnel awal. Tanpa nilai: diturunkan dari stage. */
@@ -271,6 +274,7 @@ export const projectUpdateSchema = z
     target_close_month: projectFields.target_close_month.optional(),
     distributor: projectFields.distributor.optional(),
     deal_reg: projectFields.deal_reg.optional(),
+    license_end: projectFields.license_end.optional(),
     /** Daftar stage pengganti. `[]` menghapus semua stage. */
     stage_keys: stageKeysSchema.optional(),
     /**

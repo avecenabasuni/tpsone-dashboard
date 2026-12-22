@@ -35,6 +35,16 @@ export function insightsQueryOptions(year: number, quarter: number) {
   });
 }
 
+export function monthlyWonQueryOptions(year: number) {
+  return queryOptions({
+    queryKey: queryKeys.reports.monthlyWon(year),
+    queryFn: () =>
+      unwrap(
+        api.api.reports["monthly-won"].$get({ query: { year: String(year) } }),
+      ),
+  });
+}
+
 export function targetsQueryOptions(year: number) {
   return queryOptions({
     queryKey: queryKeys.targets(year),

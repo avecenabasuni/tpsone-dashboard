@@ -196,6 +196,7 @@ export function ProjectImportDialog({
     setResults(collected);
     setStep("done");
     await queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+    await queryClient.invalidateQueries({ queryKey: queryKeys.personnel.all });
     const saved = collected.filter(
       (r) => r.status === "created" || r.status === "updated",
     ).length;

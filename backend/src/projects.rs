@@ -11,6 +11,7 @@ pub(crate) mod write;
 pub fn routes() -> Router<PgPool> {
     Router::new()
         .route("/projects", get(list).post(write::create))
+        .route("/projects/summary", get(summary))
         .route(
             "/projects/{key}",
             get(detail).patch(write::update).delete(write::remove),
@@ -83,18 +84,21 @@ async fn views(
     let access: Vec<_> = a.access.iter().filter_map(|v| v["id"].as_str()).collect();
     let mut editable = a.subs.clone();
     editable.push(a.id.clone());
-    let mut res: Value = sqlx::query_scalar(include_str!("projects/read.sql"))
-        .bind(&a.selected)
-        .bind(a.scope(None))
-        .bind(q)
-        .bind(key)
-        .bind(access)
-        .bind(editable)
-        .bind(a.admin)
-        .bind(size)
-        .bind((page - 1) * size)
-        .fetch_one(conn)
-        .await?;
+    let mut res: Value = sqlx::query_scalar(concat!(
+        include_str!("projects/filter.sql"),
+        include_str!("projects/read.sql")
+    ))
+    .bind(&a.selected)
+    .bind(a.scope(None))
+    .bind(q)
+    .bind(key)
+    .bind(access)
+    .bind(editable)
+    .bind(a.admin)
+    .bind(size)
+    .bind((page - 1) * size)
+    .fetch_one(conn)
+    .await?;
     res["page"] = json!(page);
     res["page_size"] = json!(size);
     Ok(res)
@@ -145,6 +149,33 @@ pub(crate) async fn list(
     };
     let page = num("page", 1, i32::MAX.into())?;
     let size = num("page_size", 50, 100)?;
+    let query = filters(&q)?;
+    let mut conn = db.acquire().await?;
+    Ok(Json(views(&mut conn, &a, None, query, page, size).await?))
+}
+
+/// Status and product totals of every deal that matches the Funnel filters.
+async fn summary(
+    State(db): State<PgPool>,
+    Extension(a): Extension<Actor>,
+    Query(q): Query<Params>,
+) -> Reply {
+    let year: i64 = today()[..4].parse().expect("today() starts with a year");
+    let data = sqlx::query_scalar(concat!(
+        include_str!("projects/filter.sql"),
+        include_str!("projects/summary.sql")
+    ))
+    .bind(&a.selected)
+    .bind(a.scope(None))
+    .bind(filters(&q)?)
+    .bind(None::<String>)
+    .bind(year)
+    .fetch_one(&db)
+    .await?;
+    Ok(Json(data))
+}
+
+fn filters(q: &Params) -> Result<Value, Error> {
     for (key, allowed) in [
         (
             "sort",
@@ -190,6 +221,5 @@ pub(crate) async fn list(
         }
         query["q"] = json!(crate::catalog::normalize(term));
     }
-    let mut conn = db.acquire().await?;
-    Ok(Json(views(&mut conn, &a, None, query, page, size).await?))
+    Ok(query)
 }

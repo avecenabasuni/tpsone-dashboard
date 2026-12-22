@@ -9,6 +9,7 @@ import {
   type LucideIcon,
   ScrollText,
   Settings,
+  Target,
   User,
   Users,
 } from "lucide-react";
@@ -18,6 +19,7 @@ export type NavItem = {
     | "/dashboard"
     | "/me"
     | "/funnel"
+    | "/hoshin"
     | "/activities"
     | "/certifications"
     | "/team"
@@ -36,6 +38,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { to: "/me", label: "Dashboard Saya", icon: User },
   { to: "/funnel", label: "Funnel", icon: Filter },
+  { to: "/hoshin", label: "Hoshin Plan", icon: Target },
   { to: "/activities", label: "Aktivitas", icon: Activity },
   { to: "/certifications", label: "Sertifikasi", icon: Award },
   {

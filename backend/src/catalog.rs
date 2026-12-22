@@ -466,14 +466,15 @@ async fn merge(
     tx.commit().await?;
     Ok(Json(item))
 }
-const PRODUCT: &str = "select (to_jsonb(p)-'tenant_id')||jsonb_build_object('tenant',jsonb_build_object('id',t.id,'name',t.name)) from products p join tenants t on t.id=p.tenant_id where p.tenant_id=any($1)";
+pub(crate) const PRODUCT: &str = "select (to_jsonb(p)-'tenant_id')||jsonb_build_object('tenant',jsonb_build_object('id',t.id,'name',t.name)) from products p join tenants t on t.id=p.tenant_id where p.tenant_id=any($1)";
 async fn products(
     State(db): State<PgPool>,
     Extension(a): Extension<Actor>,
     Query(q): Query<Params>,
 ) -> Reply {
     let items = sqlx::query_scalar::<_, Value>(sqlx::AssertSqlSafe(format!(
-        "{PRODUCT} and (not $2 or p.active) order by p.name"
+        "select item||jsonb_build_object('brand_key',radar_product_key(item->>'name'))
+         from ({PRODUCT} and (not $2 or p.active)) q(item) order by item->>'name'"
     )))
     .bind(narrow(&a, &q)?)
     .bind(q.get("active").is_some_and(|s| s == "1"))

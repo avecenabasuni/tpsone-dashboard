@@ -1,35 +1,47 @@
 -- $1 selected tenants, $2 readable owners, $3 year, $4 quarter.
 -- Use EXISTS so a deal visible through multiple teams is still counted once.
-WITH visible AS (
-    SELECT p.id, p.owner_id, p.deal_value AS amount, p.deal_currency AS currency,
+-- Every amount is an (idr, usd) pair: with a planning rate for the year both hold the full value,
+-- without one only the original currency is filled.
+WITH readable AS MATERIALIZED (
+    SELECT p.* FROM projects p
+    WHERE p.deleted_at IS NULL AND EXISTS (
+        SELECT 1 FROM project_divisions d
+        WHERE d.project_id = p.id AND d.tenant_id = ANY($1) AND d.owner_id IN (SELECT radar_people($2))
+    )
+), visible AS MATERIALIZED (
+    SELECT p.id, p.owner_id, money.idr, money.usd,
            p.is_closed, p.funnel_status, p.deal_type, p.distributor,
            CASE WHEN left(ps.date, 4) = $3::bigint::text
                 THEN (substr(ps.date, 6, 2)::int + 2) / 3 END AS closed_q,
            ps.stage AS outcome,
            CASE WHEN left(p.target_close_month, 4) = $3::bigint::text
                 THEN (substr(p.target_close_month, 6, 2)::int + 2) / 3 END AS target_q
-    FROM projects p
+    FROM readable p
     LEFT JOIN project_stages ps ON ps.project_id = p.id AND ps.stage IN ('close_won', 'close_lost')
-    WHERE p.deleted_at IS NULL AND EXISTS (
-        SELECT 1 FROM project_divisions d
-        WHERE d.project_id = p.id AND d.tenant_id = ANY($1) AND d.owner_id IN (SELECT radar_people($2))
-    )
+    JOIN radar_deal_money((SELECT array_agg(id) FROM readable), $3) money ON money.project_id = p.id
 ), open_deals AS (
     SELECT * FROM visible WHERE NOT is_closed
 ), targets AS (
-    SELECT product_name, currency, q, (ARRAY[q1,q2,q3,q4])[q] AS amount
-    FROM product_targets CROSS JOIN generate_series(1,4) AS q
-    WHERE year = $3
+    SELECT t.product_name, q,
+           CASE WHEN currency = 'IDR' THEN amount ELSE coalesce(amount * rate, 0) END AS idr,
+           CASE WHEN currency = 'USD' THEN amount ELSE coalesce(amount / rate, 0) END AS usd
+    FROM product_targets t CROSS JOIN generate_series(1,4) AS q
+    LEFT JOIN target_rates y ON y.year = t.year
+    CROSS JOIN LATERAL (
+        SELECT (ARRAY[q1,q2,q3,q4])[q]::numeric AS amount,
+               CASE WHEN y.usd_idr IS NOT NULL THEN coalesce(t.usd_idr_rate, y.usd_idr)::numeric END AS rate
+    ) own
+    WHERE t.year = $3
 ), quarter_amounts AS (
-    SELECT q, 'target' AS metric, currency, amount FROM targets
+    SELECT q, 'target' AS metric, idr, usd FROM targets
     UNION ALL
-    SELECT closed_q, 'won', currency, amount FROM visible WHERE outcome = 'close_won'
+    SELECT closed_q, 'won', idr, usd FROM visible WHERE outcome = 'close_won'
     UNION ALL
-    SELECT target_q, funnel_status, currency, amount FROM open_deals
+    SELECT target_q, funnel_status, idr, usd FROM open_deals
 ), quarterly AS (
     SELECT q, metric, jsonb_build_object(
-        'idr', coalesce(sum(amount) FILTER (WHERE currency = 'IDR'), 0),
-        'usd', coalesce(sum(amount) FILTER (WHERE currency = 'USD'), 0)
+        'idr', coalesce(round(sum(idr)), 0),
+        'usd', coalesce(round(sum(usd)), 0)
     ) AS money
     FROM generate_series(1,4) AS q
     CROSS JOIN unnest(ARRAY['won','commit','in_funnel','above_funnel','target']) AS metric
@@ -40,8 +52,8 @@ WITH visible AS (
     FROM quarterly GROUP BY q
 ), funnel AS (
     SELECT status, ord, count(id) AS count, jsonb_build_object(
-        'idr', coalesce(sum(amount) FILTER (WHERE currency = 'IDR'), 0),
-        'usd', coalesce(sum(amount) FILTER (WHERE currency = 'USD'), 0)
+        'idr', coalesce(round(sum(idr)), 0),
+        'usd', coalesce(round(sum(usd)), 0)
     ) AS value
     FROM unnest(ARRAY['above_funnel','in_funnel','commit']) WITH ORDINALITY AS s(status, ord)
     LEFT JOIN open_deals ON funnel_status = status
@@ -53,8 +65,8 @@ WITH visible AS (
     GROUP BY type, ord
 ), distributors AS (
     SELECT min(distributor) AS name, count(*) AS count, jsonb_build_object(
-        'idr', coalesce(sum(amount) FILTER (WHERE currency = 'IDR'), 0),
-        'usd', coalesce(sum(amount) FILTER (WHERE currency = 'USD'), 0)
+        'idr', coalesce(round(sum(idr)), 0),
+        'usd', coalesce(round(sum(usd)), 0)
     ) AS value
     FROM open_deals WHERE distributor <> ''
     GROUP BY lower(btrim(regexp_replace(distributor, '\s+', ' ', 'g')))
@@ -63,37 +75,35 @@ WITH visible AS (
     SELECT p.id, p.full_name, p.short_name,
            count(*) FILTER (WHERE outcome = 'close_won') AS won_count,
            count(*) FILTER (WHERE outcome = 'close_lost') AS lost_count,
-           coalesce(sum(amount) FILTER (WHERE outcome = 'close_won' AND currency = 'IDR'), 0) AS idr,
-           coalesce(sum(amount) FILTER (WHERE outcome = 'close_won' AND currency = 'USD'), 0) AS usd
+           coalesce(round(sum(v.idr) FILTER (WHERE outcome = 'close_won')), 0) AS idr,
+           coalesce(round(sum(v.usd) FILTER (WHERE outcome = 'close_won')), 0) AS usd
     FROM visible v JOIN personnel p ON p.id = v.owner_id
     WHERE closed_q = $4::bigint
     GROUP BY p.id ORDER BY idr DESC, usd DESC, won_count DESC, p.id LIMIT 10
-), names AS (
-    SELECT DISTINCT pp.project_id, product.name
-    FROM project_products pp JOIN products product ON product.id = pp.product_id
-    JOIN visible v ON v.id = pp.project_id
+), shares AS (
+    -- A deal is split evenly over its products; each share is named after the target of its brand.
+    SELECT share.brand AS name, CASE WHEN outcome = 'close_won' THEN 'won' ELSE 'forecast' END AS metric,
+           share.idr, share.usd
+    FROM visible v
+    JOIN radar_deal_shares((SELECT array_agg(id) FROM visible), $3) share ON share.project_id = v.id
     WHERE (v.closed_q = $4 AND outcome = 'close_won')
        OR (NOT v.is_closed AND target_q = $4 AND funnel_status <> 'above_funnel')
-), shares AS (
-    -- Split over distinct names first, then group by the normalized product key.
-    SELECT name, currency, CASE WHEN outcome = 'close_won' THEN 'won' ELSE 'forecast' END AS metric,
-           amount::numeric / count(*) OVER (PARTITION BY project_id) AS amount
-    FROM names JOIN visible ON visible.id = names.project_id
     UNION ALL
-    SELECT product_name, currency, 'target', amount FROM targets WHERE q = $4
+    SELECT product_name, 'target', idr, usd FROM targets WHERE q = $4
 ), products AS (
-    SELECT coalesce(min(name) FILTER (WHERE metric = 'target'), min(name)) AS name,
-           coalesce(sum(amount) FILTER (WHERE metric = 'target' AND currency = 'IDR'), 0) AS target_idr,
-           coalesce(sum(amount) FILTER (WHERE metric = 'target' AND currency = 'USD'), 0) AS target_usd,
-           coalesce(round(sum(amount) FILTER (WHERE metric = 'won' AND currency = 'IDR')), 0) AS won_idr,
-           coalesce(round(sum(amount) FILTER (WHERE metric = 'won' AND currency = 'USD')), 0) AS won_usd,
-           coalesce(round(sum(amount) FILTER (WHERE metric = 'forecast' AND currency = 'IDR')), 0) AS forecast_idr,
-           coalesce(round(sum(amount) FILTER (WHERE metric = 'forecast' AND currency = 'USD')), 0) AS forecast_usd
+    SELECT min(name) AS name,
+           coalesce(round(sum(idr) FILTER (WHERE metric = 'target')), 0) AS target_idr,
+           coalesce(round(sum(usd) FILTER (WHERE metric = 'target')), 0) AS target_usd,
+           coalesce(round(sum(idr) FILTER (WHERE metric = 'won')), 0) AS won_idr,
+           coalesce(round(sum(usd) FILTER (WHERE metric = 'won')), 0) AS won_usd,
+           coalesce(round(sum(idr) FILTER (WHERE metric = 'forecast')), 0) AS forecast_idr,
+           coalesce(round(sum(usd) FILTER (WHERE metric = 'forecast')), 0) AS forecast_usd
     FROM shares
-    GROUP BY lower(btrim(regexp_replace(name, '\s+', ' ', 'g')))
+    GROUP BY radar_brand_key(name)
 )
 SELECT jsonb_build_object(
     'year', $3, 'quarter', $4,
+    'usd_idr_rate', (SELECT usd_idr FROM target_rates WHERE year = $3),
     'quarters', (SELECT jsonb_agg(item ORDER BY q) FROM quarters),
     'funnel', (SELECT jsonb_agg(to_jsonb(f) - 'ord' ORDER BY ord) FROM funnel f),
     'deal_mix', (SELECT jsonb_agg(to_jsonb(m) - 'ord' ORDER BY ord) FROM mix m),

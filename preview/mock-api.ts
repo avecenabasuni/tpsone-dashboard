@@ -2,6 +2,7 @@
 import { bantPocDecision, bantPriority } from "../shared/bant";
 import { expiryStatus } from "../shared/expiry";
 import { isClosedFunnelStatus, statusOfStage } from "../shared/funnel-status";
+import { splitEvenly, sum } from "../shared/hoshin";
 import { STAGES, type StageKey } from "../shared/stages";
 import { TENANT_HEADER, type TenantDivision } from "../shared/tenant";
 import type {
@@ -17,6 +18,7 @@ import type {
   ReportCertCounts,
   ReportKpi,
   ReportSummary,
+  TargetView,
   TenantAccessView,
 } from "../shared/types";
 
@@ -38,6 +40,37 @@ const teams: TenantAccessView[] = [
   can_create: true,
 }));
 const allIds = teams.map((team) => team.id);
+function targets(year: number): TargetView[] {
+  return ["Example Cloud", "Example Storage", "Example Network"].map(
+    (product_name, i) => {
+      const months = splitEvenly((i + 1) * 1_200_000);
+      const quarter = (n: number) => sum(months.slice(n * 3, n * 3 + 3));
+      return {
+        id: `target-${year}-${i}`,
+        product_name,
+        year,
+        currency: "USD",
+        q1: quarter(0),
+        q2: quarter(1),
+        q3: quarter(2),
+        q4: quarter(3),
+        total: sum(months),
+        updated_at: 0,
+        months,
+        actuals: months.map((value, n) =>
+          n < 6 ? value + (n - 3) * 20_000 : 0,
+        ),
+        tier: i + 1,
+        fy_start: `${year}-01`,
+        principal_ytd: null,
+        previous_actual: null,
+        usd_idr_rate: null,
+        aliases: [],
+      };
+    },
+  );
+}
+
 let selected = [...allIds];
 const now = new Date();
 const today = now.toISOString().slice(0, 10);
@@ -815,6 +848,13 @@ globalThis.fetch = async (input, init) => {
   }
   if (p === "/api/google/status") return Response.json({ status: "connected" });
   if (p === "/api/reports/summary") return Response.json(report(url, ids));
+  if (p === "/api/targets")
+    return Response.json({
+      items: targets(Number(q.get("year"))),
+      usd_idr_rate: 16_000,
+    });
+  if (p === "/api/reports/monthly-won")
+    return Response.json({ year: Number(q.get("year")), items: [] });
   if (p === "/api/projects") return Response.json(projectList(url, ids));
   if (p === "/api/projects/link-candidates") return Response.json([]);
   if (p.startsWith("/api/projects/")) {

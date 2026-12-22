@@ -142,7 +142,7 @@ export function ProductTargets({
     return (
       <p className="text-muted-foreground text-sm">
         Belum ada target atau deal untuk mata uang ini. Admin bisa mengisi
-        target di Settings &gt; Target.
+        target di menu Hoshin Plan.
       </p>
     );
   }

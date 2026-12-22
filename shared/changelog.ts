@@ -74,6 +74,49 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.5.0",
+    date: "2026-12-22",
+    highlight: {
+      label: "Baru · Hoshin Plan",
+      title: "Target dan realisasi per brand, per bulan.",
+      text: "Buka menu Hoshin Plan untuk melihat target, realisasi, dan gap setiap brand.",
+    },
+    sections: [
+      {
+        title: "Untuk semua pengguna",
+        items: [
+          "Hoshin Plan menampilkan target dan realisasi per bulan, tahun fiskal principal, dan gap setiap brand. Realisasinya bisa dari laporan DQ atau Close Won di RADAR.",
+          "Hoshin Plan bisa diekspor ke Excel.",
+          "Form deal menampilkan produk Anda lebih dulu, lalu semua produk tim. Produk yang dipilih otomatis masuk daftar produk pemilik deal.",
+          "Filter produk di Funnel menampilkan satu pilihan per brand, walaupun penulisan namanya berbeda antar tim.",
+          'Deal punya isian opsional "Lisensi berakhir".',
+        ],
+      },
+      {
+        title: "Untuk admin",
+        items: [
+          "Target bisa diimpor dari file quota atau file Hoshin Plan, atau diisi per brand.",
+          "Kurs dolar diisi per tahun, dan brand tertentu bisa memakai kurs khusus.",
+          'Tombol "Samakan produk" menambahkan brand dari Hoshin Plan ke daftar produk setiap tim.',
+        ],
+      },
+      {
+        title: "Perubahan aturan",
+        items: [
+          "Settings > Target pindah ke menu Hoshin Plan. Link lama tetap berfungsi.",
+          "Target disimpan per bulan. Target kuartal yang lama dibagi rata ke tiga bulannya.",
+        ],
+      },
+      {
+        title: "Perbaikan",
+        items: [
+          "Brand dengan beberapa penulisan nama tidak lagi dihitung dua kali.",
+          "File ekspor dalam Rupiah tidak lagi bisa diimpor sebagai target dolar.",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.4.0",
     date: "2026-11-30",
     highlight: {

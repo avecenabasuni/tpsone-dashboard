@@ -33,6 +33,7 @@ const FIELD_LABELS: Record<string, string> = {
   target_close_month: "Target close",
   distributor: "Distributor",
   deal_reg: "Deal reg",
+  license_end: "Lisensi berakhir",
   funnel_status: "Status funnel",
   products: "Produk",
   date: "Tanggal",

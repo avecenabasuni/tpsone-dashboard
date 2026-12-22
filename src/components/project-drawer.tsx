@@ -200,6 +200,9 @@ function ProjectSummary({ project }: { project: ProjectDetailView }) {
         </Field>
         <Field label="Distributor">{project.distributor ?? "—"}</Field>
         <Field label="Deal reg">{project.deal_reg ?? "—"}</Field>
+        <Field label="Lisensi berakhir">
+          {project.license_end ? formatTanggal(project.license_end) : "—"}
+        </Field>
         <Field label="Sales">
           {project.sales_person
             ? `${project.sales_person.name}${project.sales_division ? ` · ${project.sales_division.code}` : ""}`

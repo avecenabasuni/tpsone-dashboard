@@ -35,7 +35,7 @@ GET /projects/:id/attachments/:attachmentId/download,o,200,200,matched,404,404,4
 GET /projects/:id/comments,o,200,200,matched,404,404,401
 GET /projects/:id/history,o,200,200,chronology and event content,404,404,401
 GET /projects/link-candidates,x,200,200,matched,400,400,401
-GET /reports/insights,a,200,200,matched,400,400,401
+GET /reports/insights,a,200,200,quarterly fields,400,400,401
 GET /reports/summary,a,200,200,matched,200,200,401
 GET /sales-people,o,200,200,matched,200,200,401
 GET /saved-views,o,200,200,matched,400,400,401
@@ -44,7 +44,7 @@ GET /settings/ai-models,a,200,200,mock provider,403,403,401
 GET /settings/ai-usage,a,200,200,matched,403,403,401
 GET /suggestions,a,200,200,matched,403,403,401
 GET /suggestions/implemented,o,200,200,matched,200,200,401
-GET /targets,o,200,200,matched,400,400,401
+GET /targets,o,200,200,quarterly fields,400,400,401
 GET /tenants,a,200,200,matched,403,403,401
 GET /tenants/:id/delete-preview,a,200,200,PostgreSQL recovery text,403,403,401
 GET /tenants/:id/members,a,200,200,matched,403,403,401
@@ -102,4 +102,4 @@ POST /tenants/:id/reactivate,a,200,200,matched,403,403,401
 PUT /ai-providers/chain,a,200,200,matched,400,400,401
 PUT /me/tenant-selection,o,200,200,matched,400,400,401
 PUT /personnel/:id/products,a,200,200,matched,400,400,401
-PUT /targets,a,200,200,matched,400,400,401
+PUT /targets,a,200,200,quarterly fields,400,400,401

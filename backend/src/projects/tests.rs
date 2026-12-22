@@ -330,3 +330,258 @@ async fn upload_roundtrip_and_scope(db: PgPool) {
         0
     );
 }
+
+async fn create(db: &PgPool, a: &Actor, body: Value) -> Result<Value, Error> {
+    write::create(State(db.clone()), Extension(a.clone()), Json(body))
+        .await
+        .map(|(_, Json(v))| v)
+}
+async fn patch_deal(db: &PgPool, a: &Actor, key: &str, body: Value) -> Result<Value, Error> {
+    write::update(
+        State(db.clone()),
+        Extension(a.clone()),
+        Path(key.to_owned()),
+        Json(body),
+    )
+    .await
+    .map(|Json(v)| v)
+}
+fn new_deal(product: &str) -> Value {
+    json!({"customer_id":"c","sales_person_id":"s","product_ids":[product]})
+}
+async fn held(db: &PgPool, person: &str) -> Vec<String> {
+    sqlx::query_scalar("select product_id from personnel_products where personnel_id=$1 order by 1")
+        .bind(person)
+        .fetch_all(db)
+        .await
+        .unwrap()
+}
+/// Team A sells "Acme ISG", team B calls the same brand "Acme Storage".
+pub(crate) async fn two_spellings(db: &PgPool) {
+    sqlx::raw_sql("
+ insert into product_targets(id,product_key,product_name,year,currency,months,aliases,updated_at) values('t','acme isg','Acme ISG',2027,'USD','{0,0,0,0,0,0,0,0,0,0,0,0}','{Acme Storage}',0);
+ insert into products(id,name,tenant_id) values('a1','Acme ISG','a'),('b1','Acme Storage','b');")
+        .execute(db).await.unwrap();
+}
+
+#[sqlx::test]
+async fn unheld_team_product_is_assigned_and_audited(db: PgPool) {
+    let a = setup(&db).await;
+    sqlx::raw_sql("insert into products(id,name,tenant_id,active) values('p2','Globex','a',true),('off','Initech','a',false)")
+        .execute(&db).await.unwrap();
+    for refused in ["pb", "off", "missing"] {
+        let e = create(&db, &a, new_deal(refused)).await.unwrap_err();
+        assert_eq!(e.0, 400, "{refused}");
+    }
+    assert_eq!(held(&db, "o").await, ["pa"]);
+    let p = create(&db, &a, new_deal("p2")).await.unwrap();
+    assert_eq!(p["product_ids"], json!(["p2"]));
+    assert_eq!(held(&db, "o").await, ["p2", "pa"]);
+    let audited: String = sqlx::query_scalar("select changes_json from audit_log where entity='personnel' and entity_id='o' and action='update' and tenant_id='a'")
+        .fetch_one(&db).await.unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&audited).unwrap(),
+        json!({"product_ids":{"added":["p2"],"removed":[]}})
+    );
+}
+
+#[sqlx::test]
+async fn partner_cannot_assign_products_to_the_owner(db: PgPool) {
+    let a = setup(&db).await;
+    sqlx::raw_sql("insert into products(id,name,tenant_id) values('p2','Globex','a')")
+        .execute(&db)
+        .await
+        .unwrap();
+    let p = deal(&db, &a).await;
+    let key = p["id"].as_str().unwrap();
+    let partner = actor("b", "x");
+    create(
+        &db,
+        &partner,
+        json!({"customer_id":"c","product_ids":["pb"]}),
+    )
+    .await
+    .unwrap();
+    let body = json!({"product_ids":["pa","p2"]});
+    let e = patch_deal(&db, &partner, key, body.clone())
+        .await
+        .unwrap_err();
+    assert_eq!(e.0, 400);
+    assert_eq!(held(&db, "o").await, ["pa"]);
+    // The owner may pick it, and from then on the partner may use it too.
+    patch_deal(&db, &a, key, body.clone()).await.unwrap();
+    assert_eq!(held(&db, "o").await, ["p2", "pa"]);
+    patch_deal(&db, &a, key, json!({"product_ids":["pa"]}))
+        .await
+        .unwrap();
+    let p = patch_deal(&db, &partner, key, body).await.unwrap();
+    assert_eq!(p["product_ids"].as_array().unwrap().len(), 2);
+}
+
+#[sqlx::test]
+async fn dates_outside_the_calendar_are_refused(db: PgPool) {
+    let a = setup(&db).await;
+    let p = deal(&db, &a).await;
+    let key = p["id"].as_str().unwrap();
+    for body in [
+        json!({"license_end":"0000-01-01"}),
+        json!({"target_close_month":"0000-01"}),
+        json!({"license_end":"9999-01-01"}),
+    ] {
+        let e = patch_deal(&db, &a, key, body.clone()).await.unwrap_err();
+        assert_eq!(e.0, 400, "{body}");
+    }
+}
+
+#[sqlx::test]
+async fn assignment_keeps_the_product_limit(db: PgPool) {
+    let a = setup(&db).await;
+    sqlx::raw_sql("insert into products(id,name,tenant_id) select 'x'||n,'Extra '||n,'a' from generate_series(1,50) n;
+        insert into personnel_products(personnel_id,product_id,tenant_id) select 'o','x'||n,'a' from generate_series(1,49) n;")
+        .execute(&db).await.unwrap();
+    let p = create(&db, &a, new_deal("pa")).await.unwrap();
+    let key = p["id"].as_str().unwrap();
+    let e = patch_deal(&db, &a, key, json!({"product_ids":["pa","x50"]}))
+        .await
+        .unwrap_err();
+    assert_eq!(e.0, 400);
+    assert!(e.3.unwrap()["product_ids"].as_str().unwrap().contains("50"));
+    assert_eq!(held(&db, "o").await.len(), 50);
+}
+
+#[sqlx::test]
+async fn spellings_pair_filter_and_leave(db: PgPool) {
+    let a = setup(&db).await;
+    two_spellings(&db).await;
+    let p = create(&db, &a, new_deal("a1")).await.unwrap();
+    let k = p["id"].as_str().unwrap().to_owned();
+    for product in ["a1", "b1"] {
+        let v = list(
+            State(db.clone()),
+            Extension(a.clone()),
+            Query(Params::from([("product".into(), product.into())])),
+        )
+        .await
+        .unwrap()
+        .0;
+        assert_eq!(v["total"], 1, "{product}");
+    }
+    let partner = actor("b", "x");
+    let joined = create(
+        &db,
+        &partner,
+        json!({"customer_id":"c","product_ids":["b1"]}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(joined["id"], k);
+    sqlx::query("delete from personnel_products where product_id='b1'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let copy = write::leave(
+        State(db.clone()),
+        Extension(partner),
+        Path(k),
+        Json(json!({"tenant_id":"b"})),
+    )
+    .await
+    .unwrap()
+    .1
+    .0;
+    assert_eq!(copy["product_ids"], json!(["b1"]));
+    assert_eq!(held(&db, "x").await, ["b1", "pb"]);
+}
+
+#[sqlx::test]
+async fn license_end_round_trip(db: PgPool) {
+    let a = setup(&db).await;
+    let mut body = new_deal("pa");
+    body["license_end"] = json!("2027-03-31");
+    let p = create(&db, &a, body).await.unwrap();
+    assert_eq!(p["license_end"], "2027-03-31");
+    let key = p["id"].as_str().unwrap().to_owned();
+    for bad in ["2027-02-30", "31-03-2027", ""] {
+        let e = patch_deal(&db, &a, &key, json!({"license_end":bad}))
+            .await
+            .unwrap_err();
+        assert!(e.3.unwrap()["license_end"].is_string(), "{bad}");
+    }
+    let partner = actor("b", "x");
+    create(
+        &db,
+        &partner,
+        json!({"customer_id":"c","product_ids":["pb"]}),
+    )
+    .await
+    .unwrap();
+    let copy = write::leave(
+        State(db.clone()),
+        Extension(partner),
+        Path(key.clone()),
+        Json(json!({"tenant_id":"b"})),
+    )
+    .await
+    .unwrap()
+    .1
+    .0;
+    assert_eq!(copy["license_end"], "2027-03-31");
+    let cleared = patch_deal(&db, &a, &key, json!({"license_end":null}))
+        .await
+        .unwrap();
+    assert!(cleared["license_end"].is_null());
+}
+
+#[sqlx::test]
+async fn summary_covers_every_filtered_deal(db: PgPool) {
+    let a = setup(&db).await;
+    sqlx::raw_sql("
+ insert into products(id,name,tenant_id) values('acme','Acme ISG','a'),('globex','Globex','a');
+ insert into product_targets(id,product_key,product_name,year,currency,months,aliases,updated_at)
+ values('t','acme','ACME',extract(year from now())::int,'USD',array_fill(1::bigint,array[12]),'{acme-isg}',0);
+ insert into projects(id,tenant_id,customer_id,owner_id,deal_value,deal_currency,funnel_status,is_closed,created_by,created_at,updated_at) values
+  ('one','a','c','o',300,'IDR','commit',false,'o',0,0),('two','a','c','o',50,'USD','won',true,'o',0,0),
+  ('partner','b','c','x',999,'IDR','commit',false,'x',0,0),('gone','a','c','o',999,'IDR','commit',false,'o',0,0);
+ update projects set deleted_at=1 where id='gone';
+ insert into project_products(project_id,product_id) values('one','acme'),('one','globex'),('two','acme');").execute(&db).await.unwrap();
+    let get = async |filter: &[(&str, &str)]| {
+        let query = filter.iter().map(|(k, v)| ((*k).into(), (*v).into()));
+        summary(
+            State(db.clone()),
+            Extension(a.clone()),
+            Query(query.collect()),
+        )
+        .await
+        .unwrap()
+        .0
+    };
+    let all = get(&[]).await;
+    assert_eq!(all["total"], 2);
+    assert_eq!(all["usd_idr_rate"], Value::Null);
+    assert_eq!(
+        all["statuses"][2],
+        json!({"status":"commit","count":1,"value":{"idr":300,"usd":0}})
+    );
+    assert_eq!(all["statuses"].as_array().unwrap().len(), 6);
+    assert_eq!(
+        all["products"][0],
+        json!({"product_id":"acme","name":"ACME","count":2,"value":{"idr":150,"usd":50}})
+    );
+    assert_eq!(all["products"][1]["value"]["idr"], 150);
+
+    let won = get(&[("funnel_status", "won")]).await;
+    assert_eq!(won["total"], 1);
+    assert_eq!(won["statuses"][2]["count"], 0);
+    assert_eq!(won["products"].as_array().unwrap().len(), 1);
+
+    let empty = get(&[("q", "nobody")]).await;
+    assert_eq!(empty["total"], 0);
+    assert_eq!(empty["products"], json!([]));
+
+    let bad = summary(
+        State(db.clone()),
+        Extension(a.clone()),
+        Query(Params::from([("stage".into(), "x".into())])),
+    );
+    assert_eq!(bad.await.unwrap_err().0, 400);
+}

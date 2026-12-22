@@ -67,7 +67,7 @@ pub(crate) async fn write_tx(
     Ok(tx)
 }
 
-async fn admin_tx(
+pub(crate) async fn admin_tx(
     db: &PgPool,
     a: &Actor,
 ) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, Error> {

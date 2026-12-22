@@ -48,7 +48,8 @@ async fn views(
 pub fn date(s: &str) -> Result<chrono::NaiveDate, Error> {
     chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d")
         .ok()
-        .filter(|d| d.to_string() == s)
+        // PostgreSQL cannot cast year 0, so one such value would break every report that reads it.
+        .filter(|d| d.to_string() == s && (1900..=2200).contains(&chrono::Datelike::year(d)))
         .ok_or(Error::field("date", "Tanggal tidak valid."))
 }
 pub(crate) async fn list(

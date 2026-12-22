@@ -6,6 +6,27 @@ pub fn routes() -> Router<PgPool> {
     Router::new()
         .route("/reports/summary", get(summary))
         .route("/reports/insights", get(insights))
+        .route("/reports/monthly-won", get(monthly_won))
+}
+
+/// Close Won per brand and month, limited to the deals this user can read.
+async fn monthly_won(
+    State(db): State<PgPool>,
+    Extension(a): Extension<Actor>,
+    Query(q): Query<Params>,
+) -> Reply {
+    let year = q
+        .get("year")
+        .and_then(|v| v.trim().parse::<i64>().ok())
+        .filter(|v| (2020..=2100).contains(v))
+        .ok_or_else(|| Error::field("year", "Tahun harus antara 2020 dan 2100."))?;
+    let data = sqlx::query_scalar(include_str!("reports/monthly.sql"))
+        .bind(&a.selected)
+        .bind(a.scope(None))
+        .bind(year)
+        .fetch_one(&db)
+        .await?;
+    Ok(Json(data))
 }
 
 async fn insights(
@@ -526,8 +547,9 @@ mod tests {
             INSERT INTO products(id,tenant_id,name) VALUES ('one','a','One'),('two','a','Two');
             INSERT INTO project_products(project_id,product_id)
             VALUES ('won','one'),('won','two'),('open','one');
-            INSERT INTO product_targets(id,product_key,product_name,year,currency,q1,updated_at)
-            VALUES ('t','one','One',2026,'IDR',1000,0);
+            INSERT INTO product_targets(id,product_key,product_name,year,currency,months,aliases,updated_at)
+            VALUES ('t','brand-one','Brand-One',2026,'IDR','{1000,0,0,0,0,0,0,0,0,0,0,0}','{one}',0);
+            INSERT INTO target_rates(year,usd_idr,updated_at) VALUES (2026,16000,0);
             INSERT INTO activities(id,tenant_id,personnel_id,type,date,summary,source,created_by,created_at,updated_at)
             VALUES ('act','a','o','meeting','2026-01-04','test','manual','o',0,0);
             INSERT INTO certifications(id,personnel_id,issuer,name,kind,status,date,expiry,created_at,updated_at)
@@ -589,11 +611,59 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(i["quarters"][0]["won"]["idr"], 400);
-        assert_eq!(i["quarters"][0]["commit"], json!({"usd":100,"idr":0}));
+        assert_eq!(
+            i["quarters"][0]["commit"],
+            json!({"usd":100,"idr":1_600_000})
+        );
         assert_eq!(i["funnel"][1]["count"], 1);
         assert_eq!(i["products"][0]["won"]["idr"], 200);
         assert_eq!(i["products"][0]["forecast"]["usd"], 100);
         assert_eq!(i["products"][1]["won"]["idr"], 200);
+        // The catalog product "One" counts for the target "Brand-One" through its alias.
+        assert_eq!(i["products"][0]["name"], "Brand-One");
+        assert_eq!(i["products"][0]["target"]["idr"], 1000);
+        assert_eq!(i["usd_idr_rate"], 16000);
+
+        // The brand's own rate wins, and only works while the year has a rate.
+        for (sql, idr) in [
+            ("UPDATE product_targets SET usd_idr_rate=20000", 2_000_000),
+            ("DELETE FROM target_rates", 0),
+        ] {
+            sqlx::raw_sql(sql).execute(&db).await.unwrap();
+            let Json(i) = insights(
+                State(db.clone()),
+                Extension(actor.clone()),
+                Query(quarter.clone()),
+            )
+            .await
+            .unwrap();
+            let expected = json!({"usd":100,"idr":idr});
+            assert_eq!(i["quarters"][0]["commit"], expected);
+            assert_eq!(i["funnel"][2]["value"], expected);
+            assert_eq!(i["products"][0]["forecast"], expected);
+        }
+
+        let year = Params::from([("year".into(), "2026".into())]);
+        let Json(m) = monthly_won(
+            State(db.clone()),
+            Extension(actor.clone()),
+            Query(year.clone()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(m["items"].as_array().unwrap().len(), 2);
+        assert_eq!(m["items"][0]["name"], "Brand-One");
+        assert_eq!(
+            m["items"][0]["idr"],
+            json!([200, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+        );
+        assert_eq!(m["items"][1]["name"], "Two");
+        let mut outsider = actor.clone();
+        outsider.reach = vec!["y".into()];
+        let Json(m) = monthly_won(State(db.clone()), Extension(outsider), Query(year))
+            .await
+            .unwrap();
+        assert_eq!(m["items"], json!([]));
 
         actor.selected = vec!["b".into()];
         actor.reach = vec!["p".into()];
