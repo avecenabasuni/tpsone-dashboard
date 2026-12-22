@@ -3,6 +3,7 @@
 // GET /api/reports/insights (project yang terlihat oleh user) + target produk
 // seluruh perusahaan.
 import { todayJakarta } from "@shared/dates";
+import { formatNumber } from "@shared/format";
 import type { InsightsResponse } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -87,6 +88,9 @@ export function TargetsInsights({
     );
   }
   const insights = query.data;
+  const rateNote = insights.usd_idr_rate
+    ? ` (kurs Rp${formatNumber(insights.usd_idr_rate)})`
+    : "";
   const currency = chosen ?? defaultCurrency(insights);
   const current = insights.quarters[quarter - 1];
   const pick = (pair: { idr: number; usd: number }) =>
@@ -104,7 +108,7 @@ export function TargetsInsights({
           <Card className="motion-enter min-w-0">
             <ReportCardHeader
               title={`Pencapaian ${period}`}
-              subtitle="Close Won terhadap target produk seluruh perusahaan"
+              subtitle={`Close Won terhadap target produk seluruh perusahaan${rateNote}`}
               actions={toggle}
             />
             <CardContent>

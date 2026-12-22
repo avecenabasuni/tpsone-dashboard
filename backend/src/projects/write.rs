@@ -25,15 +25,99 @@ async fn owner(conn: &mut PgConnection, a: &Actor, t: &str, person: &str) -> Res
     if !sqlx::query_scalar::<_,bool>("select exists(select from tenant_members m join personnel o on o.id=m.personnel_id join tenants t on t.id=m.tenant_id where m.tenant_id=$1 and m.personnel_id=$2 and m.active and o.active and o.role='staff' and t.status='active')").bind(t).bind(person).fetch_one(conn).await?{return Err(Error::field("owner_id","Pemilik harus staff aktif tim ini."))}
     Ok(())
 }
-async fn products(conn: &mut PgConnection, t: &str, o: &str, pids: &[String]) -> Result<(), Error> {
-    let n:i64=sqlx::query_scalar("select count(*) from products p join personnel_products pp on pp.product_id=p.id where pp.personnel_id=$1 and p.active and p.tenant_id=$2 and pp.tenant_id=$2 and p.id=any($3)").bind(o).bind(t).bind(pids).fetch_one(conn).await?;
-    if n as usize != pids.len() {
+const PERSON_PRODUCTS_MAX: usize = 50;
+
+/// Every product must be an active one of the deal's team. Those the owner does not hold yet are
+/// assigned to them in the same transaction, if the actor may manage that owner (`assign`).
+async fn products(
+    conn: &mut PgConnection,
+    a: &Actor,
+    t: &str,
+    o: &str,
+    pids: &[String],
+    assign: bool,
+) -> Result<(), Error> {
+    if pids.is_empty() {
+        return Ok(());
+    }
+    let found = sqlx::query_scalar::<_, String>(
+        "select id from products where tenant_id=$1 and active and id=any($2) for share",
+    )
+    .bind(t)
+    .bind(pids)
+    .fetch_all(&mut *conn)
+    .await?;
+    if found.len() != pids.len() {
         return Err(Error::field(
             "product_ids",
-            "Produk harus aktif dan sedang dipegang pemilik project.",
+            "Produk harus aktif dan milik tim project.",
         ));
     }
-    Ok(())
+    let missing = pids.len() - held(conn, t, o, Some(pids)).await?.len();
+    if missing == 0 {
+        return Ok(());
+    }
+    if !assign {
+        return Err(Error::field(
+            "product_ids",
+            "Produk harus sedang dipegang pemilik project.",
+        ));
+    }
+    hold(conn, a, t, o, pids).await
+}
+/// Products a person holds in a team, optionally only the given ones.
+async fn held(
+    conn: &mut PgConnection,
+    t: &str,
+    o: &str,
+    only: Option<&[String]>,
+) -> Result<Vec<String>, Error> {
+    Ok(sqlx::query_scalar(
+        "select product_id from personnel_products where tenant_id=$1 and personnel_id=$2 and ($3::text[] is null or product_id=any($3))",
+    )
+    .bind(t)
+    .bind(o)
+    .bind(only)
+    .fetch_all(conn)
+    .await?)
+}
+async fn hold(
+    conn: &mut PgConnection,
+    a: &Actor,
+    t: &str,
+    o: &str,
+    pids: &[String],
+) -> Result<(), Error> {
+    // Serialises with the assignment in admin/members.rs, so the limit holds.
+    sqlx::query("select 1 from personnel where id=$1 for no key update")
+        .bind(o)
+        .execute(&mut *conn)
+        .await?;
+    let held = held(conn, t, o, None).await?;
+    let added: Vec<&String> = pids.iter().filter(|p| !held.contains(p)).collect();
+    if added.is_empty() {
+        return Ok(());
+    }
+    if held.len() + added.len() > PERSON_PRODUCTS_MAX {
+        return Err(Error::field(
+            "product_ids",
+            "Pemilik sudah mencapai batas 50 produk. Lepas produk yang tidak dipakai dulu.",
+        ));
+    }
+    sqlx::query("insert into personnel_products(tenant_id,personnel_id,product_id,assigned_at) select $1,$2,unnest($3::text[]),$4")
+        .bind(t)
+        .bind(o)
+        .bind(&added)
+        .bind(now())
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query("update personnel set updated_at=$2 where id=$1")
+        .bind(o)
+        .bind(now())
+        .execute(&mut *conn)
+        .await?;
+    let changes = json!({"product_ids":{"added":added,"removed":[]}});
+    audit(conn, a, Some(t), "personnel", o, "update", changes).await
 }
 async fn links(conn: &mut PgConnection, key: &str, t: &str, pids: &[String]) -> Result<(), Error> {
     sqlx::query("delete from project_products where project_id=$1 and not(product_id=any($2))")
@@ -55,7 +139,7 @@ async fn find(
  from projects p join personnel o on o.id=p.owner_id join tenants t on t.id=p.tenant_id join project_products pp on pp.project_id=p.id join products r on r.id=pp.product_id
  where t.status='active' and p.deleted_at is null and not p.is_closed and p.customer_id=$2 and ($4::text is null or p.id=$4)
  and not exists(select from project_divisions d join tenants dt on dt.id=d.tenant_id where d.project_id=p.id and dt.division=(select division from tenants where id=$1))
- and lower(r.name) in (select lower(name) from products where id=any($3) and tenant_id=$1)
+ and radar_product_key(r.name) in (select radar_product_key(name) from products where id=any($3) and tenant_id=$1)
  group by p.id,t.id,o.id order by p.updated_at desc,p.id limit 10").bind(t).bind(c).bind(products).bind(only).fetch_all(conn).await?)
 }
 pub(super) async fn candidates(
@@ -100,6 +184,7 @@ const SIMPLE: &[&str] = &[
     "target_close_month",
     "distributor",
     "deal_reg",
+    "license_end",
 ];
 async fn normalize(conn: &mut PgConnection, v: &mut Value, old: &Value) -> Result<(), Error> {
     for k in SIMPLE {
@@ -134,6 +219,7 @@ async fn normalize(conn: &mut PgConnection, v: &mut Value, old: &Value) -> Resul
             }
             _ if x.is_null() => continue,
             "poc_start" | "poc_end" => date(x.as_str().ok_or_else(bad)?)?,
+            "license_end" => date(x.as_str().ok_or_else(bad)?).map_err(|_| bad())?,
             "poc_result" => {
                 if !matches!(x.as_str(), Some("success" | "failed")) {
                     return Err(bad());
@@ -194,12 +280,12 @@ async fn save(conn: &mut PgConnection, key: &str, v: &Value) -> Result<(), Error
         "update projects p set (
             customer_id, owner_id, sales_person_id, sales_division_id, deal_value, deal_currency,
             bant_budget, bant_authority, bant_need, bant_timeline, poc_start, poc_end, poc_result,
-            notes, deal_type, target_close_month, distributor, deal_reg, updated_at
+            notes, deal_type, target_close_month, distributor, deal_reg, license_end, updated_at
          ) = (
             select r.customer_id, r.owner_id, r.sales_person_id, r.sales_division_id,
                    r.deal_value, r.deal_currency, r.bant_budget, r.bant_authority, r.bant_need,
                    r.bant_timeline, r.poc_start, r.poc_end, r.poc_result, r.notes, r.deal_type,
-                   r.target_close_month, r.distributor, r.deal_reg, $3::bigint
+                   r.target_close_month, r.distributor, r.deal_reg, r.license_end, $3::bigint
             from jsonb_populate_record(p,$2::jsonb) r
          ) where p.id=$1",
     )
@@ -243,7 +329,7 @@ pub(crate) async fn insert(
     owner(conn, a, &t, &person).await?;
     v["owner_id"] = json!(person);
     let pids = ids(&v["product_ids"], 20)?;
-    products(conn, &t, &person, &pids).await?;
+    products(conn, a, &t, &person, &pids, true).await?;
     let link = if v.get("link").is_some() {
         field(&v, "link")?
     } else {
@@ -355,7 +441,12 @@ pub(crate) async fn modify(
             .filter(|k| !p["product_ids"].as_array().unwrap().contains(&json!(k)))
             .cloned()
             .collect::<Vec<_>>();
-        products(conn, t, person, &added).await?;
+        // A partner of a shared deal, or an owner who left the team, keeps the assignments as is.
+        let assign = match owner(conn, a, t, person).await {
+            Err(e) if e.0 >= 500 => return Err(e),
+            outcome => outcome.is_ok(),
+        };
+        products(conn, a, t, person, &added, assign).await?;
         if !added.is_empty() || pids.len() != p["product_ids"].as_array().unwrap().len() {
             links(conn, key, t, &pids).await?;
             changed = true;
@@ -501,12 +592,27 @@ pub(super) async fn leave(
     }
     let person = field(&d["owner"], "id")?;
     owner(&mut tx, &a, t, person).await?;
-    let pids:Vec<String>=sqlx::query_scalar("select r.id from products r join personnel_products pp on pp.product_id=r.id where r.tenant_id=$1 and pp.tenant_id=$1 and pp.personnel_id=$2 and r.active and lower(r.name) in(select lower(x.name) from project_products pr join products x on x.id=pr.product_id where pr.project_id=$3)").bind(t).bind(person).bind(&key).fetch_all(&mut *tx).await?;
+    // One product per brand on the deal: the same spelling first, then one the owner already holds.
+    let pids: Vec<String> = sqlx::query_scalar(
+        "select distinct on (w.key) r.id
+         from (select radar_product_key(x.name) as key,x.name from project_products pr join products x on x.id=pr.product_id where pr.project_id=$3) w
+         join products r on r.tenant_id=$1 and r.active and radar_product_key(r.name)=w.key
+         left join personnel_products pp on pp.product_id=r.id and pp.personnel_id=$2
+         order by w.key,lower(r.name)=lower(w.name) desc,pp.product_id is null,r.name,r.id",
+    )
+    .bind(t)
+    .bind(person)
+    .bind(&key)
+    .fetch_all(&mut *tx)
+    .await?;
     if pids.is_empty() {
-        return Err(conflict("Atur produk pemilik tim dulu."));
+        return Err(conflict(
+            "Tim ini belum punya produk yang sama. Tambahkan dulu di katalog produk.",
+        ));
     }
+    products(&mut tx, &a, t, person, &pids, true).await?;
     let copy = id();
-    sqlx::query("insert into projects(id,tenant_id,owner_id,customer_id,sales_person_id,sales_division_id,deal_value,deal_currency,bant_budget,bant_authority,bant_need,bant_timeline,poc_start,poc_end,poc_result,notes,funnel_status,deal_type,target_close_month,distributor,deal_reg,created_by,created_at,updated_at) select $1,$2,$3,customer_id,sales_person_id,sales_division_id,deal_value,deal_currency,bant_budget,bant_authority,bant_need,bant_timeline,poc_start,poc_end,poc_result,notes,funnel_status,deal_type,target_close_month,distributor,deal_reg,$4,$5,$5 from projects where id=$6").bind(&copy).bind(t).bind(person).bind(&a.id).bind(now()).bind(&key).execute(&mut *tx).await?;
+    sqlx::query("insert into projects(id,tenant_id,owner_id,customer_id,sales_person_id,sales_division_id,deal_value,deal_currency,bant_budget,bant_authority,bant_need,bant_timeline,poc_start,poc_end,poc_result,notes,funnel_status,deal_type,target_close_month,distributor,deal_reg,license_end,created_by,created_at,updated_at) select $1,$2,$3,customer_id,sales_person_id,sales_division_id,deal_value,deal_currency,bant_budget,bant_authority,bant_need,bant_timeline,poc_start,poc_end,poc_result,notes,funnel_status,deal_type,target_close_month,distributor,deal_reg,license_end,$4,$5,$5 from projects where id=$6").bind(&copy).bind(t).bind(person).bind(&a.id).bind(now()).bind(&key).execute(&mut *tx).await?;
     links(&mut tx, &copy, t, &pids).await?;
     // A deliberate division split moves only that tenant's data. Never clone
     // the other team's evidence or silently activate a new project mapping.

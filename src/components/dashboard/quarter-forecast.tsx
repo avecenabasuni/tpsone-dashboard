@@ -1,6 +1,6 @@
 // Forecast per kuartal: bar bertumpuk Close Won + Commit + In funnel (deal
 // open dengan target close di kuartal itu) dengan garis putus-putus target.
-// Satu mata uang per tampilan (IDR dan USD tidak dijumlahkan).
+// Satu mata uang per tampilan (digabung hanya lewat kurs target).
 import type { InsightsResponse } from "@shared/types";
 import {
   Bar,

@@ -82,9 +82,13 @@ import type {
   suggestionStatusUpdateSchema,
 } from "@shared/schemas/suggestion";
 import type {
+  dashboardReportQuerySchema,
   insightsQuerySchema,
+  productSyncSchema,
+  targetImportSchema,
   targetListQuerySchema,
-  targetUpsertSchema,
+  targetRateSchema,
+  targetSaveSchema,
 } from "@shared/schemas/targets";
 import type {
   tenantBodySchema,
@@ -277,6 +281,12 @@ export const api = {
         T.ProjectCreateResponse,
         typeof projectCreateSchema
       >(),
+      summary: {
+        $get: endpoint("GET", "/projects/summary")<
+          T.FunnelSummary,
+          typeof projectListQuerySchema
+        >(),
+      },
       bulk: {
         $post: endpoint("POST", "/projects/bulk")<
           Items<T.BulkResultItem>,
@@ -429,6 +439,24 @@ export const api = {
           typeof insightsQuerySchema
         >(),
       },
+      commercial: {
+        $get: endpoint("GET", "/reports/commercial")<
+          T.CommercialReport,
+          typeof dashboardReportQuerySchema
+        >(),
+      },
+      technical: {
+        $get: endpoint("GET", "/reports/technical")<
+          T.TechnicalReport,
+          typeof dashboardReportQuerySchema
+        >(),
+      },
+      "monthly-won": {
+        $get: endpoint("GET", "/reports/monthly-won")<
+          T.MonthlyWonResponse,
+          typeof targetListQuerySchema
+        >(),
+      },
     },
     "saved-views": {
       $get: endpoint("GET", "/saved-views")<
@@ -449,13 +477,35 @@ export const api = {
     },
     targets: {
       $get: endpoint("GET", "/targets")<
-        Items<T.ProductTargetView>,
+        T.TargetsResponse,
         typeof targetListQuerySchema
       >(),
       $put: endpoint("PUT", "/targets")<
-        T.ProductTargetView,
-        typeof targetUpsertSchema
+        T.TargetView,
+        typeof targetSaveSchema
       >(),
+      rate: {
+        $put: endpoint("PUT", "/targets/rate")<
+          { year: number; usd_idr_rate: number | null },
+          typeof targetRateSchema
+        >(),
+      },
+      products: {
+        $get: endpoint("GET", "/targets/products")<
+          T.ProductSyncResponse,
+          typeof targetListQuerySchema
+        >(),
+        $post: endpoint("POST", "/targets/products")<
+          { year: number; created: number },
+          typeof productSyncSchema
+        >(),
+      },
+      import: {
+        $post: endpoint("POST", "/targets/import")<
+          { year: number; saved: number },
+          typeof targetImportSchema
+        >(),
+      },
       ":id": {
         $delete: endpoint("DELETE", "/targets/:id")<Id>(),
       },

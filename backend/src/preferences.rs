@@ -4,8 +4,6 @@ pub fn routes() -> Router<PgPool> {
         .route("/saved-views", get(views).post(create))
         .route("/saved-views/{key}", patch(edit).delete(remove))
         .route("/settings", get(settings).patch(configure))
-        .route("/targets", get(targets).put(target))
-        .route("/targets/{key}", delete(remove_target))
         .route("/suggestions", get(suggestions).post(submit))
         .route("/suggestions/implemented", get(implemented))
         .route("/suggestions/{key}", patch(status))
@@ -230,93 +228,6 @@ async fn configure(
     }
     tx.commit().await?;
     Ok(Json(load(&db).await?))
-}
-const TARGET: &str =
-    "(to_jsonb(t)-'product_key'-'updated_by')||jsonb_build_object('total',q1+q2+q3+q4)";
-async fn targets(State(db): State<PgPool>, Query(q): Query<Params>) -> Reply {
-    let year = q
-        .get("year")
-        .and_then(|s| s.parse::<i64>().ok())
-        .filter(|n| (2020..=2100).contains(n))
-        .ok_or(Error::bad("Tahun tidak valid."))?;
-    let items = sqlx::query_scalar::<_, Value>(sqlx::AssertSqlSafe(format!(
-        "select {TARGET} from product_targets t where year=$1 order by product_key,currency"
-    )))
-    .bind(year)
-    .fetch_all(&db)
-    .await?;
-    Ok(Json(json!({"items":items})))
-}
-async fn target(
-    State(db): State<PgPool>,
-    Extension(a): Extension<Actor>,
-    Json(v): Json<Value>,
-) -> Reply {
-    nonempty(&v)?;
-    if !a.admin {
-        return Err(Error::forbidden());
-    }
-    let name = required(&v, "product_name", 80)?
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    let currency = required(&v, "currency", 3)?;
-    let year = v["year"]
-        .as_i64()
-        .or_else(|| v["year"].as_str()?.parse().ok())
-        .filter(|n| (2020..=2100).contains(n))
-        .ok_or(Error::bad("Tahun tidak valid."))?;
-    if !matches!(currency, "IDR" | "USD") {
-        return Err(Error::bad("Mata uang harus IDR atau USD."));
-    }
-    let amount = |k: &str| {
-        v[k].as_i64()
-            .filter(|n| (0..=1_000_000_000_000_000).contains(n))
-            .ok_or(Error::field(k, "Target tidak valid."))
-    };
-    let mut tx = db.begin().await?;
-    let prev:Option<Value>=sqlx::query_scalar(sqlx::AssertSqlSafe(format!("select {TARGET} from product_targets t where product_key=$1 and year=$2 and currency=$3 for update"))).bind(name.to_lowercase()).bind(year).bind(currency).fetch_optional(&mut *tx).await?;
-    let item:Value=sqlx::query_scalar(sqlx::AssertSqlSafe(format!("insert into product_targets as t(id,product_key,product_name,year,currency,q1,q2,q3,q4,updated_at,updated_by) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) on conflict(product_key,year,currency) do update set product_name=excluded.product_name,q1=excluded.q1,q2=excluded.q2,q3=excluded.q3,q4=excluded.q4,updated_at=excluded.updated_at,updated_by=excluded.updated_by returning {TARGET}"))).bind(id()).bind(name.to_lowercase()).bind(name).bind(year).bind(currency).bind(amount("q1")?).bind(amount("q2")?).bind(amount("q3")?).bind(amount("q4")?).bind(now()).bind(&a.id).fetch_one(&mut *tx).await?;
-    audit(
-        &mut tx,
-        &a,
-        None,
-        "product_target",
-        item["id"].as_str().unwrap(),
-        if prev.is_some() { "update" } else { "create" },
-        json!({"before":prev,"after":item}),
-    )
-    .await?;
-    tx.commit().await?;
-    Ok(Json(item))
-}
-async fn remove_target(
-    State(db): State<PgPool>,
-    Extension(a): Extension<Actor>,
-    Path(k): Path<String>,
-) -> Reply {
-    if !a.admin {
-        return Err(Error::forbidden());
-    }
-    let mut tx = db.begin().await?;
-    let snapshot: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "delete from product_targets t where id=$1 returning {TARGET}"
-    )))
-    .bind(&k)
-    .fetch_one(&mut *tx)
-    .await?;
-    audit(
-        &mut tx,
-        &a,
-        None,
-        "product_target",
-        &k,
-        "delete",
-        json!({"snapshot":snapshot}),
-    )
-    .await?;
-    tx.commit().await?;
-    Ok(Json(json!({"id":k})))
 }
 const SUGGESTIONS: &str = r#"select (to_jsonb(s)-'personnel_id'-'status_updated_by'-'sender_tenants_json')||
  jsonb_build_object('author',jsonb_build_object('id',p.id,'full_name',p.full_name,'short_name',p.short_name),

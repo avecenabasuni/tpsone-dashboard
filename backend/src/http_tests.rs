@@ -486,3 +486,4 @@ async fn mounts_all_worker_routes(db: PgPool) {
 mod contextual;
 mod intelligence_flow;
 mod review_integrity;
+mod targets;

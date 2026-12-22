@@ -2,6 +2,7 @@ import {
   createFileRoute,
   Link,
   Outlet,
+  redirect,
   useChildMatches,
 } from "@tanstack/react-router";
 import { Users } from "lucide-react";
@@ -15,7 +16,6 @@ import { DivisionMaster } from "@/components/division-master";
 import { PageHeader } from "@/components/page-header";
 import { ProductMaster } from "@/components/product-master";
 import { ProfileSettings } from "@/components/profile-settings";
-import { TargetSettings } from "@/components/target-settings";
 import { ThresholdSettings } from "@/components/threshold-settings";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -28,7 +28,6 @@ const TABS = [
   "customers",
   "sales",
   "thresholds",
-  "targets",
   "api",
 ] as const;
 type SettingsTab = (typeof TABS)[number];
@@ -40,18 +39,26 @@ const TAB_LABELS: Record<SettingsTab, string> = {
   customers: "Customer",
   sales: "Sales",
   thresholds: "Ambang",
-  targets: "Target",
   api: "API & AI",
 };
 
 const searchSchema = z.object({
-  tab: z.enum(TABS).optional().catch(undefined),
+  // `targets` = tab lama, sekarang halaman Hoshin Plan.
+  tab: z
+    .enum([...TABS, "targets"])
+    .optional()
+    .catch(undefined),
   // Kode error dari redirect Better Auth setelah connect Google (`?error=<code>`).
   error: z.string().max(100).optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/_authed/settings")({
   validateSearch: searchSchema,
+  beforeLoad: ({ search }) => {
+    if (search.tab === "targets") {
+      throw redirect({ to: "/hoshin", replace: true });
+    }
+  },
   component: SettingsPage,
 });
 
@@ -88,7 +95,6 @@ function SettingsPage() {
       case "profile":
         return true;
       case "thresholds":
-      case "targets":
         return permissions.manageSettings;
       case "api":
         return permissions.manageAiProviders || permissions.manageSettings;
@@ -96,7 +102,7 @@ function SettingsPage() {
         return permissions.mergeMasterData;
     }
   });
-  const active = tab && available.includes(tab) ? tab : available[0];
+  const active = available.find((key) => key === tab) ?? available[0];
 
   return (
     <div className="flex flex-col gap-6">
@@ -159,11 +165,6 @@ function SettingsPage() {
           {available.includes("thresholds") ? (
             <TabsContent value="thresholds" className="pt-2">
               <ThresholdSettings />
-            </TabsContent>
-          ) : null}
-          {available.includes("targets") ? (
-            <TabsContent value="targets" className="pt-2">
-              <TargetSettings />
             </TabsContent>
           ) : null}
           {available.includes("api") ? (

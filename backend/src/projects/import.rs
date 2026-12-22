@@ -2,6 +2,7 @@ use super::*;
 use crate::catalog::normalize;
 use chrono::NaiveDate;
 use sqlx::Acquire;
+use std::collections::{HashMap, HashSet};
 
 fn tokens(raw: &str) -> Vec<&str> {
     let mut items = vec![];
@@ -147,6 +148,10 @@ fn fields(raw: &Value) -> Result<Value, Error> {
     if !cell("target_close").is_empty() {
         v["target_close_month"] = json!(month(cell("target_close"))?)
     }
+    if !cell("license_end").is_empty() {
+        v["license_end"] = parse_date(cell("license_end"))
+            .map_err(|_| Error::bad("Tanggal lisensi berakhir tidak valid."))?;
+    }
     for (k, max) in [("distributor", 100), ("deal_reg", 60)] {
         let s = cell(k);
         if s.chars().count() > max {
@@ -201,6 +206,7 @@ const COLUMNS: &[&str] = &[
     "target_close",
     "distributor",
     "deal_reg",
+    "license_end",
     "notes",
 ];
 fn valid_row(raw: &Value) -> bool {
@@ -213,12 +219,17 @@ fn valid_row(raw: &Value) -> bool {
 
 struct Lookups {
     people: Vec<(String, String, String, String)>,
+    /// Active products of the team: id, name, brand key.
     products: Vec<(String, String, String)>,
+    /// Brand key of every product name in the file, by lowercased name.
+    keys: HashMap<String, String>,
     customers: Vec<(String, String)>,
     sales: Vec<(String, String, String, String)>,
     divisions: Vec<(String, String)>,
     matches: Vec<(String, String, String, String, String, String)>,
 }
+const PRODUCTS_MAX: usize = 20;
+
 impl Lookups {
     async fn load(conn: &mut PgConnection, t: &str, rows: &[Value]) -> Result<Self, Error> {
         let emails: Vec<String> = rows
@@ -242,7 +253,27 @@ impl Lookups {
             .map(|v| v.trim().to_lowercase())
             .collect();
         let people = sqlx::query_as("select lower(p.email),p.id,p.full_name,p.short_name from personnel p join tenant_members m on p.id=m.personnel_id where lower(p.email)=any($1) and m.tenant_id=$2 and p.active and m.active and p.role='staff'").bind(&emails).bind(t).fetch_all(&mut *conn).await?;
-        let products = sqlx::query_as("select pp.personnel_id,p.id,p.name from products p join personnel_products pp on pp.product_id=p.id where p.active and p.tenant_id=$1 and pp.tenant_id=$1 and pp.personnel_id in (select p.id from personnel p where lower(p.email)=any($2))").bind(t).bind(&emails).fetch_all(&mut *conn).await?;
+        // Matching a brand costs a lookup per name, so drop what `resolve` rejects anyway.
+        let names: Vec<String> = rows
+            .iter()
+            .filter_map(|r| r["products"].as_str())
+            .map(tokens)
+            .filter(|names| names.len() <= PRODUCTS_MAX)
+            .flatten()
+            .filter(|name| name.chars().count() <= 100)
+            .map(str::to_lowercase)
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        let products = sqlx::query_as("select id,name,radar_product_key(name) from products where active and tenant_id=$1 order by name,id").bind(t).fetch_all(&mut *conn).await?;
+        let keys = sqlx::query_as::<_, (String, String)>(
+            "select name,radar_product_key(name) from unnest($1::text[]) as name",
+        )
+        .bind(&names)
+        .fetch_all(&mut *conn)
+        .await?
+        .into_iter()
+        .collect();
         let customers_found = sqlx::query_as(
             "select normalized_name,id from customers where normalized_name=any($1)",
         )
@@ -260,11 +291,24 @@ impl Lookups {
         Ok(Self {
             people,
             products,
+            keys,
             customers: customers_found,
             sales: sales_found,
             divisions,
             matches,
         })
+    }
+}
+
+impl Lookups {
+    /// The team's product for a lowercased name: that exact name first, then the same brand.
+    fn product(&self, name: &str) -> Option<(String, String)> {
+        let key = self.keys.get(name);
+        self.products
+            .iter()
+            .find(|(_, n, _)| n.to_lowercase() == name)
+            .or_else(|| self.products.iter().find(|(_, _, k)| Some(k) == key))
+            .map(|(id, n, _)| (id.clone(), n.clone()))
     }
 }
 
@@ -305,23 +349,25 @@ fn resolve(lookup: &Lookups, a: &Actor, raw: &Value) -> Result<Resolved, Error> 
         .iter()
         .map(|s| s.to_lowercase())
         .collect::<Vec<_>>();
-    if names.is_empty() || names.len() > 20 {
+    if names.is_empty() || names.len() > PRODUCTS_MAX {
         return Err(Error::bad("Pilih 1 sampai 20 produk."));
     }
     let found: Vec<(String, String)> = names
         .iter()
-        .filter_map(|name| {
-            lookup
-                .products
-                .iter()
-                .find(|(owner, _, n)| owner == &person && n.to_lowercase() == *name)
-                .map(|(_, id, n)| (id.clone(), n.clone()))
-        })
+        .filter_map(|name| lookup.product(name))
         .collect();
     if names.len() != found.len() {
-        return Err(Error::bad("Produk harus aktif dan dipegang pemilik."));
+        return Err(Error::bad("Produk harus aktif di katalog tim."));
     }
-    let (pids, product_names): (Vec<_>, Vec<_>) = found.into_iter().unzip();
+    // Two spellings of one brand name the same product once.
+    let mut pids: Vec<String> = vec![];
+    let mut product_names = vec![];
+    for (id, name) in found {
+        if !pids.contains(&id) {
+            pids.push(id);
+            product_names.push(name);
+        }
+    }
     let customer_id = lookup
         .customers
         .iter()
@@ -565,6 +611,17 @@ pub(super) async fn commit(
             Some(resolve(&lookup, &a, &item["row"]))
         });
     }
+    // Always in the same order, so two imports never wait for each other's owners.
+    let owners: Vec<&str> = resolved
+        .iter()
+        .flatten()
+        .flatten()
+        .filter_map(|row| row.values["owner_id"].as_str())
+        .collect();
+    sqlx::query("select 1 from personnel where id=any($1) order by id for no key update")
+        .bind(&owners)
+        .execute(&mut *tx)
+        .await?;
     let mut results = vec![];
     for (item, row) in rows.iter().zip(resolved) {
         let mut result =

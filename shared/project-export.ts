@@ -79,6 +79,7 @@ const RADAR_COLUMNS: ExportColumn[] = [
   { header: "Aging Card", value: (p) => p.aging_card },
   { header: "Aging POC", value: (p) => p.aging_poc },
   { header: "Ditutup", value: (p) => p.closed_on },
+  { header: "Lisensi berakhir", value: (p) => p.license_end ?? null },
 ];
 
 export const EXPORT_COLUMNS = [...PS_COLUMNS, ...RADAR_COLUMNS];

@@ -228,7 +228,7 @@ async fn create_project(db: &PgPool, a: &Actor, v: &Value, commit: bool) -> Resu
             .map(str::trim)
             .filter(|s| !s.is_empty() && s.chars().count() <= 100)
             .ok_or(Error::field("products", "Nama produk tidak valid."))?;
-        let pid: String = sqlx::query_scalar("select id from products where lower(name)=lower($1) and active and tenant_id=$2 order by name,id limit 1").bind(name).bind(&t).fetch_optional(db).await?.ok_or(Error::field("products", "Produk tidak ditemukan di tim ini."))?;
+        let pid: String = sqlx::query_scalar("select id from products where radar_product_key(name)=radar_product_key($1) and active and tenant_id=$2 order by lower(name)=lower($1) desc,name,id limit 1").bind(name).bind(&t).fetch_optional(db).await?.ok_or(Error::field("products", "Produk tidak ditemukan di tim ini."))?;
         if !product_ids.contains(&pid) {
             product_ids.push(pid);
         }
@@ -565,6 +565,15 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+
+    #[sqlx::test]
+    async fn create_project_accepts_another_spelling(db: PgPool) {
+        let a = setup(&db).await;
+        crate::projects::tests::two_spellings(&db).await;
+        let input = json!({"customer":"ABC","products":["Acme Storage"],"sales_person":"Sales"});
+        let out = run(&db, &a, "create_project", &input).await.unwrap();
+        assert_eq!(out["receipt"]["detail"], "Acme ISG", "{out}");
     }
 
     #[test]

@@ -102,6 +102,22 @@ export const queryKeys = {
       [selectionKey(), "reports", "summary", { month, tps }] as const,
     insights: (year: number, quarter: number) =>
       [selectionKey(), "reports", "insights", { year, quarter }] as const,
+    commercial: (year: number, quarter: number, owner: string | null) =>
+      [
+        selectionKey(),
+        "reports",
+        "commercial",
+        { year, quarter, owner },
+      ] as const,
+    technical: (year: number, quarter: number, owner: string | null) =>
+      [
+        selectionKey(),
+        "reports",
+        "technical",
+        { year, quarter, owner },
+      ] as const,
+    monthlyWon: (year: number) =>
+      [selectionKey(), "reports", "monthly-won", year] as const,
   },
   /** Target produk berlaku untuk seluruh perusahaan, tidak tergantung tim. */
   targets: (year: number) => ["targets", year] as const,

@@ -55,3 +55,35 @@ async fn unexpected_failure_rolls_back_batch(db: PgPool) {
     );
     assert_eq!(sqlx::query_scalar::<_, i64>("select count(*) from customers where normalized_name in ('first customer','second customer')").fetch_one(&db).await.unwrap(), 0);
 }
+
+#[sqlx::test]
+async fn other_spelling_and_license_end(db: PgPool) {
+    let actor = crate::projects::tests::setup(&db).await;
+    crate::projects::tests::two_spellings(&db).await;
+    let mut good = row("ABC", "1000");
+    good["products"] = json!("acme storage, Acme ISG");
+    good["license_end"] = json!("31/03/2027");
+    let mut bad = good.clone();
+    bad["license_end"] = json!("30/02/2027");
+    let body = json!({"rows":[item(0,"create",good),item(1,"create",bad)]});
+    let result = commit(State(db.clone()), Extension(actor), Json(body))
+        .await
+        .unwrap()
+        .0;
+    assert_eq!(result["results"][0]["status"], "created");
+    assert_eq!(result["results"][1]["status"], "error");
+    let saved: (String, String) = sqlx::query_as(
+        "select p.license_end,string_agg(pp.product_id,',') from projects p join project_products pp on pp.project_id=p.id group by p.id",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(saved, ("2027-03-31".into(), "a1".into()));
+    let assigned: bool = sqlx::query_scalar(
+        "select exists(select from personnel_products where personnel_id='o' and product_id='a1')",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert!(assigned);
+}

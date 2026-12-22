@@ -23,15 +23,10 @@ import {
   PROJECT_PRODUCT_MESSAGE,
   projectCreateSchema,
 } from "@shared/schemas/project";
-import type {
-  MeResponse,
-  PersonnelProduct,
-  ProjectDetailView,
-  ProjectView,
-} from "@shared/types";
+import type { MeResponse, ProjectDetailView, ProjectView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
@@ -59,6 +54,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useDealProducts } from "@/hooks/use-deal-products";
 import { api } from "@/lib/api";
 import { ApiError, errorMessage, toastApiError, unwrap } from "@/lib/api-error";
 import {
@@ -77,8 +73,9 @@ import type { EntityOption } from "./entity-combobox";
 import { applyServerError, FormField } from "./form-field";
 import { CustomerCombobox, SalesCombobox } from "./master-comboboxes";
 import { MoneyInput } from "./money-input";
-import { ProductChecklist } from "./product-checklist";
+import { ProductMultiPicker } from "./product-picker";
 import { type LinkChoice, ProjectLinkChoice } from "./project-link-choice";
+import { QueryError } from "./query-error";
 import { StageMultiSelect } from "./stage-multi-select";
 import { TenantField } from "./tenant-field";
 
@@ -110,6 +107,7 @@ const FIELDS = [
   "target_close_month",
   "distributor",
   "deal_reg",
+  "license_end",
   "notes",
 ] as const;
 
@@ -140,6 +138,7 @@ function defaultsFor(
     target_close_month: project?.target_close_month ?? null,
     distributor: project?.distributor ?? "",
     deal_reg: project?.deal_reg ?? "",
+    license_end: project?.license_end ?? null,
     notes: project?.notes ?? "",
   };
 }
@@ -147,7 +146,7 @@ function defaultsFor(
 /**
  * Form tambah dan edit project (react-hook-form + schema zod bersama).
  * Field pemilik hanya tampil untuk manager dan admin. Pilihan produk berisi
- * produk aktif yang dipegang pemilik, ditambah produk lama project saat edit.
+ * semua produk aktif tim deal, ditambah produk lama project saat edit.
  */
 export function ProjectFormDialog({
   open,
@@ -305,20 +304,21 @@ function ProjectFormContent({
     name: ["bant_budget", "bant_authority", "bant_need", "bant_timeline"],
   });
 
-  // Produk aktif yang dipegang pemilik, ditambah produk lama project yang
-  // sudah tidak dipegang (boleh dipertahankan, tidak bisa dipilih ulang).
-  const { productChoices, legacyIds } = useMemo(() => {
-    const owner = personnel.find((p) => p.id === ownerId);
-    const held: PersonnelProduct[] = (owner?.products ?? []).filter(
-      (p) => p.active,
-    );
-    const heldIds = new Set(held.map((p) => p.id));
-    const legacy = (project?.products ?? []).filter((p) => !heldIds.has(p.id));
-    return {
-      productChoices: [...held, ...legacy],
-      legacyIds: new Set(legacy.map((p) => p.id)),
-    };
-  }, [personnel, ownerId, project]);
+  const dealProducts = useDealProducts(
+    project?.tenant.id ?? createTenantId,
+    personnel.find((p) => p.id === ownerId),
+  );
+  // Produk lama project yang sudah nonaktif: boleh dipertahankan, tidak bisa
+  // dipilih ulang setelah dilepas.
+  const teamIds = new Set(dealProducts.team.map((p) => p.id));
+  const legacy = (project?.products ?? []).filter(
+    (p) => !teamIds.has(p.id) && productIds.includes(p.id),
+  );
+  const productGroups = [
+    { heading: "Produk di project ini", products: legacy },
+    { heading: "Produk saya", products: dealProducts.mine },
+    { heading: "Produk lain di tim", products: dealProducts.others },
+  ];
 
   const mutation = useMutation({
     mutationFn: async (values: FormOutput) => {
@@ -358,7 +358,11 @@ function ProjectFormContent({
             ? `Project ${saved.customer.name} diperbarui.`
             : `Project ${saved.customer.name} dibuat.`,
       );
-      await queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+      // Produk yang belum dipegang pemilik ditambahkan server.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.projects.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.personnel.all }),
+      ]);
       onOpenChange(false);
     },
     onError: (error) => {
@@ -402,8 +406,10 @@ function ProjectFormContent({
     mutation.mutate(values);
   });
 
-  const ownerHasNoProducts =
-    ownerId !== "" && productChoices.length === 0 && personnel.length > 0;
+  const teamHasNoProducts =
+    dealProducts.query.isSuccess &&
+    dealProducts.team.length === 0 &&
+    legacy.length === 0;
 
   return (
     <FormDialog
@@ -498,23 +504,34 @@ function ProjectFormContent({
         <FormField
           label="Produk"
           error={errors.product_ids?.message}
-          hint="Bundle jika 2 produk atau lebih."
+          hint="Bundle jika 2 produk atau lebih. Produk yang belum dipegang pemilik otomatis ditambahkan ke daftarnya."
           className="sm:col-span-2"
         >
           {ownerId === "" ? (
             <p className="text-muted-foreground text-sm">
               Pilih pemilik terlebih dahulu.
             </p>
-          ) : ownerHasNoProducts ? (
+          ) : dealProducts.query.isPending ? (
+            <Skeleton className="h-40" />
+          ) : dealProducts.query.isError ? (
+            <QueryError
+              error={dealProducts.query.error}
+              onRetry={() => void dealProducts.query.refetch()}
+            />
+          ) : teamHasNoProducts ? (
             <Alert>
               <AlertDescription>
-                {PROJECT_PRODUCT_MESSAGE} Pemilik belum memegang produk aktif.{" "}
+                {PROJECT_PRODUCT_MESSAGE} Tim ini belum punya produk aktif.{" "}
                 {me.permissions.manageProducts ? (
-                  <Link to="/team" className="underline">
-                    Atur produk di halaman Tim
+                  <Link
+                    to="/settings"
+                    search={{ tab: "products" }}
+                    className="underline"
+                  >
+                    Tambah produk di Settings
                   </Link>
                 ) : (
-                  "Minta manager mengatur produk Anda."
+                  "Minta manager menambahkan produk tim."
                 )}
               </AlertDescription>
             </Alert>
@@ -523,10 +540,8 @@ function ProjectFormContent({
               control={control}
               name="product_ids"
               render={({ field }) => (
-                <ProductChecklist
-                  idPrefix="pf-product"
-                  products={productChoices}
-                  legacyIds={legacyIds}
+                <ProductMultiPicker
+                  groups={productGroups}
                   value={field.value ?? []}
                   onChange={field.onChange}
                 />
@@ -820,6 +835,21 @@ function ProjectFormContent({
           />
         </FormField>
 
+        <FormField
+          id="pf-license-end"
+          label="Lisensi berakhir"
+          error={errors.license_end?.message}
+          hint="Opsional."
+        >
+          <Input
+            id="pf-license-end"
+            type="date"
+            {...register("license_end", {
+              setValueAs: (v: string | null) => (v ? v : null),
+            })}
+          />
+        </FormField>
+
         <div className="grid grid-cols-2 gap-2">
           <FormField
             id="pf-poc-start"
@@ -905,7 +935,7 @@ function ProjectFormContent({
           form="project-form"
           disabled={
             mutation.isPending ||
-            ownerHasNoProducts ||
+            teamHasNoProducts ||
             checkingCandidates ||
             candidatesFailed
           }

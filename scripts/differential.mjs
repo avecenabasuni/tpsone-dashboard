@@ -534,6 +534,22 @@ try {
       note = "chronology and event content";
     }
     if (k === "POST /chat") note = "mock SSE text and completion";
+    if (["GET /targets", "PUT /targets", "GET /reports/insights"].includes(k)) {
+      // Monthly plan fields and the planning rate exist only in PostgreSQL.
+      for (const body of [r, ...(r.items ?? [])])
+        for (const field of [
+          "usd_idr_rate",
+          "months",
+          "actuals",
+          "tier",
+          "fy_start",
+          "principal_ytd",
+          "previous_actual",
+          "aliases",
+        ])
+          delete body[field];
+      note = "quarterly fields";
+    }
     if (
       [
         "/google/test",
@@ -552,7 +568,8 @@ try {
       return Object.fromEntries(
         Object.entries(v)
           .filter(([k]) => {
-            // Additive Rust fields are covered by the intelligence router tests.
+            // Additive Rust fields are covered by the Rust router tests.
+            if (["brand_key", "license_end"].includes(k)) return false;
             if (
               "funnel_status" in v &&
               "customer" in v &&
@@ -697,13 +714,13 @@ try {
     pg(
       "select string_agg(version::text,',' order by version) from _sqlx_migrations where success",
     ),
-    "1,2,4,5,6,7,8",
+    "1,2,4,5,6,7,8,9,10",
   );
   const d1Schema = await DB.prepare(
     "select m.name as t,p.name as c from sqlite_master m join pragma_table_info(m.name) p where m.type='table' and m.name not like 'sqlite_%' and m.name not like '_cf_%'",
   ).all();
   const columns = pg(
-    "select table_name||'.'||column_name from information_schema.columns where table_schema='public' and table_name not in ('project_attachment_bytes','_sqlx_migrations','integration_connections','project_sources','source_events','change_proposals','proposal_evidence','project_records','activity_aliases','activity_evidence','work_aliases') and (table_name,column_name) not in (('projects','decision_at'),('activities','review_revision'),('import_candidates','association_revision'),('import_candidates','conflict_code'),('import_candidates','reviewed_revision'),('projects','revision'),('projects','funnel_revision'),('import_candidates','baseline'),('import_candidates','source_excerpt'),('import_candidates','review_version'))",
+    "select table_name||'.'||column_name from information_schema.columns where table_schema='public' and table_name not in ('project_attachment_bytes','_sqlx_migrations','integration_connections','project_sources','source_events','change_proposals','proposal_evidence','project_records','activity_aliases','activity_evidence','work_aliases','target_rates') and (table_name,column_name) not in (('projects','decision_at'),('activities','review_revision'),('import_candidates','association_revision'),('import_candidates','conflict_code'),('import_candidates','reviewed_revision'),('projects','revision'),('projects','funnel_revision'),('import_candidates','baseline'),('import_candidates','source_excerpt'),('import_candidates','review_version'),('product_targets','months'),('product_targets','actuals'),('product_targets','tier'),('product_targets','fy_start'),('product_targets','principal_ytd'),('product_targets','previous_actual'),('product_targets','aliases'),('product_targets','usd_idr_rate'),('product_targets','brand_keys'),('projects','license_end'))",
   ).split("\n");
   assert.deepEqual(
     d1Schema.results.map((x) => `${x.t}.${x.c}`).sort(),

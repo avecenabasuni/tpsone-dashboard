@@ -225,6 +225,8 @@ export type ProductView = {
   active: boolean;
   /** Tenant pemilik produk. */
   tenant: TenantRef;
+  /** Kunci brand: sama untuk semua ejaan dan nama lain, di tim mana pun. */
+  brand_key?: string;
   created_at: number;
   updated_at: number;
 };
@@ -293,6 +295,8 @@ export type ProjectView = {
   target_close_month: string | null;
   distributor: string | null;
   deal_reg: string | null;
+  /** Hari terakhir lisensi customer (`YYYY-MM-DD`). */
+  license_end?: string | null;
   /** Divisi yang ikut deal ini; lebih dari satu = deal bersama. */
   divisions: ProjectDivisionView[];
   /** Tanggal stage (dan nanti aktivitas) paling awal. Kosong jika belum ada. */
@@ -727,7 +731,37 @@ export type ProductTargetView = {
   updated_at: number;
 };
 
-/** Nilai per mata uang. IDR dan USD tidak pernah dijumlahkan. */
+/** Target Hoshin Plan dari API Rust: per bulan, dengan realisasi dan FY principal. */
+export type TargetView = ProductTargetView & {
+  /** Target Januari sampai Desember; kuartal dihitung dari sini. */
+  months: number[];
+  /** Realisasi Januari sampai Desember dari laporan DQ. */
+  actuals: number[];
+  tier: number | null;
+  /** Bulan pertama tahun fiskal principal (`YYYY-MM`). */
+  fy_start: string | null;
+  /** Realisasi YTD versi principal, `null` bila belum diisi. */
+  principal_ytd: number | null;
+  previous_actual: number | null;
+  aliases: string[];
+  /** Kurs khusus brand ini, `null` = ikut kurs tahunan. */
+  usd_idr_rate: number | null;
+};
+
+/** Respons `GET /api/targets`. */
+export type TargetsResponse = {
+  items: TargetView[];
+  /** Kurs perencanaan tahun itu; tanpa kurs, IDR dan USD tidak dijumlahkan. */
+  usd_idr_rate: number | null;
+};
+
+/** Close Won satu brand per bulan, Januari sampai Desember. */
+export type MonthlyWonItem = { name: string; idr: number[]; usd: number[] };
+
+/** Respons `GET /api/reports/monthly-won`. */
+export type MonthlyWonResponse = { year: number; items: MonthlyWonItem[] };
+
+/** Nilai per mata uang. Hanya digabung lewat kurs target (`usd_idr_rate`). */
 export type MoneyPair = { idr: number; usd: number };
 
 /** Satu kuartal di insight dashboard. */
@@ -746,6 +780,8 @@ export type InsightQuarter = {
 export type InsightsResponse = {
   year: number;
   quarter: number;
+  /** Kurs perencanaan tahun ini, bila admin mengisinya di Hoshin Plan. */
+  usd_idr_rate?: number | null;
   quarters: InsightQuarter[];
   /** Pipeline open per status funnel (seluruh tahun, semua deal open). */
   funnel: {
@@ -875,4 +911,166 @@ export type ProjectAttachmentView = {
   uploader: { id: string; full_name: string };
   created_at: number;
   can_delete: boolean;
+};
+
+/** Jumlah deal dan nilainya. */
+export type CountValue = { count: number; value: MoneyPair };
+
+/** Satu brand target dibandingkan dengan katalog produk satu tim. */
+export type ProductSyncItem = {
+  tenant: { id: string; name: string };
+  brand: string;
+  status: "new" | "exists" | "inactive";
+  /** Nama produk yang sudah ada di tim itu, `null` bila belum ada. */
+  product_name: string | null;
+};
+
+/** Respons `GET /api/targets/products`. */
+export type ProductSyncResponse = { year: number; items: ProductSyncItem[] };
+
+/** Respons `GET /api/projects/summary`: ringkasan semua deal hasil filter Funnel. */
+export type FunnelSummary = {
+  total: number;
+  usd_idr_rate: number | null;
+  statuses: ({ status: FunnelStatus } & CountValue)[];
+  /** Satu baris per brand. `product_id` dipakai untuk memfilter. */
+  products: ({ product_id: string; name: string } & CountValue)[];
+};
+
+/** Baris deal di dashboard. */
+export type DashboardDeal = {
+  id: string;
+  customer: string;
+  owner: string;
+  products: string[];
+  funnel_status: FunnelStatus;
+  target_close_month: string | null;
+  license_end: string | null;
+  deal_reg: string | null;
+  value: MoneyPair;
+};
+
+export type DashboardPerson = {
+  id: string;
+  full_name: string;
+  short_name: string;
+};
+
+/** Respons `GET /api/reports/commercial`: sisi lisensi dan finansial (PS). */
+export type CommercialReport = {
+  year: number;
+  quarter: number;
+  usd_idr_rate: number | null;
+  kpi: {
+    /** Semua deal open saat ini. */
+    open: CountValue;
+    commit: CountValue;
+    /** Open dengan target close di kuartal terpilih. */
+    closing: CountValue;
+    /** Open dengan target close sebelum bulan ini. */
+    overdue: CountValue;
+    won: CountValue;
+    /** Close Won kuartal sebelumnya. */
+    won_previous: CountValue;
+    /** Deal open berjenis renewal. */
+    renewal: CountValue;
+  };
+  status: ({ status: "above_funnel" | "in_funnel" | "commit" } & CountValue)[];
+  mix: ({ type: "new" | "renewal" | "unset" } & CountValue)[];
+  distributors: ({ name: string } & CountValue)[];
+  /** Lisensi berakhir: lewat (maks. 90 hari), lalu 0-30, 31-60, 61-90 hari ke depan. */
+  renewals: ({ bucket: "past" | "30" | "60" | "90" } & CountValue)[];
+  closing_deals: DashboardDeal[];
+  overdue_deals: DashboardDeal[];
+  renewal_deals: DashboardDeal[];
+  /** Commit dan In funnel tanpa deal reg. */
+  unregistered_deals: DashboardDeal[];
+  top_deals: DashboardDeal[];
+  /** Dikreditkan ke pemilik di tim yang dipilih, termasuk deal bersama. */
+  people: {
+    personnel: DashboardPerson;
+    open: CountValue;
+    commit: CountValue;
+    won: CountValue;
+    overdue: number;
+  }[];
+  divisions: {
+    division: TenantDivision;
+    open: CountValue;
+    commit: CountValue;
+    won: CountValue;
+  }[];
+  /** Kelengkapan data deal open. */
+  quality: {
+    open: number;
+    no_value: number;
+    no_target_close: number;
+    no_deal_type: number;
+    no_distributor: number;
+    no_deal_reg: number;
+  };
+};
+
+export type DashboardPoc = {
+  id: string;
+  customer: string;
+  owner: string;
+  products: string[];
+  start: string;
+  end: string | null;
+  /** Hari sejak mulai sampai hari ini. */
+  days: number;
+  /** overdue = lewat tanggal akhir, long = melewati ambang POC, unresolved = selesai tanpa hasil. */
+  state: "running" | "overdue" | "long" | "unresolved";
+};
+
+/** Respons `GET /api/reports/technical`: sisi teknis (TPS). */
+export type TechnicalReport = {
+  year: number;
+  quarter: number;
+  kpi: {
+    poc_running: number;
+    /** overdue + long + unresolved. */
+    poc_attention: number;
+    poc_success: number;
+    poc_failed: number;
+    poc_success_previous: number;
+    poc_failed_previous: number;
+    /** Rata-rata hari POC yang selesai di kuartal ini, `null` bila belum ada. */
+    poc_days: number | null;
+    poc_days_previous: number | null;
+    won: number;
+    lost: number;
+    won_previous: number;
+    lost_previous: number;
+    activities: number;
+    activities_previous: number;
+    certs_expiring: number;
+  };
+  pocs: DashboardPoc[];
+  /** Deal open di tiap stage, dan rata-rata hari sebelum pindah stage (12 bulan terakhir). */
+  stages: { stage: StageKey; count: number; avg_days: number | null }[];
+  activity_types: { name: string; count: number }[];
+  people: {
+    personnel: DashboardPerson;
+    open: number;
+    poc_running: number;
+    needs_update: number;
+    activities: number;
+    certs_expiring: number;
+  }[];
+  certifications: {
+    valid: number;
+    expiring: number;
+    expired: number;
+    expiring_items: {
+      id: string;
+      name: string;
+      issuer: string;
+      person: string;
+      expiry: string;
+    }[];
+    /** Per brand: orang dengan sertifikat berlaku, dan deal open brand itu. */
+    brands: { name: string; holders: number; expiring: number; open: number }[];
+  };
 };

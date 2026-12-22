@@ -22,6 +22,7 @@ mod preferences;
 mod projects;
 mod reports;
 mod session;
+mod targets;
 use session::Actor;
 type Params = HashMap<String, String>;
 type Reply = Result<Json<Value>, Error>;
@@ -73,6 +74,13 @@ impl From<sqlx::Error> for Error {
             sqlx::Error::Database(err) if err.is_foreign_key_violation() => {
                 Self::bad("Referensi tidak valid")
             }
+            // Deadlock: PostgreSQL cancelled this one so that the other could finish.
+            sqlx::Error::Database(err) if err.code().as_deref() == Some("40P01") => Self(
+                409,
+                "conflict",
+                "Data sedang diubah bersamaan. Coba lagi.",
+                None,
+            ),
             _ => {
                 eprintln!(
                     "SQL error: {}",
@@ -179,6 +187,7 @@ fn app_with_features(db: PgPool, feature: ProjectIntelligence) -> Router {
         .merge(projects::routes())
         .merge(ai::routes())
         .merge(preferences::routes())
+        .merge(targets::routes())
         .merge(certifications::routes())
         .merge(catalog::routes())
         .merge(activities::routes())

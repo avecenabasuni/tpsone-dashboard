@@ -91,6 +91,35 @@ Kondisi saat ini, tidak dibatasi periode.
 Tabel per TPS menampilkan personnel aktif ber-role `staff`, ditambah personnel nonaktif yang
 masih punya data di periode itu.
 
+## Hoshin Plan
+
+Dihitung di `shared/hoshin.ts` dan `backend/src/reports/monthly.sql`. Target berlaku untuk
+seluruh perusahaan, bukan per TPS.
+
+- Target disimpan per bulan. Quota tahunan tanpa rincian bulan dibagi rata ke 12 bulan, dan
+  sisa pembulatannya dijaga supaya jumlah setahun tetap sama. Target kuartal adalah jumlah tiga
+  bulannya.
+- Realisasi "Laporan DQ" diisi admin atau lewat import. Realisasi "Close Won RADAR" adalah nilai
+  deal menurut tanggal event `close_won`, dari tim yang dipilih dan deal yang boleh dilihat
+  pengguna. Deal dengan beberapa produk dibagi rata.
+- FY principal dimulai di bulan yang diatur per brand dan berlangsung 12 bulan. Sisa bulan
+  adalah jumlah bulan penuh setelah bulan berjalan.
+- YTD principal memakai angka yang diisi admin. Bila kosong, angkanya adalah jumlah realisasi
+  laporan DQ selama FY principal, termasuk bulan di tahun sebelum atau sesudahnya.
+- Persentase = YTD principal / target. Gap = target - YTD principal.
+- Kartu ringkasan memakai realisasi Januari sampai Desember dari sumber yang dipilih, sehingga
+  sisa ke target di kartu bisa berbeda dari gap di tabel.
+- IDR dan USD digabung hanya bila kurs perencanaan tahun itu diisi. Brand boleh punya kurs
+  khusus yang menggantikan kurs tahunan; tanpa kurs tahunan, kurs khusus tidak dipakai. Kurs
+  yang sama dipakai target dan forecast di Dashboard.
+- Nilai deal dengan beberapa produk dibagi rata dulu, lalu tiap bagian dikonversi memakai kurs
+  brand-nya. Deal tanpa produk memakai kurs tahunan. Mata uang deal yang tersimpan tidak berubah.
+- Realisasi laporan DQ dalam USD tidak dihitung ulang saat kurs berubah.
+- Brand dengan target IDR dan USD punya dua baris. Tiap baris hanya menghitung Close Won RADAR
+  dengan mata uang yang sama.
+- Nama brand dicocokkan tanpa membedakan huruf besar, spasi, dan tanda baca, ditambah daftar
+  nama lain per brand.
+
 ## Contoh perhitungan
 
 Contoh diambil dari fixture di `test/integration/reports.test.ts`, untuk satu staff dengan
