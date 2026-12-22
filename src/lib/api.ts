@@ -196,11 +196,12 @@ export const api = {
         >(),
       },
       preferences: {
-        $get: endpoint("GET", "/notifications/preferences")<{
-          muted: T.NotificationKind[];
-        }>(),
+        $get: endpoint(
+          "GET",
+          "/notifications/preferences",
+        )<T.NotificationPreferences>(),
         $put: endpoint("PUT", "/notifications/preferences")<
-          { muted: T.NotificationKind[] },
+          T.NotificationPreferences,
           typeof notificationPreferencesSchema
         >(),
       },
@@ -224,6 +225,9 @@ export const api = {
           { job: T.AutomationView["jobs"][number]["name"]; created: number },
           typeof automationRunSchema
         >(),
+      },
+      "test-email": {
+        $post: endpoint("POST", "/automation/test-email")<{ sent: true }>(),
       },
     },
     personnel: {

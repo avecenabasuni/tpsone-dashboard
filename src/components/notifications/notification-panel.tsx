@@ -131,7 +131,7 @@ function PanelBody({ me, onClose }: { me: MeResponse; onClose: () => void }) {
   );
 }
 
-/** Buka deal, sertifikat, Hoshin Plan, atau hasil pindai Google; timnya ditambahkan dulu ke lingkup data bila perlu. */
+/** Buka deal atau halaman tempat item itu ditindak; timnya ditambahkan dulu ke lingkup data bila perlu. */
 function useOpenItem(me: MeResponse, onClose: () => void) {
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -157,6 +157,8 @@ function useOpenItem(me: MeResponse, onClose: () => void) {
       await navigate({ to: "/funnel", search: { project: item.project.id } });
     } else if (item.certification) {
       await navigate({ to: "/certifications" });
+    } else if (item.kind === "backup") {
+      await navigate({ to: "/settings", search: { tab: "automation" } });
     } else if (item.kind === "google") {
       await navigate({
         to: "/google-import",

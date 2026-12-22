@@ -33,6 +33,13 @@ services:
       RADAR_WAHA_ACCOUNT: ${RADAR_WAHA_ACCOUNT:-}
       RADAR_WAHA_HMAC: ${RADAR_WAHA_HMAC:-}
       RADAR_INTELLIGENCE_PROVIDER: ${RADAR_INTELLIGENCE_PROVIDER:-}
+      # Office email. An empty host keeps it off.
+      RADAR_SMTP_HOST: ${RADAR_SMTP_HOST:-}
+      RADAR_SMTP_PORT: ${RADAR_SMTP_PORT:-587}
+      RADAR_SMTP_SECURITY: ${RADAR_SMTP_SECURITY:-starttls}
+      RADAR_SMTP_USER: ${RADAR_SMTP_USER:-}
+      RADAR_SMTP_PASSWORD: ${RADAR_SMTP_PASSWORD:-}
+      RADAR_MAIL_FROM: ${RADAR_MAIL_FROM:-}
       CARGO_PROFILE_DEV_DEBUG: "0"
     depends_on:
       db:
@@ -45,6 +52,28 @@ services:
       - ./package.json:/app/package.json:ro
       - cargo:/usr/local/cargo/registry
       - target:/app/backend/target
+  # Off unless started with --profile backup. See "Backup dan restore" in MIGRATION.md.
+  backup:
+    image: postgres:17-alpine
+    profiles: [backup]
+    restart: unless-stopped
+    entrypoint: ["sh", "/opt/radar/backup.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: radar
+      PGPASSWORD: radar_local
+      PGDATABASE: radar
+      RADAR_BACKUP_DIR: ${RADAR_BACKUP_DIR:-}
+      RADAR_BACKUP_HOUR: ${RADAR_BACKUP_HOUR:-1}
+      RADAR_BACKUP_KEEP_DAILY: ${RADAR_BACKUP_KEEP_DAILY:-14}
+      RADAR_BACKUP_KEEP_WEEKLY: ${RADAR_BACKUP_KEEP_WEEKLY:-8}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./backend/backup:/opt/radar:ro
+      # Without RADAR_BACKUP_DIR nothing is mounted and the script refuses to run.
+      - ${RADAR_BACKUP_DIR:-/dev/null}:/backups
 volumes:
   cargo:
   target:

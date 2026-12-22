@@ -14,11 +14,13 @@ use tower_http::trace::TraceLayer;
 mod admin;
 mod ai;
 mod auth;
+mod backup;
 mod catalog;
 mod certifications;
 mod google;
 mod intelligence;
 mod jobs;
+mod mail;
 mod notifications;
 mod preferences;
 mod projects;
@@ -172,11 +174,13 @@ impl ProjectIntelligence {
     }
 }
 
+/// The router without email, as most tests need it.
+#[cfg(test)]
 fn app(db: PgPool) -> Router {
-    app_with_features(db, ProjectIntelligence::configured())
+    app_with_features(db, ProjectIntelligence::configured(), mail::Mail::default())
 }
 
-fn app_with_features(db: PgPool, feature: ProjectIntelligence) -> Router {
+fn app_with_features(db: PgPool, feature: ProjectIntelligence, mail: mail::Mail) -> Router {
     let secured = session::routes()
         .merge(admin::routes())
         .merge(google::routes())
@@ -191,6 +195,7 @@ fn app_with_features(db: PgPool, feature: ProjectIntelligence) -> Router {
         .merge(preferences::routes())
         .merge(notifications::routes())
         .merge(jobs::routes())
+        .merge(mail::routes())
         .merge(targets::routes())
         .merge(certifications::routes())
         .merge(catalog::routes())
@@ -219,6 +224,7 @@ fn app_with_features(db: PgPool, feature: ProjectIntelligence) -> Router {
     Router::new()
         .nest("/api", api)
         .layer(Extension(feature))
+        .layer(Extension(mail))
         .layer(
             ServiceBuilder::new()
                 .layer(TraceLayer::new_for_http())
@@ -228,16 +234,19 @@ fn app_with_features(db: PgPool, feature: ProjectIntelligence) -> Router {
 }
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Before anything else, so a half finished setup is noticed at once.
+    let mail = mail::Mail::new(mail::MailConfig::from_env()?);
     let db = PgPool::connect(&std::env::var("DATABASE_URL")?).await?;
     sqlx::migrate!().run(&db).await?;
     if ProjectIntelligence::configured().0 {
         tokio::spawn(intelligence::worker(db.clone()));
     }
     if jobs::enabled() {
-        jobs::start(db.clone());
+        jobs::start(db.clone(), mail.clone());
     }
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3100").await?;
-    axum::serve(listener, app(db)).await?;
+    let router = app_with_features(db, ProjectIntelligence::configured(), mail);
+    axum::serve(listener, router).await?;
     Ok(())
 }
 mod activities;

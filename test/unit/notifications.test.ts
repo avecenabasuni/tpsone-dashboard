@@ -12,8 +12,10 @@ import {
 import { digestRows, teamsToOpen } from "../../src/lib/notification-links";
 import {
   autoScanText,
+  backupStatusText,
   badgeLabel,
   bellLabel,
+  emailStatusText,
   gapText,
   itemName,
   itemState,
@@ -100,6 +102,60 @@ describe("pindai Google otomatis", () => {
     expect(autoScanText({ last_run_at: null, last_state: null })).toBe(
       "Pindai pertama berjalan malam ini.",
     );
+  });
+});
+
+describe("status email dan backup", () => {
+  const at = Date.parse("2026-12-21T18:00:00Z");
+  const last = {
+    started_at: at,
+    finished_at: at,
+    state: "ok" as const,
+    size_bytes: 48 * 1_048_576,
+    restore_checked: true,
+    error_code: null,
+  };
+
+  it("memberi tahu cara mengaktifkan yang belum diatur", () => {
+    const off = { configured: false, queued: 0, failed: 0, last_sent_at: null };
+    expect(emailStatusText(off)).toContain("SMTP");
+    expect(emailStatusText({ ...off, configured: true, failed: 2 })).toBe(
+      "Belum ada yang terkirim, 0 menunggu, 2 gagal dalam 7 hari terakhir.",
+    );
+    expect(backupStatusText({ state: "none", last: null })).toContain(
+      "RADAR_BACKUP_DIR",
+    );
+  });
+
+  it("menjelaskan backup yang berhasil, terlambat, dan gagal", () => {
+    expect(backupStatusText({ state: "ok", last })).toContain(
+      "berhasil dan sudah diuji restore (48 MB).",
+    );
+    expect(backupStatusText({ state: "late", last })).toContain(
+      "Belum ada backup baru",
+    );
+    const failed = {
+      ...last,
+      state: "failed" as const,
+      size_bytes: null,
+      error_code: "write_failed" as const,
+    };
+    expect(backupStatusText({ state: "failed", last: failed })).toContain(
+      "sisa disk",
+    );
+  });
+
+  it("menandai backup bermasalah di panel", () => {
+    const backup = item({
+      kind: "backup",
+      project: null,
+      due: null,
+      state: "failed",
+    });
+    expect([itemName(backup), itemState(backup, TODAY)]).toEqual([
+      "Backup terakhir gagal",
+      "Belum pernah berhasil",
+    ]);
   });
 });
 

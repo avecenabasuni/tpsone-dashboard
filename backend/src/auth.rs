@@ -7,6 +7,9 @@ use axum::response::Redirect;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use sha2::{Digest, Sha256};
 
+/// The Google Workspace domain that may sign in, and the only one that gets email.
+pub const WORKSPACE_DOMAIN: &str = "berca.co.id";
+
 pub const UPSTREAM: Error = Error(
     502,
     "upstream_error",
@@ -168,7 +171,7 @@ async fn start(db: PgPool, v: Value, user: Option<String>) -> Result<Response, E
         .append_pair("client_id", &client)
         .append_pair("redirect_uri", &callback_url())
         .append_pair("response_type", "code")
-        .append_pair("hd", "berca.co.id")
+        .append_pair("hd", WORKSPACE_DOMAIN)
         .append_pair("state", &state)
         .append_pair("code_challenge_method", "S256")
         .append_pair("code_challenge", &challenge)
@@ -276,8 +279,8 @@ async fn callback(
     )
     .await?;
     let email = info["email"].as_str().unwrap_or("").to_lowercase();
-    if !email.ends_with("@berca.co.id")
-        || info["hd"].as_str().unwrap_or("").to_lowercase() != "berca.co.id"
+    if !email.ends_with(&format!("@{WORKSPACE_DOMAIN}"))
+        || info["hd"].as_str().unwrap_or("").to_lowercase() != WORKSPACE_DOMAIN
         || info["email_verified"] != true
     {
         return Ok(fail("domain_not_allowed"));

@@ -29,6 +29,7 @@ const KINDS: &[&str] = &[
     "escalation",
     "digest",
     "google",
+    "backup",
 ];
 const PAGE: i64 = 30;
 const HOUR: i64 = 3_600_000;
@@ -155,18 +156,45 @@ async fn snooze(
     Ok(Json(json!({ "snoozed_until": until })))
 }
 
-async fn preferences(State(db): State<PgPool>, Extension(a): Extension<Actor>) -> Reply {
-    let muted: Option<Vec<String>> =
-        sqlx::query_scalar("select muted from notification_preferences where personnel_id=$1")
-            .bind(&a.id)
-            .fetch_optional(&db)
-            .await?;
-    Ok(Json(json!({ "muted": muted.unwrap_or_default() })))
+async fn preferences(
+    State(db): State<PgPool>,
+    Extension(a): Extension<Actor>,
+    Extension(mail): Extension<mail::Mail>,
+) -> Reply {
+    preference_view(&db, &a, &mail).await
+}
+
+async fn preference_view(db: &PgPool, a: &Actor, mail: &mail::Mail) -> Reply {
+    let saved: Option<(Vec<String>, bool, bool)> = sqlx::query_as(
+        "select muted,email_digest,email_reminders from notification_preferences where personnel_id=$1",
+    )
+    .bind(&a.id)
+    .fetch_optional(db)
+    .await?;
+    let (muted, digest, reminders) = saved.unwrap_or((vec![], true, true));
+    Ok(Json(json!({
+        "muted": muted,
+        "email_digest": digest,
+        "email_reminders": reminders,
+        "email_available": mail.is_on(),
+    })))
+}
+
+/// `None` when the field is not sent, so the saved choice stays.
+fn switch(v: &Value, key: &str) -> Result<Option<bool>, Error> {
+    v.get(key)
+        .map(|value| {
+            value
+                .as_bool()
+                .ok_or(Error::field(key, "Isi true atau false."))
+        })
+        .transpose()
 }
 
 async fn save_preferences(
     State(db): State<PgPool>,
     Extension(a): Extension<Actor>,
+    Extension(mail): Extension<mail::Mail>,
     Json(v): Json<Value>,
 ) -> Reply {
     let chosen: Vec<&str> = v["muted"]
@@ -180,15 +208,20 @@ async fn save_preferences(
         .filter(|k| chosen.contains(k))
         .collect();
     sqlx::query(
-        "insert into notification_preferences(personnel_id,muted,updated_at) values($1,$2,$3)
-         on conflict(personnel_id) do update set muted=excluded.muted,updated_at=excluded.updated_at",
+        "insert into notification_preferences(personnel_id,muted,updated_at,email_digest,email_reminders)
+         values($1,$2,$3,coalesce($4,true),coalesce($5,true))
+         on conflict(personnel_id) do update set muted=excluded.muted,updated_at=excluded.updated_at,
+           email_digest=coalesce($4,notification_preferences.email_digest),
+           email_reminders=coalesce($5,notification_preferences.email_reminders)",
     )
     .bind(&a.id)
     .bind(&muted)
     .bind(now())
+    .bind(switch(&v, "email_digest")?)
+    .bind(switch(&v, "email_reminders")?)
     .execute(&db)
     .await?;
-    Ok(Json(json!({ "muted": muted })))
+    preference_view(&db, &a, &mail).await
 }
 
 /// The notification that new items of a kind go to: the unread one if there is any, so a person never

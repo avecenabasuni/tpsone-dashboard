@@ -60,7 +60,11 @@ fn has(a: &Actor, division: &str) -> bool {
 }
 
 /// `None` when there is nothing to report: no open deals, nothing due and no activity.
-async fn compose(db: &PgPool, a: &Actor, monday: NaiveDate) -> Result<Option<Value>, Error> {
+pub(crate) async fn compose(
+    db: &PgPool,
+    a: &Actor,
+    monday: NaiveDate,
+) -> Result<Option<Value>, Error> {
     if a.selected.is_empty() {
         return Ok(None);
     }
