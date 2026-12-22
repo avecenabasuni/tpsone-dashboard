@@ -6,6 +6,8 @@ pub(super) async fn inbox(
     Query(q): Query<Params>,
 ) -> Reply {
     let projects:Vec<Value>=sqlx::query_scalar("select jsonb_build_object('id',p.id,'tenant_id',d.tenant_id,
+    'customer',c.name,'origin',p.tenant_id=d.tenant_id,
+    'products',(select jsonb_agg(pr.name) from project_products pp join products pr on pr.id=pp.product_id where pp.project_id=p.id and pp.tenant_id=d.tenant_id),
     'label',concat(c.name,' · ',u.short_name,' · ',t.name,' · ',left(p.id,8)),'can_edit',$3 or d.owner_id=$4 or d.owner_id=any($5))
     from projects p join customers c on c.id=p.customer_id join project_divisions d on d.project_id=p.id
     join personnel u on u.id=d.owner_id join tenants t on t.id=d.tenant_id
@@ -38,6 +40,7 @@ pub(super) async fn inbox(
         .await?;
     let has_more = items.len() > limit as usize;
     items.truncate(limit as usize);
+    association::enrich(&db,&a,&mut items).await?;
     let record_offset = q
         .get("record_offset")
         .and_then(|v| v.parse::<i64>().ok())

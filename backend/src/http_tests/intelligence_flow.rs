@@ -264,7 +264,7 @@ async fn controls_and_mock(db: PgPool) {
             assert_eq!(item["evidence"].as_array().unwrap().len(), 2)
         }
         let url = format!("/intelligence/{}/review", item["id"].as_str().unwrap());
-        let review = json!({"action":"approve","version":item["version"]});
+        let review = json!({"action":"approve","version":item["version"],"personnel_id":"staff","contribution_team":TEAM});
         call(&r, "admin", "POST", &url, "private", review.clone(), 404).await;
         assert_eq!(
             call(&r, "staff", "POST", &url, TEAM, review, 200).await["status"],

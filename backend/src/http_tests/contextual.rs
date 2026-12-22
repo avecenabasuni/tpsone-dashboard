@@ -28,7 +28,31 @@ async fn start(db: &PgPool) -> Router {
     .await;
     r
 }
-async fn assisted(r: &Router) {
+async fn assisted(r: &Router, db: &PgPool) {
+    call(r,"admin","POST",WA,TEAM,json!({"action":"configure","mode":"assisted","confirmed":true,"interval_minutes":15,"window_minutes":30}),409).await;
+    send(
+        r,
+        json!([message("validation", "Dependency: Sample", now())]),
+    )
+    .await;
+    drain(db).await;
+    let data = inbox(r).await;
+    let sample = data["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["kind"] == "dependency")
+        .unwrap();
+    call(
+        r,
+        "staff",
+        "POST",
+        &format!("/intelligence/{}/review", sample["id"].as_str().unwrap()),
+        TEAM,
+        json!({"action":"approve","version":sample["version"]}),
+        200,
+    )
+    .await;
     configure(r,json!({"action":"routines","project_id":"p","group_id":"123@g.us","sender":"Local","owner_id":"staff",
         "routines":[{"kind":"activity","summary":"Demo"},{"kind":"blocker","summary":"Access"},{"kind":"update","summary":"Testing"}]})).await;
     configure(r,json!({"action":"configure","mode":"assisted","confirmed":true,"interval_minutes":15,"window_minutes":30})).await;
@@ -123,7 +147,7 @@ async fn assisted_allowlist_and_duplicates(db: PgPool) {
         return;
     }
     let r = start(&db).await;
-    assisted(&r).await;
+    assisted(&r, &db).await;
     let t = now();
     let mut unknown = message("4", "Update: Testing", t);
     unknown["sender"] = json!("Other");
@@ -144,7 +168,7 @@ async fn assisted_allowlist_and_duplicates(db: PgPool) {
     let first = inbox(&r).await;
     assert_eq!(first["daily"]["activities"], 1, "{first}");
     assert_eq!(first["daily"]["new_blockers"], 1, "{first}");
-    assert_eq!(first["daily"]["progress"], 1, "{first}");
+    assert_eq!(first["daily"]["progress"], 2, "{first}");
     assert_eq!(first["daily"]["pending_reviews"], 4, "{first}");
     assert_eq!(
         first["items"]
@@ -165,7 +189,7 @@ async fn assisted_allowlist_and_duplicates(db: PgPool) {
     send(
         &r,
         json!([
-            message("8", "Done: Demo", t),
+            message("8", "I completed Demo", t),
             message("9", "Blocker: Access", t)
         ]),
     )
@@ -206,7 +230,7 @@ async fn disabled_pauses_and_shadow_backlog_cannot_auto_apply(db: PgPool) {
         400,
     )
     .await;
-    assisted(&r).await;
+    assisted(&r, &db).await;
     drain(&db).await;
     let data = inbox(&r).await;
     assert_eq!(data["items"][0]["processing_mode"], "shadow");
@@ -255,6 +279,138 @@ async fn slice_boundary_preserves_context_and_pending_rows(db: PgPool) {
         .fetch_one(&db)
         .await
         .unwrap(),
+        2
+    );
+}
+
+#[sqlx::test]
+async fn central_cross_team_contributions(db: PgPool) {
+    if std::env::var("RADAR_WHATSAPP").as_deref() != Ok("mock") {
+        return;
+    }
+    let r = start(&db).await;
+    sqlx::raw_sql("update tenants set division='ps' where id='private';
+        insert into personnel(id,email,full_name,short_name,role) values('engineer','ps@example.invalid','Budi Test','Budi','staff');
+        insert into tenant_members(tenant_id,personnel_id,created_at,updated_at) values('private','engineer',0,0);
+        insert into project_divisions(project_id,tenant_id,owner_id,joined_at) values('p','private','engineer',0);")
+        .execute(&db).await.unwrap();
+    let both = "tnt_tps1,private";
+    let health = call(&r, "admin", "GET", WA, both, Value::Null, 200).await;
+    assert_eq!(health["connections"].as_array().unwrap().len(), 1);
+    assert_eq!(health["connections"][0]["mode"], "shadow");
+    call(&r,"admin","POST",POST_EVENTS,TEAM,json!({"group_id":"other@g.us","approved":true,"messages":[message("no","Done: No",now())]}),403).await;
+    send(
+        &r,
+        json!([message("report","Budi sudah instalasi agent",now()),
+        message("plan","Budi akan verifikasi 2027-01-20",now()),
+        {"id":"self","sender":"opaque","body":"I completed handover","occurred_at":now()}]),
+    )
+    .await;
+    drain(&db).await;
+    let data = call(&r, "admin", "GET", "/intelligence", both, Value::Null, 200).await;
+    let find = |id: &str| {
+        data["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["summary"].as_str().unwrap().contains(id))
+            .unwrap()
+    };
+    let report = find("instalasi");
+    assert_eq!(report["suggested"]["personnel_id"], "engineer", "{data}");
+    assert_eq!(report["speaker"]["personnel_id"], "staff");
+    assert_eq!(report["remember_allowed"], false);
+    assert_eq!(find("verifikasi")["kind"], "action");
+    assert_eq!(find("verifikasi")["deadline"], "2027-01-20");
+    let path = |i: &Value| format!("/intelligence/{}/review", i["id"].as_str().unwrap());
+    let approve = json!({"action":"approve","version":1,"contribution_team":"private","personnel_id":"engineer"});
+    call(
+        &r,
+        "staff",
+        "POST",
+        &path(report),
+        TEAM,
+        approve.clone(),
+        403,
+    )
+    .await;
+    call(
+        &r,
+        "admin",
+        "POST",
+        &path(report),
+        both,
+        approve.clone(),
+        200,
+    )
+    .await;
+    let mut remember = approve.clone();
+    remember["remember_sender"] = json!(true);
+    call(
+        &r,
+        "admin",
+        "POST",
+        &path(find("handover")),
+        both,
+        remember,
+        200,
+    )
+    .await;
+    assert_eq!(sqlx::query_scalar::<_,i64>("select count(*) from activities where personnel_id='engineer' and tenant_id='private' and project_id='p'").fetch_one(&db).await.unwrap(),2);
+    send(&r,json!([{"id":"next","sender":"opaque","body":"I completed documentation","occurred_at":now()}])).await;
+    drain(&db).await;
+    let next = call(
+        &r,
+        "admin",
+        "GET",
+        "/intelligence?kind=activity&status=active",
+        both,
+        Value::Null,
+        200,
+    )
+    .await;
+    assert_eq!(next["items"][0]["suggested"]["personnel_id"], "engineer");
+    send(
+        &r,
+        json!([
+            message("joint", "Budi dan Local sudah selesai pengujian", now()),
+            message("ambiguous", "Done: belum selesai instalasi", now())
+        ]),
+    )
+    .await;
+    drain(&db).await;
+    let data = call(
+        &r,
+        "admin",
+        "GET",
+        "/intelligence?kind=activity&status=active",
+        both,
+        Value::Null,
+        200,
+    )
+    .await;
+    let mut people = data["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["summary"].as_str().unwrap().contains("pengujian"))
+        .map(|i| i["suggested"]["personnel_id"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    people.sort_unstable();
+    assert_eq!(people, ["engineer", "staff"]);
+    assert_eq!(data["items"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("select count(*) from projects")
+            .fetch_one(&db)
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("select count(*) from project_divisions")
+            .fetch_one(&db)
+            .await
+            .unwrap(),
         2
     );
 }

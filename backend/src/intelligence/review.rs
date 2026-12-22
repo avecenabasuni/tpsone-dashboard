@@ -54,12 +54,13 @@ pub(crate) async fn propose(
       where c.project_id=e.project_id and c.tenant_id=e.tenant_id and c.owner_id is not distinct from e.owner_id
       and (e.source not in ('gmail','calendar') or exists(select from proposal_evidence x where x.proposal_id=c.id and x.event_id=e.id))
       and c.source=e.source and c.status='pending'
+      and (c.extraction->>'reported_subject') is not distinct from $3
       and (e.source<>'whatsapp' or c.policy_revision is not distinct from e.policy_revision) and c.draft-'summary'=$2::jsonb-'summary'
       and radar_text(c.draft->>'summary')=radar_text($2->>'summary')
       and c.baseline->'funnel_revision'=e.baseline->'funnel_revision'
       and exists(select from proposal_evidence pe join source_events s on s.id=pe.event_id
         where pe.proposal_id=c.id and s.sender is not distinct from e.sender and s.conversation=e.conversation and abs(s.occurred_at-e.occurred_at)<86400000)
-      limit 1").bind(event).bind(&draft).fetch_optional(&mut *tx).await?;
+      limit 1").bind(event).bind(&draft).bind(raw["reported_subject"].as_str()).fetch_optional(&mut *tx).await?;
     let key = if let Some(k) = existing {
         // A reviewer must see any newly attached evidence before confirming.
         sqlx::query("update change_proposals set version=version+1,updated_at=$2 where id=$1 and exists(select from unnest($3::text[]) e where not exists(select from proposal_evidence pe where pe.event_id=e and pe.proposal_id=$1))")
@@ -265,8 +266,23 @@ async fn apply_locked(
             if matches!(source, "gmail" | "calendar") && v["evidence_links"].is_array() {
                 input["evidence_links"] = v["evidence_links"].clone();
             }
-            input["personnel_id"] = json!(a.id);
-            input["tenant_id"] = json!(t);
+            let (person, team) = if source == "whatsapp" {
+                let person = required(v, "personnel_id", 64)?;
+                let team = required(v, "contribution_team", 64)?;
+                if !a.can_edit(person) {
+                    return Err(Error::forbidden());
+                }
+                scope(tx, a, team, p, true).await?;
+                sqlx::query_scalar::<_,String>("select u.id from personnel u join tenant_members m on m.personnel_id=u.id
+                    join tenants t on t.id=m.tenant_id where u.id=$1 and t.id=$2 and t.division in ('tps','ps')
+                    and t.status='active' and u.active and m.active for share of m,t for update of u")
+                    .bind(person).bind(team).fetch_one(&mut *tx).await?;
+                (person, team)
+            } else {
+                (a.id.as_str(), t)
+            };
+            input["personnel_id"] = json!(person);
+            input["tenant_id"] = json!(team);
             input["project_id"] = json!(p);
             let mut request = v.clone();
             request["batch"] = json!(batch);
@@ -279,6 +295,9 @@ async fn apply_locked(
                     status = "noop"
                 }
                 activities::Outcome::Review(options) => related = Some(options),
+            }
+            if source == "whatsapp" && related.is_none() && v["remember_sender"] == true {
+                association::remember(tx, a, key, person).await?;
             }
         }
         "resolution" => {
@@ -342,7 +361,7 @@ async fn apply_locked(
     sqlx::query("update change_proposals set status=$2,result_id=$3,reason=$4,updated_at=$5,version=version+1,
        conflict_code=$6,related=$7,related_owner=$8,approved_at=case when $2<>'conflict' then $5 end where id=$1")
        .bind(key).bind(status).bind(if status=="conflict"{None}else{Some(&result)}).bind(reason).bind(now()).bind(code).bind(related.map(Value::from)).bind((kind=="activity").then_some(&a.id)).execute(&mut *tx).await?;
-    audit(tx,a,Some(t),"proposal",key,status,json!({"project_id":p,"kind":kind,"decision":v["decision"],"result_id":if status=="conflict"{Value::Null}else{json!(result)},"version":row["version"],"baseline":base["funnel_revision"]})).await?;
+    audit(tx,a,Some(t),"proposal",key,status,json!({"project_id":p,"kind":kind,"personnel_id":v["personnel_id"],"contribution_team":v["contribution_team"],"decision":v["decision"],"result_id":if status=="conflict"{Value::Null}else{json!(result)},"version":row["version"],"baseline":base["funnel_revision"]})).await?;
     Ok(status)
 }
 pub(crate) async fn activity_type(

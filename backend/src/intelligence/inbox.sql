@@ -1,11 +1,18 @@
 SELECT c.draft || jsonb_build_object(
   'id',c.id,'project_id',c.project_id,'tenant_id',c.tenant_id,'status',c.status,
   'processing_mode',c.processing_mode,'classification',c.classification,'review_reason',c.review_reason,
-  'automatic',c.automatic,'result_id',c.result_id,'batch_id',c.batch_id,'policy_revision',c.policy_revision,
-  'related',case when c.related_owner is null or c.related_owner=$4 then c.related end,'conflict_code',c.conflict_code,'reconciliation',c.reconciliation,
+  'reported_subject',c.extraction->>'reported_subject','automatic',c.automatic,'result_id',c.result_id,'batch_id',c.batch_id,'policy_revision',c.policy_revision,
+  'related',case when c.related_owner is null then c.related
+    when c.related_owner=$4 and not exists (
+      select from jsonb_array_elements(c.related) x where not exists (
+        select from activities a join project_divisions target on target.tenant_id=a.tenant_id and target.project_id=c.project_id
+        where a.id=x->>'id' and a.tenant_id=any($1) and a.personnel_id in (select radar_people($2))
+        and target.owner_id in (select radar_people($2)))) then c.related end,'conflict_code',c.conflict_code,'reconciliation',c.reconciliation,
   'source',c.source,'approved_at',c.approved_at,'created_at',c.created_at,'version',c.version,'reason',c.reason,
   'baseline',c.baseline-'work','current',radar_baseline(p),
-  'evidence',(SELECT jsonb_agg(jsonb_build_object('sender',e.sender,'body',e.body,
+  'evidence',(SELECT jsonb_agg(jsonb_build_object('anchor',e.id=coalesce(c.extraction->>'anchor',e.id),
+    'can_bind',e.sender_verifiable,'identity',case when e.sender_verifiable then (select personnel_id from whatsapp_identities w where w.account_scope=e.account_scope and w.sender=e.sender) end,
+    'sender',e.sender,'body',e.body,
     'ingested_at',e.ingested_at,'occurred_at',e.occurred_at,'event_id',e.id,'revision',e.revision) ORDER BY e.occurred_at)
     FROM proposal_evidence pe JOIN source_events e ON e.id=pe.event_id
     WHERE pe.proposal_id=c.id AND e.project_id=p.id AND e.tenant_id=c.tenant_id))

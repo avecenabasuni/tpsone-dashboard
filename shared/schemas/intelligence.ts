@@ -71,6 +71,9 @@ export const reviewUpdate = draftFields.partial().extend({
   related_id: id.optional(),
   related_version: z.number().int().optional(),
   type_id: id.optional(),
+  personnel_id: id.optional(),
+  contribution_team: id.optional(),
+  remember_sender: z.boolean().optional(),
 });
 export const editRecord = recordFields.extend({
   status: z.enum(["open", "resolved", "accepted"]),
@@ -139,6 +142,9 @@ export type DraftFields = z.infer<typeof draftFields>;
 export type ReviewUpdate = z.infer<typeof reviewUpdate>;
 export type WhatsAppAction = z.infer<typeof whatsappAction>;
 export type ProjectOption = {
+  origin?: boolean;
+  customer?: string;
+  products?: string[] | null;
   id: string;
   tenant_id: string;
   label: string;
@@ -158,10 +164,16 @@ type BaseUpdate = {
   source: keyof typeof updateSources;
   version: number;
 };
+type Contributor = { personnel_id: string; tenant_id: string; label: string };
 export type Proposal = BaseUpdate &
   DraftFields & {
     status: keyof typeof updateStatuses;
     created_at: number;
+    reported_contributor?: string | null;
+    speaker?: Contributor | null;
+    suggested?: Contributor | null;
+    contributors?: Contributor[];
+    remember_allowed?: boolean;
     processing_mode: "shadow" | "assisted" | null;
     automatic: boolean;
     classification: string | null;
@@ -238,6 +250,7 @@ export type WhatsAppConnection = {
   failed: number;
   queued: number;
   groups: {
+    tenant_id?: string;
     group_id: string;
     project_id: string;
     enabled: boolean;

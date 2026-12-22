@@ -2,6 +2,7 @@
 use crate::*;
 use sqlx::PgConnection;
 pub(crate) mod decisions;
+mod association;
 mod extract;
 mod inbox;
 use decisions::funnel_conflict;

@@ -8,15 +8,15 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
     let live = whatsapp::enabled();
     let first: Option<(String, String, String, String, i64,i32)> = sqlx::query_as(
         "select e.tenant_id,e.project_id,e.source,e.conversation,e.occurred_at,
-       coalesce((select window_minutes from integration_connections c where c.tenant_id=e.tenant_id and c.provider=e.source),15) from source_events e
+       coalesce((select window_minutes from integration_connections c where c.provider=e.source),15) from source_events e
        join projects p on p.id=e.project_id and p.deleted_at is null
        join project_divisions d on d.project_id=p.id and d.tenant_id=e.tenant_id
        join tenants t on t.id=d.tenant_id and t.status='active'
        where e.state in ('queued','processing') and e.available_at<=$1 and e.body is not null
        and not exists(select from source_events busy where busy.state='processing' and busy.available_at>$1
          and (busy.tenant_id,busy.project_id,busy.source,busy.conversation)=(e.tenant_id,e.project_id,e.source,e.conversation))
-       and (e.source<>'whatsapp' or ($2 and exists(
-         select from project_sources s join integration_connections c using(tenant_id,provider)
+       and (e.source<>'whatsapp' or ($2 and t.division in ('tps','ps') and exists(
+         select from project_sources s join integration_connections c using(provider)
          where s.tenant_id=e.tenant_id and s.project_id=e.project_id and s.group_id=e.conversation
          and s.provider=e.source and s.account_scope=$3 and e.account_scope=$3 and s.enabled and c.status='enabled')))
        order by e.available_at,e.occurred_at,e.id limit 1 for update of e skip locked",
@@ -72,7 +72,7 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
     let outcome = extract::run(db, &events, window).await;
     let mut tx = db.begin().await?;
     let config = if source == "whatsapp" {
-        let Some(config) = policy::load(&mut tx, &t, &p, &conversation).await? else {
+        let Some(mut config) = policy::load(&mut tx, &t, &p, &conversation).await? else {
             sqlx::query(
                 "update source_events set state='queued',lease=null,available_at=$2 where lease=$1",
             )
@@ -83,6 +83,19 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
             tx.commit().await?;
             return Ok(true);
         };
+        // A group approval never authorizes a switch to a different customer.
+        // Consider the bounded conversation, without sending the directory to AI.
+        let context = events
+            .iter()
+            .filter_map(|e| e["body"].as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let conflict:bool=sqlx::query_scalar("select exists(select from customers c
+            join projects other on other.customer_id=c.id and other.deleted_at is null
+            join projects mapped on mapped.id=$1 and mapped.customer_id<>c.id
+            where length(trim(c.name))>=3 and strpos(' '||radar_text($2)||' ',' '||radar_text(c.name)||' ')>0)")
+            .bind(&p).bind(context).fetch_one(&mut *tx).await?;
+        config["project_conflict"] = json!(conflict);
         Some(config)
     } else {
         None
@@ -107,6 +120,11 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
         sqlx::query("update source_events set state='queued',lease=null,available_at=$2 where lease=$1 and state='processing'").bind(&token).bind(now()).execute(&mut *tx).await?;
     } else if let Ok(claims) = outcome {
         let current = baseline(&mut tx, &p, &t).await?;
+        let claims = if source == "whatsapp" {
+            association::split_reports(claims, &events)
+        } else {
+            claims
+        };
         for claim in &claims {
             let event = &events[claim.index];
             let key = required(event, "id", 64)?;
@@ -151,7 +169,7 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
         .execute(&mut *tx)
         .await?;
         if source == "whatsapp" {
-            sqlx::query("update integration_connections set last_error='Ekstraksi gagal. Periksa provider dan coba lagi.' where tenant_id=$1 and provider='whatsapp'").bind(&t).execute(&mut *tx).await?;
+            sqlx::query("update integration_connections set last_error='Ekstraksi gagal. Periksa provider dan coba lagi.' where provider='whatsapp'").execute(&mut *tx).await?;
         }
     }
     tx.commit().await?;
