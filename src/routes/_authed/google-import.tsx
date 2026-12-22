@@ -76,16 +76,16 @@ function UpdateInboxPage() {
   }
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <PageHeader
-        title="Update Inbox"
-        description="Tinjau bukti dan perubahan sebelum menerapkannya ke project atau aktivitas."
-      />
+      <PageHeader title="Update Inbox" />
       <Tabs
         defaultValue="review"
         key={`${selectionKey()}:${project}`}
         className="min-w-0 gap-5"
       >
-        <TabsList className="max-w-full">
+        <TabsList
+          variant="line"
+          className="w-full justify-start gap-2 border-b px-0 sm:gap-6 [&_button]:flex-none [&_button]:px-2 [&_button]:font-semibold [&_button]:after:bg-primary [&_button[data-state=active]]:text-primary dark:[&_button[data-state=active]]:text-violet-300"
+        >
           <TabsTrigger value="review">Usulan</TabsTrigger>
           <TabsTrigger value="google">Google</TabsTrigger>
           {me.actor.isAdmin && (
