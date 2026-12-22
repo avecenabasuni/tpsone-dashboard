@@ -13,6 +13,7 @@ import { toastApiError, unwrap } from "@/lib/api-error";
 import { updateTime } from "@/lib/intelligence";
 import { queryKeys } from "@/lib/query-keys";
 import { ConfirmDialog } from "./confirm-dialog";
+import { InboxAvatar, InboxPanel, InboxStatus, InboxToolbar } from "./inbox-ui";
 import { ProjectSelect } from "./project-select";
 import { QueryError } from "./query-error";
 import { Button } from "./ui/button";
@@ -23,15 +24,6 @@ import { Textarea } from "./ui/textarea";
 import { UpdateSelect } from "./update-editor";
 import { ImportMessages } from "./whatsapp-import";
 
-function initials(name: string) {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part.charAt(0))
-    .join("")
-    .toUpperCase();
-}
 const statusNames = {
   enabled: "Aktif",
   disabled: "Nonaktif",
@@ -81,28 +73,28 @@ export function WhatsAppSettings({ tenants }: { tenants: TenantRef[] }) {
   const { available, live, connections } = health.data;
   return (
     <div className="motion-enter grid min-w-0 gap-4 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground">
-        <p>
-          {!available
+      <InboxToolbar
+        title="Tim WhatsApp"
+        count={connections.length}
+        description={
+          !available
             ? "Integrasi tidak tersedia."
             : live
-              ? "WAHA dikonfigurasi"
-              : "Mode impor dan simulasi. WAHA belum dikonfigurasi."}
-        </p>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={health.isFetching}
-          onClick={() => void health.refetch()}
-        >
-          Muat ulang
-        </Button>
-      </div>
+              ? "WAHA dikonfigurasi."
+              : "Impor manual. Koneksi langsung WAHA tidak aktif."
+        }
+        busy={health.isFetching || projects.isFetching}
+        onRefresh={() => {
+          void health.refetch();
+          void projects.refetch();
+        }}
+      />
       {!connections.length && <p>Tidak ada tim terpilih.</p>}
-      {connections.map((c) => (
+      {connections.map((c, index) => (
         <Connection
           key={c.tenant_id}
           connection={c}
+          initiallyOpen={index === 0}
           name={tenants.find((t) => t.id === c.tenant_id)?.name ?? c.tenant_id}
           available={available}
           live={live}
@@ -116,12 +108,14 @@ export function WhatsAppSettings({ tenants }: { tenants: TenantRef[] }) {
 }
 
 function Connection({
+  initiallyOpen,
   connection: c,
   name,
   available,
   live,
   projects,
 }: {
+  initiallyOpen: boolean;
   connection: WhatsAppConnection;
   name: string;
   available: boolean;
@@ -156,6 +150,7 @@ function Connection({
   });
   const busy = action.isPending;
   const [settings, setSettings] = useState(false);
+  const [showGroups, setShowGroups] = useState(initiallyOpen);
   const [adding, setAdding] = useState(false);
   const [expanded, setExpanded] = useState("");
   const active = enabled && available;
@@ -169,7 +164,6 @@ function Connection({
     }));
   const toggleSettings = (
     <Button
-      className="border-border bg-transparent"
       variant="outline"
       aria-expanded={settings}
       onClick={() => setSettings(!settings)}
@@ -178,315 +172,308 @@ function Connection({
     </Button>
   );
   return (
-    <section
-      aria-label={name}
-      className="grid min-w-0 gap-5 [overflow-wrap:anywhere]"
-    >
-      <div className="grid min-w-0 gap-5 rounded-3xl bg-white/90 p-4 sm:p-6 dark:bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-3">
-            <span
-              aria-hidden
-              className="grid size-12 shrink-0 place-items-center rounded-2xl bg-primary/10 font-bold text-lg text-primary dark:text-violet-300"
-            >
-              {initials(name)}
-            </span>
-            <div className="min-w-0">
-              <h2 className="font-bold text-xl">{name}</h2>
-              <div className="flex flex-wrap items-center gap-x-2 text-muted-foreground">
-                <span
-                  className={
-                    active
-                      ? "font-semibold text-emerald-800 dark:text-emerald-300"
-                      : ""
-                  }
-                >
-                  ● Integrasi{" "}
-                  {available
-                    ? statusNames[c.status].toLowerCase()
-                    : "tidak tersedia"}
+    <section aria-label={name} className="min-w-0">
+      <InboxPanel>
+        <div className="grid min-w-0 gap-3 p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <InboxAvatar name={name} />
+              <div className="grid min-w-0 gap-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-semibold text-base">{name}</h3>
+                  <InboxStatus tone={active ? "positive" : "neutral"}>
+                    {available ? statusNames[c.status] : "Tidak tersedia"}
+                  </InboxStatus>
+                </div>
+                <span className="text-muted-foreground text-xs">
+                  {active
+                    ? (c.mode === "assisted"
+                        ? "Assisted"
+                        : "Mode draf (Shadow)") + " · "
+                    : ""}
+                  Pesan terakhir {updateTime(c.last_event_at)}
                 </span>
-                {active && (
-                  <span>
-                    ·{" "}
-                    {c.mode === "assisted" ? "Assisted" : "Mode draf (Shadow)"}
-                  </span>
-                )}
               </div>
             </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {toggleSettings}
+              {!enabled ? (
+                <Button
+                  disabled={busy || !available}
+                  onClick={() => action.mutate({ action: "enable" })}
+                >
+                  Aktifkan
+                </Button>
+              ) : (
+                active &&
+                destinations.length > 0 && (
+                  <ImportMessages
+                    tenant={c.tenant_id}
+                    name={name}
+                    live={live}
+                    destinations={destinations}
+                    disabled={busy}
+                  />
+                )
+              )}
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {toggleSettings}
-            {!enabled ? (
-              <Button
-                disabled={busy || !available}
-                onClick={() => action.mutate({ action: "enable" })}
-              >
-                Aktifkan
-              </Button>
-            ) : (
-              active &&
-              destinations.length > 0 && (
-                <ImportMessages
-                  tenant={c.tenant_id}
-                  name={name}
-                  live={live}
-                  destinations={destinations}
-                  disabled={busy}
-                />
-              )
-            )}
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t pt-4 text-muted-foreground">
-          <p>
-            Pesan terakhir{" "}
-            <strong className="ml-1 text-foreground">
-              {updateTime(c.last_event_at)}
-            </strong>
-          </p>
-          <p>
-            Dalam antrean{" "}
-            <strong className="ml-1 text-foreground">{c.queued} pesan</strong>
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            Gagal{" "}
-            <strong
-              className={c.failed ? "text-destructive" : "text-foreground"}
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t pt-3 text-muted-foreground">
+            <Button
+              variant="link"
+              size="sm"
+              className="mr-auto px-0 dark:text-blue-200"
+              aria-expanded={showGroups}
+              onClick={() => setShowGroups(!showGroups)}
             >
-              {c.failed} pesan
-            </strong>
-            {c.failed > 0 && (
-              <Button
-                variant="link"
-                size="sm"
-                disabled={busy || !active}
-                onClick={() => action.mutate({ action: "retry" })}
+              <ChevronRight className={showGroups ? "rotate-90" : ""} />
+              Grup WhatsApp ({c.groups.length})
+            </Button>
+            <p>
+              Dalam antrean{" "}
+              <strong className="ml-1 text-foreground">{c.queued} pesan</strong>
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              Gagal{" "}
+              <strong
+                className={c.failed ? "text-destructive" : "text-foreground"}
               >
-                Proses ulang
-              </Button>
-            )}
+                {c.failed} pesan
+              </strong>
+              {c.failed > 0 && (
+                <Button
+                  variant="link"
+                  size="sm"
+                  disabled={busy || !active}
+                  onClick={() => action.mutate({ action: "retry" })}
+                >
+                  Proses ulang
+                </Button>
+              )}
+            </div>
           </div>
-        </div>
-        {c.gateway_state && (
-          <p className="text-muted-foreground">
-            Status terakhir WAHA · {c.gateway_state} ·{" "}
-            {updateTime(c.gateway_at)}
-          </p>
-        )}
-        {(c.last_error || c.gap_since) && (
-          <div role="alert" className="rounded-xl bg-destructive/10 p-3">
-            {c.gap_since && (
-              <p>Kemungkinan pesan terlewat sejak {updateTime(c.gap_since)}.</p>
-            )}
-            {c.last_error && <p>{c.last_error}</p>}
-          </div>
-        )}
-        <div hidden={!settings}>
-          {active && (
-            <ProcessingSettings
-              key={[c.mode, c.interval_minutes, c.window_minutes].join(":")}
-              connection={c}
-              busy={busy}
-              save={(input) => action.mutate(input)}
-            />
+          {c.gateway_state && (
+            <p className="text-muted-foreground">
+              Status terakhir WAHA · {c.gateway_state} ·{" "}
+              {updateTime(c.gateway_at)}
+            </p>
           )}
-          <div className="mt-3 flex flex-wrap gap-2">
-            {enabled && (
+          {(c.last_error || c.gap_since) && (
+            <div role="alert" className="rounded-xl bg-destructive/10 p-3">
+              {c.gap_since && (
+                <p>
+                  Kemungkinan pesan terlewat sejak {updateTime(c.gap_since)}.
+                </p>
+              )}
+              {c.last_error && <p>{c.last_error}</p>}
+            </div>
+          )}
+          <div hidden={!settings}>
+            {active && (
+              <ProcessingSettings
+                key={[c.mode, c.interval_minutes, c.window_minutes].join(":")}
+                connection={c}
+                busy={busy}
+                save={(input) => action.mutate(input)}
+              />
+            )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {enabled && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => action.mutate({ action: "disable" })}
+                >
+                  Nonaktifkan
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="outline"
-                disabled={busy}
-                onClick={() => action.mutate({ action: "disable" })}
+                disabled={busy || c.status === "disconnected"}
+                onClick={() => setConfirm("disconnect")}
               >
-                Nonaktifkan
+                Putuskan
               </Button>
-            )}
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy || c.status === "disconnected"}
-              onClick={() => setConfirm("disconnect")}
-            >
-              Putuskan
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="text-destructive"
-              disabled={busy}
-              onClick={() => setConfirm("purge")}
-            >
-              Hapus bukti WhatsApp
-            </Button>
-          </div>
-        </div>
-      </div>
-      <div className="min-w-0 rounded-3xl bg-white/90 pb-2 dark:bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-6">
-          <h3 className="font-bold text-lg sm:text-xl">Grup WhatsApp</h3>
-          <Button
-            variant="outline"
-            className="border-border bg-transparent px-3"
-            disabled={!active || busy}
-            aria-expanded={adding}
-            onClick={() => {
-              setAdding(!adding);
-              setGroup("");
-              setProject("");
-            }}
-          >
-            {adding ? (
-              "Batal"
-            ) : (
-              <>
-                <Plus />
-                Tambah grup
-              </>
-            )}
-          </Button>
-        </div>
-        {!adding && !destinations.length && (
-          <p className="px-4 pb-4 text-muted-foreground sm:px-6">
-            {active
-              ? "Tambahkan satu grup untuk mulai mengimpor pesan."
-              : "Aktifkan integrasi untuk mengimpor pesan."}
-          </p>
-        )}
-        {adding && active && (
-          <form
-            className="mx-4 mb-4 grid min-w-0 items-end gap-3 rounded-2xl bg-muted/50 p-4 sm:mx-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (group.trim() && project && !busy && active)
-                action.mutate({
-                  action: "map",
-                  group_id: group.trim(),
-                  project_id: project,
-                });
-            }}
-          >
-            <p className="lg:col-span-3">
-              Hubungkan hanya grup yang telah menyetujui pemrosesan pesan untuk
-              project ini.
-            </p>
-            <label htmlFor={groupId} className="grid min-w-0 gap-1">
-              ID grup WhatsApp
-              <Input
-                ref={groupField}
-                id={groupId}
-                required
-                maxLength={100}
-                pattern="[a-zA-Z0-9_\-]+@g[.]us"
-                placeholder="120363…@g.us"
-                value={group}
-                onChange={(e) => setGroup(e.target.value)}
-              />
-            </label>
-            <div className="grid min-w-0 gap-1">
-              Project tujuan
-              <ProjectSelect
-                label="Project untuk grup"
-                projects={projects}
-                value={project}
-                onChange={setProject}
-              />
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-destructive"
+                disabled={busy}
+                onClick={() => setConfirm("purge")}
+              >
+                Hapus bukti WhatsApp
+              </Button>
             </div>
-            <Button
-              type="submit"
-              disabled={busy || !group.trim().endsWith("@g.us") || !project}
-            >
-              Izinkan grup
-            </Button>
-          </form>
-        )}
-        {c.groups.length > 0 && (
-          <div className="hidden bg-muted/40 px-6 py-3 font-semibold text-muted-foreground md:grid md:grid-cols-[1.15fr_1fr_9rem_6rem] md:gap-4">
-            <span>Project tujuan</span>
-            <span>ID grup</span>
-            <span>Izin pemrosesan</span>
           </div>
-        )}
-        <ul className="divide-y px-4 sm:px-6">
-          {c.groups.map((g) => {
-            const label = labels.get(g.project_id) ?? "Project tidak tersedia";
-            const open = expanded === g.group_id;
-            return (
-              <li key={g.group_id} className="py-5">
-                <div className="grid grid-cols-[1fr_auto] items-center gap-2 md:grid-cols-[1.15fr_1fr_9rem_6rem] md:gap-4">
-                  <div className="col-span-2 flex min-w-0 items-center gap-3 font-semibold text-base md:col-span-1">
-                    <span
-                      aria-hidden
-                      className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 font-bold text-primary text-sm dark:text-violet-300"
-                    >
-                      {initials(label)}
+        </div>
+        <div hidden={!showGroups} className="min-w-0 border-t pb-1">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
+            <h4 className="font-semibold">Grup {name}</h4>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!active || busy}
+              aria-expanded={adding}
+              onClick={() => {
+                setAdding(!adding);
+                setGroup("");
+                setProject("");
+              }}
+            >
+              {adding ? (
+                "Batal"
+              ) : (
+                <>
+                  <Plus />
+                  Tambah grup
+                </>
+              )}
+            </Button>
+          </div>
+          {!adding && !destinations.length && (
+            <p className="px-4 pb-4 text-muted-foreground sm:px-5">
+              {active
+                ? "Tambahkan satu grup untuk mulai mengimpor pesan."
+                : "Aktifkan integrasi untuk mengimpor pesan."}
+            </p>
+          )}
+          {adding && active && (
+            <form
+              className="mx-4 mb-4 grid min-w-0 items-end gap-3 rounded-2xl bg-muted/50 p-4 sm:mx-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (group.trim() && project && !busy && active)
+                  action.mutate({
+                    action: "map",
+                    group_id: group.trim(),
+                    project_id: project,
+                  });
+              }}
+            >
+              <p className="lg:col-span-3">
+                Hubungkan hanya grup yang telah menyetujui pemrosesan pesan
+                untuk project ini.
+              </p>
+              <label htmlFor={groupId} className="grid min-w-0 gap-1">
+                ID grup WhatsApp
+                <Input
+                  ref={groupField}
+                  id={groupId}
+                  required
+                  maxLength={100}
+                  pattern="[a-zA-Z0-9_\-]+@g[.]us"
+                  placeholder="120363…@g.us"
+                  value={group}
+                  onChange={(e) => setGroup(e.target.value)}
+                />
+              </label>
+              <div className="grid min-w-0 gap-1">
+                Project tujuan
+                <ProjectSelect
+                  label="Project untuk grup"
+                  projects={projects}
+                  value={project}
+                  onChange={setProject}
+                />
+              </div>
+              <Button
+                type="submit"
+                disabled={busy || !group.trim().endsWith("@g.us") || !project}
+              >
+                Izinkan grup
+              </Button>
+            </form>
+          )}
+          {c.groups.length > 0 && (
+            <div className="hidden bg-muted/40 px-5 py-2 text-xs font-semibold text-muted-foreground md:grid md:grid-cols-[1.15fr_1fr_9rem_6rem] md:gap-4">
+              <span>Project tujuan</span>
+              <span>ID grup</span>
+              <span>Izin pemrosesan</span>
+            </div>
+          )}
+          <ul className="divide-y px-4 sm:px-5">
+            {c.groups.map((g) => {
+              const label =
+                labels.get(g.project_id) ?? "Project tidak tersedia";
+              const open = expanded === g.group_id;
+              return (
+                <li key={g.group_id} className="py-3">
+                  <div className="grid grid-cols-[1fr_auto] items-center gap-2 md:grid-cols-[1.15fr_1fr_9rem_6rem] md:gap-4">
+                    <div className="col-span-2 flex min-w-0 items-center gap-3 font-semibold text-base md:col-span-1">
+                      <InboxAvatar name={label} /> {label}
+                    </div>
+                    <span className="col-span-2 min-w-0 text-muted-foreground md:col-span-1">
+                      {g.group_id}
                     </span>
-                    {label}
+                    <InboxStatus tone={g.enabled ? "positive" : "neutral"}>
+                      <span className="sr-only">Izin pemrosesan </span>
+                      {g.enabled ? "Aktif" : "Nonaktif"}
+                    </InboxStatus>
+                    <Button
+                      className="justify-self-end px-1 dark:text-violet-300"
+                      variant="link"
+                      aria-expanded={open}
+                      onClick={() => setExpanded(open ? "" : g.group_id)}
+                    >
+                      Kelola{" "}
+                      <ChevronRight className={open ? "rotate-90" : ""} />
+                    </Button>
                   </div>
-                  <span className="col-span-2 min-w-0 text-muted-foreground md:col-span-1">
-                    {g.group_id}
-                  </span>
-                  <span
-                    className={`w-fit rounded-full px-3 py-1 font-semibold ${g.enabled ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300" : "bg-muted text-muted-foreground"}`}
+                  <div
+                    hidden={!open}
+                    className="mt-3 rounded-xl bg-muted/40 p-4"
                   >
-                    <span className="sr-only">Izin pemrosesan </span>●{" "}
-                    {g.enabled ? "Aktif" : "Nonaktif"}
-                  </span>
-                  <Button
-                    className="justify-self-end px-1 dark:text-violet-300"
-                    variant="link"
-                    aria-expanded={open}
-                    onClick={() => setExpanded(open ? "" : g.group_id)}
-                  >
-                    Kelola <ChevronRight className={open ? "rotate-90" : ""} />
-                  </Button>
-                </div>
-                <div hidden={!open} className="mt-3 rounded-xl bg-muted/40 p-4">
-                  {g.enabled && active && (
-                    <RoutineSettings
-                      key={JSON.stringify(g)}
-                      group={g}
-                      busy={busy}
-                      save={(input) => action.mutate(input)}
-                    />
-                  )}
-                  {g.enabled ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="mt-2 text-destructive"
-                      disabled={busy}
-                      onClick={() =>
-                        action.mutate({ action: "unmap", group_id: g.group_id })
-                      }
-                    >
-                      Cabut izin
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="outline"
-                      disabled={!active || busy}
-                      onClick={() => {
-                        setGroup(g.group_id);
-                        setProject(
-                          labels.has(g.project_id) ? g.project_id : "",
-                        );
-                        setAdding(true);
-                        requestAnimationFrame(() =>
-                          groupField.current?.focus(),
-                        );
-                        setExpanded("");
-                      }}
-                    >
-                      Atur ulang izin
-                    </Button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
+                    {g.enabled && active && (
+                      <RoutineSettings
+                        key={JSON.stringify(g)}
+                        group={g}
+                        busy={busy}
+                        save={(input) => action.mutate(input)}
+                      />
+                    )}
+                    {g.enabled ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="mt-2 text-destructive"
+                        disabled={busy}
+                        onClick={() =>
+                          action.mutate({
+                            action: "unmap",
+                            group_id: g.group_id,
+                          })
+                        }
+                      >
+                        Cabut izin
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        disabled={!active || busy}
+                        onClick={() => {
+                          setGroup(g.group_id);
+                          setProject(
+                            labels.has(g.project_id) ? g.project_id : "",
+                          );
+                          setAdding(true);
+                          requestAnimationFrame(() =>
+                            groupField.current?.focus(),
+                          );
+                          setExpanded("");
+                        }}
+                      >
+                        Atur ulang izin
+                      </Button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </InboxPanel>
       {confirm && (
         <ConfirmDialog
           open

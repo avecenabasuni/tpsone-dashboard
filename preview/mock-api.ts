@@ -895,5 +895,5 @@ const badge = document.createElement("div");
 badge.textContent = "UI PREVIEW · SYNTHETIC DATA · READ ONLY";
 badge.setAttribute("role", "status");
 badge.style.cssText =
-  "position:fixed;z-index:9999;bottom:8px;right:8px;padding:6px 10px;border-radius:6px;background:#172554;color:white;font:11px system-ui;pointer-events:none";
-document.body.append(badge);
+  "text-align:center;padding:5px 10px;background:#172554;color:white;font:11px system-ui;pointer-events:none";
+document.body.prepend(badge);
