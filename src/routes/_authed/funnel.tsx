@@ -4,7 +4,6 @@ import { FUNNEL_STATUS_LABELS, FUNNEL_STATUSES } from "@shared/funnel-status";
 import {
   PROJECT_SORTS,
   PROJECT_STATUSES,
-  type ProjectSort,
   type ProjectStatus,
 } from "@shared/schemas/project";
 import type { FunnelViewState } from "@shared/schemas/saved-views";
@@ -12,13 +11,14 @@ import { STAGE_KEYS, STAGES } from "@shared/stages";
 import type { ProjectView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, FileUp, Plus, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileUp, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
 import { FunnelExportButton } from "@/components/funnel-export-button";
+import { FunnelFilterBar } from "@/components/funnel-filters";
 import { FunnelKanban } from "@/components/funnel-kanban";
 import {
   BulkEditBar,
@@ -35,14 +35,6 @@ import { ProjectQuickAddRow } from "@/components/project-quick-add-row";
 import { ProjectTable } from "@/components/project-table";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { api } from "@/lib/api";
@@ -91,8 +83,6 @@ export const Route = createFileRoute("/_authed/funnel")({
   component: FunnelPage,
 });
 
-const ALL = "__all__";
-
 /** Kuartal tahun lalu sampai tahun depan, label gaya sheet PS (Q4-FY26). */
 const TARGET_QUARTER_OPTIONS = (() => {
   const year = Number(todayJakarta().slice(0, 4));
@@ -104,54 +94,11 @@ const TARGET_QUARTER_OPTIONS = (() => {
   );
 })();
 
-const SORT_LABELS: Record<ProjectSort, string> = {
-  updated_desc: "Terakhir diubah",
-  created_desc: "Terbaru dibuat",
-  customer_asc: "Customer A-Z",
-  deal_value_idr_desc: "Deal value terbesar (Rp)",
-  deal_value_usd_desc: "Deal value terbesar (US$)",
-  stale_desc: "Paling lama tidak diupdate",
-};
-
 const STATUS_LABELS: Record<ProjectStatus, string> = {
   open: "Open",
   closed: "Closed",
   needs_update: "Perlu diupdate",
 };
-
-function FilterSelect({
-  label,
-  value,
-  onChange,
-  options,
-}: {
-  label: string;
-  value: string | undefined;
-  onChange: (value: string | undefined) => void;
-  options: { value: string; label: string }[];
-}) {
-  return (
-    <Select
-      value={value ?? ALL}
-      onValueChange={(next) => onChange(next === ALL ? undefined : next)}
-    >
-      <SelectTrigger
-        className="w-full sm:w-auto sm:min-w-40"
-        aria-label={label}
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={ALL}>Semua {label}</SelectItem>
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
 
 function FunnelPage() {
   const { me } = Route.useRouteContext();
@@ -193,6 +140,8 @@ function FunnelPage() {
   const [editing, setEditing] = useState<ProjectView | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const saveInline = useProjectInlineSave();
+  const canCreate = creatableTenants(me, "can_create").length > 0;
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [deleting, setDeleting] = useState<ProjectView | null>(null);
 
   // Pencarian customer di-debounce sebelum masuk ke URL.
@@ -258,7 +207,8 @@ function FunnelPage() {
     search.q;
 
   return (
-    <div className="flex flex-col gap-6 md:h-[calc(100svh-9rem)]">
+    // Tinggi minimum: di layar pendek tabel tetap kebagian ruang, halaman yang di-scroll.
+    <div className="flex flex-col gap-6 md:h-[calc(100svh-9rem)] md:min-h-[48rem]">
       <PageHeader
         eyebrow="Pipeline"
         title="Funnel"
@@ -269,7 +219,7 @@ function FunnelPage() {
               filters={filters}
               disabled={!data || data.total === 0}
             />
-            {creatableTenants(me, "can_create").length > 0 ? (
+            {canCreate ? (
               <>
                 <Button
                   variant="outline"
@@ -294,163 +244,106 @@ function FunnelPage() {
         }
       />
 
-      <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-        <div className="relative col-span-2 w-full sm:max-w-64">
-          <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
-          <Input
-            className="pl-8"
-            placeholder="Cari customer..."
-            value={qInput}
-            onChange={(event) => setQInput(event.target.value)}
-            aria-label="Cari customer"
-          />
+      <div className="flex shrink-0 flex-col gap-3">
+        <FunnelFilterBar
+          values={search}
+          options={{
+            tps: personnel
+              .filter((p) => p.role === "staff" && canSeeDataOf(me, p.id))
+              .map((p) => ({ value: p.id, label: p.short_name })),
+            product: products.map((p) => ({ value: p.id, label: p.name })),
+            division: divisions.map((d) => ({ value: d.id, label: d.code })),
+            stage: STAGES.map((stage) => ({
+              value: stage.key,
+              label: stage.label,
+            })),
+            status: PROJECT_STATUSES.map((status) => ({
+              value: status,
+              label: STATUS_LABELS[status],
+            })),
+            funnel_status: FUNNEL_STATUSES.map((status) => ({
+              value: status,
+              label: FUNNEL_STATUS_LABELS[status],
+            })),
+            deal_type: DEAL_TYPES.map((type) => ({
+              value: type,
+              label: DEAL_TYPE_LABELS[type],
+            })),
+            target_quarter: TARGET_QUARTER_OPTIONS,
+            shared: [{ value: "1", label: "Deal bersama TPS–PS" }],
+          }}
+          qInput={qInput}
+          onQInputChange={setQInput}
+          onFilterChange={setFilter}
+          onClearAll={() => {
+            setQInput("");
+            void navigate({ search: { sort: search.sort } });
+          }}
+        />
+
+        <div className="hidden items-center justify-between gap-2 lg:flex">
+          <div className="flex items-center gap-2">
+            <ViewModeToggle
+              value={mode}
+              onChange={(next) =>
+                void navigate({
+                  search: (prev) => ({
+                    ...prev,
+                    mode: next === "table" ? undefined : next,
+                  }),
+                })
+              }
+            />
+            {mode === "table" && canCreate ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="border-border"
+                aria-expanded={quickAddOpen}
+                onClick={() => setQuickAddOpen((open) => !open)}
+              >
+                <Plus />
+                Tambah baris
+              </Button>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-2">
+            {mode === "table" ? (
+              <ColumnChooser
+                hidden={hiddenColumns}
+                onChange={setHiddenColumns}
+              />
+            ) : null}
+            <SavedViewsMenu
+              current={viewState}
+              onApply={(view) => {
+                setHiddenColumns(view.state.hidden_columns);
+                setQInput(String(view.state.search.q ?? ""));
+                void navigate({
+                  search: {
+                    ...(view.state.search as Record<string, string>),
+                    mode:
+                      view.state.mode === "table" ? undefined : view.state.mode,
+                  },
+                });
+              }}
+            />
+          </div>
         </div>
-        <FilterSelect
-          label="TPS"
-          value={search.tps}
-          onChange={(tps) => setFilter({ tps })}
-          options={personnel
-            .filter((p) => p.role === "staff" && canSeeDataOf(me, p.id))
-            .map((p) => ({ value: p.id, label: p.short_name }))}
-        />
-        <FilterSelect
-          label="produk"
-          value={search.product}
-          onChange={(product) => setFilter({ product })}
-          options={products.map((p) => ({ value: p.id, label: p.name }))}
-        />
-        <FilterSelect
-          label="divisi"
-          value={search.division}
-          onChange={(division) => setFilter({ division })}
-          options={divisions.map((d) => ({ value: d.id, label: d.code }))}
-        />
-        <FilterSelect
-          label="stage"
-          value={search.stage}
-          onChange={(stage) =>
-            setFilter({ stage: stage as FunnelFilters["stage"] })
-          }
-          options={STAGES.map((stage) => ({
-            value: stage.key,
-            label: stage.label,
-          }))}
-        />
-        <FilterSelect
-          label="status"
-          value={search.status}
-          onChange={(status) =>
-            setFilter({ status: status as FunnelFilters["status"] })
-          }
-          options={PROJECT_STATUSES.map((status) => ({
-            value: status,
-            label: STATUS_LABELS[status],
-          }))}
-        />
-        <FilterSelect
-          label="funnel"
-          value={search.funnel_status}
-          onChange={(value) =>
-            setFilter({
-              funnel_status: value as FunnelFilters["funnel_status"],
-            })
-          }
-          options={FUNNEL_STATUSES.map((status) => ({
-            value: status,
-            label: FUNNEL_STATUS_LABELS[status],
-          }))}
-        />
-        <FilterSelect
-          label="jenis deal"
-          value={search.deal_type}
-          onChange={(value) =>
-            setFilter({ deal_type: value as FunnelFilters["deal_type"] })
-          }
-          options={DEAL_TYPES.map((type) => ({
-            value: type,
-            label: DEAL_TYPE_LABELS[type],
-          }))}
-        />
-        <FilterSelect
-          label="kuartal"
-          value={search.target_quarter}
-          onChange={(target_quarter) => setFilter({ target_quarter })}
-          options={TARGET_QUARTER_OPTIONS}
-        />
-        <FilterSelect
-          label="deal"
-          value={search.shared}
-          onChange={(value) =>
-            setFilter({ shared: value === "1" ? "1" : undefined })
-          }
-          options={[{ value: "1", label: "Deal bersama TPS–PS" }]}
-        />
-        <Select
-          value={search.sort ?? "updated_desc"}
-          onValueChange={(sort) =>
-            setFilter({
-              sort: sort === "updated_desc" ? undefined : (sort as ProjectSort),
-            })
-          }
-        >
-          <SelectTrigger className="w-full sm:w-48" aria-label="Urutkan">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {PROJECT_SORTS.map((sort) => (
-              <SelectItem key={sort} value={sort}>
-                {SORT_LABELS[sort]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {hasFilters ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="col-span-2 justify-self-start"
-            onClick={() => {
-              setQInput("");
-              void navigate({ search: { sort: search.sort } });
-            }}
-          >
-            Reset filter
-          </Button>
-        ) : null}
       </div>
 
-      <div className="hidden shrink-0 items-center justify-between gap-2 lg:flex">
-        <ViewModeToggle
-          value={mode}
-          onChange={(next) =>
-            void navigate({
-              search: (prev) => ({
-                ...prev,
-                mode: next === "table" ? undefined : next,
-              }),
-            })
-          }
-        />
-        <div className="flex items-center gap-2">
-          {mode === "table" ? (
-            <ColumnChooser hidden={hiddenColumns} onChange={setHiddenColumns} />
-          ) : null}
-          <SavedViewsMenu
-            current={viewState}
-            onApply={(view) => {
-              setHiddenColumns(view.state.hidden_columns);
-              setQInput(String(view.state.search.q ?? ""));
-              void navigate({
-                search: {
-                  ...(view.state.search as Record<string, string>),
-                  mode:
-                    view.state.mode === "table" ? undefined : view.state.mode,
-                },
-              });
+      {mode === "table" && canCreate && quickAddOpen ? (
+        <div className="hidden shrink-0 lg:block">
+          <ProjectQuickAddRow
+            me={me}
+            onClose={() => setQuickAddOpen(false)}
+            onOpenFullForm={() => {
+              setEditing(null);
+              setFormOpen(true);
             }}
           />
         </div>
-      </div>
+      ) : null}
 
       {mode === "kanban" ? (
         <FunnelKanban
@@ -526,17 +419,6 @@ function FunnelPage() {
               onPatch: saveInline,
             }}
           />
-          {creatableTenants(me, "can_create").length > 0 ? (
-            <div className="hidden lg:flex lg:flex-col">
-              <ProjectQuickAddRow
-                me={me}
-                onOpenFullForm={() => {
-                  setEditing(null);
-                  setFormOpen(true);
-                }}
-              />
-            </div>
-          ) : null}
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-sm">
             <span className="text-muted-foreground">
               {pageCount <= 1

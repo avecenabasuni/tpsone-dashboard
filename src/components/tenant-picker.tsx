@@ -2,7 +2,7 @@ import { TENANT_DIVISION_LABELS, type TenantDivision } from "@shared/tenant";
 import type { MeResponse } from "@shared/types";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { Check, ChevronsUpDown, Users } from "lucide-react";
+import { Check, ChevronsUpDown, Layers2 } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,11 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { saveTenantSelection } from "@/lib/me";
 import { groupByDivision, teamScope, teamScopeLabel } from "@/lib/team-scope";
 import { getSelected, subscribeSelection } from "@/lib/tenant-selection";
@@ -19,8 +24,29 @@ import { cn } from "@/lib/utils";
 
 type Preset = { key: string; label: string; ids: string[]; active: boolean };
 
+/** Isi pill lingkup: ikon, keterangan kecil (>= lg) dan nama lingkup. */
+function ScopeLabel({ label, picker }: { label: string; picker: boolean }) {
+  return (
+    <>
+      <Layers2 className="hidden text-primary sm:block" aria-hidden="true" />
+      <span className="flex min-w-0 flex-col items-start text-left leading-tight">
+        <span className="hidden text-[10px] text-muted-foreground uppercase tracking-[0.14em] lg:block">
+          Lingkup data
+        </span>
+        <span className="max-w-full truncate font-medium text-sm">{label}</span>
+      </span>
+      {picker ? (
+        <ChevronsUpDown
+          className="hidden size-4 shrink-0 opacity-50 sm:block"
+          aria-hidden="true"
+        />
+      ) : null}
+    </>
+  );
+}
+
 /**
- * Topbar_Tenant_Picker. Akses satu Tenant: label biasa. Selain itu popover
+ * Topbar_Tenant_Picker, tampil sebagai pill "lingkup data". Akses satu Tenant: label biasa. Selain itu popover
  * berisi pilihan cepat (semua tim, semua TPS, semua PS) dan daftar tim per
  * divisi: klik nama untuk melihat satu tim, centang untuk menggabungkan.
  * Setiap perubahan langsung disimpan ke server; kalau gagal, pilihan di layar
@@ -42,10 +68,10 @@ export function TenantPicker({ tenants }: { tenants: MeResponse["tenants"] }) {
     const name = access[0]?.name;
     return name ? (
       <span
-        className="inline-flex h-10 max-w-40 items-center truncate rounded-full bg-raised px-4 font-medium text-sm"
+        className="inline-flex h-10 min-w-0 max-w-32 items-center gap-2 rounded-full bg-raised px-3 sm:max-w-52 sm:px-4"
         title={name}
       >
-        {name}
+        <ScopeLabel label={name} picker={false} />
       </span>
     ) : null;
   }
@@ -108,19 +134,22 @@ export function TenantPicker({ tenants }: { tenants: MeResponse["tenants"] }) {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          aria-label={`Pilih tim, saat ini ${teamScopeLabel(scope)}`}
-          // Layar sempit: tanpa ikon supaya deretan tombol topbar muat di 390px.
-          className="min-w-0 max-w-32 justify-between gap-2 px-3 sm:max-w-52 sm:px-4"
-        >
-          <Users className="hidden sm:block" />
-          <span className="truncate">{teamScopeLabel(scope)}</span>
-          <ChevronsUpDown className="hidden size-4 shrink-0 opacity-50 sm:block" />
-        </Button>
-      </PopoverTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              aria-label={`Pilih lingkup data tim, saat ini ${teamScopeLabel(scope)}`}
+              // Layar sempit: tanpa ikon supaya deretan tombol topbar muat di 375px.
+              className="min-w-0 max-w-28 justify-between gap-2 px-3 sm:max-w-52 sm:px-3.5 lg:max-w-60"
+            >
+              <ScopeLabel label={teamScopeLabel(scope)} picker />
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>Ganti lingkup data tim</TooltipContent>
+      </Tooltip>
       <PopoverContent className="w-72 p-2" align="end">
         <fieldset
           className={cn(

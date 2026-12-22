@@ -5,7 +5,7 @@ import {
   redirect,
   useRouterState,
 } from "@tanstack/react-router";
-import { lazy, Suspense, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useRef, useState, useSyncExternalStore } from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { CommandPalette } from "@/components/command-palette";
 import { ConnectGooglePage } from "@/components/connect-google-page";
@@ -58,6 +58,13 @@ function AuthedLayout() {
   // Tetap ter-mount setelah dibuka sekali; ChatPanel hanya disembunyikan saat
   // ditutup, jadi percakapan tidak hilang saat pindah halaman.
   const [chatMounted, setChatMounted] = useState(false);
+  // Prompt dari command bar AI di header; id naik tiap kirim supaya prompt
+  // yang sama bisa dikirim ulang.
+  const [pendingPrompt, setPendingPrompt] = useState<{
+    id: number;
+    text: string;
+  } | null>(null);
+  const promptSeq = useRef(0);
   const { data: google } = useQuery(googleStatusQueryOptions);
 
   // Tanpa Tenant_Akses semua halaman diganti Halaman_Belum_Terdaftar. Admin_Global
@@ -85,9 +92,11 @@ function AuthedLayout() {
           <Topbar
             me={me}
             onOpenPalette={() => setPaletteOpen(true)}
-            onOpenChat={() => {
+            onAsk={(text) => {
               setChatMounted(true);
               setChatOpen(true);
+              promptSeq.current += 1;
+              setPendingPrompt({ id: promptSeq.current, text: text.trim() });
             }}
           />
           <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-4 pb-12 md:px-8">
@@ -101,7 +110,12 @@ function AuthedLayout() {
         </SidebarInset>
         {chatMounted ? (
           <Suspense fallback={null}>
-            <ChatPanel open={chatOpen} onOpenChange={setChatOpen} />
+            <ChatPanel
+              open={chatOpen}
+              onOpenChange={setChatOpen}
+              pendingPrompt={pendingPrompt}
+              onPromptConsumed={() => setPendingPrompt(null)}
+            />
           </Suspense>
         ) : null}
         <CommandPalette
