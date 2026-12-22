@@ -51,7 +51,7 @@ pub fn date(s: &str) -> Result<chrono::NaiveDate, Error> {
         .filter(|d| d.to_string() == s)
         .ok_or(Error::field("date", "Tanggal tidak valid."))
 }
-async fn list(
+pub(crate) async fn list(
     State(db): State<PgPool>,
     Extension(a): Extension<Actor>,
     Query(q): Query<Params>,

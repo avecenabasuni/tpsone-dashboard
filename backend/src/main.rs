@@ -86,6 +86,8 @@ impl From<sqlx::Error> for Error {
     }
 }
 tokio::task_local! {static REQUEST_ID:String;}
+// Set while the AI assistant executes a write so the shared audit helper records source "ai".
+tokio::task_local! {static AI_THREAD:String;}
 impl IntoResponse for Error {
     fn into_response(self) -> Response {
         let mut body = json!({"code":self.1,"message":self.2,"requestId":REQUEST_ID.try_with(Clone::clone).unwrap_or_else(|_|id())});
@@ -140,9 +142,15 @@ async fn audit(
     entity: &str,
     key: &str,
     action: &str,
-    changes: Value,
+    mut changes: Value,
 ) -> Result<(), Error> {
-    sqlx::query("insert into audit_log(id,actor_personnel_id,tenant_id,entity,entity_id,action,changes_json,at,source) values($1,$2,$3,$4,$5,$6,$7,$8,coalesce(nullif(current_setting('radar.source',true),''),'manual'))").bind(id()).bind(&a.id).bind(tenant).bind(entity).bind(key).bind(action).bind(changes.to_string()).bind(now()).execute(tx).await?;
+    let thread = AI_THREAD.try_with(Clone::clone).ok();
+    if let (Some(t), Some(o)) = (&thread, changes.as_object_mut()) {
+        o.insert("ai_thread".into(), json!(t));
+    }
+    // AI chat writes are always "ai"; other writes keep the session source (e.g. intelligence).
+    let source = thread.as_ref().map(|_| "ai");
+    sqlx::query("insert into audit_log(id,actor_personnel_id,tenant_id,entity,entity_id,action,changes_json,at,source) values($1,$2,$3,$4,$5,$6,$7,$8,coalesce($9,nullif(current_setting('radar.source',true),''),'manual'))").bind(id()).bind(&a.id).bind(tenant).bind(entity).bind(key).bind(action).bind(changes.to_string()).bind(now()).bind(source).execute(tx).await?;
     Ok(())
 }
 #[derive(Clone, Copy, Default)]

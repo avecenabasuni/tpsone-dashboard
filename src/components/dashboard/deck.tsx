@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { FlowLines } from "./flow-lines";
 
 /**
- * Panel utama di puncak dashboard: angka utama, tren, dan insight. Pita
- * spektrum di tepi bawah memendar ke kanvas (`.glow-frame`); konten detail
- * di bawahnya memakai kartu biasa.
+ * Panel utama di puncak dashboard: angka utama, tren, dan insight. Garis
+ * aliran safir statis di belakang konten, pita spektrum di tepi bawah memendar
+ * ke kanvas (`.glow-frame`); konten detail di bawahnya memakai kartu biasa.
  */
 export function Deck({
   children,
@@ -25,6 +26,7 @@ export function Deck({
           className,
         )}
       >
+        <FlowLines />
         {children}
         <span
           aria-hidden="true"

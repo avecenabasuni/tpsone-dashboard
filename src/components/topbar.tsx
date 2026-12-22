@@ -3,9 +3,18 @@ import { ROLE_LABELS, type Role } from "@shared/org";
 import type { MeResponse } from "@shared/types";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { LogOut, Moon, Search, Sparkles, Sun, User } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Compass,
+  LogOut,
+  MoonStar,
+  SunMedium,
+  User,
+} from "lucide-react";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
+import { AiCommandBar } from "@/components/ai-command-bar";
 import { TenantPicker } from "@/components/tenant-picker";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,7 +25,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import {
   Tooltip,
@@ -40,16 +48,19 @@ function initials(name: string): string {
     .join("");
 }
 
-/** Topbar: toggle sidebar, command palette, tema, panel AI, dan user menu. */
-export function Topbar({
-  me,
-  onOpenPalette,
-  onOpenChat,
-}: {
+export type TopbarProps = {
   me: MeResponse;
+  /** Buka palet navigasi halaman (Ctrl K). */
   onOpenPalette: () => void;
-  onOpenChat: () => void;
-}) {
+  /** Kirim perintah ke RADAR AI; string kosong hanya membuka panel. */
+  onAsk: (prompt: string) => void;
+};
+
+/**
+ * Topbar: workspace, command bar Agentic AI, navigasi (palet), lingkup data,
+ * tema, dan chip pengguna.
+ */
+export function Topbar({ me, onOpenPalette, onAsk }: TopbarProps) {
   const { resolvedTheme, setTheme } = useTheme();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -75,72 +86,82 @@ export function Topbar({
     <header
       data-scrolled={scrolled}
       className={cn(
-        "sticky top-0 z-20 flex h-16 shrink-0 items-center gap-3 bg-(--topbar) px-4 backdrop-blur-xl backdrop-saturate-150 md:h-20 md:px-8",
+        "sticky top-0 z-20 flex h-16 shrink-0 items-center gap-2 bg-(--topbar) px-4 backdrop-blur-xl backdrop-saturate-150 sm:gap-3 md:h-20 md:px-8",
         "after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border after:opacity-0 after:transition-opacity after:duration-240 after:ease-enterprise data-[scrolled=true]:after:opacity-100",
       )}
     >
       {/* Desktop: tombol ciutkan ada di tengah tepi sidebar. */}
       <SidebarTrigger className="-ml-1 size-10 rounded-full bg-raised md:hidden" />
-      <div className="hidden shrink-0 items-center gap-2 lg:flex">
-        <span className="font-semibold text-lg tracking-tight">{APP_NAME}</span>
-        <Separator orientation="vertical" className="h-4" />
+      <nav
+        aria-label="Ruang kerja"
+        className="hidden shrink-0 items-center gap-2 text-sm lg:flex"
+      >
         <span className="text-muted-foreground">Berca</span>
-      </div>
-      {/*
-        Search mengisi ruang kosong sampai pemilih tim. Bingkai gradien
-        beranimasi (.search-glow, index.css): garis warna berputar di outline,
-        pendar lembut di sekitarnya, dan gelombang warna di tengah kolom.
-      */}
-      <div className="search-glow ml-auto shrink-0 sm:ml-0 sm:min-w-0 sm:flex-1 lg:ml-4">
-        <Button
-          variant="outline"
-          aria-label="Cari halaman"
-          className="search-glow-field relative isolate w-10 min-w-0 justify-center overflow-hidden px-0 text-muted-foreground hover:text-foreground sm:w-full sm:justify-start sm:px-5"
-          onClick={onOpenPalette}
-        >
-          <Search />
-          <span className="hidden sm:inline">Cari halaman...</span>
-          <kbd className="ml-auto hidden rounded-full bg-muted px-2 py-0.5 font-medium font-sans text-[11px] sm:inline">
-            Ctrl K
-          </kbd>
-        </Button>
-      </div>
-      <div className="flex shrink-0 items-center gap-2 sm:ml-auto">
+        <ChevronRight
+          className="size-3.5 text-muted-foreground/60"
+          aria-hidden="true"
+        />
+        <span className="font-semibold tracking-tight">{APP_NAME}</span>
+      </nav>
+      {/* Command bar Agentic AI: bingkai safir beranimasi (.ai-glow, index.css). */}
+      <AiCommandBar onAsk={onAsk} />
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        <div className="hidden items-center gap-0.5 rounded-full bg-raised p-0.5 md:flex">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-9"
+                aria-label="Navigasi halaman (Ctrl K)"
+                aria-keyshortcuts="Control+K Meta+K"
+                onClick={onOpenPalette}
+              >
+                <Compass />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Navigasi (Ctrl K)</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-9"
+                aria-label="Ganti tema"
+                onClick={() => setTheme(isDark ? "light" : "dark")}
+              >
+                {isDark ? <SunMedium /> : <MoonStar />}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {isDark ? "Mode terang" : "Mode gelap"}
+            </TooltipContent>
+          </Tooltip>
+        </div>
         <TenantPicker tenants={me.tenants} />
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Ganti tema"
-              onClick={() => setTheme(isDark ? "light" : "dark")}
-            >
-              {isDark ? <Sun /> : <Moon />}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            {isDark ? "Mode terang" : "Mode gelap"}
-          </TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Asisten AI"
-              onClick={onOpenChat}
-            >
-              <Sparkles />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Asisten AI</TooltipContent>
-        </Tooltip>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="icon" aria-label="Menu pengguna">
-              <span className="font-semibold text-xs">
+            <Button
+              variant="outline"
+              aria-label={`Menu pengguna, ${actor.fullName}`}
+              className="h-10 gap-2 px-1 lg:pr-3"
+            >
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-gradient font-semibold text-white text-xs">
                 {initials(actor.fullName)}
               </span>
+              <span className="hidden min-w-0 flex-col items-start text-left leading-tight lg:flex">
+                <span className="max-w-32 truncate font-medium text-sm">
+                  {actor.fullName}
+                </span>
+                <span className="text-[11px] text-muted-foreground">
+                  {roleLabel(actor.role)}
+                </span>
+              </span>
+              <ChevronDown
+                className="hidden size-4 opacity-50 lg:block"
+                aria-hidden="true"
+              />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60">

@@ -1,7 +1,6 @@
 import type { MeResponse, PersonnelProduct } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { EntityOption } from "@/components/entity-combobox";
 import { MoneyEditor, type MoneyValue } from "@/components/inline-edit";
@@ -26,7 +25,8 @@ import { queryKeys } from "@/lib/query-keys";
 import { useTenantField } from "@/lib/tenant-create";
 
 /**
- * Baris "Tambah baris" di bawah tabel Funnel (desktop): customer, pemilik,
+ * Form "Tambah baris" di atas tabel Funnel (desktop), dibuka dari tombol di
+ * toolbar: customer, pemilik,
  * produk, sales, dan deal value cukup untuk membuat project. Field lain
  * diisi lewat sel tabel atau form lengkap. Bila ada deal yang sama di divisi
  * lain, baris ini tidak menyimpan dan mengarahkan ke form lengkap supaya
@@ -34,20 +34,29 @@ import { useTenantField } from "@/lib/tenant-create";
  */
 export function ProjectQuickAddRow({
   me,
+  onClose,
   onOpenFullForm,
 }: {
   me: MeResponse;
+  onClose: () => void;
   onOpenFullForm: () => void;
 }) {
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  // Fokus ke field pertama saat form dibuka dari toolbar.
+  useEffect(() => {
+    formRef.current
+      ?.querySelector<HTMLElement>(
+        "button:not([disabled]), input:not([disabled])",
+      )
+      ?.focus();
+  }, []);
   const tenantField = useTenantField(me, "can_create");
   const tenantId = tenantField.tenantId ?? undefined;
   const canPickOwner = me.permissions.manageTeamRecords;
-  const { data: personnel = [] } = useQuery({
-    ...personnelQueryOptions(false, tenantId),
-    enabled: open,
-  });
+  const { data: personnel = [] } = useQuery(
+    personnelQueryOptions(false, tenantId),
+  );
   const staff = personnel.filter(
     (person) => person.role === "staff" && canAssignTo(me, person.id),
   );
@@ -131,25 +140,21 @@ export function ProjectQuickAddRow({
     });
   }
 
-  if (!open) {
-    return (
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="self-start text-muted-foreground"
-        onClick={() => setOpen(true)}
-      >
-        <Plus />
-        Tambah baris
-      </Button>
-    );
-  }
-
   return (
     <form
+      ref={formRef}
       aria-label="Tambah project cepat"
-      className="flex flex-col gap-2 rounded-xl border border-dashed p-3"
+      className="motion-enter flex flex-col gap-2 rounded-xl border border-dashed p-3"
+      onKeyDown={(event) => {
+        // Esc di dropdown yang terbuka (portal) tidak boleh menutup form.
+        if (
+          event.key === "Escape" &&
+          event.currentTarget.contains(event.target as Node)
+        ) {
+          reset();
+          onClose();
+        }
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         submit();
@@ -277,10 +282,10 @@ export function ProjectQuickAddRow({
             size="sm"
             onClick={() => {
               reset();
-              setOpen(false);
+              onClose();
             }}
           >
-            Tutup
+            Batal
           </Button>
           <Button type="submit" size="sm" disabled={!ready || create.isPending}>
             {create.isPending ? "Menyimpan..." : "Tambah"}

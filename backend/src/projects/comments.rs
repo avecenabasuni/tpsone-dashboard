@@ -142,3 +142,13 @@ pub(super) async fn history(
         .await?;
     Ok(Json(json!({"items":items})))
 }
+pub(crate) async fn add(db: &PgPool, a: &Actor, key: &str, body: &str) -> Reply {
+    mutate(
+        db.clone(),
+        a.clone(),
+        key.to_owned(),
+        None,
+        Some(json!({"body":body})),
+    )
+    .await
+}

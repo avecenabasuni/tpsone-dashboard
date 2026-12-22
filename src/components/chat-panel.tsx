@@ -1,11 +1,12 @@
-// Panel chat AI (kolom kanan, bukan modal). Dimuat lazy dari layout supaya
+// Panel "RADAR AI" (kolom kanan, bukan modal). Dimuat lazy dari layout supaya
 // Streamdown dan AI SDK tidak masuk bundle utama. Panel yang ditutup hanya
 // disembunyikan supaya sesi useChat tetap hidup saat pindah halaman; refresh
 // browser mengosongkannya (keputusan user 2026-11-26).
 //
-// Client hanya mengirim `thread_id` dan pesan terakhir. Riwayat disimpan dan
-// dimuat server (design.md, Endpoint `/api/chat`), jadi setiap thread punya
-// sesi `useChat` sendiri yang di-mount ulang lewat `key`.
+// Client hanya mengirim `thread_id` dan pesan terakhir (plus `context`
+// halaman). Riwayat disimpan dan dimuat server (design.md, Endpoint
+// `/api/chat`), jadi setiap thread punya sesi `useChat` sendiri yang
+// di-mount ulang lewat `key`.
 import { useChat } from "@ai-sdk/react";
 import type { ChartSpec } from "@shared/schemas/chart";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,22 +17,40 @@ import {
   type UIMessage,
 } from "ai";
 import {
+  Check,
   History,
-  Loader2,
   MessageSquarePlus,
   RotateCcw,
-  SendHorizontal,
   Sparkles,
-  Square,
   Trash2,
   X,
 } from "lucide-react";
-import { type KeyboardEvent, useMemo, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
+import { AgentSteps } from "@/components/ai/agent-steps";
+import { ChatComposer } from "@/components/ai/chat-composer";
+import { ChatEmptyState } from "@/components/ai/chat-empty-state";
+import { ChatNavigateProvider } from "@/components/ai/deal-link";
+import { type PageContext, usePageContext } from "@/components/ai/page-context";
+import { ReceiptRow } from "@/components/ai/receipt-row";
+import {
+  APPROVAL_TOOLS,
+  AUTO_WRITE_TOOLS,
+  isToolPart,
+  parseOutcome,
+  toolNameOf,
+} from "@/components/ai/tool-meta";
 import {
   Conversation,
   ConversationContent,
-  ConversationEmptyState,
   ConversationScrollButton,
 } from "@/components/ai-elements/conversation";
 import {
@@ -39,15 +58,7 @@ import {
   MessageContent,
   MessageResponse,
 } from "@/components/ai-elements/message";
-import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion";
-import {
-  Tool,
-  ToolContent,
-  ToolHeader,
-  ToolInput,
-  ToolOutput,
-} from "@/components/ai-elements/tool";
-import { ApprovalCard } from "@/components/approval-card";
+import { ActionCard } from "@/components/approval-card";
 import { ChatChart } from "@/components/chat-chart";
 import { EmptyState } from "@/components/empty-state";
 import { EvidenceSources } from "@/components/evidence-card";
@@ -61,7 +72,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
 import { errorMessage, toastApiError } from "@/lib/api-error";
 import {
   chatErrorMessage,
@@ -73,26 +83,6 @@ import { queryKeys } from "@/lib/query-keys";
 import { tenantChatHeaders } from "@/lib/tenant-selection";
 import { cn } from "@/lib/utils";
 
-const MAX_INPUT_CHARS = 4000;
-
-const SUGGESTIONS = [
-  "Berapa close won bulan ini dan siapa paling banyak?",
-  "Project mana yang perlu diupdate?",
-  "Sertifikasi apa yang segera expired?",
-];
-
-const TOOL_LABELS: Record<string, string> = {
-  search_projects: "Cari project",
-  get_project: "Detail project",
-  funnel_summary: "Ringkasan funnel",
-  cert_summary: "Ringkasan sertifikasi",
-  search_email: "Cari email",
-  read_email: "Baca email",
-  list_events: "Lihat kalender",
-  add_stage: "Usulan stage",
-  show_chart: "Grafik",
-};
-
 const threadDateFormat = new Intl.DateTimeFormat("id-ID", {
   day: "numeric",
   month: "short",
@@ -101,22 +91,54 @@ const threadDateFormat = new Intl.DateTimeFormat("id-ID", {
   timeZone: "Asia/Jakarta",
 });
 
+type PanelCommand = { id: number; text: string };
+
 type ChatPanelProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Prompt dari command bar di header. `id` baru = prompt baru. */
+  pendingPrompt?: { id: number; text: string } | null;
+  /** Dipanggil begitu prompt diambil panel, supaya induk bisa mengosongkannya. */
+  onPromptConsumed?: () => void;
 };
 
-export default function ChatPanel({ open, onOpenChange }: ChatPanelProps) {
+export default function ChatPanel({
+  open,
+  onOpenChange,
+  pendingPrompt,
+  onPromptConsumed,
+}: ChatPanelProps) {
   const queryClient = useQueryClient();
   // Thread baru memakai UUID dari client (design.md, keputusan 2026-11-05).
   const [threadId, setThreadId] = useState<string>(() => crypto.randomUUID());
   const [isNew, setIsNew] = useState(true);
+  const [command, setCommand] = useState<PanelCommand | null>(null);
+
+  const pageContext = usePageContext();
+  // Dibaca saat request dikirim, bukan saat transport dibuat.
+  const contextRef = useRef<PageContext>(pageContext);
+  contextRef.current = pageContext;
 
   const threads = useQuery({ ...chatThreadsQueryOptions, enabled: open });
   const detail = useQuery({
     ...chatThreadQueryOptions(threadId),
     enabled: open && !isNew,
   });
+
+  const takePrompt = useEffectEvent((prompt: PanelCommand) => {
+    onOpenChange(true);
+    setCommand(prompt);
+    onPromptConsumed?.();
+  });
+  const lastPromptId = useRef<number | null>(null);
+  const promptId = pendingPrompt?.id;
+  const promptText = pendingPrompt?.text;
+  useEffect(() => {
+    if (promptId === undefined || promptText === undefined) return;
+    if (lastPromptId.current === promptId) return;
+    lastPromptId.current = promptId;
+    takePrompt({ id: promptId, text: promptText.trim() });
+  }, [promptId, promptText]);
 
   function startNewThread() {
     setThreadId(crypto.randomUUID());
@@ -153,25 +175,58 @@ export default function ChatPanel({ open, onOpenChange }: ChatPanelProps) {
     ]);
   }
 
+  // Layar penuh di mobile menutupi halaman, jadi tutup setelah pindah ke deal.
+  function handleNavigate() {
+    if (!window.matchMedia("(min-width: 1024px)").matches) {
+      onOpenChange(false);
+    }
+  }
+
   const savedThread = threads.data?.some((t) => t.id === threadId) ?? false;
+
+  const sessionProps = {
+    contextRef,
+    pageContext,
+    command,
+    onCommandHandled: (id: number) =>
+      setCommand((current) => (current?.id === id ? null : current)),
+    onTurnEnd: handleTurnEnd,
+  };
 
   return (
     <aside
-      aria-label="Asisten AI"
+      aria-label="RADAR AI"
       className={cn(
         "flex-col bg-card",
-        "fixed inset-0 z-50 lg:sticky lg:inset-auto lg:top-0 lg:z-auto lg:h-svh lg:w-96 lg:shrink-0",
+        "fixed inset-0 z-50 lg:sticky lg:inset-auto lg:top-0 lg:z-auto lg:h-svh lg:w-96 lg:shrink-0 lg:border-l",
         open ? "flex" : "hidden",
       )}
     >
-      <div className="border-b px-4 py-3">
-        <div className="flex items-center gap-2">
-          <Sparkles className="size-4 text-muted-foreground" />
-          <h2 className="font-semibold text-base">Asisten AI</h2>
-          <div className="ml-auto flex items-center gap-1">
+      <header className="border-b px-4 py-3">
+        <div className="flex items-center gap-2.5">
+          <span
+            aria-hidden="true"
+            className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-gradient text-white shadow-[0_8px_22px_-10px_var(--brand-shadow)]"
+          >
+            <Sparkles className="size-4.5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate font-semibold text-base leading-5">
+              RADAR AI
+            </h2>
+            <p className="line-clamp-2 text-muted-foreground text-xs leading-4">
+              Agen · baca &amp; jalankan aksi dengan persetujuan
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label="Riwayat chat">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-9"
+                  aria-label="Riwayat chat"
+                >
                   <History />
                 </Button>
               </DropdownMenuTrigger>
@@ -213,6 +268,7 @@ export default function ChatPanel({ open, onOpenChange }: ChatPanelProps) {
             <Button
               variant="ghost"
               size="icon"
+              className="size-9"
               aria-label="Chat baru"
               onClick={startNewThread}
             >
@@ -222,6 +278,7 @@ export default function ChatPanel({ open, onOpenChange }: ChatPanelProps) {
               <Button
                 variant="ghost"
                 size="icon"
+                className="size-9"
                 aria-label="Hapus chat ini"
                 disabled={removeThread.isPending}
                 onClick={() => removeThread.mutate(threadId)}
@@ -232,6 +289,7 @@ export default function ChatPanel({ open, onOpenChange }: ChatPanelProps) {
             <Button
               variant="ghost"
               size="icon"
+              className="size-9"
               aria-label="Tutup panel AI"
               onClick={() => onOpenChange(false)}
             >
@@ -240,48 +298,75 @@ export default function ChatPanel({ open, onOpenChange }: ChatPanelProps) {
           </div>
         </div>
         <p className="sr-only">
-          Tanya data funnel, aktivitas, sertifikasi, email, dan kalender.
+          Agen AI yang membaca data funnel, aktivitas, sertifikasi, email, dan
+          kalender, lalu menyiapkan atau menjalankan aksi. Perubahan deal selalu
+          menunggu persetujuan Anda.
         </p>
-      </div>
+      </header>
 
-      {isNew ? (
-        <ChatSession
-          key={threadId}
-          threadId={threadId}
-          initialMessages={[]}
-          onTurnEnd={handleTurnEnd}
-        />
-      ) : detail.isPending ? (
-        <div className="flex flex-1 flex-col gap-3 p-4">
-          <Skeleton className="h-12 w-3/4 self-end" />
-          <Skeleton className="h-24 w-full" />
-        </div>
-      ) : detail.isError ? (
-        <p className="p-4 text-destructive text-sm">
-          {errorMessage(detail.error)}
-        </p>
-      ) : (
-        <ChatSession
-          key={threadId}
-          threadId={threadId}
-          initialMessages={detail.data.messages}
-          onTurnEnd={handleTurnEnd}
-        />
-      )}
+      <ChatNavigateProvider value={handleNavigate}>
+        {isNew ? (
+          <ChatSession
+            key={threadId}
+            threadId={threadId}
+            initialMessages={[]}
+            {...sessionProps}
+          />
+        ) : detail.isPending ? (
+          <div className="flex flex-1 flex-col gap-3 p-4" aria-busy="true">
+            <span className="sr-only">Memuat chat…</span>
+            <Skeleton className="h-12 w-3/4 self-end" />
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-10 w-2/3" />
+          </div>
+        ) : detail.isError ? (
+          <div className="flex flex-1 flex-col items-start gap-3 p-4">
+            <p className="text-destructive text-sm">
+              {errorMessage(detail.error)}
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void detail.refetch()}
+            >
+              <RotateCcw />
+              Coba lagi
+            </Button>
+          </div>
+        ) : (
+          <ChatSession
+            key={threadId}
+            threadId={threadId}
+            initialMessages={detail.data.messages}
+            {...sessionProps}
+          />
+        )}
+      </ChatNavigateProvider>
     </aside>
   );
 }
 
+type ChatSessionProps = {
+  threadId: string;
+  initialMessages: UIMessage[];
+  contextRef: RefObject<PageContext>;
+  pageContext: PageContext;
+  command: PanelCommand | null;
+  onCommandHandled: (id: number) => void;
+  onTurnEnd: () => void;
+};
+
 function ChatSession({
   threadId,
   initialMessages,
+  contextRef,
+  pageContext,
+  command,
+  onCommandHandled,
   onTurnEnd,
-}: {
-  threadId: string;
-  initialMessages: UIMessage[];
-  onTurnEnd: () => void;
-}) {
+}: ChatSessionProps) {
   const [input, setInput] = useState("");
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const queryClient = useQueryClient();
   const transport = useMemo(
     () =>
@@ -290,9 +375,9 @@ function ChatSession({
         // Fungsi, dievaluasi per request (ai-sdk.dev/docs/ai-sdk-ui/transport,
         // "Dynamic Configuration"), jadi selalu membawa Pilihan_Tenant terkini.
         headers: tenantChatHeaders,
-        // Giliran user: hanya pesan terakhir + id thread. Giliran approval
-        // (pesan terakhir assistant): hanya keputusan approval. Server memuat
-        // riwayat dan input tool sendiri (K12-2, K12-3).
+        // Giliran user: hanya pesan terakhir + id thread + konteks halaman.
+        // Giliran approval (pesan terakhir assistant): hanya keputusan
+        // approval. Server memuat riwayat dan input tool sendiri (K12-2, K12-3).
         prepareSendMessagesRequest: ({ id, messages }) => {
           const last = messages[messages.length - 1];
           if (last?.role === "assistant") {
@@ -316,11 +401,11 @@ function ChatSession({
           }
           return {
             headers: tenantChatHeaders(),
-            body: { thread_id: id, message: last },
+            body: { thread_id: id, message: last, context: contextRef.current },
           };
         },
       }),
-    [],
+    [contextRef],
   );
   const {
     messages,
@@ -337,18 +422,23 @@ function ChatSession({
     // Setelah user menjawab semua usulan, lanjutkan giliran otomatis (K12-3).
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     onFinish: ({ messages: all }) => {
-      // Stage yang tersimpan mengubah funnel dan laporan, jadi keduanya dibaca ulang.
+      // Aksi tulis yang tersimpan mengubah funnel, aktivitas, dan laporan,
+      // jadi semuanya dibaca ulang.
       const last = all[all.length - 1];
       const saved = last?.parts.some(
         (part) =>
           isToolPart(part) &&
-          part.type === "tool-add_stage" &&
+          (APPROVAL_TOOLS.has(toolNameOf(part)) ||
+            AUTO_WRITE_TOOLS.has(toolNameOf(part))) &&
           part.state === "output-available" &&
-          isOkOutput(part.output),
+          parseOutcome(part.output)?.ok === true,
       );
       if (saved) {
         void queryClient.invalidateQueries({
           queryKey: queryKeys.projects.all,
+        });
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.activities.all,
         });
         void queryClient.invalidateQueries({ queryKey: queryKeys.reports.all });
       }
@@ -364,46 +454,39 @@ function ChatSession({
     setInput("");
   }
 
-  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (
-      event.key === "Enter" &&
-      !event.shiftKey &&
-      !event.nativeEvent.isComposing
-    ) {
-      event.preventDefault();
-      submit(input);
-    }
+  function draft(text: string) {
+    setInput(text);
+    textareaRef.current?.focus();
   }
+
+  // Prompt dari command bar: kirim sekali; teks kosong hanya memfokuskan input.
+  // Saat AI masih menjawab, teks dimasukkan ke kolom pesan supaya tidak hilang.
+  const handledCommand = useRef<number | null>(null);
+  const runCommand = useEffectEvent((next: PanelCommand) => {
+    if (next.text && !busy) {
+      submit(next.text);
+    } else if (next.text) {
+      setInput((current) => current || next.text);
+    }
+    textareaRef.current?.focus();
+    onCommandHandled(next.id);
+  });
+  useEffect(() => {
+    if (command === null || handledCommand.current === command.id) return;
+    handledCommand.current = command.id;
+    runCommand(command);
+  }, [command]);
 
   return (
     <>
       <Conversation className="min-h-0">
-        <ConversationContent className="gap-6">
+        <ConversationContent className="gap-5">
           {messages.length === 0 ? (
-            <ConversationEmptyState>
-              <div className="flex flex-col items-center gap-4">
-                <Sparkles className="size-6 text-muted-foreground" />
-                <div className="space-y-1">
-                  <h3 className="font-medium text-sm">
-                    Tanya apa saja soal tim
-                  </h3>
-                  <p className="text-muted-foreground text-sm">
-                    AI membaca data dashboard, dan email serta kalender Anda
-                    jika Google Workspace sudah terhubung.
-                  </p>
-                </div>
-                <Suggestions className="justify-center">
-                  {SUGGESTIONS.map((suggestion) => (
-                    <Suggestion
-                      key={suggestion}
-                      suggestion={suggestion}
-                      onClick={submit}
-                      className="h-auto whitespace-normal py-1.5 text-left"
-                    />
-                  ))}
-                </Suggestions>
-              </div>
-            </ConversationEmptyState>
+            <ChatEmptyState
+              context={pageContext}
+              onSend={submit}
+              onDraft={draft}
+            />
           ) : (
             messages.map((message, index) => (
               <ChatMessage
@@ -418,13 +501,21 @@ function ChatSession({
             ))
           )}
           {status === "submitted" ? (
-            <div className="flex items-center gap-2 text-muted-foreground text-sm">
-              <Loader2 className="size-4 animate-spin" />
-              Sedang berpikir...
+            <div
+              role="status"
+              className="flex items-center gap-2 text-muted-foreground text-sm"
+            >
+              <Sparkles className="size-4 text-brand motion-safe:animate-pulse" />
+              <span className="motion-safe:animate-pulse">
+                AI sedang bekerja…
+              </span>
             </div>
           ) : null}
           {error ? (
-            <div className="flex flex-col gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
+            <div
+              role="alert"
+              className="flex flex-col gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm"
+            >
               <p className="text-destructive">{chatErrorMessage(error)}</p>
               <div>
                 <Button
@@ -442,50 +533,16 @@ function ChatSession({
         <ConversationScrollButton />
       </Conversation>
 
-      <form
-        className="flex items-end gap-2 border-t p-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          submit(input);
-        }}
-      >
-        <Textarea
-          value={input}
-          onChange={(event) => setInput(event.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder="Tanya soal funnel, aktivitas, atau sertifikasi..."
-          maxLength={MAX_INPUT_CHARS}
-          rows={2}
-          className="max-h-40 min-h-10 min-w-0 flex-1 resize-none"
-          aria-label="Pesan untuk AI"
-        />
-        {busy ? (
-          <Button
-            type="button"
-            size="icon"
-            variant="outline"
-            aria-label="Hentikan"
-            onClick={() => void stop()}
-          >
-            <Square />
-          </Button>
-        ) : (
-          <Button
-            type="submit"
-            size="icon"
-            aria-label="Kirim"
-            disabled={!input.trim()}
-          >
-            <SendHorizontal />
-          </Button>
-        )}
-      </form>
+      <ChatComposer
+        value={input}
+        onChange={setInput}
+        onSubmit={() => submit(input)}
+        onStop={() => void stop()}
+        busy={busy}
+        textareaRef={textareaRef}
+      />
     </>
   );
-}
-
-function isToolPart(part: UIMessage["parts"][number]): part is ToolUIPart {
-  return part.type.startsWith("tool-");
 }
 
 /** Spesifikasi grafik dari output `show_chart` yang berhasil. */
@@ -495,15 +552,6 @@ function chartOf(output: unknown): ChartSpec | null {
   return value.ok === true && typeof value.chart === "object" && value.chart
     ? (value.chart as ChartSpec)
     : null;
-}
-
-/** Output `add_stage` yang berhasil menyimpan (`ok: true`). */
-function isOkOutput(output: unknown): boolean {
-  return (
-    typeof output === "object" &&
-    output !== null &&
-    (output as { ok?: unknown }).ok === true
-  );
 }
 
 /** Provider yang menjawab (metadata dari server, lihat failover di worker/ai). */
@@ -522,6 +570,40 @@ function AnsweredBy({ metadata }: { metadata: unknown }) {
   );
 }
 
+type ToolKind = "chart" | "chart-pending" | "action" | "receipt" | "step";
+
+/**
+ * Tool tulis (dan tool apa pun yang meminta persetujuan) jadi kartu aksi;
+ * tool otomatis yang selesai jadi receipt; sisanya langkah di timeline.
+ */
+function classifyTool(part: ToolUIPart): ToolKind {
+  const name = toolNameOf(part);
+  if (name === "show_chart") {
+    if (part.state === "output-available" && chartOf(part.output)) {
+      return "chart";
+    }
+    if (part.state === "input-streaming" || part.state === "input-available") {
+      return "chart-pending";
+    }
+    return "step";
+  }
+  if (
+    APPROVAL_TOOLS.has(name) ||
+    part.state === "approval-requested" ||
+    part.state === "approval-responded" ||
+    part.state === "output-denied"
+  ) {
+    return "action";
+  }
+  if (
+    AUTO_WRITE_TOOLS.has(name) &&
+    (part.state === "output-available" || part.state === "output-error")
+  ) {
+    return "receipt";
+  }
+  return "step";
+}
+
 type ChatMessageProps = {
   message: UIMessage;
   isLastMessage: boolean;
@@ -535,70 +617,100 @@ function ChatMessage({
   busy,
   onRespond,
 }: ChatMessageProps) {
+  const nodes: ReactNode[] = [];
+  let steps: { key: string; part: ToolUIPart }[] = [];
+  const flushSteps = () => {
+    const first = steps[0];
+    if (!first) return;
+    nodes.push(
+      <AgentSteps
+        key={`steps-${first.key}`}
+        parts={steps}
+        label="Langkah AI"
+      />,
+    );
+    steps = [];
+  };
+
+  const pending: ToolUIPart[] = [];
+
+  message.parts.forEach((part, index) => {
+    const key = `${message.id}-${index}`;
+    if (part.type === "text") {
+      flushSteps();
+      nodes.push(
+        message.role === "assistant" ? (
+          <MessageResponse key={key}>{part.text}</MessageResponse>
+        ) : (
+          <p key={key} className="whitespace-pre-wrap">
+            {part.text}
+          </p>
+        ),
+      );
+      return;
+    }
+    if (!isToolPart(part)) return;
+
+    const kind = classifyTool(part);
+    if (kind === "step") {
+      steps.push({ key, part });
+      return;
+    }
+    flushSteps();
+    if (kind === "chart") {
+      const chart = chartOf(part.output);
+      if (chart) nodes.push(<ChatChart key={key} spec={chart} />);
+    } else if (kind === "chart-pending") {
+      nodes.push(
+        <Skeleton
+          key={key}
+          className="h-64 w-full rounded-2xl"
+          aria-label="Menyiapkan grafik"
+        />,
+      );
+    } else if (kind === "receipt") {
+      nodes.push(<ReceiptRow key={key} part={part} />);
+    } else {
+      if (part.state === "approval-requested" && part.approval) {
+        pending.push(part);
+      }
+      nodes.push(
+        <ActionCard
+          key={key}
+          part={part}
+          isLastMessage={isLastMessage}
+          busy={busy}
+          onRespond={(approved) =>
+            part.approval && onRespond(part.approval.id, approved)
+          }
+        />,
+      );
+    }
+  });
+  flushSteps();
+
+  const showBatch = isLastMessage && pending.length >= 2;
+
   return (
     <Message from={message.role}>
-      <MessageContent className="[overflow-wrap:anywhere]">
-        {message.parts.map((part, index) => {
-          const key = `${message.id}-${index}`;
-          if (part.type === "text") {
-            return message.role === "assistant" ? (
-              <MessageResponse key={key}>{part.text}</MessageResponse>
-            ) : (
-              <p key={key} className="whitespace-pre-wrap">
-                {part.text}
-              </p>
-            );
-          }
-          if (isToolPart(part) && part.type === "tool-show_chart") {
-            const chart = chartOf(part.output);
-            if (part.state === "output-available" && chart) {
-              return <ChatChart key={key} spec={chart} />;
-            }
-            if (
-              part.state === "input-streaming" ||
-              part.state === "input-available"
-            ) {
-              return (
-                <Skeleton
-                  key={key}
-                  className="h-64 w-full rounded-2xl"
-                  aria-label="Menyiapkan grafik"
-                />
-              );
-            }
-            // Gagal (ok:false atau error): tampil sebagai kartu tool biasa.
-          }
-          if (isToolPart(part) && part.type === "tool-add_stage") {
-            return (
-              <ApprovalCard
-                key={key}
-                part={part}
-                isLastMessage={isLastMessage}
-                busy={busy}
-                onRespond={(approved) =>
-                  part.approval && onRespond(part.approval.id, approved)
-                }
-              />
-            );
-          }
-          if (isToolPart(part)) {
-            const name = part.type.slice("tool-".length);
-            return (
-              <Tool key={key} className="mb-0">
-                <ToolHeader
-                  type={part.type}
-                  state={part.state}
-                  title={TOOL_LABELS[name] ?? name}
-                />
-                <ToolContent>
-                  <ToolInput input={part.input} />
-                  <ToolOutput output={part.output} errorText={part.errorText} />
-                </ToolContent>
-              </Tool>
-            );
-          }
-          return null;
-        })}
+      <MessageContent
+        className={cn(
+          "[overflow-wrap:anywhere]",
+          message.role === "assistant" && "w-full",
+        )}
+      >
+        {nodes}
+        {showBatch ? (
+          <BatchApproval
+            count={pending.length}
+            busy={busy}
+            onRespondAll={(approved) => {
+              for (const part of pending) {
+                if (part.approval) onRespond(part.approval.id, approved);
+              }
+            }}
+          />
+        ) : null}
         {message.role === "assistant" ? (
           <EvidenceSources message={message} />
         ) : null}
@@ -607,5 +719,34 @@ function ChatMessage({
         ) : null}
       </MessageContent>
     </Message>
+  );
+}
+
+function BatchApproval({
+  count,
+  busy,
+  onRespondAll,
+}: {
+  count: number;
+  busy: boolean;
+  onRespondAll: (approved: boolean) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand/20 bg-brand/5 px-3 py-2.5">
+      <p className="w-full text-xs">{count} usulan menunggu keputusan</p>
+      <Button size="sm" disabled={busy} onClick={() => onRespondAll(true)}>
+        <Check />
+        Setujui semua ({count})
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={busy}
+        onClick={() => onRespondAll(false)}
+      >
+        <X />
+        Tolak semua
+      </Button>
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 use crate::*;
 use sqlx::PgConnection;
-mod comments;
+pub(crate) mod comments;
 mod files;
 mod import;
 pub(crate) mod stages;

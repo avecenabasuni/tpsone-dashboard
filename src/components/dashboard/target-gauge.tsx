@@ -56,9 +56,9 @@ export function TargetGauge({
       >
         <defs>
           <linearGradient id={`g-${id}`} x1="0" x2="1" y1="0" y2="0">
-            <stop offset="0%" stopColor="#4f7dff" />
-            <stop offset="50%" stopColor="#8b5cf6" />
-            <stop offset="100%" stopColor="#d946ef" />
+            <stop offset="0%" stopColor="var(--spectrum-1)" />
+            <stop offset="50%" stopColor="var(--spectrum-2)" />
+            <stop offset="100%" stopColor="var(--spectrum-3)" />
           </linearGradient>
         </defs>
         {Array.from({ length: SEGMENTS }, (_, index) => {

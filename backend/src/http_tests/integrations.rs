@@ -207,7 +207,7 @@ async fn chat_failover_approval_and_replay(db: PgPool) {
         .to_string();
     let args = json!({"project_id":p["id"],"date":day,"stage":"tech_proposal"}).to_string();
     let provider=Router::new().route("/chat/completions",post(move|Json(v):Json<Value>|async move{
- assert_eq!(v["stream"],true);assert_eq!(v["tools"].as_array().unwrap().len(),10);
+ assert_eq!(v["stream"],true);assert_eq!(v["tools"].as_array().unwrap().len(),15);
  let chunk=if v["messages"].as_array().unwrap().last().unwrap()["role"]=="tool"{json!({"content":"Saved locally"})}else{json!({"tool_calls":[{"id":"call-demo","index":0,"function":{"name":"add_stage","arguments":args}}]})};
  let data=json!({"choices":[{"delta":chunk,"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":2}});
  ([("content-type","text/event-stream")],format!("data: {data}\n\ndata: [DONE]\n\n"))
@@ -278,4 +278,85 @@ async fn chat_failover_approval_and_replay(db: PgPool) {
         10
     );
     call(&r, "staff", "DELETE", &path, "", Value::Null, 200).await;
+}
+
+#[sqlx::test]
+async fn chat_update_project_card_preview_context_and_audit(db: PgPool) {
+    let r = fixture(&db).await;
+    let a = projects::tests::setup(&db).await;
+    let p = projects::tests::deal(&db, &a).await;
+    sqlx::raw_sql("update personnel set user_id=null where id='staff'; update personnel set user_id='u' where id='o';").execute(&db).await.unwrap();
+    let args = json!({"project_id":p["id"],"changes":{"notes":"Kirim proposal"},"preview":{"title":"spoofed"}}).to_string();
+    let saw_context = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let seen = saw_context.clone();
+    let provider = Router::new().route("/chat/completions", post(move |Json(v): Json<Value>| {
+        let (args, seen) = (args.clone(), seen.clone());
+        async move {
+            if v.to_string().contains("## Konteks halaman") && v.to_string().contains("/funnel") {
+                seen.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            let chunk = if v["messages"].as_array().unwrap().last().unwrap()["role"] == "tool" {
+                json!({"content":"Selesai"})
+            } else {
+                json!({"tool_calls":[{"id":"call-up","index":0,"function":{"name":"update_project","arguments":args}}]})
+            };
+            let data = json!({"choices":[{"delta":chunk,"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":2}});
+            ([("content-type","text/event-stream")], format!("data: {data}\n\ndata: [DONE]\n\n"))
+        }
+    }));
+    let base = serve(provider).await;
+    let item = call(&r,"admin","POST","/ai-providers","",json!({"kind":"openai_compatible","model":"fixture","name":"Only","base_url":"https://example.invalid","api_key":"local-fixture-secret"}),201).await;
+    sqlx::query("update ai_providers set base_url=$2 where id=$1")
+        .bind(item["id"].as_str())
+        .bind(&base)
+        .execute(&db)
+        .await
+        .unwrap();
+    call(
+        &r,
+        "admin",
+        "PUT",
+        "/ai-providers/chain",
+        "",
+        json!({"order":[item["id"]],"builtin_fallback":false}),
+        200,
+    )
+    .await;
+    let key = id();
+    let message = json!({"thread_id":key,"message":{"id":"x","role":"user","parts":[{"type":"text","text":"ubah catatan"}]},
+        "context":{"path":"/funnel","project_id":p["id"],"month":"2026-12"}});
+    let result = stream(&r, message).await;
+    assert!(result.contains("tool-approval-request"), "{result}");
+    assert!(saw_context.load(std::sync::atomic::Ordering::SeqCst));
+    let detail = call(
+        &r,
+        "staff",
+        "GET",
+        &format!("/chat/threads/{key}"),
+        "",
+        Value::Null,
+        200,
+    )
+    .await;
+    let part = &detail["messages"][1]["parts"][0];
+    assert_eq!(part["type"], "tool-update_project");
+    assert_eq!(part["state"], "approval-requested");
+    assert_eq!(part["input"]["preview"]["customer"], "ABC");
+    assert_eq!(part["input"]["preview"]["changes"][0]["field"], "notes");
+    assert_eq!(
+        part["input"]["preview"]["changes"][0]["after"],
+        "Kirim proposal"
+    );
+    let notes =
+        || sqlx::query_scalar::<_, Option<String>>("select notes from projects").fetch_one(&db);
+    assert_eq!(notes().await.unwrap(), None);
+    let approval = json!({"thread_id":key,"approvals":[{"approval_id":part["approval"]["id"],"approved":true}]});
+    let result = stream(&r, approval).await;
+    assert!(
+        result.contains("\"ok\":true") && result.contains("receipt"),
+        "{result}"
+    );
+    assert_eq!(notes().await.unwrap().as_deref(), Some("Kirim proposal"));
+    let ai: i64 = sqlx::query_scalar("select count(*) from audit_log where source='ai' and entity='project' and action='update' and changes_json::jsonb->>'ai_thread'=$1").bind(&key).fetch_one(&db).await.unwrap();
+    assert_eq!(ai, 1);
 }

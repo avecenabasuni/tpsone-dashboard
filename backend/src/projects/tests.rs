@@ -11,7 +11,7 @@ pub(crate) async fn setup(db: &PgPool) -> Actor {
  insert into personnel_products(personnel_id,product_id,tenant_id) values('o','pa','a'),('x','pb','b');").execute(db).await.unwrap();
     actor("a", "o")
 }
-fn actor(t: &str, s: &str) -> Actor {
+pub(crate) fn actor(t: &str, s: &str) -> Actor {
     Actor {
         id: s.into(),
         user: "u".into(),

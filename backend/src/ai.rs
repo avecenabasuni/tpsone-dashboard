@@ -82,6 +82,7 @@ async fn models(Extension(a): Extension<Actor>) -> Reply {
 
 mod model;
 mod tools;
+mod writes;
 pub async fn complete(
     db: &PgPool,
     system: &str,
