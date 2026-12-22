@@ -228,7 +228,7 @@ pub(super) async fn create(
         Json(res),
     ))
 }
-pub(super) async fn insert(
+pub(crate) async fn insert(
     conn: &mut PgConnection,
     a: &Actor,
     mut v: Value,
@@ -249,9 +249,12 @@ pub(super) async fn insert(
     } else {
         "auto"
     };
+    // "none" (used by the AI) never joins: any shared-deal candidate must be chosen by a person.
+    let strict = link == "none";
     if link != "new" {
-        let choices = find(conn, &t, &customer, &pids, (link != "auto").then_some(link)).await?;
-        if choices.len() > 1 {
+        let pick = (link != "auto" && !strict).then_some(link);
+        let choices = find(conn, &t, &customer, &pids, pick).await?;
+        if choices.len() > 1 || (strict && !choices.is_empty()) {
             return Err(Error(
                 409,
                 "conflict",
@@ -286,7 +289,7 @@ pub(super) async fn insert(
             view["joined"] = json!(true);
             return Ok(view);
         }
-        if link != "auto" {
+        if link != "auto" && !strict {
             return Err(Error::field(
                 "link",
                 "Deal yang dipilih tidak bisa digabung lagi.",

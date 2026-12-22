@@ -1,6 +1,6 @@
 use crate::*;
 
-fn text<'a>(v: &'a Value, key: &str, max: usize) -> Result<Option<&'a str>, Error> {
+pub(super) fn text<'a>(v: &'a Value, key: &str, max: usize) -> Result<Option<&'a str>, Error> {
     v.get(key)
         .map(|s| {
             s.as_str()
@@ -10,7 +10,7 @@ fn text<'a>(v: &'a Value, key: &str, max: usize) -> Result<Option<&'a str>, Erro
         })
         .transpose()
 }
-fn count(v: &Value, k: &str, max: i64, default: i64) -> Result<i64, Error> {
+pub(super) fn count(v: &Value, k: &str, max: i64, default: i64) -> Result<i64, Error> {
     if let Some(n) = v.get(k) {
         n.as_i64()
             .filter(|n| (1..=max).contains(n))
@@ -74,7 +74,7 @@ fn chart(v: &Value) -> Result<Value, Error> {
     Ok(json!({"ok":true,"chart":spec}))
 }
 
-fn project(p: &Value, tool: &str) -> Value {
+pub(super) fn project(p: &Value, tool: &str) -> Value {
     let mut out = json!({"id":p["id"],"customer":p["customer"]["name"],"current_stage":p["current_stage"],"funnel_status":p["funnel_status"]});
     if tool != "search_projects" {
         out["is_closed"] = p["is_closed"].clone();
@@ -187,12 +187,48 @@ async fn recent(db: &PgPool, a: &Actor, v: &Value, tps: Option<&String>) -> Resu
     Ok(result)
 }
 
+async fn activity_list(db: &PgPool, a: &Actor, v: &Value, mut q: Params) -> Result<Value, Error> {
+    let today = (chrono::Utc::now() + chrono::Duration::hours(7)).date_naive();
+    let to = text(v, "to", 10)?
+        .map(activities::date)
+        .transpose()?
+        .unwrap_or(today);
+    let from = text(v, "from", 10)?
+        .map(activities::date)
+        .transpose()?
+        .unwrap_or(to - chrono::Duration::days(30));
+    if to < from || (to - from).num_days() > 92 {
+        return Err(Error::bad(
+            "Rentang tanggal tidak valid atau lebih dari 92 hari.",
+        ));
+    }
+    let limit = count(v, "limit", 50, 20)? as usize;
+    q.insert("from".into(), from.to_string());
+    q.insert("to".into(), to.to_string());
+    let Json(r) = activities::list(State(db.clone()), Extension(a.clone()), Query(q)).await?;
+    let all = r["items"].as_array().cloned().unwrap_or_default();
+    let items = all
+        .iter()
+        .take(limit)
+        .map(|x| {
+            json!({"id":x["id"],"date":x["date"],"tps":x["personnel"]["short_name"],"type":x["type"]["name"],"team":x["tenant"]["name"],
+                "summary":x["summary"].as_str().unwrap_or("").chars().take(300).collect::<String>()})
+        })
+        .collect::<Vec<_>>();
+    Ok(
+        json!({"ok":true,"from":from.to_string(),"to":to.to_string(),"truncated":all.len()>limit,"activities":items}),
+    )
+}
+
 async fn run(db: &PgPool, a: &Actor, name: &str, v: &Value) -> Result<Value, Error> {
     if !v.is_object() {
         return Err(Error::bad("Input tidak valid."));
     }
     if name == "show_chart" {
         return chart(v);
+    }
+    if super::writes::is_write_tool(name) && name != "add_stage" {
+        return super::writes::run(db, a, name, v).await;
     }
     if matches!(name, "get_project" | "add_stage") {
         let key = required(v, "project_id", 64)?;
@@ -225,6 +261,7 @@ async fn run(db: &PgPool, a: &Actor, name: &str, v: &Value) -> Result<Value, Err
     }
     match name {
         "recent_changes" => recent(db, a, v, q.get("tps")).await,
+        "list_activities" => activity_list(db, a, v, q).await,
         "search_projects" => {
             let status = text(v, "status", 20)?.unwrap_or("open");
             if status != "all" {
@@ -291,19 +328,30 @@ async fn run(db: &PgPool, a: &Actor, name: &str, v: &Value) -> Result<Value, Err
         _ => Err(Error::bad("Tool tidak dikenal.")),
     }
 }
+/// Model-facing error shape. A shared-deal link conflict gets its own code so the model can explain it.
+pub(super) fn failure(e: &Error) -> Value {
+    let fields = e.3.as_ref().and_then(Value::as_object);
+    if fields
+        .and_then(|o| o.get("link"))
+        .is_some_and(|v| v == "link_required")
+    {
+        return json!({"ok":false,"code":"link_required","message":"Sudah ada deal dengan customer dan produk yang sama di divisi lain. Minta pengguna memilih: gabung ke deal itu lewat halaman Funnel, atau minta kamu membuat deal terpisah (link \"new\")."});
+    }
+    let message = fields
+        .and_then(|obj| obj.values().next())
+        .and_then(Value::as_str)
+        .unwrap_or(e.2);
+    json!({"ok":false,"code":e.1,"message":message})
+}
 pub async fn execute(db: &PgPool, a: &Actor, name: &str, input: &Value) -> Result<Value, Error> {
     match run(db, a, name, input).await {
         Ok(v) => Ok(v),
         Err(e) => {
-            let message =
-                e.3.as_ref()
-                    .and_then(Value::as_object)
-                    .and_then(|obj| obj.values().next())
-                    .and_then(Value::as_str)
-                    .unwrap_or(e.2);
-            Ok(
-                json!({"ok":false,"code":if name=="show_chart"{"invalid_chart"}else{e.1},"message":message}),
-            )
+            let mut out = failure(&e);
+            if name == "show_chart" {
+                out["code"] = json!("invalid_chart");
+            }
+            Ok(out)
         }
     }
 }
