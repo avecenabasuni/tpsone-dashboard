@@ -18,6 +18,8 @@ mod catalog;
 mod certifications;
 mod google;
 mod intelligence;
+mod jobs;
+mod notifications;
 mod preferences;
 mod projects;
 mod reports;
@@ -187,6 +189,8 @@ fn app_with_features(db: PgPool, feature: ProjectIntelligence) -> Router {
         .merge(projects::routes())
         .merge(ai::routes())
         .merge(preferences::routes())
+        .merge(notifications::routes())
+        .merge(jobs::routes())
         .merge(targets::routes())
         .merge(certifications::routes())
         .merge(catalog::routes())
@@ -228,6 +232,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     sqlx::migrate!().run(&db).await?;
     if ProjectIntelligence::configured().0 {
         tokio::spawn(intelligence::worker(db.clone()));
+    }
+    if jobs::enabled() {
+        tokio::spawn(jobs::worker(db.clone()));
     }
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3100").await?;
     axum::serve(listener, app(db)).await?;

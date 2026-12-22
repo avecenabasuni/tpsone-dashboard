@@ -36,6 +36,7 @@ async fn mutate(
     } else {
         "update"
     };
+    let mut told = vec![];
     if let Some(c) = cid.as_deref() {
         let current = items(&mut tx, &a, &key, Some(c))
             .await?
@@ -49,6 +50,8 @@ async fn mutate(
         {
             return Err(Error::forbidden());
         }
+        // An edit tells only the colleagues it adds.
+        told = current["mentions"].as_array().cloned().unwrap_or_default();
     }
     let cid = cid.unwrap_or_else(id);
     let res = if let Some(v) = input {
@@ -77,6 +80,11 @@ async fn mutate(
             sqlx::query("insert into project_comments(id,project_id,body,mentions_json,author_personnel_id,created_at,updated_at) values($1,$2,$3,$4,$5,$6,$6)").bind(&cid).bind(&key).bind(body).bind(json!(mentions).to_string()).bind(&a.id).bind(now()).execute(&mut *tx).await?;
         } else {
             sqlx::query("update project_comments set body=$3,mentions_json=$4,updated_at=greatest(created_at+1,$5) where id=$1 and project_id=$2").bind(&cid).bind(&key).bind(body).bind(json!(mentions).to_string()).bind(now()).execute(&mut *tx).await?;
+        }
+        for person in mentions {
+            if !told.iter().any(|m| m["id"] == person) {
+                notifications::tell(&mut tx, &a, person, "mention", &cid).await?;
+            }
         }
         items(&mut tx, &a, &key, Some(&cid))
             .await?

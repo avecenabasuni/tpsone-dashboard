@@ -1079,3 +1079,114 @@ export type TechnicalReport = {
     brands: { name: string; holders: number; expiring: number; open: number }[];
   };
 };
+
+/** Jenis notifikasi. Urutan dan nilainya sama dengan `KINDS` di backend/src/notifications.rs. */
+export const NOTIFICATION_KINDS = [
+  "overdue",
+  "license",
+  "deal_reg",
+  "poc",
+  "stale",
+  "certification",
+  "assigned",
+  "mention",
+  "escalation",
+  "digest",
+] as const;
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+
+/** Satu deal, sertifikat, atau komentar di dalam notifikasi. */
+export type NotificationItem = {
+  id: string;
+  /** Di dalam eskalasi, jenis pengingat aslinya. */
+  kind: Exclude<NotificationKind, "escalation" | "digest">;
+  /**
+   * `license` dan `certification`: "past" | "30" | "60" | "90".
+   * `poc`: "soon" | "overdue" | "long" | "unresolved". Selain itu null.
+   */
+  state: string | null;
+  /** Tanggal yang relevan (`YYYY-MM-DD`), atau bulan (`YYYY-MM`) untuk `overdue`. */
+  due: string | null;
+  project: {
+    id: string;
+    /** Tim yang harus ada di lingkup data supaya deal ini bisa dibuka. */
+    tenant_id: string;
+    customer: string;
+    products: string[];
+  } | null;
+  certification: { id: string; name: string; issuer: string } | null;
+  /** Pemilik (eskalasi), penulis (mention), atau yang memindahkan deal. */
+  person: { id: string; short_name: string; full_name: string } | null;
+  excerpt: string | null;
+};
+
+/** Jumlah yang perlu perhatian. Kunci yang tidak relevan untuk divisi orang itu tidak dikirim. */
+export type DigestCounts = {
+  open: number;
+  stale: number;
+  overdue?: number;
+  license?: number;
+  deal_reg?: number;
+  closing?: number;
+  poc?: number;
+  certification?: number;
+};
+
+/** Ringkasan Senin pagi. */
+export type NotificationDigest = {
+  /** Senin minggu itu. */
+  week: string;
+  scope: "self" | "team" | "company";
+  counts: DigestCounts;
+  last_week: { created: number; won: number; activities: number };
+  /** Brand dengan gap terbesar ke target perusahaan, dari Januari sampai `month`. */
+  gaps: {
+    brand: string;
+    currency: "IDR" | "USD";
+    target: number;
+    actual: number;
+    month: number;
+  }[];
+  people?: { id: string; short_name: string; stale: number; overdue: number }[];
+  divisions?: { division: "ps" | "tps"; counts: DigestCounts }[];
+};
+
+export type NotificationView = {
+  id: string;
+  kind: NotificationKind;
+  /** Waktu tampil (epoch ms). */
+  at: number;
+  read_at: number | null;
+  snoozed_until: number | null;
+  /** Jumlah item yang masih perlu tindakan; `items` berisi paling banyak 20. */
+  total: number;
+  items: NotificationItem[];
+  digest: NotificationDigest | null;
+};
+
+export type NotificationList = {
+  unread: number;
+  snoozed: number;
+  items: NotificationView[];
+  /** Kirim sebagai `before` untuk halaman berikutnya. */
+  next: string | null;
+};
+
+/** Jadwal otomatis untuk admin (`GET /api/automation`). */
+export type AutomationView = {
+  /** `false` bila server dijalankan dengan `RADAR_JOBS=off`. */
+  enabled: boolean;
+  /** Berapa hari sampai pengingat yang tidak ditindak diteruskan ke atasan. */
+  escalate_days: number;
+  jobs: {
+    name: "reminders" | "digest";
+    last: {
+      /** Tanggal jadwalnya, atau "manual" bila dijalankan admin. */
+      run_key: string;
+      state: "running" | "done" | "failed";
+      attempts: number;
+      started_at: number;
+      finished_at: number | null;
+    } | null;
+  }[];
+};

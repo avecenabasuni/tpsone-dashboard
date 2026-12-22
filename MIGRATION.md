@@ -22,6 +22,25 @@ Back up first: `pg_dump -Fc "$DATABASE_URL" -f before-0009.dump`.
 Use `docker compose restart api` after Rust changes and `docker compose up -d api`
 after environment changes. `docker compose down` preserves the database volume.
 
+### Notifications and scheduled jobs
+
+Migration `0011_notifications.sql` adds `job_runs`, `notifications`, `reminders`,
+`notification_preferences` and the SQL function `radar_due`. It only adds
+objects, so no existing data changes.
+
+These endpoints exist only in the Rust API, not in the Hono reference:
+
+- `GET /api/notifications` (`tab` = `inbox`, `unread` or `snoozed`; `before` cursor)
+- `GET /api/notifications/count`
+- `POST /api/notifications/read` (`{"ids":[...]}` or `{"all":true}`)
+- `POST /api/notifications/{id}/snooze` (`{"days":0|1|3|7}`)
+- `GET` and `PUT /api/notifications/preferences`
+- `GET` and `PATCH /api/automation`, `POST /api/automation/run` (admins only)
+
+The API process runs the daily check and the weekly summary itself. Each run is
+claimed in `job_runs`, so restarts and a second instance do not repeat it.
+`RADAR_JOBS=off` disables the schedule; admins can still start a job by hand.
+
 ### Offline staff session
 
 In PowerShell, run this only against the disposable development database.

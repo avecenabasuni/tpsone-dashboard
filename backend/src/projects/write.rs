@@ -371,6 +371,7 @@ pub(crate) async fn insert(
                 changes,
             )
             .await?;
+            notifications::tell(conn, a, &person, "assigned", key).await?;
             let mut view = one(conn, a, key).await?;
             view["joined"] = json!(true);
             return Ok(view);
@@ -400,6 +401,7 @@ pub(crate) async fn insert(
         json!({"after":v}),
     )
     .await?;
+    notifications::tell(conn, a, &person, "assigned", &key).await?;
     let mut view = one(conn, a, &key).await?;
     view["joined"] = json!(false);
     Ok(view)
@@ -457,6 +459,9 @@ pub(crate) async fn modify(
     }
     if v.get("stage_keys").is_some() || v.get("funnel_status").is_some() {
         stages::sync(conn, a, &p, &v).await?
+    }
+    if person != p["owner"]["id"] {
+        notifications::tell(conn, a, person, "assigned", key).await?;
     }
     let after = one(conn, a, key).await?;
     let mut changes = json!({"before":{},"after":{}});

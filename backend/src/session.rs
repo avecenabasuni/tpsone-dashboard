@@ -25,6 +25,13 @@ impl Actor {
     pub fn can_edit(&self, owner: &str) -> bool {
         self.admin || self.id == owner || self.subs.iter().any(|s| s == owner)
     }
+    /// Every active team this person may open, whatever is selected in the top bar.
+    pub fn teams(&self) -> Vec<String> {
+        self.access
+            .iter()
+            .filter_map(|t| t["id"].as_str().map(String::from))
+            .collect()
+    }
     pub fn tenant(&self, v: &Value) -> Result<String, Error> {
         let t = match v.get("tenant_id") {
             None if self.selected.len() == 1 => Some(self.selected[0].as_str()),
@@ -73,33 +80,7 @@ pub async fn load(db: &PgPool, h: &HeaderMap, ignore: bool) -> Result<Actor, Err
     if p["active"] != true {
         return Err(Error::login().fix("Akun Anda dinonaktifkan."));
     }
-    let admin = p["role"] == "admin";
-    let gm = p["role"] == "gm";
-    let id = p["id"].as_str().unwrap().to_owned();
-    let access=sqlx::query_scalar::<_,Value>("select jsonb_build_object('id',t.id,'name',t.name,'division',t.division,'role',case when m.is_tenant_admin then 'tenant_admin' when m.active then 'member' else 'none' end,'manage_records',can_manage,'manage_products',can_manage,'add_products',$2 or m.active is true,'can_create',true)
- from tenants t left join tenant_members m on m.tenant_id=t.id and m.active and m.personnel_id=$1
- cross join lateral (select $2 or m.is_tenant_admin is true or ($3 and m.active is true) as can_manage) rights
- where t.status='active' and ($4 or m.active) order by lower(t.name),t.id")
- .bind(&id).bind(admin).bind(gm||p["role"]=="manager").bind(admin||gm).fetch_all(db).await?;
-    let subs:Vec<String>=sqlx::query_scalar("with recursive tree(id) as (select id from personnel where supervisor_id=$1 union select p.id from personnel p join tree t on p.supervisor_id=t.id) select id from tree where id<>$1").bind(&id).fetch_all(db).await?;
-    let reach = if admin || gm {
-        // Resolve organization-wide membership inside each scoped database query.
-        vec![]
-    } else {
-        let mut r = subs.clone();
-        r.push(id.clone());
-        r
-    };
-    let mut a = Actor {
-        id,
-        user: p["user_id"].as_str().unwrap().into(),
-        admin,
-        selected: vec![],
-        reach,
-        subs,
-        access,
-        person: p,
-    };
+    let mut a = identify(db, p).await?;
     if !a.access.is_empty() {
         if let Some(value) = h.get("x-tenant-ids").filter(|_| !ignore) {
             a.selected = a.validate(
@@ -117,11 +98,7 @@ pub async fn load(db: &PgPool, h: &HeaderMap, ignore: bool) -> Result<Actor, Err
             .bind(&a.id)
             .fetch_all(db)
             .await?;
-            let all: Vec<String> = a
-                .access
-                .iter()
-                .map(|v| v["id"].as_str().unwrap().into())
-                .collect();
+            let all = a.teams();
             a.selected = stored.into_iter().filter(|s| all.contains(s)).collect();
             if a.selected.is_empty() {
                 a.selected = all
@@ -129,6 +106,45 @@ pub async fn load(db: &PgPool, h: &HeaderMap, ignore: bool) -> Result<Actor, Err
         }
     }
     Ok(a)
+}
+/// The rights of a person without a session, for scheduled work. Every team they may open is selected.
+pub(crate) async fn acting(db: &PgPool, person: &str) -> Result<Actor, Error> {
+    let p: Value = sqlx::query_scalar("select to_jsonb(p) from personnel p where id=$1 and active")
+        .bind(person)
+        .fetch_one(db)
+        .await?;
+    let mut a = identify(db, p).await?;
+    a.selected = a.teams();
+    Ok(a)
+}
+async fn identify(db: &PgPool, p: Value) -> Result<Actor, Error> {
+    let admin = p["role"] == "admin";
+    let gm = p["role"] == "gm";
+    let id = p["id"].as_str().unwrap().to_owned();
+    let access=sqlx::query_scalar::<_,Value>("select jsonb_build_object('id',t.id,'name',t.name,'division',t.division,'role',case when m.is_tenant_admin then 'tenant_admin' when m.active then 'member' else 'none' end,'manage_records',can_manage,'manage_products',can_manage,'add_products',$2 or m.active is true,'can_create',true)
+ from tenants t left join tenant_members m on m.tenant_id=t.id and m.active and m.personnel_id=$1
+ cross join lateral (select $2 or m.is_tenant_admin is true or ($3 and m.active is true) as can_manage) rights
+ where t.status='active' and ($4 or m.active) order by lower(t.name),t.id")
+ .bind(&id).bind(admin).bind(gm||p["role"]=="manager").bind(admin||gm).fetch_all(db).await?;
+    let subs:Vec<String>=sqlx::query_scalar("with recursive tree(id) as (select id from personnel where supervisor_id=$1 union select p.id from personnel p join tree t on p.supervisor_id=t.id) select id from tree where id<>$1").bind(&id).fetch_all(db).await?;
+    let reach = if admin || gm {
+        // Resolve organization-wide membership inside each scoped database query.
+        vec![]
+    } else {
+        let mut r = subs.clone();
+        r.push(id.clone());
+        r
+    };
+    Ok(Actor {
+        id,
+        user: p["user_id"].as_str().unwrap_or_default().into(),
+        admin,
+        selected: vec![],
+        reach,
+        subs,
+        access,
+        person: p,
+    })
 }
 pub async fn authorize(
     State(db): State<PgPool>,

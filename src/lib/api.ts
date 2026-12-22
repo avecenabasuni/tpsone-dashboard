@@ -33,6 +33,14 @@ import type {
 } from "@shared/schemas/google-import";
 import type * as I from "@shared/schemas/intelligence";
 import type {
+  automationRunSchema,
+  automationUpdateSchema,
+  notificationListQuerySchema,
+  notificationPreferencesSchema,
+  notificationReadSchema,
+  notificationSnoozeSchema,
+} from "@shared/schemas/notification";
+import type {
   ownProfileUpdateSchema,
   personnelCreateSchema,
   personnelListQuerySchema,
@@ -168,6 +176,51 @@ export const api = {
         $patch: endpoint("PATCH", "/me/profile")<
           T.PersonnelView,
           typeof ownProfileUpdateSchema
+        >(),
+      },
+    },
+    notifications: {
+      $get: endpoint("GET", "/notifications")<
+        T.NotificationList,
+        typeof notificationListQuerySchema
+      >(),
+      count: {
+        $get: endpoint("GET", "/notifications/count")<{ unread: number }>(),
+      },
+      read: {
+        $post: endpoint("POST", "/notifications/read")<
+          { updated: number },
+          typeof notificationReadSchema
+        >(),
+      },
+      preferences: {
+        $get: endpoint("GET", "/notifications/preferences")<{
+          muted: T.NotificationKind[];
+        }>(),
+        $put: endpoint("PUT", "/notifications/preferences")<
+          { muted: T.NotificationKind[] },
+          typeof notificationPreferencesSchema
+        >(),
+      },
+      ":key": {
+        snooze: {
+          $post: endpoint("POST", "/notifications/:key/snooze")<
+            { snoozed_until: number | null },
+            typeof notificationSnoozeSchema
+          >(),
+        },
+      },
+    },
+    automation: {
+      $get: endpoint("GET", "/automation")<T.AutomationView>(),
+      $patch: endpoint("PATCH", "/automation")<
+        T.AutomationView,
+        typeof automationUpdateSchema
+      >(),
+      run: {
+        $post: endpoint("POST", "/automation/run")<
+          { job: T.AutomationView["jobs"][number]["name"]; created: number },
+          typeof automationRunSchema
         >(),
       },
     },
