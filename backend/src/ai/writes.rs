@@ -15,6 +15,7 @@ pub(super) const UNTRUSTED_TOOLS: &[&str] = &["search_email", "read_email", "lis
 pub(super) const STRUCTURED_READS: &[&str] = &[
     "search_projects",
     "funnel_summary",
+    "target_summary",
     "recent_changes",
     "show_chart",
 ];
@@ -452,6 +453,7 @@ mod tests {
                 "search_email",
                 "search_projects",
                 "show_chart",
+                "target_summary",
                 "update_project",
             ]
         );

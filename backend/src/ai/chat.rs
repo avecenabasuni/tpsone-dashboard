@@ -351,6 +351,7 @@ impl Budget {
             "log_activity" | "add_comment" => 3,
             "list_activities" => 2,
             "funnel_summary" => 2,
+            "target_summary" => 3,
             "cert_summary" => 3,
             "recent_changes" => 1,
             _ if google => 0,

@@ -156,7 +156,7 @@ function CertificationsPage() {
       <PageHeader
         eyebrow="Kompetensi"
         title="Training dan sertifikasi"
-        description="Training dan sertifikasi TPS beserta masa berlakunya."
+        description="Training dan sertifikasi tim beserta masa berlakunya."
         actions={
           <Button onClick={openCreate}>
             <Plus />
@@ -167,10 +167,10 @@ function CertificationsPage() {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <FilterSelect
-          label="TPS"
+          label="Orang"
           value={search.tps}
           onChange={(value) => setFilter("tps", value)}
-          allLabel="Semua TPS"
+          allLabel="Semua orang"
           options={(personnel.data ?? [])
             .filter((person) => canSeeDataOf(me, person.id))
             .map((person) => ({
@@ -302,7 +302,7 @@ function CertificationsPage() {
             <TableHeader>
               <TableRow>
                 {multiTenant ? <TableHead>Tim</TableHead> : null}
-                <TableHead>TPS</TableHead>
+                <TableHead>Nama</TableHead>
                 <TableHead>Penerbit</TableHead>
                 <TableHead>Nama</TableHead>
                 <TableHead>Tipe</TableHead>

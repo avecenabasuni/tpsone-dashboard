@@ -35,6 +35,9 @@ export type FunnelFilterKey =
   | "funnel_status"
   | "deal_type"
   | "target_quarter"
+  | "closed_quarter"
+  | "team"
+  | "focus"
   | "shared";
 
 export type FunnelFilterOptions = Record<FunnelFilterKey, FilterOption[]>;
@@ -48,7 +51,7 @@ type FilterDef = {
 };
 
 const INLINE_FILTERS: FilterDef[] = [
-  { key: "tps", label: "TPS", chipLabel: "TPS" },
+  { key: "tps", label: "pemilik", chipLabel: "Pemilik" },
   { key: "stage", label: "stage", chipLabel: "Stage" },
 ];
 
@@ -58,7 +61,10 @@ const POPOVER_FILTERS: FilterDef[] = [
   { key: "status", label: "status", chipLabel: "Status" },
   { key: "funnel_status", label: "funnel", chipLabel: "Funnel" },
   { key: "deal_type", label: "jenis deal", chipLabel: "Jenis deal" },
-  { key: "target_quarter", label: "kuartal", chipLabel: "Kuartal" },
+  { key: "target_quarter", label: "target close", chipLabel: "Target close" },
+  { key: "closed_quarter", label: "kuartal selesai", chipLabel: "Selesai" },
+  { key: "team", label: "tim", chipLabel: "Tim" },
+  { key: "focus", label: "tindak lanjut", chipLabel: "Tindak lanjut" },
   { key: "shared", label: "deal", chipLabel: "Deal" },
 ];
 
@@ -190,7 +196,7 @@ export function FunnelFilterBar({
               onFilterChange({ [def.key]: next } as Partial<FunnelFilters>)
             }
             options={options[def.key]}
-            className="lg:w-36"
+            className="lg:w-40"
           />
         ))}
         <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
@@ -208,27 +214,30 @@ export function FunnelFilterBar({
             </Button>
           </PopoverTrigger>
           <PopoverContent
+            collisionPadding={16}
             align="start"
             className="w-[min(30rem,calc(100vw-2rem))] p-0"
           >
             <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2">
-              {POPOVER_FILTERS.map((def) => (
-                <div key={def.key} className="flex min-w-0 flex-col gap-1.5">
-                  <span className="text-muted-foreground text-xs">
-                    {def.chipLabel}
-                  </span>
-                  <FilterSelect
-                    label={def.label}
-                    value={selectedOf(def.key)}
-                    onChange={(next) =>
-                      onFilterChange({
-                        [def.key]: next,
-                      } as Partial<FunnelFilters>)
-                    }
-                    options={options[def.key]}
-                  />
-                </div>
-              ))}
+              {POPOVER_FILTERS.filter(({ key }) => options[key].length > 0).map(
+                (def) => (
+                  <div key={def.key} className="flex min-w-0 flex-col gap-1.5">
+                    <span className="text-muted-foreground text-xs">
+                      {def.chipLabel}
+                    </span>
+                    <FilterSelect
+                      label={def.label}
+                      value={selectedOf(def.key)}
+                      onChange={(next) =>
+                        onFilterChange({
+                          [def.key]: next,
+                        } as Partial<FunnelFilters>)
+                      }
+                      options={options[def.key]}
+                    />
+                  </div>
+                ),
+              )}
             </div>
             <div className="flex items-center justify-between gap-2 border-t px-4 py-2.5">
               <span className="text-muted-foreground text-xs">

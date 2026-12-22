@@ -74,6 +74,56 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.6.0",
+    date: "2026-12-22",
+    highlight: {
+      label: "Baru · Dashboard per divisi",
+      title: "Dashboard sesuai pekerjaan Anda.",
+      text: "PS melihat target, commit, dan lisensi. TPS melihat POC, stage, dan sertifikasi.",
+    },
+    sections: [
+      {
+        title: "Dashboard",
+        items: [
+          "Tampilan PS berisi pencapaian target, commit, deal yang perlu ditutup, deal reg, dan lisensi yang segera berakhir.",
+          "Tampilan TPS berisi POC yang berjalan, tingkat keberhasilan POC, lama deal di tiap stage, dan sertifikasi per brand.",
+          "Staff melihat pekerjaannya sendiri, SPV dan Manager melihat timnya, GM dan admin bisa berganti antara Gabungan, PS, dan TPS.",
+          "Angka utama dibandingkan dengan kuartal sebelumnya, dan bisa diklik untuk membuka daftar deal di Funnel.",
+          "Admin melihat kelengkapan data: deal tanpa nilai, target close, jenis deal, atau distributor.",
+        ],
+      },
+      {
+        title: "Funnel",
+        items: [
+          'Dua grafik di atas tabel: "Status deal" dan "Produk teratas". Keduanya mengikuti filter, dan bisa diklik untuk memfilter tabel.',
+          "Grafik bisa disembunyikan. Pilihannya diingat di perangkat Anda.",
+          "Filter baru: tindak lanjut (misalnya target close lewat atau belum ada deal reg) dan kuartal penutupan.",
+        ],
+      },
+      {
+        title: "Asisten AI",
+        items: [
+          'RADAR AI bisa menjawab soal target, misalnya "Berapa gap Cisco bulan ini?". RADAR AI tidak bisa mengubah target.',
+        ],
+      },
+      {
+        title: "Perubahan aturan",
+        items: [
+          "Dashboard memakai periode kuartal. Laporan per bulan tetap ada di tab Laporan lengkap.",
+          "Skor kesehatan anggota dihapus. Gantinya tabel per orang dengan jumlah deal, POC, dan deal yang perlu diperbarui.",
+          'Filter dan kolom "TPS" di Funnel berganti nama menjadi "Pemilik", dan ikut menemukan deal bersama milik orang itu.',
+        ],
+      },
+      {
+        title: "Perbaikan",
+        items: [
+          "Deal bersama sekarang dihitung untuk pemilik di kedua divisi, bukan hanya pembuat deal.",
+          "Angka pipeline di Dashboard sama dengan jumlah deal di Funnel.",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.5.0",
     date: "2026-12-22",
     highlight: {

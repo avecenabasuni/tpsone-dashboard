@@ -585,3 +585,32 @@ async fn summary_covers_every_filtered_deal(db: PgPool) {
     );
     assert_eq!(bad.await.unwrap_err().0, 400);
 }
+
+#[sqlx::test]
+async fn owner_and_follow_up_filters(db: PgPool) {
+    let a = setup(&db).await;
+    let mut both = a.clone();
+    both.selected = vec!["a".into(), "b".into()];
+    both.reach = vec!["o".into(), "x".into()];
+    sqlx::raw_sql("
+ insert into projects(id,tenant_id,customer_id,owner_id,funnel_status,is_closed,target_close_month,deal_reg,license_end,created_by,created_at,updated_at) values
+  ('late','a','c','o','commit',false,to_char(now()-interval '2 months','YYYY-MM'),'REG-1',null,'o',0,0),
+  ('closed','a','c','o','won',true,to_char(now()-interval '2 months','YYYY-MM'),null,to_char(now()+interval '30 days','YYYY-MM-DD'),'o',0,0),
+  ('early','a','c','o','above_funnel',false,to_char(now()+interval '2 months','YYYY-MM'),null,null,'o',0,0),
+  ('noreg','a','c','o','in_funnel',false,null,' ',to_char(now()+interval '200 days','YYYY-MM-DD'),'o',0,0);
+ insert into project_divisions(project_id,tenant_id,owner_id,joined_at) values('early','b','x',0);").execute(&db).await.unwrap();
+    for (key, value, expected) in [
+        ("focus", "overdue", "late"),
+        ("focus", "no_deal_reg", "noreg"),
+        ("focus", "license", "closed"),
+        ("tps", "x", "early"),
+    ] {
+        let query = Query(Params::from([(key.into(), value.into())]));
+        let v = list(State(db.clone()), Extension(both.clone()), query)
+            .await
+            .unwrap()
+            .0;
+        assert_eq!(v["total"], 1, "{value}");
+        assert_eq!(v["items"][0]["id"], expected);
+    }
+}

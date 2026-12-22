@@ -21,7 +21,7 @@ fn parse_year(v: &Value) -> Result<i64, Error> {
         .ok_or(Error::bad("Tahun tidak valid."))
 }
 
-async fn list(State(db): State<PgPool>, Query(q): Query<Params>) -> Reply {
+pub(crate) async fn list(State(db): State<PgPool>, Query(q): Query<Params>) -> Reply {
     let year = parse_year(&json!(q.get("year")))?;
     let data = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "select jsonb_build_object(

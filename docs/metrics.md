@@ -120,6 +120,36 @@ seluruh perusahaan, bukan per TPS.
 - Nama brand dicocokkan tanpa membedakan huruf besar, spasi, dan tanda baca, ditambah daftar
   nama lain per brand.
 
+## Dashboard per divisi
+
+Dihitung di `backend/src/reports/commercial.sql` (PS) dan `technical.sql` (TPS), dan dikunci
+oleh test `backend/src/http_tests/dashboards.rs`. Periodenya satu kuartal kalender. Deal bersama
+dihitung untuk pemilik di setiap divisi yang dipilih, tetapi hanya sekali di angka total.
+
+PS:
+
+- Commit, pipeline open, jenis deal, dan distributor: semua deal open saat ini, tidak dibatasi
+  kuartal.
+- Perlu ditutup: deal open dengan target close di kuartal itu. Target close lewat: deal open
+  dengan target close sebelum bulan ini.
+- Close Won: menurut tanggal event `close_won`, dibandingkan dengan kuartal sebelumnya.
+- Belum ada deal reg: deal In Funnel atau Commit tanpa nomor deal reg.
+- Lisensi: "Lisensi berakhir" dari 90 hari lalu sampai 90 hari ke depan. Deal Won ikut dihitung,
+  deal Lost dan Drop tidak.
+
+TPS:
+
+- POC perlu perhatian: tanggal selesainya lewat tanpa hasil, berjalan lebih dari `poc_warn_days`,
+  atau sudah lanjut stage tanpa hasil. Deal yang sudah ditutup hanya masuk bila ditutup di kuartal
+  berjalan.
+- Keberhasilan POC = Success / (Success + Failed) dari POC yang selesai di kuartal itu.
+- Lama di stage: rata-rata hari sampai pindah ke stage berikutnya, 12 bulan terakhir.
+- Sertifikasi per brand: jumlah orang aktif dengan sertifikat yang masih berlaku, dibandingkan
+  dengan jumlah deal open brand itu.
+
+Grafik di Funnel (`backend/src/projects/summary.sql`) dihitung dari semua deal hasil filter, bukan
+hanya halaman yang tampil. Nilai deal dengan beberapa produk dibagi rata.
+
 ## Contoh perhitungan
 
 Contoh diambil dari fixture di `test/integration/reports.test.ts`, untuk satu staff dengan

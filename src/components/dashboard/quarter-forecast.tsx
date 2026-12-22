@@ -19,9 +19,9 @@ import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { formatCompactMoney } from "@/lib/insights";
 
 const config = {
-  won: { label: "Close Won", color: "var(--chart-2)" },
-  commit: { label: "Commit", color: "var(--chart-3)" },
-  in_funnel: { label: "In funnel", color: "var(--chart-1)" },
+  won: { label: "Close Won", color: "var(--viz-won)" },
+  commit: { label: "Commit", color: "var(--viz-commit)" },
+  in_funnel: { label: "In funnel", color: "var(--viz-in)" },
   target: { label: "Target", color: "var(--foreground)" },
 } satisfies ChartConfig;
 
@@ -56,7 +56,7 @@ function ForecastTooltip({
       {row("Close Won", point.won)}
       {row("Commit", point.commit)}
       {row("In funnel", point.in_funnel)}
-      {row("Target", point.target)}
+      {point.target > 0 ? row("Target", point.target) : null}
     </div>
   );
 }
@@ -79,6 +79,7 @@ export function QuarterForecast({
     in_funnel: pick(q.in_funnel),
     target: pick(q.target),
   }));
+  const targeted = data.some((point) => point.target > 0);
   const summary = data
     .map(
       (d) =>
@@ -87,38 +88,40 @@ export function QuarterForecast({
     .join("; ");
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-1 flex-col gap-3 px-2">
       <ul className="flex flex-wrap gap-x-5 gap-y-1 text-muted-foreground text-xs">
         {(["won", "commit", "in_funnel"] as const).map((key) => (
           <li key={key} className="flex items-center gap-2">
             <span
               aria-hidden="true"
-              className="size-2.5 rounded-sm"
+              className="h-3.5 w-1.5 rounded-sm"
               style={{ background: config[key].color }}
             />
             {config[key].label}
           </li>
         ))}
-        <li className="flex items-center gap-2">
-          <svg aria-hidden="true" className="h-1 w-5" viewBox="0 0 20 4">
-            <line
-              x1="0"
-              y1="2"
-              x2="20"
-              y2="2"
-              stroke="var(--foreground)"
-              strokeWidth={2}
-              strokeDasharray="5 3"
-            />
-          </svg>
-          Target
-        </li>
+        {targeted ? (
+          <li className="flex items-center gap-2">
+            <svg aria-hidden="true" className="h-1 w-5" viewBox="0 0 20 4">
+              <line
+                x1="0"
+                y1="2"
+                x2="20"
+                y2="2"
+                stroke="var(--foreground)"
+                strokeWidth={2}
+                strokeDasharray="5 3"
+              />
+            </svg>
+            Target
+          </li>
+        ) : null}
       </ul>
       <p className="sr-only">{summary}</p>
       <ChartContainer
         aria-hidden="true"
         config={config}
-        className="aspect-auto h-60 w-full [&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground"
+        className="aspect-auto min-h-60 w-full flex-1 [&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground"
       >
         <ComposedChart
           accessibilityLayer={false}
@@ -130,7 +133,7 @@ export function QuarterForecast({
           <YAxis
             tickLine={false}
             axisLine={false}
-            width={64}
+            width={76}
             tickFormatter={(value: number) =>
               formatCompactMoney(value, currency)
             }
@@ -153,15 +156,17 @@ export function QuarterForecast({
               animationBegin={index * 120}
             />
           ))}
-          <Line
-            dataKey="target"
-            type="step"
-            stroke="var(--foreground)"
-            strokeWidth={2}
-            strokeDasharray="5 3"
-            dot={false}
-            isAnimationActive={!reducedMotion}
-          />
+          {targeted ? (
+            <Line
+              dataKey="target"
+              type="step"
+              stroke="var(--foreground)"
+              strokeWidth={2}
+              strokeDasharray="5 3"
+              dot={false}
+              isAnimationActive={!reducedMotion}
+            />
+          ) : null}
         </ComposedChart>
       </ChartContainer>
     </div>

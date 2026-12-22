@@ -974,6 +974,8 @@ export type CommercialReport = {
     won_previous: CountValue;
     /** Deal open berjenis renewal. */
     renewal: CountValue;
+    /** Commit dan In funnel tanpa deal reg. */
+    unregistered: CountValue;
   };
   status: ({ status: "above_funnel" | "in_funnel" | "commit" } & CountValue)[];
   mix: ({ type: "new" | "renewal" | "unset" } & CountValue)[];
@@ -1029,6 +1031,9 @@ export type TechnicalReport = {
   year: number;
   quarter: number;
   kpi: {
+    open: number;
+    /** Deal open yang stage-nya tidak berubah melewati ambang. */
+    needs_update: number;
     poc_running: number;
     /** overdue + long + unresolved. */
     poc_attention: number;

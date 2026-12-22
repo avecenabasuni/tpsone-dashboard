@@ -207,7 +207,7 @@ async fn chat_failover_approval_and_replay(db: PgPool) {
         .to_string();
     let args = json!({"project_id":p["id"],"date":day,"stage":"tech_proposal"}).to_string();
     let provider=Router::new().route("/chat/completions",post(move|Json(v):Json<Value>|async move{
- assert_eq!(v["stream"],true);assert_eq!(v["tools"].as_array().unwrap().len(),15);
+ assert_eq!(v["stream"],true);assert_eq!(v["tools"].as_array().unwrap().len(),16);
  let chunk=if v["messages"].as_array().unwrap().last().unwrap()["role"]=="tool"{json!({"content":"Saved locally"})}else{json!({"tool_calls":[{"id":"call-demo","index":0,"function":{"name":"add_stage","arguments":args}}]})};
  let data=json!({"choices":[{"delta":chunk,"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":2}});
  ([("content-type","text/event-stream")],format!("data: {data}\n\ndata: [DONE]\n\n"))

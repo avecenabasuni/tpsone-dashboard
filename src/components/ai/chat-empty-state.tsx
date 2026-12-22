@@ -40,7 +40,17 @@ const ACTIVITIES: SuggestionItem[] = [
 const DASHBOARD: SuggestionItem[] = [
   { text: "Bandingkan pipeline TPS vs PS bulan ini (grafik)", kind: "read" },
   { text: "Berapa close won bulan ini dan siapa paling banyak?", kind: "read" },
+  { text: "Berapa pencapaian target kuartal ini?", kind: "read" },
   { text: "Project mana yang perlu diupdate?", kind: "read" },
+];
+
+const HOSHIN: SuggestionItem[] = [
+  { text: "Brand mana yang paling jauh dari target tahun ini?", kind: "read" },
+  {
+    text: "Bandingkan target dan realisasi kuartal ini (grafik)",
+    kind: "read",
+  },
+  { text: "Berapa gap bulan ini untuk brand ", kind: "read", draft: true },
 ];
 
 const CERTIFICATIONS: SuggestionItem[] = [
@@ -67,6 +77,7 @@ function suggestionsFor(context: PageContext): SuggestionItem[] {
   if (path.startsWith("/activities")) return ACTIVITIES;
   if (path.startsWith("/dashboard")) return DASHBOARD;
   if (path.startsWith("/certifications")) return CERTIFICATIONS;
+  if (path.startsWith("/hoshin")) return HOSHIN;
   return GENERIC;
 }
 
@@ -94,7 +105,7 @@ export function ChatEmptyState({
         <div className="space-y-1">
           <h3 className="font-semibold text-base">Mau dikerjakan apa?</h3>
           <p className="text-muted-foreground text-sm">
-            Tanya data funnel, aktivitas, dan sertifikasi, atau minta AI
+            Tanya data funnel, target, aktivitas, dan sertifikasi, atau minta AI
             menyiapkan perubahan deal. Email dan kalender ikut dibaca bila
             Google Workspace sudah terhubung.
           </p>

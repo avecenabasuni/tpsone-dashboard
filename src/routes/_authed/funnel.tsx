@@ -2,21 +2,31 @@ import { todayJakarta } from "@shared/dates";
 import { DEAL_TYPE_LABELS, DEAL_TYPES } from "@shared/deal-fields";
 import { FUNNEL_STATUS_LABELS, FUNNEL_STATUSES } from "@shared/funnel-status";
 import {
+  PROJECT_FOCUS_LABELS,
+  PROJECT_FOCUSES,
   PROJECT_SORTS,
   PROJECT_STATUSES,
   type ProjectStatus,
 } from "@shared/schemas/project";
 import type { FunnelViewState } from "@shared/schemas/saved-views";
 import { STAGE_KEYS, STAGES } from "@shared/stages";
+import { TENANT_DIVISIONS } from "@shared/tenant";
 import type { ProductView, ProjectView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, FileUp, Plus } from "lucide-react";
+import {
+  ChartPie,
+  ChevronLeft,
+  ChevronRight,
+  FileUp,
+  Plus,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
+import { FunnelCharts } from "@/components/funnel-charts";
 import { FunnelExportButton } from "@/components/funnel-export-button";
 import { FunnelFilterBar } from "@/components/funnel-filters";
 import { FunnelKanban } from "@/components/funnel-kanban";
@@ -52,9 +62,15 @@ import {
   useProjectInlineSave,
 } from "@/lib/projects";
 import { queryKeys } from "@/lib/query-keys";
-import { readHiddenColumns, writeHiddenColumns } from "@/lib/saved-views";
+import {
+  readChartsVisible,
+  readHiddenColumns,
+  writeChartsVisible,
+  writeHiddenColumns,
+} from "@/lib/saved-views";
 import { nextSearchQuery } from "@/lib/search-sync";
 import { creatableTenants } from "@/lib/tenant-create";
+import { cn } from "@/lib/utils";
 
 // Semua filter, sort, dan project yang dibuka disimpan di URL.
 const searchSchema = z.object({
@@ -70,6 +86,13 @@ const searchSchema = z.object({
     .regex(/^\d{4}-Q[1-4]$/)
     .optional()
     .catch(undefined),
+  closed_quarter: z
+    .string()
+    .regex(/^\d{4}-Q[1-4]$/)
+    .optional()
+    .catch(undefined),
+  team: z.enum(TENANT_DIVISIONS).optional().catch(undefined),
+  focus: z.enum(PROJECT_FOCUSES).optional().catch(undefined),
   shared: z.literal("1").optional().catch(undefined),
   q: z.string().max(200).optional().catch(undefined),
   sort: z.enum(PROJECT_SORTS).optional().catch(undefined),
@@ -130,6 +153,11 @@ function FunnelPage() {
     setHiddenColumnsState(next);
     writeHiddenColumns(next);
   };
+  const [chartsVisible, setChartsVisible] = useState(readChartsVisible);
+  const toggleCharts = () => {
+    setChartsVisible(!chartsVisible);
+    writeChartsVisible(!chartsVisible);
+  };
   const [selected, setSelected] = useState<Set<string>>(new Set());
   // Pilihan bulk edit hanya berlaku untuk daftar yang sedang tampil.
   const listKey = JSON.stringify(listSearch);
@@ -148,6 +176,10 @@ function FunnelPage() {
   const { data: personnel = [] } = useQuery(personnelQueryOptions(false));
   const { data: products = [] } = useQuery(productsQueryOptions(false));
   const { data: divisions = [] } = useQuery(divisionsQueryOptions);
+
+  const bothDivisions = TENANT_DIVISIONS.every((division) =>
+    me.tenants.access.some((team) => team.division === division),
+  );
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<ProjectView | null>(null);
@@ -216,18 +248,35 @@ function FunnelPage() {
     search.funnel_status ||
     search.deal_type ||
     search.target_quarter ||
+    search.closed_quarter ||
+    search.team ||
+    search.focus ||
     search.shared ||
     search.q;
 
   return (
     // Tinggi minimum: di layar pendek tabel tetap kebagian ruang, halaman yang di-scroll.
-    <div className="flex flex-col gap-6 md:h-[calc(100svh-9rem)] md:min-h-[48rem]">
+    <div
+      className={cn(
+        "flex flex-col gap-6 md:h-[calc(100svh-9rem)]",
+        chartsVisible ? "md:min-h-[68rem]" : "md:min-h-[48rem]",
+      )}
+    >
       <PageHeader
         eyebrow="Pipeline"
         title="Funnel"
         description="Project yang ditangani tim TPS dan PS."
         actions={
           <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              className="border-border"
+              aria-pressed={chartsVisible}
+              onClick={toggleCharts}
+            >
+              <ChartPie />
+              {chartsVisible ? "Sembunyikan grafik" : "Tampilkan grafik"}
+            </Button>
             <FunnelExportButton
               filters={filters}
               disabled={!data || data.total === 0}
@@ -283,6 +332,17 @@ function FunnelPage() {
               label: DEAL_TYPE_LABELS[type],
             })),
             target_quarter: TARGET_QUARTER_OPTIONS,
+            closed_quarter: TARGET_QUARTER_OPTIONS.slice(0, 8),
+            team: bothDivisions
+              ? TENANT_DIVISIONS.map((division) => ({
+                  value: division,
+                  label: division.toUpperCase(),
+                }))
+              : [],
+            focus: PROJECT_FOCUSES.map((focus) => ({
+              value: focus,
+              label: PROJECT_FOCUS_LABELS[focus],
+            })),
             shared: [{ value: "1", label: "Deal bersama TPS–PS" }],
           }}
           qInput={qInput}
@@ -344,6 +404,10 @@ function FunnelPage() {
           </div>
         </div>
       </div>
+
+      {chartsVisible ? (
+        <FunnelCharts filters={filters} onFilterChange={setFilter} />
+      ) : null}
 
       {mode === "table" && canCreate && quickAddOpen ? (
         <div className="hidden shrink-0 lg:block">

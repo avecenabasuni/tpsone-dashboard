@@ -1,0 +1,38 @@
+import type { ReactNode } from "react";
+import { ReportCardHeader } from "@/components/report-card-header";
+import { Card, CardContent } from "@/components/ui/card";
+
+/** Kartu isi dashboard: judul, isi, dan teks kosong bila belum ada data. */
+export function DashboardCard({
+  title,
+  subtitle,
+  empty,
+  footer,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  /** Teks pengganti isi bila belum ada data. */
+  empty?: string | false;
+  footer?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <Card className="motion-enter min-w-0 gap-4 [--enter-delay:80ms]">
+      <ReportCardHeader title={title} subtitle={subtitle} />
+      <CardContent className="flex flex-1 flex-col gap-3 px-4">
+        {empty ? (
+          <p className="rounded-xl bg-raised px-4 py-6 text-center text-muted-foreground text-sm">
+            {empty}
+          </p>
+        ) : (
+          children
+        )}
+        {footer ? <div className="px-2 text-sm">{footer}</div> : null}
+      </CardContent>
+    </Card>
+  );
+}
+
+export const CARD_LINK =
+  "font-medium underline decoration-border underline-offset-4 hover:decoration-current";

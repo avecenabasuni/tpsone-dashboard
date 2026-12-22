@@ -113,20 +113,12 @@
    * pendar safir di sudut; dark = kaca navy gelap dengan pendar biru.
    */
   --deck: rgb(255 255 255 / 0.5);
-  --deck-raised: rgb(255 255 255 / 0.78);
   --deck-edge: rgb(255 255 255 / 0.85);
-  --deck-line: rgb(15 40 100 / 0.08);
   --deck-tint: rgb(255 255 255 / 0.58);
   --deck-foreground: #0b1220;
   --deck-muted: #4a5670;
   --deck-glow: rgb(47 107 255 / 0.22);
   --deck-glow-2: rgb(56 189 248 / 0.18);
-  --deck-accent: #13795b;
-  --flow-line: rgb(23 71 184 / 0.22);
-  --flow-line-2: rgb(11 107 184 / 0.18);
-  /* Seri grafik di deck, lolos validasi CVD di permukaan deck. */
-  --deck-series-1: #0b9a8e;
-  --deck-series-2: #3d6bff;
   --chart-1: #3d6bff;
   --chart-2: #0b9a8e;
   --chart-3: #8b5cf6;
@@ -231,20 +223,13 @@
   --hero-glow-1: rgb(47 107 255 / 0.26);
   --hero-glow-2: rgb(56 189 248 / 0.16);
   --deck: rgb(10 14 24 / 0.6);
-  --deck-raised: rgb(255 255 255 / 0.06);
   --deck-edge: rgb(255 255 255 / 0.08);
-  --deck-line: rgb(255 255 255 / 0.1);
   --deck-tint: rgb(255 255 255 / 0.04);
   --deck-foreground: #eef2fa;
   --deck-muted: #9aa6bd;
   --deck-glow: rgb(47 107 255 / 0.3);
   --deck-glow-2: rgb(56 189 248 / 0.16);
-  --deck-accent: #3cc48f;
-  --flow-line: rgb(91 140 255 / 0.3);
-  --flow-line-2: rgb(56 189 248 / 0.22);
   /* Seri grafik di deck, lolos validasi CVD di permukaan deck. */
-  --deck-series-1: #1fb39a;
-  --deck-series-2: #6a8dff;
   --chart-1: #6a8dff;
   --chart-2: #1fb39a;
   --chart-3: #a07cf7;
@@ -310,12 +295,9 @@
   --color-hero-foreground: var(--hero-foreground);
   --color-hero-ink: var(--hero-ink);
   --color-deck: var(--deck);
-  --color-deck-raised: var(--deck-raised);
-  --color-deck-line: var(--deck-line);
   --color-deck-tint: var(--deck-tint);
   --color-deck-foreground: var(--deck-foreground);
   --color-deck-muted: var(--deck-muted);
-  --color-deck-accent: var(--deck-accent);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -684,46 +666,6 @@
     var(--shadow-soft);
   color: var(--deck-foreground);
 }
-/*
- * Garis aliran di deck (components/dashboard/flow-lines.tsx): statis, pudar
- * ke kiri supaya angka utama tetap bersih.
- */
-.deck-flow {
-  -webkit-mask-image: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgb(0 0 0 / 0.35) 30%,
-    #000 70%
-  );
-  mask-image: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgb(0 0 0 / 0.35) 30%,
-    #000 70%
-  );
-}
-.deck-flow path {
-  fill: none;
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
-}
-.deck-flow-a path {
-  stroke: var(--flow-line);
-}
-.deck-flow-b path {
-  stroke: var(--flow-line-2);
-}
-@media print {
-  .deck-flow {
-    display: none;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .deck-marker {
-    transition: transform 900ms var(--ease-enterprise);
-  }
-}
-
 /* Badge "Baru" di menu Changelog sidebar (app-sidebar.tsx). */
 /* Gradien merek varian teks: teks putih kecil >= 4.5:1 di setiap titik. */
 .changelog-new-badge {

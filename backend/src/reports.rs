@@ -7,10 +7,84 @@ pub fn routes() -> Router<PgPool> {
         .route("/reports/summary", get(summary))
         .route("/reports/insights", get(insights))
         .route("/reports/monthly-won", get(monthly_won))
+        .route("/reports/commercial", get(commercial))
+        .route("/reports/technical", get(technical))
+}
+
+/// Licensing and commercial side of a quarter, for Product Specialists.
+async fn commercial(
+    State(db): State<PgPool>,
+    Extension(a): Extension<Actor>,
+    Query(q): Query<Params>,
+) -> Reply {
+    dashboard(&db, &a, &q, include_str!("reports/commercial.sql")).await
+}
+
+/// POCs, stages and certificates of a quarter, for Technical Product Specialists.
+async fn technical(
+    State(db): State<PgPool>,
+    Extension(a): Extension<Actor>,
+    Query(q): Query<Params>,
+) -> Reply {
+    dashboard(&db, &a, &q, include_str!("reports/technical.sql")).await
+}
+
+fn period(q: &Params) -> Result<(i64, i64), Error> {
+    let number = |k: &str| q.get(k).and_then(|v| v.trim().parse::<i64>().ok());
+    let year = number("year")
+        .filter(|v| (2020..=2100).contains(v))
+        .ok_or_else(|| Error::field("year", "Tahun harus antara 2020 dan 2100."))?;
+    let quarter = number("quarter")
+        .filter(|v| (1..=4).contains(v))
+        .ok_or_else(|| Error::field("quarter", "Kuartal 1 sampai 4."))?;
+    Ok((year, quarter))
+}
+
+/// The selected teams, or only those of one division when the dashboard shows a single division.
+async fn teams(db: &PgPool, a: &Actor, q: &Params) -> Result<Vec<String>, Error> {
+    let Some(division) = q.get("division") else {
+        return Ok(a.selected.clone());
+    };
+    if !matches!(division.as_str(), "ps" | "tps") {
+        return Err(Error::field("division", "Divisi harus ps atau tps."));
+    }
+    Ok(
+        sqlx::query_scalar("SELECT id FROM tenants WHERE id = ANY($1) AND division = $2")
+            .bind(&a.selected)
+            .bind(division)
+            .fetch_all(db)
+            .await?,
+    )
+}
+
+async fn dashboard(db: &PgPool, a: &Actor, q: &Params, sql: &'static str) -> Reply {
+    let (year, quarter) = period(q)?;
+    let owner = q.get("owner").map(String::as_str);
+    if owner.is_some_and(|id| id.encode_utf16().count() > 64) {
+        return Err(Error::field("owner", "Filter orang tidak valid."));
+    }
+    let scope = a.scope(owner);
+    if owner.is_some() {
+        let readable: bool = sqlx::query_scalar("SELECT EXISTS (SELECT radar_people($1))")
+            .bind(&scope)
+            .fetch_one(db)
+            .await?;
+        if !readable {
+            return Err(Error::missing());
+        }
+    }
+    let data = sqlx::query_scalar(sql)
+        .bind(teams(db, a, q).await?)
+        .bind(scope)
+        .bind(year)
+        .bind(quarter)
+        .fetch_one(db)
+        .await?;
+    Ok(Json(data))
 }
 
 /// Close Won per brand and month, limited to the deals this user can read.
-async fn monthly_won(
+pub(crate) async fn monthly_won(
     State(db): State<PgPool>,
     Extension(a): Extension<Actor>,
     Query(q): Query<Params>,
@@ -34,15 +108,9 @@ async fn insights(
     Extension(a): Extension<Actor>,
     Query(q): Query<Params>,
 ) -> Reply {
-    let number = |k: &str| q.get(k).and_then(|v| v.trim().parse::<i64>().ok());
-    let year = number("year")
-        .filter(|v| (2020..=2100).contains(v))
-        .ok_or_else(|| Error::field("year", "Tahun harus antara 2020 dan 2100."))?;
-    let quarter = number("quarter")
-        .filter(|v| (1..=4).contains(v))
-        .ok_or_else(|| Error::field("quarter", "Kuartal 1 sampai 4."))?;
+    let (year, quarter) = period(&q)?;
     let data = sqlx::query_scalar(include_str!("reports/insights.sql"))
-        .bind(&a.selected)
+        .bind(teams(&db, &a, &q).await?)
         .bind(a.scope(None))
         .bind(year)
         .bind(quarter)

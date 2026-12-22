@@ -127,7 +127,7 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
     }),
     helper.accessor((row) => row.owner.short_name, {
       id: "tps",
-      header: "TPS",
+      header: "Pemilik",
       cell: (info) => (
         <span title={info.row.original.owner.full_name}>{info.getValue()}</span>
       ),
