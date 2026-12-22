@@ -414,3 +414,49 @@ async fn central_cross_team_contributions(db: PgPool) {
         2
     );
 }
+
+#[sqlx::test]
+async fn correction_only_holds_related_work(db: PgPool) {
+    if std::env::var("RADAR_WHATSAPP").as_deref() != Ok("mock") {
+        return;
+    }
+    let r = start(&db).await;
+    assisted(&r, &db).await;
+    let t = now() - 10000;
+    send(
+        &r,
+        json!([
+            message("a", "I completed Demo", t),
+            message("b", "Blocker: Access", t + 1),
+            message("c", "Done: belum selesai dokumentasi", t + 2),
+            message("d", "Update: Testing", t + 3),
+            message("e", "Koreksi: demo belum selesai", t + 4),
+            message("f", "Budi sudah instalasi agent", t + 5),
+            message("g", "Budi belum selesai dokumentasi", t + 6)
+        ]),
+    )
+    .await;
+    drain(&db).await;
+    let result = inbox(&r).await;
+    let find = |summary: &str| {
+        result["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["summary"] == summary)
+            .unwrap()
+    };
+    assert_eq!(find("Demo")["classification"], "contradiction");
+    assert_eq!(find("Demo")["status"], "pending");
+    assert_eq!(find("Access")["automatic"], true);
+    assert_eq!(find("Testing")["automatic"], true);
+    assert_eq!(
+        find("Done: belum selesai dokumentasi")["classification"],
+        "contradiction"
+    );
+    assert_ne!(
+        find("Budi sudah instalasi agent")["classification"],
+        "contradiction"
+    );
+    assert_eq!(result["daily"]["activities"], 0);
+}

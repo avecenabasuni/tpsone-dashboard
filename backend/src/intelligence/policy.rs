@@ -363,6 +363,156 @@ async fn recurring(
     Ok(true)
 }
 
+fn normalized_words(text: &str) -> String {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+fn correction(text: &str) -> bool {
+    let padded = format!(" {text} ");
+    [
+        "cancel",
+        "cancelled",
+        "canceled",
+        "batal",
+        "dibatalkan",
+        "batalkan",
+        "tidak jadi",
+        "jangan",
+        "belum",
+        "not done",
+        "not completed",
+        "not finished",
+        "correction",
+        "koreksi",
+        "instead",
+        "wrong project",
+        "salah grup",
+    ]
+    .iter()
+    .any(|term| padded.contains(&format!(" {term} ")))
+}
+
+fn topic(text: &str) -> Vec<&str> {
+    text.split_whitespace()
+        .filter(|w| {
+            !matches!(
+                *w,
+                "i" | "saya"
+                    | "gue"
+                    | "aku"
+                    | "sudah"
+                    | "udah"
+                    | "telah"
+                    | "selesai"
+                    | "done"
+                    | "completed"
+                    | "finished"
+                    | "activity"
+                    | "action"
+                    | "update"
+                    | "blocker"
+                    | "progress"
+                    | "cancel"
+                    | "cancelled"
+                    | "canceled"
+                    | "batal"
+                    | "dibatalkan"
+                    | "batalkan"
+                    | "tidak"
+                    | "jadi"
+                    | "jangan"
+                    | "belum"
+                    | "not"
+                    | "correction"
+                    | "koreksi"
+                    | "instead"
+                    | "wrong"
+                    | "project"
+                    | "salah"
+                    | "grup"
+                    | "yang"
+                    | "itu"
+                    | "tadi"
+                    | "the"
+                    | "is"
+                    | "ya"
+                    | "masih"
+                    | "dan"
+                    | "and"
+                    | "untuk"
+                    | "for"
+                    | "di"
+                    | "on"
+                    | "ini"
+                    | "please"
+                    | "tolong"
+            )
+        })
+        .collect()
+}
+
+// A correction can be an untagged follow-up. Keep explicit evidence links,
+// match named work across speakers, and scope bare retractions to the preceding
+// message or the speaker's most recent message. Never taint an entire window.
+fn corrected(events: &[Value], claim: &Claim) -> bool {
+    let anchor = &events[claim.index];
+    let summary = claim.draft["summary"].as_str().unwrap_or("");
+    let original = anchor["body"].as_str().unwrap_or("");
+    let line = association::claim_line(original, summary);
+    let subject = association::subject(line).map(normalized_words);
+    let normalized = normalized_words(summary);
+    let work = topic(&normalized);
+    for (i, event) in events.iter().enumerate() {
+        let body = event["body"].as_str().unwrap_or("");
+        for raw in body.lines() {
+            let text = normalized_words(raw);
+            if !correction(&text) {
+                continue;
+            }
+            if claim.context.contains(&i)
+                || (i == claim.index && (line.is_empty() || line == raw.trim()))
+            {
+                return true;
+            }
+            // First-person statements by different people refer to different work.
+            if association::speaker_claim(line)
+                && event["sender"] != anchor["sender"]
+                && matches!(
+                    text.split_whitespace().next(),
+                    Some("i" | "saya" | "aku" | "gue")
+                )
+            {
+                continue;
+            }
+            let terms = topic(&text);
+            if terms.is_empty() {
+                if i == claim.index
+                    || i == claim.index + 1
+                    || (i > claim.index
+                        && event["sender"] == anchor["sender"]
+                        && !events[claim.index + 1..i]
+                            .iter()
+                            .any(|e| e["sender"] == anchor["sender"]))
+                {
+                    return true;
+                }
+            } else if terms.iter().any(|word| {
+                work.contains(word)
+                    && !subject
+                        .as_ref()
+                        .is_some_and(|s| s.split_whitespace().any(|w| w == *word))
+            }) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 pub(super) struct Batch<'a> {
     pub id: &'a str,
     pub project: &'a Value,
@@ -390,32 +540,8 @@ pub(super) async fn publish(
             && (other.draft["summary"] == d["summary"]
                 || (other.draft["kind"] == "resolution" && other.context.contains(&claim.index)))
     });
-    if opposite {
-        category = "contradiction"
-    }
-    // A later correction may say the opposite without repeating the original
-    // subject. Never auto-commit either side of that conversation.
-    if events.iter().any(|v| {
-        v["body"].as_str().is_some_and(|b| {
-            let lower = b.to_lowercase();
-            [
-                "cancel",
-                "batal",
-                "tidak jadi",
-                "jangan",
-                "belum",
-                "not done",
-                "correction",
-                "koreksi",
-                "instead",
-                "wrong project",
-                "salah grup",
-            ]
-            .iter()
-            .any(|s| lower.contains(s))
-        })
-    }) {
-        category = "contradiction"
+    if opposite || corrected(events, claim) {
+        category = "contradiction";
     }
     if c["project_conflict"] == true {
         category = "project_conflict";
