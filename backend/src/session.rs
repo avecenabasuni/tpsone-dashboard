@@ -165,18 +165,23 @@ pub async fn authorize(
     req.extensions_mut().insert(a);
     Ok(next.run(req).await)
 }
-async fn me(Extension(a): Extension<Actor>) -> Json<Value> {
+async fn me(
+    Extension(a): Extension<Actor>,
+    Extension(feature): Extension<ProjectIntelligence>,
+) -> Json<Value> {
     let p = &a.person;
     let admin = a.admin;
     let products = a
         .access
         .iter()
         .any(|v| v["manage_products"] == true && a.selected.iter().any(|s| v["id"] == *s));
-    Json(
-        json!({"actor":{"personnelId":a.id,"email":p["email"],"fullName":p["full_name"],"shortName":p["short_name"],"role":p["role"],"isAdmin":admin},
+    let mut response = json!({"actor":{"personnelId":a.id,"email":p["email"],"fullName":p["full_name"],"shortName":p["short_name"],"role":p["role"],"isAdmin":admin},
  "permissions":{"manageUsers":admin,"manageSettings":admin,"manageProducts":products,"manageDivisions":admin,"manageTeamRecords":admin||!a.subs.is_empty(),"mergeMasterData":admin,"manageSuggestions":admin,"manageAiProviders":admin,"manageTenants":admin,"manageActivityTypes":admin},
- "tenants":{"access":a.access,"selected":a.selected},"org":{"subordinate_ids":a.subs}}),
-    )
+ "tenants":{"access":a.access,"selected":a.selected},"org":{"subordinate_ids":a.subs}});
+    if feature.0 {
+        response["permissions"]["projectIntelligence"] = json!(true);
+    }
+    Json(response)
 }
 #[derive(serde::Deserialize)]
 struct Selection {

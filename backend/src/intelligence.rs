@@ -72,9 +72,19 @@ async fn manual(
     sqlx::query("insert into source_events(id,tenant_id,project_id,owner_id,source,conversation,external_id,revision,sender,body,occurred_at,ingested_at,baseline,state,available_at)
        values($1,$2,$3,$4,'manual',$4,$1,1,$4,$5,$6,$6,$7,'processed',$6)")
        .bind(&key).bind(&t).bind(p).bind(&a.id).bind(draft["summary"].as_str()).bind(now()).bind(base).execute(&mut *tx).await?;
-    propose(&mut tx, &key, &[key.clone()], &draft).await?;
+    propose(&mut tx, &key, std::slice::from_ref(&key), &draft).await?;
     tx.commit().await?;
     Ok(Json(json!({"ok":true})))
+}
+
+pub(crate) fn google_day(day: &str) -> Result<i64, Error> {
+    // A calendar day has no reliable time of day. Use its earliest WIB instant.
+    Ok(activities::date(day)?
+        .and_hms_opt(0, 0, 0)
+        .unwrap()
+        .and_utc()
+        .timestamp_millis()
+        - 7 * 3_600_000)
 }
 
 // The existing Google candidate is personal. Reuse its immutable source excerpt, never its AI summary as evidence.
@@ -105,13 +115,7 @@ pub(crate) async fn google_source(
     let work = base["work"].take();
     base = original.unwrap_or(json!({}));
     base["work"] = work;
-    // A calendar day has no reliable time of day. Use its earliest WIB instant.
-    let at = activities::date(&day)?
-        .and_hms_opt(0, 0, 0)
-        .unwrap()
-        .and_utc()
-        .timestamp_millis()
-        - 7 * 3_600_000;
+    let at = google_day(&day)?;
     let prior:Option<(String,String,String)>=sqlx::query_as(
         "select id,tenant_id,project_id from source_events where candidate_id=$1 and association_revision=$2 and state<>'superseded' for update")
         .bind(key).bind(revision).fetch_optional(&mut *tx).await?;

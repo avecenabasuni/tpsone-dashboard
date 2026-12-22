@@ -116,7 +116,16 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
             }
             if let Some(config) = &config {
                 policy::publish(
-                    &mut tx, config, &token, &current, &events, &claims, claim, &evidence,
+                    &mut tx,
+                    config,
+                    policy::Batch {
+                        id: &token,
+                        project: &current,
+                        events: &events,
+                        claims: &claims,
+                    },
+                    claim,
+                    &evidence,
                 )
                 .await?;
             } else {

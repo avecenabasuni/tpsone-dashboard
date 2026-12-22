@@ -97,7 +97,7 @@ pub(super) async fn inbox(
       where p.deleted_at is null and d.tenant_id=any($1) and d.owner_id in(select radar_people($2))
       and ($3::text is null or p.id=$3) and (c.owner_id is null or c.owner_id=$4) and (c.status in ('pending','conflict') OR (c.automatic AND c.reconciliation))")
       .bind(&a.selected).bind(a.scope(None)).bind(q.get("project_id")).bind(&a.id).fetch_one(&db).await?;
-    let daily: Option<Value> = if q.get("project_id").is_some() {
+    let daily: Option<Value> = if q.contains_key("project_id") {
         Some(
             sqlx::query_scalar(include_str!("daily.sql"))
                 .bind(&a.selected)

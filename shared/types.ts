@@ -146,6 +146,7 @@ export type TenantScope = {
 
 /** Flag izin untuk UI, dihitung server dari `worker/policy.ts`. */
 export type Permissions = {
+  projectIntelligence?: boolean;
   manageUsers: boolean;
   manageSettings: boolean;
   manageProducts: boolean;

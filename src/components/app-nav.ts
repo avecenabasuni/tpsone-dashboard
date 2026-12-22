@@ -38,7 +38,18 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/funnel", label: "Funnel", icon: Filter },
   { to: "/activities", label: "Aktivitas", icon: Activity },
   { to: "/certifications", label: "Sertifikasi", icon: Award },
-  { to: "/google-import", label: "Update Inbox", icon: Inbox },
+  {
+    to: "/google-import",
+    label: "Import Google",
+    icon: Inbox,
+    visible: (p) => !p.projectIntelligence,
+  },
+  {
+    to: "/google-import",
+    label: "Update Inbox",
+    icon: Inbox,
+    visible: (p) => !!p.projectIntelligence,
+  },
   { to: "/team", label: "Tim", icon: Users },
   {
     to: "/suggestions",

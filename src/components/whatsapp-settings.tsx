@@ -97,6 +97,7 @@ export function WhatsAppSettings({ tenants }: { tenants: TenantRef[] }) {
           connection={c}
           name={tenants.find((t) => t.id === c.tenant_id)?.name ?? c.tenant_id}
           available={available}
+          live={live}
           projects={projects.data.projects.filter(
             (p) => p.tenant_id === c.tenant_id,
           )}
@@ -110,11 +111,13 @@ function Connection({
   connection: c,
   name,
   available,
+  live,
   projects,
 }: {
   connection: WhatsAppConnection;
   name: string;
   available: boolean;
+  live: boolean;
   projects: ProjectOption[];
 }) {
   const client = useQueryClient();
@@ -145,7 +148,7 @@ function Connection({
   const groupOptions = Object.fromEntries(
     approved.map((g) => [
       g.group_id,
-      `${g.group_id} · ${projects.find((p) => p.id === g.project_id)?.label ?? "Project tidak tersedia"}`,
+      `${g.group_id} Â· ${projects.find((p) => p.id === g.project_id)?.label ?? "Project tidak tersedia"}`,
     ]),
   );
   return (
@@ -181,13 +184,13 @@ function Connection({
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-muted-foreground">
         {c.gateway_state && (
           <p>
-            Status terakhir WAHA · {c.gateway_state} ·{" "}
+            Status terakhir WAHA Â· {c.gateway_state} Â·{" "}
             {updateTime(c.gateway_at)}
           </p>
         )}
-        <p>Pesan terakhir · {updateTime(c.last_event_at)}</p>
+        <p>Pesan terakhir Â· {updateTime(c.last_event_at)}</p>
         <p>
-          Antrean {c.queued} · Gagal {c.failed}
+          Antrean {c.queued} Â· Gagal {c.failed}
         </p>
         {c.failed > 0 && (
           <Button
@@ -228,10 +231,10 @@ function Connection({
             className="flex flex-wrap items-center justify-between gap-2 py-2"
           >
             <span>
-              {g.group_id} ·{" "}
+              {g.group_id} Â·{" "}
               {projects.find((p) => p.id === g.project_id)?.label ??
                 "Project tidak tersedia"}
-              {!g.enabled && " · Nonaktif"}
+              {!g.enabled && " Â· Nonaktif"}
             </span>
             {g.enabled && (
               <Button
@@ -272,7 +275,7 @@ function Connection({
           required
           maxLength={100}
           pattern="[a-zA-Z0-9_\-]+@g[.]us"
-          placeholder="ID grup …@g.us"
+          placeholder="ID grup â€¦@g.us"
           aria-label="ID grup WhatsApp"
           value={group}
           onChange={(e) => setGroup(e.target.value)}
@@ -299,6 +302,7 @@ function Connection({
       </form>
       {available && enabled && approved.length > 0 ? (
         <ImportMessages
+          live={live}
           tenant={c.tenant_id}
           options={groupOptions}
           disabled={busy}
@@ -321,7 +325,7 @@ function Connection({
         <ConfirmDialog
           open
           destructive
-          title={`${sensitive[confirm].title} · ${name}?`}
+          title={`${sensitive[confirm].title} Â· ${name}?`}
           description={sensitive[confirm].description}
           confirmLabel={sensitive[confirm].title}
           onOpenChange={(open) => {
@@ -345,6 +349,7 @@ function ProcessingSettings({
   busy,
   save,
 }: PolicyProps & { connection: WhatsAppConnection }) {
+  const prefix = useId();
   const [mode, setMode] = useState(
     c.mode === "assisted" ? "assisted" : "shadow",
   );
@@ -379,9 +384,10 @@ function ProcessingSettings({
             }}
           />
         </div>
-        <label>
+        <label htmlFor={`${prefix}-interval`}>
           Interval (menit)
           <Input
+            id={`${prefix}-interval`}
             required
             type="number"
             min={15}
@@ -390,9 +396,10 @@ function ProcessingSettings({
             onChange={(e) => setIntervalMinutes(Number(e.target.value))}
           />
         </label>
-        <label>
+        <label htmlFor={`${prefix}-window`}>
           Konteks (menit)
           <Input
+            id={`${prefix}-window`}
             required
             type="number"
             min={5}
@@ -408,8 +415,9 @@ function ProcessingSettings({
         funnel selalu ditinjau.
       </p>
       {mode === "assisted" && (
-        <label className="flex gap-2">
+        <label htmlFor={`${prefix}-consent`} className="flex gap-2">
           <Checkbox
+            id={`${prefix}-consent`}
             checked={consent}
             onCheckedChange={(v) => setConsent(v === true)}
           />
@@ -433,6 +441,7 @@ function RoutineSettings({
   busy,
   save,
 }: PolicyProps & { group: WhatsAppConnection["groups"][number] }) {
+  const prefix = useId();
   const [sender, setSender] = useState(g.sender ?? "");
   const [rules, setRules] = useState(
     g.routines.map((r) => r.kind + " | " + r.summary).join("\n"),
@@ -463,9 +472,10 @@ function RoutineSettings({
           });
         }}
       >
-        <label>
+        <label htmlFor={`${prefix}-sender`}>
           Pengirim terverifikasi untuk pemilik project ({g.owner_id})
           <Input
+            id={`${prefix}-sender`}
             required={!!rules.trim()}
             maxLength={120}
             value={sender}
@@ -479,9 +489,10 @@ function RoutineSettings({
             menyimpan.
           </p>
         )}
-        <label>
-          Satu rutinitas per baris · activity, update, action atau blocker
+        <label htmlFor={`${prefix}-rules`}>
+          Satu rutinitas per baris Â· activity, update, action atau blocker
           <Textarea
+            id={`${prefix}-rules`}
             rows={3}
             value={rules}
             onChange={(e) => setRules(e.target.value)}
@@ -524,12 +535,14 @@ function sample() {
 }
 
 function ImportMessages({
+  live,
   tenant,
   options,
   disabled,
 }: {
   tenant: string;
   options: Record<string, string>;
+  live: boolean;
   disabled: boolean;
 }) {
   const [group, setGroup] = useState("");
@@ -548,7 +561,7 @@ function ImportMessages({
       const parsed = whatsappMessages.safeParse(messages);
       if (!parsed.success)
         throw new Error(
-          "Gunakan 1–100 pesan dengan id, sender, body, dan occurred_at dalam milidetik.",
+          "Gunakan 1â€“100 pesan dengan id, sender, body, dan occurred_at dalam milidetik.",
         );
       if (!approved || !options[group])
         throw new Error("Periksa izin dan tujuan grup.");
@@ -594,22 +607,24 @@ function ImportMessages({
           }}
         />
         <p className="text-muted-foreground">
-          Tempel array berisi 1–100 pesan. Setiap pesan memuat id, sender, body,
-          dan occurred_at (epoch milidetik). Pesan simulasi juga masuk ke
+          Tempel array berisi 1â€“100 pesan. Setiap pesan memuat id, sender,
+          body, dan occurred_at (epoch milidetik). Pesan simulasi juga masuk ke
           antrean project.
         </p>
-        <Button
-          size="sm"
-          variant="outline"
-          className="justify-self-start"
-          disabled={!!raw || upload.isPending}
-          onClick={() => {
-            setRaw(sample());
-            setApproved(false);
-          }}
-        >
-          Isi contoh simulasi
-        </Button>
+        {import.meta.env.DEV && !live && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="justify-self-start"
+            disabled={!!raw || upload.isPending}
+            onClick={() => {
+              setRaw(sample());
+              setApproved(false);
+            }}
+          >
+            Isi contoh simulasi
+          </Button>
+        )}
         <p className="text-muted-foreground">
           Untuk ekspor teks, tempel cuplikan satu grup dengan format DD/MM/YYYY,
           HH:mm - Nama: Pesan (WIB). Konversi di perangkat ini, lalu periksa

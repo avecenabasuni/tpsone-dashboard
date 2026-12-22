@@ -300,12 +300,76 @@ async fn ignore(
     Ok(Json(json!({"value":val})))
 }
 
+// The original Google import appends a project note. Keep the funnel safeguards
+// without creating Inbox evidence or proposals while the experiment is off.
+async fn import_project_note(
+    tx: &mut PgConnection,
+    a: &Actor,
+    row: &Value,
+    day: &str,
+    summary: &str,
+    confirmed: bool,
+) -> Result<Value, Error> {
+    let key = required(&row["match"], "id", 64)?;
+    let (notes, current, base, reviewed): (Option<String>, Value, Option<Value>, Option<i64>) =
+        sqlx::query_as(
+            "select p.notes,radar_baseline(p),c.baseline,c.reviewed_revision from projects p
+         join import_candidates c on c.match_id=p.id
+         where p.id=$1 and c.id=$2 and c.personnel_id=$3 and p.deleted_at is null and exists(
+          select from project_divisions d where d.project_id=p.id and d.tenant_id=any($4)
+          and d.owner_id in (select radar_people($5))) for update of p",
+        )
+        .bind(key)
+        .bind(row["id"].as_str())
+        .bind(&a.id)
+        .bind(&a.selected)
+        .bind(a.scope(None))
+        .fetch_one(&mut *tx)
+        .await?;
+    let source = if row["source"]["kind"] == "gmail" {
+        "email"
+    } else {
+        "agenda"
+    };
+    let note = format!("[Import {source} {day}] {summary}");
+    let text = match notes.filter(|s| !s.is_empty()) {
+        Some(old) => format!("{old}\n{note}"),
+        None => note,
+    };
+    let mut patch = json!({"notes":text.chars().skip(text.chars().count().saturating_sub(5000)).collect::<String>()});
+    if let Some(status) = row["fields"]["funnel_status"]
+        .as_str()
+        .filter(|s| current["funnel_status"] != *s)
+    {
+        if !confirmed {
+            return Err(Error::bad("Konfirmasi perubahan funnel."));
+        }
+        let occurred = intelligence::google_day(required(&row["source"], "date", 10)?)?;
+        if intelligence::decisions::funnel_conflict(
+            &base.unwrap_or_default(),
+            &current,
+            occurred,
+            &json!(reviewed),
+        ) {
+            return Err(Error(
+                409,
+                "funnel_conflict",
+                "Konflik funnel. Periksa keputusan terbaru sebelum mengubah status.",
+                None,
+            ));
+        }
+        patch["funnel_status"] = json!(status);
+    }
+    projects::write::modify(tx, a, key, patch).await
+}
+
 async fn import_one(
     tx: &mut PgConnection,
     a: &Actor,
     row: &Value,
     confirmed: bool,
     distinct: bool,
+    feature: ProjectIntelligence,
 ) -> Result<Value, Error> {
     let f = fields(&row["fields"])?;
     let src = &row["source"];
@@ -337,7 +401,7 @@ async fn import_one(
             .await?
             .ok_or_else(|| conflict("Belum ada tipe aktivitas."))?;
             let links: Vec<_> = src["link"].as_str().into_iter().collect();
-            if row["match"]["kind"] == "project" {
+            if feature.0 && row["match"]["kind"] == "project" {
                 let (event, _, _) =
                     intelligence::google_source(tx, a, required(row, "id", 64)?, false).await?;
                 let waiting:bool=sqlx::query_scalar("select exists(select from change_proposals c join proposal_evidence pe on c.id=pe.proposal_id
@@ -349,7 +413,7 @@ async fn import_one(
                 let k = intelligence::propose(
                     tx,
                     &event,
-                    &[event.clone()],
+                    std::slice::from_ref(&event),
                     &json!({"kind":"activity","summary":summary,"value":day,"method":"google"}),
                 )
                 .await?;
@@ -399,13 +463,16 @@ async fn import_one(
             if row["match"]["kind"] != "project" {
                 return Err(conflict("Pilih project di Funnel terlebih dahulu."));
             }
+            if !feature.0 {
+                return import_project_note(tx, a, row, day, summary, confirmed).await;
+            }
             let (event, _, p) =
                 intelligence::google_source(tx, a, required(row, "id", 64)?, false).await?;
             if let Some(status) = f["funnel_status"].as_str() {
                 if !confirmed {
                     return Err(Error::bad("Konfirmasi perubahan funnel."));
                 }
-                let k=intelligence::propose(tx,&event,&[event.clone()],&json!({"kind":"funnel_status","summary":summary,"value":status,"method":"google"})).await?;
+                let k=intelligence::propose(tx,&event,std::slice::from_ref(&event),&json!({"kind":"funnel_status","summary":summary,"value":status,"method":"google"})).await?;
                 sqlx::query("update change_proposals p set baseline=coalesce(c.baseline,'{}'::jsonb),reviewed_revision=c.reviewed_revision
                          from import_candidates c where p.id=$1 and c.id=$2")
                     .bind(&k).bind(row["id"].as_str()).execute(&mut *tx).await?;
@@ -421,7 +488,7 @@ async fn import_one(
             let k = intelligence::propose(
                 tx,
                 &event,
-                &[event.clone()],
+                std::slice::from_ref(&event),
                 &json!({"kind":"update","summary":summary,"method":"google"}),
             )
             .await?;
@@ -451,6 +518,7 @@ impl CandidateSnapshot {
     }
 }
 async fn commit(
+    Extension(feature): Extension<ProjectIntelligence>,
     State(db): State<PgPool>,
     Extension(a): Extension<Actor>,
     Json(v): Json<Value>,
@@ -497,7 +565,16 @@ async fn commit(
             ("skipped", Value::Null, None)
         } else {
             let mut savepoint = tx.begin().await?;
-            match import_one(&mut savepoint, &a, &row, v["confirmed"] == true, distinct).await {
+            match import_one(
+                &mut savepoint,
+                &a,
+                &row,
+                v["confirmed"] == true,
+                distinct,
+                feature,
+            )
+            .await
+            {
                 Ok(item) if item["review"] == true => {
                     savepoint.commit().await?;
                     code = Some("review_activity");

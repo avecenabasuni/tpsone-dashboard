@@ -350,13 +350,22 @@ async fn recurring(
     Ok(true)
 }
 
+pub(super) struct Batch<'a> {
+    pub id: &'a str,
+    pub project: &'a Value,
+    pub events: &'a [Value],
+    pub claims: &'a [Claim],
+}
+
 pub(super) async fn publish(
     tx: &mut PgConnection,
     c: &Value,
-    batch: &str,
-    current: &Value,
-    events: &[Value],
-    claims: &[Claim],
+    Batch {
+        id: batch,
+        project: current,
+        events,
+        claims,
+    }: Batch<'_>,
     claim: &Claim,
     ids: &[String],
 ) -> Result<(), Error> {

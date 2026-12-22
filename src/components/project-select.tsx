@@ -1,5 +1,6 @@
 import type { ProjectOption } from "@shared/schemas/intelligence";
 import { useQuery } from "@tanstack/react-query";
+import { useRouteContext } from "@tanstack/react-router";
 import { api } from "@/lib/api";
 import { unwrap } from "@/lib/api-error";
 import { queryKeys } from "@/lib/query-keys";
@@ -67,11 +68,15 @@ export function ActivityProjectField({
   onChange: (id: string) => void;
   fallback?: string | null;
 }) {
+  const { me } = useRouteContext({ from: "/_authed" });
+  const enabled = me.permissions.projectIntelligence === true;
   const data = useQuery({
+    enabled,
     queryKey: [...queryKeys.projects.all, "activity-options"],
     queryFn: () =>
       unwrap(api.api.intelligence.$get({ query: { projects_only: "1" } })),
   });
+  if (!enabled) return null;
   return (
     <div className="flex min-w-0 flex-col gap-1 sm:col-span-2">
       <span className="text-muted-foreground text-xs">Project (opsional)</span>

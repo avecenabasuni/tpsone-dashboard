@@ -3,7 +3,8 @@ pub(super) const TEAM: &str = "tnt_tps1";
 pub(super) const WA: &str = "/intelligence/whatsapp";
 pub(super) const POST_EVENTS: &str = "/intelligence/whatsapp/import";
 pub(super) async fn setup(db: &PgPool) -> Router {
-    let r = fixture(db).await;
+    let _ = fixture(db).await;
+    let r = app_with_features(db.clone(), ProjectIntelligence(true));
     sqlx::raw_sql("insert into customers(id,name,normalized_name,created_by,created_at,updated_at) values('c','Example','example','staff',0,0);
     insert into projects(id,customer_id,owner_id,tenant_id,created_by,created_at,updated_at,notes) values('p','c','staff','tnt_tps1','staff',0,0,'Keep');
     insert into import_batches values('b','staff','2026-01-01','2026-01-01','gmail',1,0);
@@ -11,6 +12,36 @@ pub(super) async fn setup(db: &PgPool) -> Router {
     values('g','b','staff','gmail','1','Update','2026-01-01','project','{\"funnel_status\":\"won\",\"summary\":\"Update\"}','project','p',0,0);").execute(db).await.unwrap();
     r
 }
+#[sqlx::test]
+async fn disabled_preserves_google_without_inbox(db: PgPool) {
+    let _ = setup(&db).await;
+    let r = app_with_features(db.clone(), ProjectIntelligence::default());
+    let me = call(&r, "admin", "GET", "/me", TEAM, Value::Null, 200).await;
+    assert!(me["permissions"]["projectIntelligence"].is_null());
+    for path in ["/intelligence", WA] {
+        call(&r, "admin", "GET", path, TEAM, Value::Null, 404).await;
+    }
+    call(&r, "admin", "POST", "/webhooks/waha", TEAM, json!({}), 404).await;
+    sqlx::query("update import_candidates set fields_json='{}' where id='g'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let res = call(
+        &r,
+        "staff",
+        "POST",
+        "/google-import/commit",
+        TEAM,
+        json!({"ids":["g"]}),
+        200,
+    )
+    .await;
+    assert_eq!(res["items"][0]["status"], "imported");
+    let (notes, events, proposals): (String,i64,i64) = sqlx::query_as("select notes,(select count(*) from source_events),(select count(*) from change_proposals) from projects where id='p'").fetch_one(&db).await.unwrap();
+    assert_eq!(notes, "Keep\n[Import email 2026-01-01] Update");
+    assert_eq!((events, proposals), (0, 0));
+}
+
 #[sqlx::test]
 async fn stale_google_and_manual(db: PgPool) {
     let r = setup(&db).await;
