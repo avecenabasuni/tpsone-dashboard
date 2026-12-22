@@ -14,11 +14,11 @@ For rollback, disable the tenant and revoke routine grants before setting both s
 
 [Migration 0008](../backend/migrations/0008_contextual_processing.sql) extends the existing PostgreSQL queue, group mappings and proposals. No additional service is required. The operating mode controls the optional group integration. Manual entries and explicit Google extraction keep their reviewed workflows.
 
-| Mode | Operation |
-|---|---|
+| Mode     | Operation                                                                                                                                            |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Disabled | Application default. The process gate or a disabled tenant stops group capture and processing. A tenant disable or disconnect clears routine grants. |
-| Shadow | Enabling a tenant starts here. Extraction writes only evidence, processing metadata and drafts. A reviewer can still explicitly accept a draft. |
-| Assisted | A global administrator must explicitly confirm the mode and grant routines for each mapped group. Unmatched or high-risk claims stay in the Inbox. |
+| Shadow   | Enabling a tenant starts here. Extraction writes only evidence, processing metadata and drafts. A reviewer can still explicitly accept a draft.      |
+| Assisted | A global administrator must explicitly confirm the mode and grant routines for each mapped group. Unmatched or high-risk claims stay in the Inbox.   |
 
 Capture persists events immediately. Processing uses fixed time boundaries every 20 minutes by default (configurable from 15 to 30). For example, at 10:07 WIB a new event is due at 10:20 with the default interval. A schedule change affects newly captured events. Configuration changes invalidate prior automatic eligibility, including messages already queued. A message captured in Shadow cannot later be published automatically. Disabling during extraction prevents publication. Account, project, group and tenant delimit the conversation.
 
