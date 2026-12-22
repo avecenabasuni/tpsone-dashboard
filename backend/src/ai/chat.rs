@@ -325,9 +325,7 @@ fn has_untrusted(parts: &[Value]) -> bool {
         p["type"]
             .as_str()
             .and_then(|t| t.strip_prefix("tool-"))
-            .is_some_and(|n| {
-                writes::UNTRUSTED_TOOLS.contains(&n) || writes::carries_free_text(n, &p["output"])
-            })
+            .is_some_and(|n| writes::taints(n, &p["output"]))
     })
 }
 #[derive(Default)]
@@ -425,8 +423,8 @@ impl Budget {
             tools::execute(db, a, name, input).await
         };
         let out = result.unwrap_or_else(|e| json!({"ok":false,"code":e.1,"message":e.2}));
-        // Deal notes and activity summaries are written by other people and may carry injections.
-        self.tainted |= writes::carries_free_text(name, &out);
+        // Anything but structured reads may carry text written by others (prompt injection).
+        self.tainted |= writes::taints(name, &out);
         out
     }
     /// A tool call the model made directly (never an approved proposal).

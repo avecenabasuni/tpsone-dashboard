@@ -10,11 +10,34 @@ pub(super) const APPROVAL_TOOLS: &[&str] = &["add_stage", "update_project", "cre
 pub(super) const AUTO_WRITES: &[&str] = &["log_activity", "add_comment"];
 /// Tools whose output carries content written by outsiders (prompt-injection carriers).
 pub(super) const UNTRUSTED_TOOLS: &[&str] = &["search_email", "read_email", "list_events"];
-/// Reads that can return free text other people wrote (deal notes, activity summaries).
+/// Reads whose output is structured only (ids, enums, numbers, dates, master-data names). Every
+/// other read taints the conversation: deny by default, so a new tool is untrusted until listed.
+pub(super) const STRUCTURED_READS: &[&str] = &[
+    "search_projects",
+    "funnel_summary",
+    "recent_changes",
+    "show_chart",
+];
+/// Reads that are structured except for free-text fields people wrote (deal notes, activity
+/// summaries): they taint only when such a field is non-empty.
 pub(super) const FREE_TEXT_TOOLS: &[&str] = &["get_project", "list_activities"];
 
-/// True when a read returned free text written by people (possibly a prompt injection).
-pub(super) fn carries_free_text(name: &str, output: &Value) -> bool {
+/// True when a tool output may carry text written by people other than the model (a possible
+/// prompt injection), so later auto writes must be approved.
+pub(super) fn taints(name: &str, output: &Value) -> bool {
+    if UNTRUSTED_TOOLS.contains(&name) {
+        return true;
+    }
+    if is_write_tool(name) || STRUCTURED_READS.contains(&name) {
+        return false;
+    }
+    if FREE_TEXT_TOOLS.contains(&name) {
+        return carries_free_text(output);
+    }
+    true
+}
+
+fn carries_free_text(output: &Value) -> bool {
     fn walk(v: &Value) -> bool {
         match v {
             Value::Object(o) => o.iter().any(|(k, x)| {
@@ -26,7 +49,7 @@ pub(super) fn carries_free_text(name: &str, output: &Value) -> bool {
             _ => false,
         }
     }
-    FREE_TEXT_TOOLS.contains(&name) && walk(output)
+    walk(output)
 }
 
 pub(super) fn is_write_tool(name: &str) -> bool {
@@ -545,26 +568,32 @@ mod tests {
     }
 
     #[test]
-    fn free_text_reads_taint() {
-        assert!(carries_free_text(
+    fn taint_is_deny_by_default() {
+        assert!(taints(
             "get_project",
             &json!({"ok":true,"project":{"notes":"hi"}})
         ));
-        assert!(!carries_free_text(
+        assert!(!taints(
             "get_project",
             &json!({"ok":true,"project":{"notes":" "}})
         ));
-        assert!(carries_free_text(
+        assert!(taints(
             "list_activities",
             &json!({"activities":[{"summary":"x"}]})
         ));
-        assert!(!carries_free_text(
-            "list_activities",
-            &json!({"activities":[]})
-        ));
-        assert!(!carries_free_text(
-            "search_projects",
-            &json!({"items":[{"notes":"x"}]})
+        assert!(!taints("list_activities", &json!({"activities":[]})));
+        for structured in STRUCTURED_READS {
+            assert!(!taints(structured, &json!({"ok":true,"notes":"x"})));
+        }
+        for name in UNTRUSTED_TOOLS
+            .iter()
+            .chain(&["cert_summary", "some_new_tool"])
+        {
+            assert!(taints(name, &json!({"ok":true})), "{name}");
+        }
+        assert!(!taints(
+            "update_project",
+            &json!({"ok":true,"receipt":{"detail":"x"}})
         ));
     }
 

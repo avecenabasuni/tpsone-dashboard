@@ -358,7 +358,12 @@
           "from": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
           "to": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
           "tps_email": { "type": "string", "maxLength": 200 },
-          "limit": { "default": 20, "type": "integer", "minimum": 1, "maximum": 50 }
+          "limit": {
+            "default": 20,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
         }
       }
     }
@@ -378,16 +383,36 @@
             "minProperties": 1,
             "additionalProperties": false,
             "properties": {
-              "notes": { "type": "string", "maxLength": 5000, "description": "Catatan atau next step; mengganti isi lama." },
-              "deal_value": { "type": "integer", "minimum": 0, "description": "Angka utuh sesuai deal_currency." },
+              "notes": {
+                "type": "string",
+                "maxLength": 5000,
+                "description": "Catatan atau next step; mengganti isi lama."
+              },
+              "deal_value": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Angka utuh sesuai deal_currency."
+              },
               "deal_currency": { "type": "string", "enum": ["IDR", "USD"] },
-              "target_close_month": { "type": "string", "pattern": "^\\d{4}-(0[1-9]|1[0-2])$" },
+              "target_close_month": {
+                "type": "string",
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+              },
               "deal_type": { "type": "string", "enum": ["new", "renewal"] },
               "distributor": { "type": ["string", "null"], "maxLength": 100 },
               "deal_reg": { "type": ["string", "null"], "maxLength": 60 },
-              "poc_start": { "type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
-              "poc_end": { "type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
-              "poc_result": { "type": ["string", "null"], "enum": ["success", "failed", null] },
+              "poc_start": {
+                "type": ["string", "null"],
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "poc_end": {
+                "type": ["string", "null"],
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "poc_result": {
+                "type": ["string", "null"],
+                "enum": ["success", "failed", null]
+              },
               "bant_budget": { "type": "integer", "enum": [0, 25] },
               "bant_authority": { "type": "integer", "enum": [0, 25] },
               "bant_need": { "type": "integer", "enum": [0, 25] },
@@ -410,19 +435,55 @@
         "type": "object",
         "properties": {
           "customer": { "type": "string", "minLength": 1, "maxLength": 120 },
-          "products": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 100 } },
-          "sales_person": { "type": "string", "minLength": 1, "maxLength": 100, "description": "Nama sales (account manager) customer." },
-          "owner": { "type": "string", "maxLength": 200, "description": "Email TPS pemilik deal. Wajib untuk manager; staff otomatis dirinya sendiri." },
-          "team": { "type": "string", "maxLength": 100, "description": "Nama tim; hanya jika beberapa tim sedang dipilih." },
-          "stage": { "type": "string", "enum": ["presentation", "demo_solution", "sizing", "assessment", "poc", "tech_proposal"], "description": "Stage awal, tanggalnya hari ini." },
+          "products": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": { "type": "string", "minLength": 1, "maxLength": 100 }
+          },
+          "sales_person": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Nama sales (account manager) customer."
+          },
+          "owner": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Email TPS pemilik deal. Wajib untuk manager; staff otomatis dirinya sendiri."
+          },
+          "team": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Nama tim; hanya jika beberapa tim sedang dipilih."
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "presentation",
+              "demo_solution",
+              "sizing",
+              "assessment",
+              "poc",
+              "tech_proposal"
+            ],
+            "description": "Stage awal, tanggalnya hari ini."
+          },
           "deal_value": { "type": "integer", "minimum": 0 },
           "deal_currency": { "type": "string", "enum": ["IDR", "USD"] },
-          "target_close_month": { "type": "string", "pattern": "^\\d{4}-(0[1-9]|1[0-2])$" },
+          "target_close_month": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+          },
           "deal_type": { "type": "string", "enum": ["new", "renewal"] },
           "distributor": { "type": "string", "maxLength": 100 },
           "deal_reg": { "type": "string", "maxLength": 60 },
           "notes": { "type": "string", "maxLength": 5000 },
-          "link": { "type": "string", "enum": ["new"], "description": "Isi new hanya jika pengguna minta deal terpisah." }
+          "link": {
+            "type": "string",
+            "enum": ["new"],
+            "description": "Isi new hanya jika pengguna minta deal terpisah."
+          }
         },
         "required": ["customer", "products", "sales_person"]
       }
@@ -438,11 +499,23 @@
         "type": "object",
         "properties": {
           "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
-          "activity_type": { "type": "string", "maxLength": 64, "description": "Nama tipe aktivitas yang sudah ada, mis. Meeting, Demo, POC, Call, Email, Presentation, Extra Miles, Out of Scope, Lainnya." },
+          "activity_type": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Nama tipe aktivitas yang sudah ada, mis. Meeting, Demo, POC, Call, Email, Presentation, Extra Miles, Out of Scope, Lainnya."
+          },
           "title": { "type": "string", "minLength": 1, "maxLength": 120 },
           "notes": { "type": "string", "maxLength": 1500 },
-          "duration_minutes": { "type": "integer", "minimum": 1, "maximum": 1440 },
-          "team": { "type": "string", "maxLength": 100, "description": "Nama tim; hanya jika beberapa tim sedang dipilih." }
+          "duration_minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440
+          },
+          "team": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Nama tim; hanya jika beberapa tim sedang dipilih."
+          }
         },
         "required": ["date", "activity_type", "title"]
       }
