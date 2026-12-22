@@ -84,6 +84,7 @@ export const queryKeys = {
   automation: ["automation"] as const,
   google: {
     status: ["google", "status"] as const,
+    autoScan: ["google", "auto-scan"] as const,
   },
   intelligence: {
     get all() {

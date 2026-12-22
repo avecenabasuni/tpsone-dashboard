@@ -311,7 +311,7 @@ async fn callback(
     }
     sqlx::query("update personnel set user_id=$1 where id=$2")
         .bind(&uid)
-        .bind(pid)
+        .bind(&pid)
         .execute(&mut *tx)
         .await?;
     let existing:Option<(String,String,String)>=sqlx::query_as("select id,account_id,user_id from account where provider_id='google' and (user_id=$1 or account_id=$2) for update").bind(&uid).bind(sub).fetch_optional(&mut *tx).await?;
@@ -324,6 +324,13 @@ async fn callback(
     if existing.is_none() || linking.is_some() {
         sqlx::query("insert into account(id,account_id,provider_id,user_id,access_token,refresh_token,access_token_expires_at,scope,updated_at) values($1,$2,'google',$3,$4,$5,$6,$7,$8) on conflict(id) do update set access_token=excluded.access_token,refresh_token=coalesce(excluded.refresh_token,account.refresh_token),access_token_expires_at=excluded.access_token_expires_at,scope=excluded.scope,updated_at=excluded.updated_at")
  .bind(existing.map(|r|r.0).unwrap_or_else(id)).bind(sub).bind(&uid).bind(seal(token,false)?).bind(tokens["refresh_token"].as_str().map(|t|seal(t,false)).transpose()?).bind(now()+tokens["expires_in"].as_i64().unwrap_or(3600)*1000).bind(tokens["scope"].as_str()).bind(now()).execute(&mut *tx).await?;
+    }
+    if linking.is_some() {
+        // A new grant ends the nightly scan's request to reconnect.
+        sqlx::query("update google_autoscan set last_state=null where personnel_id=$1 and last_state='reconnect'")
+            .bind(pid)
+            .execute(&mut *tx)
+            .await?;
     }
     let mut res = Redirect::to(&local_path(&data["next"], "/")).into_response();
     if linking.is_none() {

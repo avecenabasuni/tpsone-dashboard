@@ -26,6 +26,7 @@ import type {
   divisionUpdateSchema,
 } from "@shared/schemas/division";
 import type {
+  importAutoSchema,
   importCandidateUpdateSchema,
   importIdsSchema,
   importIgnoreSchema,
@@ -716,6 +717,13 @@ export const api = {
       },
     },
     "google-import": {
+      auto: {
+        $get: endpoint("GET", "/google-import/auto")<T.GoogleAutoScan>(),
+        $put: endpoint("PUT", "/google-import/auto")<
+          T.GoogleAutoScan,
+          typeof importAutoSchema
+        >(),
+      },
       scan: {
         $post: endpoint("POST", "/google-import/scan")<
           T.ImportBatchDetail,

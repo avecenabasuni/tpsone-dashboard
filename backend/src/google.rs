@@ -3,14 +3,17 @@ use crate::catalog::normalize;
 use crate::*;
 use sqlx::{Acquire, PgConnection};
 
+mod auto;
 mod scan;
 mod workspace;
+pub(crate) use auto::nightly;
 pub(crate) use workspace::{Workspace, tool_cached};
 
 pub fn routes() -> Router<PgPool> {
     Router::new()
         .route("/google/test", post(workspace::test))
         .route("/google-import/scan", post(scan::scan))
+        .route("/google-import/auto", get(auto::status).put(auto::switch))
         .route("/google-import/batches", get(list))
         .route("/google-import/batches/{id}", get(detail))
         .route("/google-import/candidates/{id}", patch(edit))
@@ -59,7 +62,7 @@ fn fields(v: &Value) -> Result<Value, Error> {
             json!(
                 v[k].as_str()
                     .map(str::trim)
-                    .filter(|s| s.chars().count() <= max)
+                    .filter(|s| s.chars().count() <= max && !s.contains('\0'))
                     .ok_or_else(|| Error::field(k, "Teks tidak valid."))?
             )
         };

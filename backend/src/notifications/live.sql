@@ -11,7 +11,8 @@ WITH mine AS MATERIALIZED (
 ), people AS MATERIALIZED (
     SELECT radar_people($3) AS id
 ), live AS MATERIALIZED (
-    SELECT m.*, d.state, d.due, p.id AS project_id, p.customer_id, team.tenant_id,
+    SELECT m.*, CASE WHEN m.kind = 'google' AND m.subject = 'reconnect' THEN 'reconnect' ELSE d.state END AS state,
+           coalesce(d.due, g.day) AS due, g.count, p.id AS project_id, p.customer_id, team.tenant_id,
            e.id AS certification_id, c.body, c.author_personnel_id
     FROM mine m
     LEFT JOIN due d USING (personnel_id, kind, subject, milestone)
@@ -20,7 +21,14 @@ WITH mine AS MATERIALIZED (
     LEFT JOIN certifications e ON m.kind = 'certification' AND e.id = m.subject
         AND e.personnel_id IN (SELECT id FROM people)
     LEFT JOIN projects p ON p.deleted_at IS NULL AND p.id = CASE m.kind
-        WHEN 'mention' THEN c.project_id WHEN 'certification' THEN NULL WHEN 'dq' THEN NULL ELSE m.subject END
+        WHEN 'mention' THEN c.project_id WHEN 'certification' THEN NULL WHEN 'dq' THEN NULL WHEN 'google' THEN NULL ELSE m.subject END
+    -- Candidates of a nightly scan that still wait for the owner of the batch.
+    LEFT JOIN LATERAL (
+        SELECT nullif(count(*), 0) AS count, min(b.from_date) AS day
+        FROM import_candidates i JOIN import_batches b ON b.id = i.batch_id
+        WHERE m.kind = 'google' AND i.batch_id = m.subject AND i.personnel_id = $1
+          AND i.status = 'pending' AND i.target <> 'ignore'
+    ) g ON true
     LEFT JOIN LATERAL (
         -- Reading rights as in projects/filter.sql, over every team instead of the selected ones.
         SELECT v.tenant_id FROM project_divisions v
@@ -28,6 +36,9 @@ WITH mine AS MATERIALIZED (
         ORDER BY v.owner_id = m.personnel_id DESC, v.tenant_id LIMIT 1
     ) team ON true
     WHERE CASE m.kind
+        WHEN 'google' THEN CASE WHEN m.subject = 'reconnect' THEN EXISTS (
+            SELECT FROM google_autoscan s WHERE s.personnel_id = $1 AND s.last_state = 'reconnect')
+            ELSE g.count IS NOT NULL END
         WHEN 'certification' THEN d.subject IS NOT NULL AND e.id IS NOT NULL
         WHEN 'mention' THEN team.tenant_id IS NOT NULL
         WHEN 'dq' THEN d.subject IS NOT NULL

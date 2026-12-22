@@ -11,6 +11,7 @@ export const SNOOZE_DAYS = [0, 1, 3, 7] as const;
 export type SnoozeDays = (typeof SNOOZE_DAYS)[number];
 
 export const ESCALATE_DAYS_MAX = 90;
+/** Yang bisa dijalankan admin. Pindai Google hanya berjalan malam hari. */
 export const AUTOMATION_JOBS = ["reminders", "digest"] as const;
 export type AutomationJob = (typeof AUTOMATION_JOBS)[number];
 
@@ -33,13 +34,25 @@ export const notificationPreferencesSchema = z.object({
   muted: z.array(z.enum(NOTIFICATION_KINDS)),
 });
 
-export const automationUpdateSchema = z.object({
-  escalate_days: z
-    .number({ error: "Isi 1 sampai 90 hari." })
-    .int({ error: "Isi 1 sampai 90 hari." })
-    .min(1, { error: "Isi 1 sampai 90 hari." })
-    .max(ESCALATE_DAYS_MAX, { error: "Isi 1 sampai 90 hari." }),
-});
+export const AUTOSCAN_USD_MAX = 100;
+const DAYS_HINT = { error: "Isi 1 sampai 90 hari." };
+const USD_HINT = { error: "Isi 0 sampai 100 USD." };
+export const automationUpdateSchema = z
+  .object({
+    escalate_days: z
+      .number(DAYS_HINT)
+      .int(DAYS_HINT)
+      .min(1, DAYS_HINT)
+      .max(ESCALATE_DAYS_MAX, DAYS_HINT),
+    autoscan_daily_usd: z
+      .number(USD_HINT)
+      .min(0, USD_HINT)
+      .max(AUTOSCAN_USD_MAX, USD_HINT),
+  })
+  .partial()
+  .refine((v) => Object.values(v).some((x) => x !== undefined), {
+    error: "Tidak ada perubahan yang dikirim.",
+  });
 export type AutomationUpdateInput = z.infer<typeof automationUpdateSchema>;
 
 export const automationRunSchema = z.object({ job: z.enum(AUTOMATION_JOBS) });

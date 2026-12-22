@@ -27,6 +27,7 @@ import {
   EntityCombobox,
   type EntityOption,
 } from "@/components/entity-combobox";
+import { GoogleAutoScanCard } from "@/components/google-auto-scan-card";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
@@ -55,13 +56,17 @@ import { selectionKey } from "@/lib/tenant-selection";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/google-import")({
-  validateSearch: z.object({ project: z.string().max(64).optional() }),
+  validateSearch: z.object({
+    project: z.string().max(64).optional(),
+    tab: z.enum(["review", "google", "whatsapp"]).optional(),
+    batch: z.string().max(64).optional(),
+  }),
   component: UpdateInboxPage,
 });
 
 function UpdateInboxPage() {
   const { me } = Route.useRouteContext();
-  const { project } = Route.useSearch();
+  const { project, tab, batch } = Route.useSearch();
   if (!me.permissions.projectIntelligence) {
     return (
       <div className="flex flex-col gap-6">
@@ -70,7 +75,7 @@ function UpdateInboxPage() {
           title="Import dari Google"
           description="Pindai agenda Calendar dan email Gmail Anda. Periksa usulan sebelum menyimpan."
         />
-        <GoogleImportPage />
+        <GoogleImportPage key={batch} initialBatch={batch} />
       </div>
     );
   }
@@ -82,8 +87,8 @@ function UpdateInboxPage() {
         description="Tinjau usulan perubahan project atau pindai agenda dan email dari Google."
       />
       <Tabs
-        defaultValue="review"
-        key={`${selectionKey()}:${project}`}
+        defaultValue={tab ?? "review"}
+        key={`${selectionKey()}:${project}:${tab}`}
         className="min-w-0 gap-5"
       >
         <TabsList
@@ -100,7 +105,7 @@ function UpdateInboxPage() {
           <UpdateInbox initialProject={project} />
         </TabsContent>
         <TabsContent className="min-w-0" value="google">
-          <GoogleImportPage />
+          <GoogleImportPage key={batch} initialBatch={batch} />
         </TabsContent>
         {me.actor.isAdmin && (
           <TabsContent className="min-w-0" value="whatsapp">
@@ -130,13 +135,13 @@ const STATUS_LABELS: Record<ImportCandidateView["status"], string> = {
 };
 const COMMIT_CHUNK = 10;
 
-function GoogleImportPage() {
+function GoogleImportPage({ initialBatch }: { initialBatch?: string }) {
   const queryClient = useQueryClient();
   const today = todayJakarta();
   const [from, setFrom] = useState(addDays(today, -6));
   const [to, setTo] = useState(today);
   const [sources, setSources] = useState<string[]>(["calendar", "gmail"]);
-  const [batchId, setBatchId] = useState<string | null>(null);
+  const [batchId, setBatchId] = useState<string | null>(initialBatch ?? null);
 
   const batches = useQuery({
     queryKey: batchesKey(),
@@ -238,6 +243,7 @@ function GoogleImportPage() {
           </p>
         </CardContent>
       </Card>
+      <GoogleAutoScanCard />
 
       {batches.isPending ? (
         <Skeleton className="h-64 rounded-3xl" />
@@ -433,6 +439,9 @@ function BatchReview({ batchId }: { batchId: string }) {
         queryClient.invalidateQueries({
           queryKey: queryKeys.certifications.all,
         }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.notifications.all,
+        }),
       ]);
       setProgress(null);
     }
@@ -449,7 +458,12 @@ function BatchReview({ batchId }: { batchId: string }) {
       );
       setSelected(new Set());
       toast.success(`${ids.length} baris dilewati.`);
-      await queryClient.invalidateQueries({ queryKey: batchesKey() });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: batchesKey() }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.notifications.all,
+        }),
+      ]);
     },
     onError: toastApiError,
   });

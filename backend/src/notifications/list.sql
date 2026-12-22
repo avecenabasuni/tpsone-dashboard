@@ -11,7 +11,8 @@
     FROM live l JOIN page ON page.id = l.nid
 ), cards AS (
     SELECT l.nid, jsonb_agg(jsonb_build_object(
-        'id', l.id, 'kind', l.kind, 'state', l.state, 'due', l.due,
+        'id', l.id, 'kind', l.kind, 'state', l.state, 'due', l.due, 'count', l.count,
+        'batch_id', CASE WHEN l.kind = 'google' AND l.count IS NOT NULL THEN l.subject END,
         'project', CASE WHEN l.project_id IS NOT NULL THEN jsonb_build_object(
             'id', l.project_id, 'tenant_id', l.tenant_id, 'customer', c.name,
             'products', coalesce((SELECT jsonb_agg(DISTINCT r.name) FROM project_products pp

@@ -12,7 +12,7 @@ const INVALID: Error = Error(
     None,
 );
 
-struct Source {
+pub(super) struct Source {
     kind: &'static str,
     key: String,
     title: String,
@@ -31,12 +31,13 @@ fn day(s: &str) -> Result<String, Error> {
     Ok((stamp.naive_utc() + Duration::hours(7)).date().to_string())
 }
 
-async fn sources(
+pub(super) async fn sources(
     db: &PgPool,
     a: &Actor,
     from: NaiveDate,
     to: NaiveDate,
     kinds: &[String],
+    mails: usize,
 ) -> Result<Vec<Source>, Error> {
     let g = workspace::connect(
         db,
@@ -86,7 +87,7 @@ async fn sources(
             midnight(from),
             midnight(end)
         );
-        for mail in g.emails(&query, 30).await? {
+        for mail in g.emails(&query, 30, mails).await? {
             let stamp =
                 DateTime::from_timestamp_millis(mail["date"].as_i64().ok_or(auth::UPSTREAM)?)
                     .ok_or(auth::UPSTREAM)?;
@@ -115,6 +116,20 @@ async fn sources(
         }
     }
     filter(db, a, items).await
+}
+
+/// Caps the free text of each item, so that the model input has a known upper size.
+pub(super) fn clip(items: &mut [Source]) {
+    // PostgreSQL cannot store the NUL character.
+    let clean = |v: &str, max| truncate(&v.replace('\0', ""), max);
+    for s in items {
+        s.title = clean(&s.title, 300);
+        s.sender = s.sender.as_deref().map(|v| clean(v, 200));
+        s.snippet = clean(&s.snippet, 300);
+        for person in &mut s.people {
+            *person = clean(person, 500);
+        }
+    }
 }
 
 async fn filter(db: &PgPool, a: &Actor, items: Vec<Source>) -> Result<Vec<Source>, Error> {
@@ -165,17 +180,25 @@ async fn classify(db: &PgPool, items: &[Source]) -> Result<Vec<Value>, Error> {
     if items.is_empty() {
         return Ok(vec![]);
     }
+    proposals(&ask(db, items).await?, items.len())
+}
+
+/// The model's answer together with its token use and cost.
+pub(super) async fn ask(db: &PgPool, items: &[Source]) -> Result<Value, Error> {
     let input:Vec<_>=items.iter().enumerate().map(|(i,s)|json!({
         "index":i,"kind":s.kind,"date":s.day,"title":s.title,"from":s.sender,"people":s.people,"snippet":s.snippet
     })).collect();
-    let result = ai::complete(
+    ai::complete(
         db,
         SYSTEM,
         json!([{"role":"user","content":json!(input).to_string()}]),
         &classification_schema(),
     )
-    .await?;
-    parse_proposals(result["text"].as_str().ok_or(INVALID)?, items.len())
+    .await
+}
+
+pub(super) fn proposals(answer: &Value, count: usize) -> Result<Vec<Value>, Error> {
+    parse_proposals(answer["text"].as_str().ok_or(INVALID)?, count)
 }
 
 fn parse_proposals(raw: &str, count: usize) -> Result<Vec<Value>, Error> {
@@ -247,8 +270,22 @@ async fn save(
     proposals: &[Value],
     feature: ProjectIntelligence,
 ) -> Result<String, Error> {
-    let key = id();
     let mut tx = db.begin().await?;
+    let (key, _) = insert(&mut tx, a, input, items, proposals, feature).await?;
+    tx.commit().await?;
+    Ok(key)
+}
+
+/// Writes one batch for review and returns its id and number of new candidates.
+pub(super) async fn insert(
+    tx: &mut PgConnection,
+    a: &Actor,
+    input: &Value,
+    items: &[Source],
+    proposals: &[Value],
+    feature: ProjectIntelligence,
+) -> Result<(String, i64), Error> {
+    let key = id();
     let kinds: Vec<String> = serde_json::from_value(input["sources"].clone())
         .map_err(|_| Error::bad("Sumber tidak valid."))?;
     sqlx::query("INSERT INTO import_batches(id,personnel_id,from_date,to_date,sources,created_at) VALUES($1,$2,$3,$4,$5,$6)")
@@ -286,7 +323,7 @@ async fn save(
         }
         let data = fields(&suggested).map_err(|_| INVALID)?;
         let m = if matches!(dest, "activity" | "project") {
-            correlate(&mut tx, a, data["customer"].as_str()).await?
+            correlate(tx, a, data["customer"].as_str()).await?
         } else {
             Value::Null
         };
@@ -304,8 +341,7 @@ async fn save(
         .bind(count)
         .execute(&mut *tx)
         .await?;
-    tx.commit().await?;
-    Ok(key)
+    Ok((key, count))
 }
 
 pub(super) async fn scan(
@@ -328,7 +364,7 @@ pub(super) async fn scan(
     {
         return Err(Error::field("sources", "Pilih Calendar atau Gmail."));
     }
-    let items = sources(&db, &a, from, to, &kinds).await?;
+    let items = sources(&db, &a, from, to, &kinds, workspace::MAIL_DETAILS).await?;
     let proposals = classify(&db, &items).await?;
     let key = save(&db, &a, &v, &items, &proposals, feature).await?;
     detail(State(db), Extension(a), Path(key)).await

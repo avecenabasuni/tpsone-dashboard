@@ -9,6 +9,7 @@ const RETRY: i64 = 5 * 60_000;
 const ATTEMPTS: i32 = 3;
 const KEEP: i64 = 90 * 24 * 3_600_000;
 const ESCALATE_DAYS: i64 = 7;
+const AUTOSCAN_DAILY_USD: f64 = 1.0;
 
 pub fn routes() -> Router<PgPool> {
     Router::new()
@@ -20,14 +21,17 @@ pub fn routes() -> Router<PgPool> {
 enum Job {
     Reminders,
     Digest,
+    Scan,
 }
-const JOBS: [Job; 2] = [Job::Reminders, Job::Digest];
+const JOBS: [Job; 3] = [Job::Reminders, Job::Digest, Job::Scan];
+const MORNING: [Job; 2] = [Job::Reminders, Job::Digest];
 
 impl Job {
     fn name(self) -> &'static str {
         match self {
             Job::Reminders => "reminders",
             Job::Digest => "digest",
+            Job::Scan => "scan",
         }
     }
     /// The run that should have started by `now` (Jakarta time), if any. A server that was down at the
@@ -41,12 +45,15 @@ impl Job {
                 let started = day > monday || now.hour() * 60 + now.minute() >= 7 * 60 + 30;
                 (started && day <= monday + Duration::days(1)).then(|| monday.to_string())
             }
+            // Only at night: a day that was missed is caught up by the next night's scan.
+            Job::Scan => scan_hours(now).then(|| day.to_string()),
         }
     }
     async fn run(self, db: &PgPool, now: NaiveDateTime) -> Result<i64, Error> {
         match self {
             Job::Reminders => remind(db).await,
             Job::Digest => digest::send(db, now.date()).await,
+            Job::Scan => google::nightly(db, now.date(), &|| scan_hours(jakarta())).await,
         }
     }
 }
@@ -62,15 +69,25 @@ fn jakarta() -> NaiveDateTime {
     (chrono::Utc::now() + Duration::hours(7)).naive_utc()
 }
 
-pub async fn worker(db: PgPool) {
+fn scan_hours(now: NaiveDateTime) -> bool {
+    (2 * 60..6 * 60 + 30).contains(&(now.hour() * 60 + now.minute()))
+}
+
+/// The Google scan has its own task: a long night must not delay the morning reminders.
+pub fn start(db: PgPool) {
+    tokio::spawn(worker(db.clone(), &MORNING));
+    tokio::spawn(worker(db, &[Job::Scan]));
+}
+
+async fn worker(db: PgPool, jobs: &'static [Job]) {
     loop {
-        tick(&db, jakarta()).await;
+        tick(&db, jakarta(), jobs).await;
         tokio::time::sleep(std::time::Duration::from_secs(30)).await;
     }
 }
 
-async fn tick(db: &PgPool, now: NaiveDateTime) {
-    for job in JOBS {
+async fn tick(db: &PgPool, now: NaiveDateTime, jobs: &[Job]) {
+    for &job in jobs {
         let Some(key) = job.due(now) else { continue };
         let outcome = async {
             if !claim(db, job, &key).await? {
@@ -104,6 +121,19 @@ async fn claim(db: &PgPool, job: Job, key: &str) -> Result<bool, Error> {
     .fetch_optional(db)
     .await?
     .is_some())
+}
+
+/// Keeps a long nightly scan from being taken over by another server.
+pub(crate) async fn renew_scan(db: &PgPool, key: &str) -> Result<(), Error> {
+    sqlx::query(
+        "update job_runs set lease_until=$3 where job=$1 and run_key=$2 and state='running'",
+    )
+    .bind(Job::Scan.name())
+    .bind(key)
+    .bind(now() + LEASE)
+    .execute(db)
+    .await?;
+    Ok(())
 }
 
 async fn finish(db: &PgPool, job: Job, key: &str, ok: bool) -> Result<(), Error> {
@@ -222,6 +252,17 @@ async fn escalate(tx: &mut sqlx::PgConnection, time: i64) -> Result<(), Error> {
     Ok(())
 }
 
+/// What the nightly Google scan may spend on AI per day, for everyone together.
+pub(crate) async fn autoscan_daily_usd(conn: &mut sqlx::PgConnection) -> Result<f64, Error> {
+    let saved: Option<String> =
+        sqlx::query_scalar("select value_json from app_settings where key='autoscan_daily_usd'")
+            .fetch_optional(conn)
+            .await?;
+    Ok(saved
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(AUTOSCAN_DAILY_USD))
+}
+
 async fn view(db: &PgPool) -> Reply {
     let runs: Vec<Value> = sqlx::query_scalar(
         "select distinct on (job) to_jsonb(r)-'lease_until' from job_runs r order by job,started_at desc",
@@ -230,9 +271,11 @@ async fn view(db: &PgPool) -> Reply {
     .await?;
     let mut conn = db.acquire().await?;
     let days = escalate_days(&mut conn).await?;
+    let usd = autoscan_daily_usd(&mut conn).await?;
     Ok(Json(json!({
         "enabled": enabled(),
         "escalate_days": days,
+        "autoscan_daily_usd": usd,
         "jobs": JOBS.iter().map(|job| json!({
             "name": job.name(),
             "last": runs.iter().find(|r| r["job"] == job.name()),
@@ -260,38 +303,73 @@ async fn configure(
 ) -> Reply {
     admin(&a)?;
     nonempty(&v)?;
-    let days = v["escalate_days"]
-        .as_i64()
-        .filter(|d| (1..=90).contains(d))
-        .ok_or(Error::field("escalate_days", "Isi 1 sampai 90 hari."))?;
+    let usd = v
+        .get("autoscan_daily_usd")
+        .map(|x| {
+            x.as_f64()
+                .filter(|n| (0.0..=100.0).contains(n))
+                .ok_or(Error::field("autoscan_daily_usd", "Isi 0 sampai 100 USD."))
+        })
+        .transpose()?;
+    let days = v
+        .get("escalate_days")
+        .map(|x| {
+            x.as_i64()
+                .filter(|d| (1..=90).contains(d))
+                .ok_or(Error::field("escalate_days", "Isi 1 sampai 90 hari."))
+        })
+        .transpose()?;
+    if usd.is_none() && days.is_none() {
+        return Err(Error::field("escalate_days", "Isi 1 sampai 90 hari."));
+    }
     let mut tx = db.begin().await?;
-    let before = escalate_days(&mut tx).await?;
-    if before != days {
-        sqlx::query(
-            "insert into app_settings(key,value_json,updated_at,updated_by) values('escalate_days',$1,$2,$3)
-             on conflict(key) do update set value_json=excluded.value_json,updated_at=excluded.updated_at,updated_by=excluded.updated_by",
-        )
-        .bind(days.to_string())
-        .bind(now())
-        .bind(&a.id)
-        .execute(&mut *tx)
-        .await?;
-        audit(
-            &mut tx,
-            &a,
-            None,
-            "app_settings",
-            "escalate_days",
-            "update",
-            json!({"before":{"value":before},"after":{"value":days}}),
-        )
-        .await?;
+    if let Some(days) = days {
+        let before = escalate_days(&mut tx).await?;
+        if before != days {
+            save_setting(&mut tx, &a, "escalate_days", json!(before), json!(days)).await?;
+        }
+    }
+    if let Some(usd) = usd {
+        let before = autoscan_daily_usd(&mut tx).await?;
+        if before != usd {
+            save_setting(&mut tx, &a, "autoscan_daily_usd", json!(before), json!(usd)).await?;
+        }
     }
     tx.commit().await?;
     view(&db).await
 }
 
+async fn save_setting(
+    tx: &mut sqlx::PgConnection,
+    a: &Actor,
+    key: &str,
+    before: Value,
+    after: Value,
+) -> Result<(), Error> {
+    sqlx::query(
+        "insert into app_settings(key,value_json,updated_at,updated_by) values($1,$2,$3,$4)
+         on conflict(key) do update set value_json=excluded.value_json,updated_at=excluded.updated_at,updated_by=excluded.updated_by",
+    )
+    .bind(key)
+    .bind(after.to_string())
+    .bind(now())
+    .bind(&a.id)
+    .execute(&mut *tx)
+    .await?;
+    audit(
+        tx,
+        a,
+        None,
+        "app_settings",
+        key,
+        "update",
+        json!({"before":{"value":before},"after":{"value":after}}),
+    )
+    .await
+}
+
 /// Lets an admin start a job without waiting for its time. Running twice adds nothing.
+/// The Google scan is left out: it reads people's mail and only runs at night.
 async fn run_now(
     State(db): State<PgPool>,
     Extension(a): Extension<Actor>,
@@ -300,7 +378,7 @@ async fn run_now(
     admin(&a)?;
     let job = JOBS
         .into_iter()
-        .find(|job| v["job"] == job.name())
+        .find(|job| *job != Job::Scan && v["job"] == job.name())
         .ok_or(Error::field("job", "Jadwal tidak dikenal."))?;
     let created = job.run(&db, jakarta()).await?;
     let time = now();

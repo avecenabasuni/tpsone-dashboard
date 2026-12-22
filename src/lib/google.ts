@@ -13,6 +13,12 @@ export const googleStatusQueryOptions = queryOptions({
   staleTime: 5 * 60_000,
 });
 
+/** Pindai Google otomatis milik pengguna yang login. */
+export const autoScanQueryOptions = queryOptions({
+  queryKey: queryKeys.google.autoScan,
+  queryFn: () => unwrap(api.api["google-import"].auto.$get()),
+});
+
 /**
  * Hubungkan Google Workspace (Gmail dan Calendar read-only). `prompt=consent`
  * dan `access_type=offline` hanya dikirim di sini, supaya login biasa tetap

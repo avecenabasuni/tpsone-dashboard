@@ -234,7 +234,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tokio::spawn(intelligence::worker(db.clone()));
     }
     if jobs::enabled() {
-        tokio::spawn(jobs::worker(db.clone()));
+        jobs::start(db.clone());
     }
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3100").await?;
     axum::serve(listener, app(db)).await?;

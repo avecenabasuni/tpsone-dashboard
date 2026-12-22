@@ -1,8 +1,10 @@
 // Teks notifikasi. Fungsi murni dengan impor relatif, supaya bisa diuji Vitest.
 import { daysBetween, type IsoDate, toJakartaDate } from "../../shared/dates";
 import { formatNumber } from "../../shared/format";
+import type { AutomationJob } from "../../shared/schemas/notification";
 import type {
   AutomationView,
+  GoogleAutoScan,
   NotificationItem,
   NotificationKind,
   NotificationView,
@@ -90,6 +92,11 @@ export const KIND_INFO: Record<
     label: "Ringkasan mingguan",
     description: "Angka dan prioritas minggu ini, setiap Senin pagi.",
   },
+  google: {
+    label: "Import Google",
+    description:
+      "Usulan dari pindai otomatis, dan saat izin Google perlu dihubungkan ulang.",
+  },
 };
 
 export function badgeLabel(unread: number): string {
@@ -106,7 +113,8 @@ export function notificationTitle({
   kind,
   total,
   digest,
-}: Pick<NotificationView, "kind" | "total" | "digest">): string {
+  items,
+}: Pick<NotificationView, "kind" | "total" | "digest" | "items">): string {
   const n = formatNumber(total);
   switch (kind) {
     case "overdue":
@@ -137,6 +145,10 @@ export function notificationTitle({
       return digest
         ? `Ringkasan minggu ${weekRange(digest.week)}`
         : "Ringkasan mingguan";
+    case "google":
+      return items.every((item) => item.state === "reconnect")
+        ? "Izin Google perlu dihubungkan ulang"
+        : "Usulan dari Google siap ditinjau";
   }
 }
 
@@ -199,6 +211,10 @@ export function itemState(item: NotificationItem, today: IsoDate): string {
         : "POC sudah mulai, stage belum dicatat";
     case "dq":
       return "Isi di Hoshin Plan supaya gap target benar";
+    case "google":
+      return item.state === "reconnect"
+        ? "Pindai otomatis berhenti sampai dihubungkan ulang"
+        : `${formatNumber(item.count ?? 0)} usulan menunggu tinjauan`;
     case "deal_reg":
       return "Deal reg belum diisi";
     case "poc":
@@ -220,7 +236,7 @@ function shortMonth(month: string): string {
   return `${name.slice(0, 3)} ${year}`;
 }
 
-/** Judul baris item: customer, nama sertifikat, atau bulan DQ. */
+/** Judul baris item: customer, nama sertifikat, bulan DQ, atau hari pindai. */
 export function itemName({
   kind,
   due,
@@ -228,6 +244,11 @@ export function itemName({
   certification,
 }: NotificationItem): string {
   if (kind === "dq" && due) return `DQ ${monthLabel(due)}`;
+  if (kind === "google") {
+    return due
+      ? `Agenda dan email ${shortDate.format(Date.parse(due))}`
+      : "Koneksi Google";
+  }
   return project?.customer ?? certification?.name ?? "Tanpa nama";
 }
 
@@ -264,12 +285,27 @@ export function lastRunText(
   return `${when}. Hasilnya gagal setelah ${last.attempts} percobaan.`;
 }
 
-export function jobResultText(
-  job: AutomationView["jobs"][number]["name"],
-  created: string,
-): string {
+export function jobResultText(job: AutomationJob, created: string): string {
   if (created === "0") return "Selesai. Tidak ada yang baru.";
   return job === "reminders"
     ? `Selesai. ${created} pengingat baru dibuat.`
     : `Selesai. ${created} ringkasan dikirim.`;
+}
+
+/** Hasil pindai Google otomatis terakhir milik sendiri. */
+export function autoScanText({
+  last_run_at: at,
+  last_state: state,
+}: Pick<GoogleAutoScan, "last_run_at" | "last_state">): string {
+  if (state === "reconnect") {
+    return "Izin Google berakhir. Hubungkan ulang supaya pindai otomatis berjalan lagi.";
+  }
+  if (!at) return "Pindai pertama berjalan malam ini.";
+  if (state === "failed") {
+    return `Pindai ${runTime(at)} gagal. Dicoba lagi malam berikutnya.`;
+  }
+  if (state === "budget") {
+    return `Batas biaya AI habis pada ${runTime(at)}. Sisanya dipindai malam berikutnya.`;
+  }
+  return `Terakhir dipindai ${runTime(at)}.`;
 }

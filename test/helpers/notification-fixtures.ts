@@ -15,6 +15,8 @@ export function item(extra: Partial<NotificationItem> = {}): NotificationItem {
     certification: null,
     person: null,
     excerpt: null,
+    count: null,
+    batch_id: null,
     ...extra,
   };
 }

@@ -1,6 +1,6 @@
 use super::*;
 
-async fn serve(r: Router) -> String {
+pub(super) async fn serve(r: Router) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, r).await.unwrap() });
@@ -136,7 +136,10 @@ async fn google_redirect_session_and_workspace(db: PgPool) {
         assert_eq!(me["actor"]["personnelId"],"local");
         let status = call(&r,token,"GET","/google/status","",Value::Null,200).await;
         assert_eq!(status["status"],"not_connected");
+        sqlx::query("insert into google_autoscan(personnel_id,enabled_at,last_state) values('local',0,'reconnect')").execute(&db).await.unwrap();
         oauth_round_trip(&r,Some(token)).await;
+        let asks_again: Option<String> = sqlx::query_scalar("select last_state from google_autoscan").fetch_one(&db).await.unwrap();
+        assert_eq!(asks_again, None, "a new grant ends the request to reconnect");
         let status = call(&r,token,"GET","/google/status","",Value::Null,200).await;
         assert_eq!(status["status"],"connected");
         for path in ["/auth/refresh-token","/auth/get-access-token"] {
