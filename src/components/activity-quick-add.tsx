@@ -18,13 +18,15 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
-import { toastApiError, unwrap } from "@/lib/api-error";
+import { ApiError, toastApiError, unwrap } from "@/lib/api-error";
 import { personnelQueryOptions } from "@/lib/master-data";
 import { canAssignTo, meQueryOptions } from "@/lib/me";
 import { queryKeys } from "@/lib/query-keys";
 import { useTenantField } from "@/lib/tenant-create";
+import { ConfirmDialog } from "./confirm-dialog";
 import type { EntityOption } from "./entity-combobox";
 import { ActivityTypeCombobox } from "./master-comboboxes";
+import { ActivityProjectField } from "./project-select";
 import { TenantField } from "./tenant-field";
 
 /** Nilai pilihan kosong. Radix Select tidak menerima string kosong sebagai nilai. */
@@ -32,6 +34,7 @@ const NONE = "none";
 
 /** Form quick-add. Validasi akhir tetap di server (`activityCreateSchema`). */
 const formSchema = z.object({
+  project_id: z.string(),
   personnel_id: z.string(),
   type_id: z.string().min(1, { error: "Pilih atau tambah tipe aktivitas." }),
   date: isoDateSchema,
@@ -45,8 +48,8 @@ const formSchema = z.object({
 type FormValues = z.infer<typeof formSchema>;
 
 /**
- * Form catat aktivitas di halaman Aktivitas. Aktivitas tidak terhubung ke
- * project. Tipe dipilih atau ditambah lewat combobox. Manager dan admin
+ * Form catat aktivitas di halaman Aktivitas. Project opsional.
+ * Tipe dipilih atau ditambah lewat combobox. Manager dan admin
  * memilih personnel. Staff selalu mencatat atas namanya sendiri di server.
  */
 export function ActivityQuickAdd({
@@ -72,6 +75,7 @@ export function ActivityQuickAdd({
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
+      project_id: "",
       personnel_id: "",
       type_id: "",
       date: today,
@@ -91,6 +95,7 @@ export function ActivityQuickAdd({
     onDirtyChange?.(form.formState.isDirty);
   }, [form.formState.isDirty, onDirtyChange]);
 
+  const [duplicate, setDuplicate] = useState<ActivityCreateInput | null>(null);
   const create = useMutation({
     mutationFn: (payload: ActivityCreateInput) =>
       unwrap(api.api.activities.$post({ json: payload })),
@@ -102,11 +107,16 @@ export function ActivityQuickAdd({
       });
       onDone?.();
     },
-    onError: toastApiError,
+    onError: (error, input) => {
+      if (error instanceof ApiError && error.code === "duplicate_activity")
+        setDuplicate(input);
+      else toastApiError(error);
+    },
   });
 
   const onSubmit = (values: FormValues) => {
     create.mutate({
+      project_id: values.project_id || undefined,
       tenant_id: tenantField.tenantId ?? undefined,
       personnel_id: values.personnel_id || undefined,
       type_id: values.type_id,
@@ -120,6 +130,27 @@ export function ActivityQuickAdd({
       className="flex flex-col gap-3 rounded-lg bg-raised p-4"
       onSubmit={handleSubmit(onSubmit)}
     >
+      {duplicate && (
+        <ConfirmDialog
+          open
+          onOpenChange={(value) => {
+            if (!value) setDuplicate(null);
+          }}
+          title="Catat sebagai aktivitas berbeda?"
+          description={
+            duplicate.date +
+            " · " +
+            duplicate.summary +
+            ". Aktivitas serupa sudah tercatat. Lanjutkan hanya untuk pekerjaan terpisah."
+          }
+          pending={create.isPending}
+          confirmLabel="Catat terpisah"
+          onConfirm={() => {
+            create.mutate({ ...duplicate, allow_duplicate: true });
+            setDuplicate(null);
+          }}
+        />
+      )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {tenantField.visible ? (
           <TenantField
@@ -130,6 +161,7 @@ export function ActivityQuickAdd({
             onChange={(next) => {
               if (next === tenantField.tenantId) return;
               tenantField.setTenantId(next);
+              setValue("project_id", "", { shouldDirty: true });
               // Personnel milik Tenant sebelumnya tidak berlaku.
               setValue("personnel_id", "", { shouldDirty: true });
             }}
@@ -212,6 +244,17 @@ export function ActivityQuickAdd({
           ) : null}
         </div>
 
+        <Controller
+          control={control}
+          name="project_id"
+          render={({ field }) => (
+            <ActivityProjectField
+              value={field.value}
+              onChange={field.onChange}
+              tenantId={tenantField.tenantId}
+            />
+          )}
+        />
         <div className="flex flex-col gap-1 sm:col-span-2">
           <label
             className="text-muted-foreground text-xs"

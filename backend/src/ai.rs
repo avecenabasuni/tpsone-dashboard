@@ -100,3 +100,30 @@ pub async fn complete(
     )
     .await
 }
+
+// Extraction has a separate allow-list of exactly one provider revision. Never
+// substitute the normal chat fallback chain if its configuration changes.
+pub(crate) async fn extract_pinned(
+    db: &PgPool,
+    pin: &str,
+    system: &str,
+    input: Value,
+    schema: &Value,
+) -> Result<String, Error> {
+    let settings = preferences::load(db).await?;
+    let provider = candidates(db, &settings)
+        .await?
+        .into_iter()
+        .find(|p| p.kind != "builtin" && format!("{}@{}", p.id, p.updated_at) == pin)
+        .ok_or_else(Error::forbidden)?;
+    let answer = model::attempt(
+        &[provider],
+        system,
+        &[json!({"role":"user","content":input.to_string()})],
+        None,
+        settings["ai_zdr_only"] == true,
+        Some(schema),
+    )
+    .await?;
+    Ok(answer["text"].as_str().ok_or(FAILURE)?.to_owned())
+}

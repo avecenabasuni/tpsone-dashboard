@@ -550,7 +550,36 @@ try {
     if (Array.isArray(v)) return v.map((x) => clean(x));
     if (v && typeof v === "object")
       return Object.fromEntries(
-        Object.entries(v).map(([k, x]) => [k, clean(x, k)]),
+        Object.entries(v)
+          .filter(([k]) => {
+            // Additive Rust fields are covered by the intelligence router tests.
+            if (
+              "funnel_status" in v &&
+              "customer" in v &&
+              ["revision", "funnel_revision", "decision_at"].includes(k)
+            )
+              return false;
+            if (
+              "batch_id" in v &&
+              "fields" in v &&
+              [
+                "version",
+                "association_revision",
+                "review_state",
+                "conflict_code",
+              ].includes(k)
+            )
+              return false;
+            if (
+              "evidence" in v &&
+              "personnel" in v &&
+              ["project_id", "project_name"].includes(k) &&
+              v[k] === null
+            )
+              return false;
+            return true;
+          })
+          .map(([k, x]) => [k, clean(x, k)]),
       );
     if (
       typeof v === "number" &&
@@ -668,13 +697,13 @@ try {
     pg(
       "select string_agg(version::text,',' order by version) from _sqlx_migrations where success",
     ),
-    "1,2,4,5",
+    "1,2,4,5,6,7,8",
   );
   const d1Schema = await DB.prepare(
     "select m.name as t,p.name as c from sqlite_master m join pragma_table_info(m.name) p where m.type='table' and m.name not like 'sqlite_%' and m.name not like '_cf_%'",
   ).all();
   const columns = pg(
-    "select table_name||'.'||column_name from information_schema.columns where table_schema='public' and table_name not in ('project_attachment_bytes','_sqlx_migrations')",
+    "select table_name||'.'||column_name from information_schema.columns where table_schema='public' and table_name not in ('project_attachment_bytes','_sqlx_migrations','integration_connections','project_sources','source_events','change_proposals','proposal_evidence','project_records','activity_aliases','activity_evidence','work_aliases') and (table_name,column_name) not in (('projects','decision_at'),('activities','review_revision'),('import_candidates','association_revision'),('import_candidates','conflict_code'),('import_candidates','reviewed_revision'),('projects','revision'),('projects','funnel_revision'),('import_candidates','baseline'),('import_candidates','source_excerpt'),('import_candidates','review_version'))",
   ).split("\n");
   assert.deepEqual(
     d1Schema.results.map((x) => `${x.t}.${x.c}`).sort(),

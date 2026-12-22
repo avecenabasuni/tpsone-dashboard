@@ -231,9 +231,9 @@ async fn correlate(db: &mut PgConnection, a: &Actor, name: Option<&str>) -> Resu
     let matched=sqlx::query_scalar("SELECT jsonb_build_object('label',c.name,'id',coalesce(j.id,c.id),
         'kind',CASE WHEN j.id IS NULL THEN 'customer' ELSE 'project' END)
         FROM customers c LEFT JOIN LATERAL (
-            SELECT p.id FROM projects p WHERE p.customer_id=c.id AND NOT p.is_closed AND p.deleted_at IS NULL
+            SELECT min(p.id) as id FROM projects p WHERE p.customer_id=c.id AND NOT p.is_closed AND p.deleted_at IS NULL
             AND EXISTS(SELECT FROM project_divisions d WHERE d.project_id=p.id AND d.tenant_id=ANY($2) AND d.owner_id IN (SELECT radar_people($3)))
-            ORDER BY p.updated_at DESC,p.id LIMIT 1
+            HAVING count(*)=1
         ) j ON true WHERE c.normalized_name=$1")
         .bind(key).bind(&a.selected).bind(a.scope(None)).fetch_optional(db).await?;
     Ok(matched.unwrap_or(Value::Null))
@@ -245,6 +245,7 @@ async fn save(
     input: &Value,
     items: &[Source],
     proposals: &[Value],
+    feature: ProjectIntelligence,
 ) -> Result<String, Error> {
     let key = id();
     let mut tx = db.begin().await?;
@@ -290,12 +291,12 @@ async fn save(
             Value::Null
         };
         count+=sqlx::query("INSERT INTO import_candidates(id,batch_id,personnel_id,source_kind,source_id,source_title,
-          source_date,source_from,source_link,target,confidence,fields_json,match_kind,match_id,match_label,created_at,updated_at)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$16)
+          source_date,source_from,source_link,target,confidence,fields_json,match_kind,match_id,match_label,created_at,updated_at,source_excerpt)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$16,$17)
           ON CONFLICT(personnel_id,source_kind,source_id) DO NOTHING")
             .bind(id()).bind(&key).bind(&a.id).bind(s.kind).bind(&s.key).bind(truncate(&s.title,300)).bind(&s.day)
             .bind(s.sender.as_deref().map(|x|truncate(x,200))).bind(&s.link).bind(dest).bind(confidence)
-            .bind(data.to_string()).bind(m["kind"].as_str()).bind(m["id"].as_str()).bind(m["label"].as_str()).bind(now())
+            .bind(data.to_string()).bind(m["kind"].as_str()).bind(m["id"].as_str()).bind(m["label"].as_str()).bind(now()).bind(feature.0.then(|| truncate(&s.snippet,300)))
             .execute(&mut *tx).await?.rows_affected() as i64;
     }
     sqlx::query("UPDATE import_batches SET item_count=$2 WHERE id=$1")
@@ -308,6 +309,7 @@ async fn save(
 }
 
 pub(super) async fn scan(
+    Extension(feature): Extension<ProjectIntelligence>,
     State(db): State<PgPool>,
     Extension(a): Extension<Actor>,
     Json(v): Json<Value>,
@@ -328,7 +330,7 @@ pub(super) async fn scan(
     }
     let items = sources(&db, &a, from, to, &kinds).await?;
     let proposals = classify(&db, &items).await?;
-    let key = save(&db, &a, &v, &items, &proposals).await?;
+    let key = save(&db, &a, &v, &items, &proposals, feature).await?;
     detail(State(db), Extension(a), Path(key)).await
 }
 
@@ -408,7 +410,16 @@ mod tests {
             json!({"index":2,"target":"project","summary":"Update","confidence":70}),
         ];
         assert_eq!(day("2026-12-31T18:00:00Z").unwrap(), "2027-01-01");
-        let batch = save(&db, &me, &input, &sample, &proposals).await.unwrap();
+        let batch = save(
+            &db,
+            &me,
+            &input,
+            &sample,
+            &proposals,
+            ProjectIntelligence::default(),
+        )
+        .await
+        .unwrap();
         assert!(filter(&db, &me, vec![item("a")]).await.unwrap().is_empty());
         assert_eq!(filter(&db, &other, vec![item("a")]).await.unwrap().len(), 1);
         let Json(result) = detail(state.clone(), owner.clone(), Path(batch.clone()))
@@ -485,13 +496,23 @@ mod tests {
             .0,
             404
         );
-        let Json(res) = commit(state.clone(), Extension(other), Json(body.clone()))
-            .await
-            .unwrap();
+        let Json(res) = commit(
+            Extension(ProjectIntelligence::default()),
+            state.clone(),
+            Extension(other),
+            Json(body.clone()),
+        )
+        .await
+        .unwrap();
         assert_eq!(res["items"], json!([]));
-        let Json(res) = commit(state.clone(), owner.clone(), Json(body.clone()))
-            .await
-            .unwrap();
+        let Json(res) = commit(
+            Extension(ProjectIntelligence::default()),
+            state.clone(),
+            owner.clone(),
+            Json(body.clone()),
+        )
+        .await
+        .unwrap();
         assert_eq!(res["items"][0]["status"], "imported", "{}", res);
         assert_eq!(res["items"][1]["status"], "imported");
         assert_eq!(res["items"][2]["status"], "failed");
@@ -507,12 +528,22 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(row["status"], "pending");
-        let Json(_) = commit(state.clone(), owner.clone(), Json(body.clone()))
-            .await
-            .unwrap();
-        let Json(_) = commit(state.clone(), owner.clone(), Json(body))
-            .await
-            .unwrap();
+        let Json(_) = commit(
+            Extension(ProjectIntelligence::default()),
+            state.clone(),
+            owner.clone(),
+            Json(body.clone()),
+        )
+        .await
+        .unwrap();
+        let Json(_) = commit(
+            Extension(ProjectIntelligence::default()),
+            state.clone(),
+            owner.clone(),
+            Json(body),
+        )
+        .await
+        .unwrap();
         let Json(rows) = list(state.clone(), owner.clone()).await.unwrap();
         assert_eq!(rows["items"][0]["counts"]["imported"], 3);
         let (activities,certs,notes):(i64,i64,String)=sqlx::query_as(

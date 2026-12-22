@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { z } from "zod";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
 import {
   EntityCombobox,
@@ -40,18 +42,75 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { UpdateInbox } from "@/components/update-inbox";
+import { WhatsAppSettings } from "@/components/whatsapp-settings";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
+import { refreshProjectData } from "@/lib/intelligence";
+import { queryKeys } from "@/lib/query-keys";
+import { selectionKey } from "@/lib/tenant-selection";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/google-import")({
-  component: GoogleImportPage,
+  validateSearch: z.object({ project: z.string().max(64).optional() }),
+  component: UpdateInboxPage,
 });
 
-const BATCHES_KEY = ["google-import", "batches"] as const;
-const batchKey = (id: string) => ["google-import", "batch", id] as const;
+function UpdateInboxPage() {
+  const { me } = Route.useRouteContext();
+  const { project } = Route.useSearch();
+  if (!me.permissions.projectIntelligence) {
+    return (
+      <div className="flex flex-col gap-6">
+        <PageHeader
+          eyebrow="Import"
+          title="Import dari Google"
+          description="Pindai agenda Calendar dan email Gmail Anda. Periksa usulan sebelum menyimpan."
+        />
+        <GoogleImportPage />
+      </div>
+    );
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-6">
+      <PageHeader
+        title="Update Inbox"
+        description="Tinjau bukti dan perubahan sebelum menerapkannya ke project atau aktivitas."
+      />
+      <Tabs
+        defaultValue="review"
+        key={`${selectionKey()}:${project}`}
+        className="min-w-0 gap-5"
+      >
+        <TabsList className="max-w-full">
+          <TabsTrigger value="review">Usulan</TabsTrigger>
+          <TabsTrigger value="google">Google</TabsTrigger>
+          {me.actor.isAdmin && (
+            <TabsTrigger value="whatsapp">WhatsApp</TabsTrigger>
+          )}
+        </TabsList>
+        <TabsContent className="min-w-0" value="review">
+          <UpdateInbox initialProject={project} />
+        </TabsContent>
+        <TabsContent className="min-w-0" value="google">
+          <GoogleImportPage />
+        </TabsContent>
+        {me.actor.isAdmin && (
+          <TabsContent className="min-w-0" value="whatsapp">
+            <WhatsAppSettings tenants={me.tenants.access} />
+          </TabsContent>
+        )}
+      </Tabs>
+    </div>
+  );
+}
+
+const batchesKey = () => [selectionKey(), "google-import", "batches"] as const;
+const batchKey = (id: string) =>
+  [selectionKey(), "google-import", "batch", id] as const;
 const FILTERS = ["all", ...IMPORT_TARGET_VALUES, "failed"] as const;
 type Filter = (typeof FILTERS)[number];
 const FILTER_LABELS: Record<Filter, string> = {
@@ -76,7 +135,7 @@ function GoogleImportPage() {
   const [batchId, setBatchId] = useState<string | null>(null);
 
   const batches = useQuery({
-    queryKey: BATCHES_KEY,
+    queryKey: batchesKey(),
     queryFn: () => unwrap(api.api["google-import"].batches.$get()),
   });
   const activeId = batchId ?? batches.data?.items[0]?.id ?? null;
@@ -95,7 +154,7 @@ function GoogleImportPage() {
     onSuccess: async (batch) => {
       queryClient.setQueryData(batchKey(batch.id), batch);
       setBatchId(batch.id);
-      await queryClient.invalidateQueries({ queryKey: BATCHES_KEY });
+      await queryClient.invalidateQueries({ queryKey: batchesKey() });
       toast.success(
         batch.candidates.length === 0
           ? "Tidak ada agenda atau email baru di rentang ini."
@@ -107,12 +166,6 @@ function GoogleImportPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
-        eyebrow="Import"
-        title="Import dari Google"
-        description="Pindai agenda Calendar dan email Gmail Anda. AI menyusun usulan aktivitas, update deal, dan sertifikasi; tidak ada yang tersimpan sebelum Anda setujui."
-      />
-
       <Card>
         <CardContent className="flex flex-col gap-4">
           <form
@@ -174,10 +227,10 @@ function GoogleImportPage() {
             </Button>
           </form>
           <p className="text-muted-foreground text-xs">
-            Maksimal 31 hari dan 50 item per pindai. Yang dikirim ke AI hanya
-            judul, tanggal, pengirim/peserta, dan cuplikan email; isi email
-            tidak disimpan. Agenda/email yang sudah pernah dipindai tidak
-            diusulkan lagi.
+            Maksimal 31 hari dan 50 item per pindai. AI menggunakan judul,
+            tanggal, pengirim atau peserta, dan cuplikan email untuk mengusulkan
+            aktivitas, perubahan deal, dan sertifikasi. Agenda/email yang sudah
+            pernah dipindai tidak diusulkan lagi.
           </p>
         </CardContent>
       </Card>
@@ -212,7 +265,7 @@ function GoogleImportPage() {
               </Select>
             </div>
           ) : null}
-          <BatchReview batchId={activeId} />
+          <BatchReview key={activeId} batchId={activeId} />
         </>
       ) : (
         <EmptyState
@@ -238,6 +291,11 @@ function BatchReview({ batchId }: { batchId: string }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [confirmation, setConfirmation] = useState<{
+    ids: string[];
+    description: string;
+    rows: ImportCandidateView[];
+  } | null>(null);
   const [progress, setProgress] = useState<{
     done: number;
     total: number;
@@ -277,7 +335,41 @@ function BatchReview({ batchId }: { batchId: string }) {
   );
   const chosen = actionable.filter((c) => selected.has(c.id));
 
-  async function commit(ids: string[]) {
+  async function commit(
+    ids: string[],
+    frozen?: ImportCandidateView[],
+    distinct = false,
+  ) {
+    const confirmed = !!frozen;
+    const rows = frozen ?? candidates.filter((c) => ids.includes(c.id));
+    if (
+      frozen &&
+      frozen.some(
+        (row) =>
+          candidates.find((c) => c.id === row.id)?.version !== row.version,
+      )
+    ) {
+      setConfirmation(null);
+      toast.error("Data berubah. Periksa dan konfirmasikan kembali.");
+      return;
+    }
+    const changes = candidates.filter(
+      (c) =>
+        ids.includes(c.id) && c.target === "project" && c.fields.funnel_status,
+    );
+    if (changes.length && !confirmed) {
+      setConfirmation({
+        ids,
+        rows: structuredClone(rows),
+        description: changes
+          .map(
+            (c) =>
+              `${c.match ? c.match.label + " · " + c.match.id : c.source.title} · ${c.fields.summary} → ${c.fields.funnel_status ? FUNNEL_STATUS_LABELS[c.fields.funnel_status] : ""}`,
+          )
+          .join(" · "),
+      });
+      return;
+    }
     setProgress({ done: 0, total: ids.length });
     let imported = 0;
     let failed = 0;
@@ -285,7 +377,34 @@ function BatchReview({ batchId }: { batchId: string }) {
       for (let i = 0; i < ids.length; i += COMMIT_CHUNK) {
         const chunk = ids.slice(i, i + COMMIT_CHUNK);
         const result = await unwrap(
-          api.api["google-import"].commit.$post({ json: { ids: chunk } }),
+          api.api["google-import"].commit.$post({
+            json: {
+              ids: chunk,
+              confirmed,
+              snapshots: Object.fromEntries(
+                rows
+                  .filter((c) => chunk.includes(c.id))
+                  .map((c) => [
+                    c.id,
+                    {
+                      version: c.version,
+                      association_revision: c.association_revision,
+                      fields: c.fields,
+                      target: c.target,
+                      match: c.match,
+                    },
+                  ]),
+              ),
+              distinct: distinct
+                ? Object.fromEntries(chunk.map((id) => [id, true]))
+                : undefined,
+              versions: Object.fromEntries(
+                rows
+                  .filter((c) => chunk.includes(c.id))
+                  .map((c) => [c.id, c.version ?? 0]),
+              ),
+            },
+          }),
         );
         replaceRows(result.items);
         imported += result.items.filter((r) => r.status === "imported").length;
@@ -300,10 +419,17 @@ function BatchReview({ batchId }: { batchId: string }) {
         toast.error(`${failed} baris gagal. Lihat alasannya di kolom Status.`);
       }
       setSelected(new Set());
-      await queryClient.invalidateQueries({ queryKey: BATCHES_KEY });
     } catch (error) {
       toastApiError(error);
     } finally {
+      setConfirmation(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: batchesKey() }),
+        refreshProjectData(queryClient),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.certifications.all,
+        }),
+      ]);
       setProgress(null);
     }
   }
@@ -319,7 +445,7 @@ function BatchReview({ batchId }: { batchId: string }) {
       );
       setSelected(new Set());
       toast.success(`${ids.length} baris dilewati.`);
-      await queryClient.invalidateQueries({ queryKey: BATCHES_KEY });
+      await queryClient.invalidateQueries({ queryKey: batchesKey() });
     },
     onError: toastApiError,
   });
@@ -367,6 +493,19 @@ function BatchReview({ batchId }: { batchId: string }) {
 
   return (
     <section aria-label="Konfirmasi import" className="flex flex-col gap-4">
+      {confirmation && (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setConfirmation(null);
+          }}
+          title="Terapkan perubahan funnel?"
+          description={confirmation.description}
+          confirmLabel="Setujui dan simpan"
+          pending={busy}
+          onConfirm={() => void commit(confirmation.ids, confirmation.rows)}
+        />
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <ToggleGroup
           type="single"
@@ -478,7 +617,7 @@ function BatchReview({ batchId }: { batchId: string }) {
         <ul className="flex flex-col gap-3">
           {visible.map((candidate) => (
             <CandidateRow
-              key={candidate.id}
+              key={candidate.id + ":" + candidate.version}
               candidate={candidate}
               selected={selected.has(candidate.id)}
               onSelect={(checked) =>
@@ -490,7 +629,9 @@ function BatchReview({ batchId }: { batchId: string }) {
                 })
               }
               onChanged={(row) => replaceRows([row])}
-              onCommit={() => void commit([candidate.id])}
+              onCommit={(distinct) =>
+                void commit([candidate.id], undefined, distinct)
+              }
               disabled={busy}
             />
           ))}
@@ -518,10 +659,31 @@ function CandidateRow({
   selected: boolean;
   onSelect: (checked: boolean) => void;
   onChanged: (row: ImportCandidateView) => void;
-  onCommit: () => void;
+  onCommit: (distinct?: boolean) => void;
   disabled: boolean;
 }) {
+  const { me } = Route.useRouteContext();
+  const enabled = me.permissions.projectIntelligence;
   const [summary, setSummary] = useState(candidate.fields.summary);
+  const [extracting, setExtracting] = useState<ImportCandidateView | null>(
+    null,
+  );
+  const client = useQueryClient();
+  const extract = useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.api.intelligence.google({
+          param: { id: candidate.id },
+          json: { version: extracting?.version ?? 0 },
+        }),
+      ),
+    onSuccess: async () => {
+      setExtracting(null);
+      toast.success("Permintaan diterima. Cek tab Usulan setelah pemrosesan.");
+      await client.invalidateQueries({ queryKey: queryKeys.intelligence.all });
+    },
+    onError: toastApiError,
+  });
   const editable =
     candidate.status === "pending" || candidate.status === "failed";
   const update = useMutation({
@@ -533,7 +695,7 @@ function CandidateRow({
       unwrap(
         api.api["google-import"].candidates[":id"].$patch({
           param: { id: candidate.id },
-          json,
+          json: { ...json, version: candidate.version },
         }),
       ),
     onSuccess: onChanged,
@@ -669,10 +831,11 @@ function CandidateRow({
               }}
             />
           ) : null}
-          {candidate.target === "project" ? (
+          {candidate.target === "project" ||
+          (enabled && candidate.target === "activity") ? (
             <ProjectMatch
               candidate={candidate}
-              disabled={!editable}
+              disabled={!editable || disabled || update.isPending}
               onPick={(id) => update.mutate({ match_project_id: id })}
               onStatus={(status) =>
                 update.mutate({ fields: { funnel_status: status } })
@@ -703,11 +866,77 @@ function CandidateRow({
               />
             </div>
           ) : null}
-          {candidate.target === "activity" && candidate.match ? (
+          {candidate.target === "activity" &&
+          candidate.match?.kind === "customer" ? (
             <span className="text-muted-foreground text-xs">
               Customer cocok: {candidate.match.label}
             </span>
           ) : null}
+          {(candidate.target === "activity" ||
+            candidate.target === "project") &&
+            candidate.match?.kind === "project" &&
+            candidate.status !== "skipped" && (
+              <div className="flex flex-wrap gap-2">
+                {candidate.status === "failed" &&
+                  candidate.conflict_code === "funnel_conflict" &&
+                  candidate.review_state && (
+                    <p className="text-sm">
+                      Keputusan saat konflik ·{" "}
+                      {candidate.review_state.funnel_status} ·{" "}
+                      {candidate.review_state.current_stage ?? "—"}
+                    </p>
+                  )}
+                {candidate.status === "failed" &&
+                  candidate.conflict_code === "funnel_conflict" &&
+                  candidate.review_state && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={disabled || update.isPending}
+                      onClick={() =>
+                        update.mutate({
+                          match_project_id: candidate.match?.id,
+                          rebase: true,
+                          change_closed: ["won", "lost", "dropped"].includes(
+                            candidate.review_state?.funnel_status ?? "",
+                          ),
+                          funnel_revision:
+                            candidate.review_state?.funnel_revision,
+                        })
+                      }
+                    >
+                      {["won", "lost", "dropped"].includes(
+                        candidate.review_state.funnel_status,
+                      )
+                        ? "Izinkan perubahan deal tertutup"
+                        : "Gunakan keputusan terbaru sebagai acuan"}
+                    </Button>
+                  )}
+                {enabled && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={disabled || update.isPending || extract.isPending}
+                    onClick={() => setExtracting(structuredClone(candidate))}
+                  >
+                    Usulkan update project
+                  </Button>
+                )}
+                {extracting && (
+                  <ConfirmDialog
+                    open
+                    onOpenChange={(open) => {
+                      if (!open) setExtracting(null);
+                    }}
+                    pending={extract.isPending}
+                    title="Gunakan sumber Google untuk usulan?"
+                    description={`Judul, pengirim, tanggal, dan cuplikan sumber akan diproses untuk ${extracting.match?.label} · ${extracting.match?.id}. Tinjau usulan terpisah sebelum diterapkan.`}
+                    confirmLabel="Proses sumber"
+                    onConfirm={() => extract.mutate()}
+                  />
+                )}
+              </div>
+            )}
         </div>
 
         <div className="flex flex-row items-center justify-between gap-2 lg:flex-col lg:items-end">
@@ -720,13 +949,23 @@ function CandidateRow({
           >
             {STATUS_LABELS[candidate.status]}
           </Badge>
+          {editable && candidate.conflict_code === "duplicate_activity" && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={disabled || update.isPending}
+              onClick={() => onCommit(true)}
+            >
+              Konfirmasi aktivitas terpisah
+            </Button>
+          )}
           {editable && candidate.target !== "ignore" ? (
             <Button
               size="sm"
               variant="outline"
               className="border-border"
-              disabled={disabled}
-              onClick={onCommit}
+              disabled={disabled || update.isPending}
+              onClick={() => onCommit()}
             >
               Simpan
             </Button>
@@ -754,7 +993,7 @@ function ProjectMatch({
   candidate: ImportCandidateView;
   disabled: boolean;
   onPick: (projectId: string | null) => void;
-  onStatus: (status: (typeof FUNNEL_STATUSES)[number]) => void;
+  onStatus: (status: (typeof FUNNEL_STATUSES)[number] | null) => void;
 }) {
   const value: EntityOption | null =
     candidate.match?.kind === "project"
@@ -766,12 +1005,14 @@ function ProjectMatch({
         value={value}
         onChange={(option) => onPick(option?.id ?? null)}
         placeholder={
-          candidate.fields.customer
-            ? `Pilih project ${candidate.fields.customer}`
-            : "Pilih project yang diupdate"
+          candidate.target === "activity"
+            ? "Tautkan project (opsional)"
+            : candidate.fields.customer
+              ? `Pilih project ${candidate.fields.customer}`
+              : "Pilih project yang diupdate"
         }
         searchPlaceholder="Cari customer..."
-        queryKey={(q) => ["google-import", "project-search", q]}
+        queryKey={(q) => [selectionKey(), "google-import", "project-search", q]}
         search={async (q) => {
           const result = await unwrap(
             api.api.projects.$get({
@@ -787,28 +1028,35 @@ function ProjectMatch({
         allowClear
         disabled={disabled}
       />
-      <Select
-        value={candidate.fields.funnel_status ?? undefined}
-        disabled={disabled}
-        onValueChange={(status) =>
-          onStatus(status as (typeof FUNNEL_STATUSES)[number])
-        }
-      >
-        <SelectTrigger aria-label="Status funnel baru">
-          <SelectValue placeholder="Status tetap" />
-        </SelectTrigger>
-        <SelectContent>
-          {FUNNEL_STATUSES.map((status) => (
-            <SelectItem key={status} value={status}>
-              {FUNNEL_STATUS_LABELS[status]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {!value ? (
+      {candidate.target === "project" && (
+        <Select
+          value={candidate.fields.funnel_status ?? "same"}
+          disabled={disabled}
+          onValueChange={(status) =>
+            onStatus(
+              status === "same"
+                ? null
+                : (status as (typeof FUNNEL_STATUSES)[number]),
+            )
+          }
+        >
+          <SelectTrigger aria-label="Status funnel baru">
+            <SelectValue placeholder="Status tetap" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="same">Status tetap</SelectItem>
+            {FUNNEL_STATUSES.map((status) => (
+              <SelectItem key={status} value={status}>
+                {FUNNEL_STATUS_LABELS[status]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+      {!value && candidate.target === "project" ? (
         <p className="text-muted-foreground text-xs sm:col-span-2">
-          Pilih project yang akan diupdate (ringkasan masuk ke catatan). Untuk
-          deal baru, buat project di Funnel lalu pilih di sini.
+          Ringkasan akan masuk ke riwayat operasional project. Untuk deal baru,
+          buat project di Funnel lalu pilih di sini.
         </p>
       ) : null}
     </div>

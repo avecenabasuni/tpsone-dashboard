@@ -76,6 +76,16 @@ export const queryKeys = {
   google: {
     status: ["google", "status"] as const,
   },
+  intelligence: {
+    get all() {
+      return [selectionKey(), "intelligence"] as const;
+    },
+    list: (projectId?: string) =>
+      [selectionKey(), "intelligence", "list", projectId] as const,
+    get whatsapp() {
+      return [selectionKey(), "intelligence", "whatsapp"] as const;
+    },
+  },
   chat: {
     threads: ["chat", "threads"] as const,
     thread: (id: string) => ["chat", "thread", id] as const,

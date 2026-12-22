@@ -65,10 +65,11 @@ const activityTypeIdSchema = z
 
 /**
  * Body `POST /api/activities`. `personnel_id` wajib untuk manager dan admin, dan
- * diabaikan untuk staff (service memakai actor). Aktivitas tidak terhubung ke
- * project Funnel.
+ * diabaikan untuk staff (service memakai actor). Project bersifat opsional.
  */
 export const activityCreateSchema = z.object({
+  allow_duplicate: z.boolean().optional(),
+  project_id: z.string().min(1).max(64).nullable().optional(),
   /**
    * Tenant aktivitas baru. Wajib jika Pilihan_Tenant berisi lebih dari satu
    * Tenant, dan harus salah satu Tenant itu (dicek di service).
@@ -99,6 +100,7 @@ export const activityCreateSchema = z.object({
 /** Body `PATCH /api/activities/:id`. Personnel tidak bisa dipindah. */
 export const activityUpdateSchema = z
   .object({
+    project_id: z.string().min(1).max(64).nullable().optional(),
     type_id: activityTypeIdSchema.optional(),
     date: isoDateSchema.optional(),
     summary: summarySchema.optional(),
@@ -112,6 +114,7 @@ export const activityParamSchema = idParamSchema;
 
 /** Query `GET /api/activities`. Tanggal dan filter opsional. */
 export const activityListQuerySchema = z.object({
+  project_id: z.string().min(1).max(64).optional(),
   tps: z.string().trim().max(64).optional(),
   type: z.string().trim().max(64).optional(),
   from: isoDateSchema.optional(),

@@ -1,5 +1,5 @@
 use super::*;
-pub(super) const KEYS: &[&str] = &[
+pub(crate) const KEYS: &[&str] = &[
     "presentation",
     "demo_solution",
     "sizing",
@@ -9,7 +9,7 @@ pub(super) const KEYS: &[&str] = &[
     "close_won",
     "close_lost",
 ];
-pub(super) const STATUSES: &[&str] = &[
+pub(crate) const STATUSES: &[&str] = &[
     "above_funnel",
     "in_funnel",
     "commit",
@@ -215,6 +215,15 @@ async fn mutate(
     let p = lock(&mut tx, &a, &key, true).await?;
     let mut events = p["stages"].as_array().unwrap().clone();
     let event_id = id();
+    if approved_ai {
+        let v = input.as_ref().ok_or_else(Error::forbidden)?;
+        if events.iter().any(|e| e["stage"] == v["stage"]) {
+            return Ok(Json(p));
+        }
+        if v["baseline"].as_i64().is_none() || v["baseline"] != p["funnel_revision"] {
+            return Err(conflict("Stage atau funnel berubah. Buat usulan baru."));
+        }
+    }
     if let Some(sid) = sid {
         let i = events
             .iter()
@@ -278,13 +287,14 @@ pub(crate) async fn add_approved(
     key: &str,
     stage: &str,
     day: &str,
+    baseline: &Value,
 ) -> Reply {
     mutate(
         db.clone(),
         a.clone(),
         key.to_owned(),
         None,
-        Some(json!({"stage":stage,"date":day})),
+        Some(json!({"stage":stage,"date":day,"baseline":baseline})),
         true,
     )
     .await

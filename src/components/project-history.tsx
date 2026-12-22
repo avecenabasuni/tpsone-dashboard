@@ -2,6 +2,7 @@
 import { DEAL_TYPE_LABELS, formatTargetClose } from "@shared/deal-fields";
 import { formatDealValue, formatTanggal } from "@shared/format";
 import { FUNNEL_STATUS_LABELS } from "@shared/funnel-status";
+import { updateSources } from "@shared/schemas/intelligence";
 import { type DealCurrency, POC_RESULT_LABELS } from "@shared/schemas/project";
 import type { HistoryValue, ProjectHistoryEntry } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
@@ -142,6 +143,8 @@ export function ProjectHistory({
             <span className="flex items-center gap-1 text-muted-foreground text-xs">
               {entry.source === "ai" ? (
                 <Bot className="size-3.5" aria-label="Lewat Asisten AI" />
+              ) : entry.source !== "manual" ? (
+                updateSources[entry.source]
               ) : null}
               {entry.actor?.short_name ?? "Sistem"}
             </span>

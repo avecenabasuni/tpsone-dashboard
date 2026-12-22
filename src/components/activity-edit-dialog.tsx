@@ -5,7 +5,7 @@ import { isoDateSchema } from "@shared/schemas/common";
 import type { ActivityView } from "@shared/types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -26,10 +26,12 @@ import { queryKeys } from "@/lib/query-keys";
 import type { EntityOption } from "./entity-combobox";
 import { applyServerError, FormField } from "./form-field";
 import { ActivityTypeCombobox } from "./master-comboboxes";
+import { ActivityProjectField } from "./project-select";
 
 const FIELDS = ["type_id", "date", "summary"] as const;
 
 const formSchema = z.object({
+  project_id: z.string(),
   type_id: z.string().min(1, { error: "Pilih atau tambah tipe aktivitas." }),
   date: isoDateSchema,
   summary: z
@@ -60,6 +62,7 @@ export function ActivityEditDialog({
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
+      project_id: activity.project_id ?? "",
       type_id: activity.type.id,
       date: activity.date,
       summary: activity.summary,
@@ -76,6 +79,10 @@ export function ActivityEditDialog({
   const mutation = useMutation({
     mutationFn: (values: FormValues) => {
       const json: ActivityUpdateInput = {
+        project_id:
+          values.project_id === (activity.project_id ?? "")
+            ? undefined
+            : values.project_id || null,
         type_id: values.type_id,
         date: values.date,
         summary: values.summary,
@@ -140,6 +147,18 @@ export function ActivityEditDialog({
           />
         </FormField>
 
+        <Controller
+          control={form.control}
+          name="project_id"
+          render={({ field }) => (
+            <ActivityProjectField
+              value={field.value}
+              onChange={field.onChange}
+              tenantId={activity.tenant.id}
+              fallback={activity.project_name}
+            />
+          )}
+        />
         <FormField
           id="ae-summary"
           label="Ringkasan"

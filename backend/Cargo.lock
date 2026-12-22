@@ -1351,6 +1351,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "hkdf 0.12.4",
+ "hmac 0.12.1",
  "html2text",
  "reqwest",
  "serde",

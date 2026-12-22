@@ -389,6 +389,15 @@ impl Turn {
                     if pending >= 4 {
                         return Err(FAILURE);
                     }
+                    // Persist a server-derived baseline with the immutable approval input.
+                    let project = required(&input, "project_id", 64)?;
+                    let Json(current) = projects::detail(
+                        State(self.db.clone()),
+                        Extension(self.a.clone()),
+                        Path(project.to_owned()),
+                    )
+                    .await?;
+                    part["input"]["baseline"] = current["funnel_revision"].clone();
                     let approval = id();
                     pending += 1;
                     part["state"] = json!("approval-requested");

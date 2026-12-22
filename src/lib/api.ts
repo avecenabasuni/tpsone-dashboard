@@ -31,6 +31,7 @@ import type {
   importIgnoreSchema,
   importScanSchema,
 } from "@shared/schemas/google-import";
+import type * as I from "@shared/schemas/intelligence";
 import type {
   ownProfileUpdateSchema,
   personnelCreateSchema,
@@ -557,6 +558,45 @@ export const api = {
       },
       test: {
         $post: endpoint("POST", "/google/test")<GoogleTestResult>(),
+      },
+    },
+    intelligence: {
+      $get: endpoint("GET", "/intelligence")<
+        I.IntelligenceView,
+        typeof I.intelligenceQuery
+      >(),
+      manual: endpoint("POST", "/intelligence/manual")<
+        { ok: true },
+        typeof I.manualUpdate
+      >(),
+      review: endpoint("POST", "/intelligence/:id/review")<
+        { status: I.Proposal["status"] },
+        typeof I.reviewUpdate
+      >(),
+      record: endpoint("POST", "/intelligence/records/:id")<
+        { ok: true },
+        typeof I.editRecord
+      >(),
+      google: endpoint("POST", "/intelligence/google/:id")<
+        { ok: true },
+        typeof I.googleExtraction
+      >(),
+      whatsapp: {
+        $get: endpoint("GET", "/intelligence/whatsapp")<I.WhatsAppView>(),
+        $post: endpoint("POST", "/intelligence/whatsapp")<
+          { ok: true },
+          typeof I.whatsappAction
+        >(),
+        import: endpoint("POST", "/intelligence/whatsapp/import")<
+          {
+            accepted: number;
+            replayed: number;
+            corrected: number;
+            withdrawn: number;
+            stale: number;
+          },
+          typeof I.whatsappImport
+        >(),
       },
     },
     "google-import": {
