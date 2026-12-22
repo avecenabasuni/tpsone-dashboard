@@ -77,7 +77,7 @@ export function SegmentedControl<T extends string>({
           value={option.value}
           data-segment={option.value}
           className={cn(
-            "relative h-full whitespace-nowrap rounded-full px-3 font-medium text-muted-foreground outline-none transition-colors duration-240 ease-enterprise data-[state=off]:hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=on]:text-primary-foreground",
+            "relative h-full whitespace-nowrap rounded-full px-3 font-medium text-muted-foreground outline-none transition-colors duration-240 ease-enterprise data-[state=off]:hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=on]:text-brand-foreground",
             size === "sm" ? "text-xs" : "px-4 text-sm",
           )}
         >

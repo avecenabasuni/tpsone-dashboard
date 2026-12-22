@@ -11,8 +11,9 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 });
 
 function RootLayout() {
+  // Tanpa latar sendiri: mesh kanvas di <body> harus terlihat di balik kaca.
   return (
-    <div className="min-h-svh bg-background text-foreground">
+    <div className="min-h-svh text-foreground">
       <Outlet />
       <Toaster />
     </div>

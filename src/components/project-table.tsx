@@ -122,7 +122,7 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
       ),
       meta: {
         className:
-          "w-12 min-w-12 max-w-12 bg-card-solid transition-colors duration-150 ease-enterprise group-hover/row:bg-raised md:sticky md:left-0 md:z-10",
+          "w-12 min-w-12 max-w-12 table-sticky md:sticky md:left-0 md:z-10",
       },
     }),
     helper.accessor((row) => row.owner.short_name, {
@@ -133,7 +133,7 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
       ),
       meta: {
         className:
-          "w-20 min-w-20 max-w-20 bg-card-solid transition-colors duration-150 ease-enterprise group-hover/row:bg-raised md:sticky md:left-12 md:z-10",
+          "w-20 min-w-20 max-w-20 table-sticky md:sticky md:left-12 md:z-10",
       },
     }),
     helper.accessor((row) => row.customer.name, {
@@ -151,7 +151,7 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
       ),
       meta: {
         className:
-          "w-64 min-w-64 max-w-64 bg-card-solid transition-colors duration-150 ease-enterprise group-hover/row:bg-raised md:sticky md:left-32 md:z-10",
+          "w-64 min-w-64 max-w-64 table-sticky md:sticky md:left-32 md:z-10",
       },
     }),
     helper.display({
@@ -172,7 +172,7 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
       ),
       meta: {
         className:
-          "w-48 min-w-48 max-w-48 bg-card-solid transition-colors duration-150 ease-enterprise group-hover/row:bg-raised md:sticky md:left-96 md:z-10 md:border-r",
+          "w-48 min-w-48 max-w-48 table-sticky md:sticky md:left-96 md:z-10 md:border-r",
       },
     }),
     ...(showTenant
@@ -746,7 +746,7 @@ export function ProjectTable({
   return (
     <>
       <ProjectCardList data={data} actions={actions} showTenant={multiTenant} />
-      <div className="hidden min-h-0 flex-1 overflow-auto rounded-xl bg-card px-2 pb-2 lg:block">
+      <div className="table-surface hidden min-h-0 flex-1 overflow-auto rounded-xl lg:block">
         <table
           data-slot="table"
           className="w-full caption-bottom border-separate border-spacing-0 text-sm"

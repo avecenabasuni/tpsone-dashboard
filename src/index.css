@@ -7,106 +7,123 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Design system "Enterprise Glass": kanvas dengan mesh gradien lembut,
- * permukaan kaca (tembus pandang + blur, tepi putih tipis), kontrol pill, dan
- * satu gradien merek biru → ungu → magenta (warna kolom search) untuk aksi
- * utama dan status aktif. Warna status (hijau/merah/kuning) tetap terpisah.
+ * Design system "Sapphire Glass": kanvas biru dengan mesh gradien, grain
+ * halus, dan garis kontur tipis di sudut; di atasnya permukaan kaca (tembus
+ * pandang + blur, tepi specular putih). Dark: hampir-hitam dengan satu
+ * pendar safir dari atas (kaca tetap punya cahaya untuk diburamkan). Satu gradien merek safir (navy →
+ * safir → royal → ocean) untuk aksi utama dan status aktif. Warna status
+ * (hijau/merah/kuning) dan palet grafik kategorikal tetap terpisah.
  */
 :root {
   --radius: 1.5rem;
-  --background: #eef0f6;
-  --foreground: #111111;
-  --card: rgb(255 255 255 / 0.62);
-  --card-foreground: #111111;
-  --popover: rgb(255 255 255 / 0.92);
-  --popover-foreground: #111111;
-  --primary: #5b3fd6;
+  --background: #e8edf6;
+  --foreground: #0b1220;
+  --card: rgb(255 255 255 / 0.56);
+  --card-foreground: #0b1220;
+  --popover: rgb(250 252 255 / 0.9);
+  --popover-foreground: #0b1220;
+  --primary: #1747b8;
   --primary-foreground: #ffffff;
-  --secondary: #ffffff;
-  --secondary-foreground: #111111;
-  --muted: rgb(226 229 240 / 0.8);
-  --muted-foreground: #555866;
-  --accent: #ffffff;
-  --accent-foreground: #111111;
+  --secondary: rgb(255 255 255 / 0.72);
+  --secondary-foreground: #0b1220;
+  --muted: rgb(220 229 245 / 0.7);
+  --muted-foreground: #4a5670;
+  --accent: rgb(255 255 255 / 0.72);
+  --accent-foreground: #0b1220;
   --destructive: #d92d20;
-  --border: rgb(30 34 60 / 0.08);
-  --input: rgb(30 34 60 / 0.14);
-  --ring: #6d3fe0;
+  --border: rgb(15 40 100 / 0.09);
+  --input: rgb(15 40 100 / 0.16);
+  --ring: #1f63d6;
   /* Permukaan di atas kartu: input, pill, sel aktif. */
-  --raised: rgb(255 255 255 / 0.78);
+  --raised: rgb(255 255 255 / 0.72);
   --positive: #13795b;
   --negative: #c2410c;
   --warning: #a15c00;
   /*
-   * Aksen oranye untuk aksi utama (tombol default). Teks putih di atas
-   * --brand >= 4.5:1; --brand-bright lebih terang dan hanya untuk dekorasi
-   * (pendar, penanda), tidak pernah di belakang teks.
+   * Aksen safir untuk aksi utama. Teks putih di atas --brand >= 4.5:1;
+   * --brand-bright lebih terang dan hanya untuk dekorasi (pendar, penanda),
+   * tidak pernah di belakang teks.
    */
-  --brand: #6d3fe0;
-  --brand-hover: #5b30d0;
+  --brand: #1747b8;
+  --brand-hover: #123f9e;
   --brand-foreground: #ffffff;
-  --brand-bright: #8b5cf6;
+  --brand-bright: #2f6bff;
+  --brand-shadow: rgb(23 71 184 / 0.55);
   /*
-   * Gradien merek (dari kolom search): biru → ungu → magenta. Varian teks:
-   * setiap titik >= 4.7:1 dengan teks putih. Varian glow lebih terang, hanya
-   * dekorasi (pendar, garis tepi), tidak pernah di belakang teks.
+   * Gradien merek safir. Varian teks: setiap titik >= 5.3:1 dengan teks
+   * putih. Varian glow lebih terang, hanya dekorasi (pendar, garis tepi),
+   * tidak pernah di belakang teks.
    */
   --brand-gradient: linear-gradient(
     110deg,
-    #4361ee 0%,
-    #7c3aed 50%,
-    #c026d3 100%
+    #0b2a6f 0%,
+    #123f9e 35%,
+    #1a56c9 70%,
+    #0b6bb8 100%
   );
   --brand-glow-gradient: linear-gradient(
     110deg,
-    #4f7dff 0%,
-    #8b5cf6 50%,
-    #d946ef 100%
+    #1d4ed8 0%,
+    #2f6bff 45%,
+    #38bdf8 100%
   );
-  /* Kaca: latar mesh lembut + permukaan tembus pandang dengan blur. */
-  --glass-blur: 18px;
-  --search-field: #f8f9fd;
+  /* Kaca: blur, tepi tipis, kilau specular di tepi atas, sheen dari atas. */
+  --glass-blur: 22px;
+  --glass-saturate: 1.6;
+  --glass-edge: rgb(255 255 255 / 0.62);
+  --glass-highlight: rgb(255 255 255 / 0.95);
+  --glass-sheen: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.42) 0%,
+    rgb(255 255 255 / 0) 46%
+  );
+  --search-field: #f6f8fd;
   /* Padanan padat --card untuk kolom/header tabel yang menempel saat digeser. */
-  --card-solid: #f6f7fb;
-  --glass-edge: rgb(255 255 255 / 0.7);
+  --card-solid: #f3f6fc;
+  /*
+   * Kanvas: mesh safir/langit yang cukup kuat supaya kaca punya warna untuk
+   * diburamkan, garis kontur di sudut kanan atas, dan grain tipis.
+   */
   --canvas-mesh:
-    radial-gradient(40% 50% at 8% 0%, rgb(79 125 255 / 0.16), transparent 70%),
-    radial-gradient(35% 45% at 92% 8%, rgb(217 70 239 / 0.12), transparent 70%),
-    radial-gradient(
-      45% 55% at 60% 100%,
-      rgb(139 92 246 / 0.12),
-      transparent 70%
-    );
-  /* Spektrum pendar: dekorasi, bukan pembawa arti data. */
-  --spectrum-1: #4f7dff;
-  --spectrum-2: #8b5cf6;
-  --spectrum-3: #d946ef;
-  --spectrum-4: #6366f1;
-  --glow-opacity: 0.42;
+    radial-gradient(48% 58% at 0% 0%, rgb(47 107 255 / 0.26), transparent 72%),
+    radial-gradient(40% 52% at 100% 0%, rgb(56 189 248 / 0.24), transparent 72%),
+    radial-gradient(52% 60% at 72% 100%, rgb(29 78 216 / 0.18), transparent 72%),
+    radial-gradient(40% 50% at 0% 100%, rgb(14 165 233 / 0.12), transparent 72%);
+  --canvas-contour: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='320'%3E%3Cpath d='M28 0V90C28 120 10 120 10 150V170C10 200 28 200 28 230V320' fill='none' stroke='%230b2a6f' stroke-opacity='0.16'/%3E%3C/svg%3E");
+  --canvas-contour-opacity: 0.9;
+  --grain-opacity: 0.06;
+  /* Spektrum: dekorasi, bukan pembawa arti data. */
+  --spectrum-1: #123f9e;
+  --spectrum-2: #1f63d6;
+  --spectrum-3: #0b6bb8;
+  --spectrum-4: #2f6bff;
+  --glow-opacity: 0.45;
   /*
    * Permukaan utama (.surface-hero, login, kartu Perlu perhatian): kaca
-   * terang dengan pendar. --hero-ink = teks di atas pill aktif berwarna
-   * --hero-foreground.
+   * terang dengan pendar safir. --hero-ink = teks di atas pill aktif
+   * berwarna --hero-foreground.
    */
-  --hero-surface: rgb(255 255 255 / 0.58);
-  --hero-foreground: #111111;
+  --hero-surface: rgb(255 255 255 / 0.5);
+  --hero-foreground: #0b1220;
   --hero-ink: #ffffff;
-  --hero-glow-1: rgb(79 125 255 / 0.18);
-  --hero-glow-2: rgb(217 70 239 / 0.12);
+  --hero-glow-1: rgb(47 107 255 / 0.2);
+  --hero-glow-2: rgb(56 189 248 / 0.18);
   /*
    * "Deck": panel utama di puncak dashboard. Light = kaca terang dengan
-   * pendar hangat di sudut; dark = hitam dengan pendar spektrum.
+   * pendar safir di sudut; dark = kaca navy gelap dengan pendar biru.
    */
-  --deck: rgb(255 255 255 / 0.58);
-  --deck-raised: rgb(255 255 255 / 0.8);
-  --deck-edge: rgb(255 255 255 / 0.9);
-  --deck-line: rgb(0 0 0 / 0.08);
-  --deck-tint: rgb(255 255 255 / 0.72);
-  --deck-foreground: #111111;
-  --deck-muted: #5c5c59;
-  --deck-glow: rgb(79 125 255 / 0.18);
-  --deck-glow-2: rgb(217 70 239 / 0.13);
+  --deck: rgb(255 255 255 / 0.5);
+  --deck-raised: rgb(255 255 255 / 0.78);
+  --deck-edge: rgb(255 255 255 / 0.85);
+  --deck-line: rgb(15 40 100 / 0.08);
+  --deck-tint: rgb(255 255 255 / 0.58);
+  --deck-foreground: #0b1220;
+  --deck-muted: #4a5670;
+  --deck-glow: rgb(47 107 255 / 0.22);
+  --deck-glow-2: rgb(56 189 248 / 0.18);
   --deck-accent: #13795b;
+  --flow-line: rgb(23 71 184 / 0.22);
+  --flow-line-2: rgb(11 107 184 / 0.18);
   /* Seri grafik di deck, lolos validasi CVD di permukaan deck. */
   --deck-series-1: #0b9a8e;
   --deck-series-2: #3d6bff;
@@ -122,91 +139,109 @@
   --viz-won: #008300;
   --viz-lost: #e34948;
   --viz-seq: #3d6bff;
-  --sidebar: transparent;
-  --sidebar-foreground: #111111;
-  --sidebar-primary: #5b3fd6;
+  --sidebar: rgb(255 255 255 / 0.34);
+  --sidebar-sheet: rgb(246 249 255 / 0.9);
+  --sidebar-foreground: #0b1220;
+  --sidebar-primary: #1747b8;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #ffffff;
-  --sidebar-accent-foreground: #111111;
-  --sidebar-border: rgb(0 0 0 / 0.08);
-  --sidebar-ring: #6d3fe0;
-  --topbar: rgb(238 240 246 / 0.72);
-  --shadow-soft: 0 8px 24px rgb(0 0 0 / 0.06);
-  --shadow-popover: 0 12px 32px rgb(0 0 0 / 0.12);
+  --sidebar-accent: rgb(255 255 255 / 0.72);
+  --sidebar-accent-foreground: #0b1220;
+  --sidebar-border: rgb(15 40 100 / 0.08);
+  --sidebar-ring: #1f63d6;
+  --topbar: rgb(232 237 246 / 0.5);
+  --shadow-soft:
+    0 1px 2px rgb(15 40 100 / 0.05), 0 12px 32px -14px rgb(15 40 100 / 0.2);
+  --shadow-popover: 0 20px 44px -14px rgb(15 40 100 / 0.3);
 }
 
 .dark {
-  --background: #0d0e13;
-  --foreground: #f2f2f2;
-  --card: rgb(30 31 40 / 0.58);
-  --card-foreground: #f2f2f2;
-  --popover: rgb(28 29 37 / 0.94);
-  --popover-foreground: #f2f2f2;
-  --primary: #8b6cf6;
-  --primary-foreground: #ffffff;
+  --background: #030509;
+  --foreground: #eef2fa;
+  --card: rgb(14 18 28 / 0.55);
+  --card-foreground: #eef2fa;
+  --popover: rgb(10 13 20 / 0.92);
+  --popover-foreground: #eef2fa;
+  /*
+   * Dark: --primary terang supaya lolos kontras sebagai teks/tautan; teks di
+   * atasnya gelap. Teks di atas gradien merek memakai --brand-foreground.
+   */
+  --primary: #5b8cff;
+  --primary-foreground: #050b18;
   --secondary: rgb(255 255 255 / 0.07);
-  --secondary-foreground: #f2f2f2;
+  --secondary-foreground: #eef2fa;
   --muted: rgb(255 255 255 / 0.06);
-  --muted-foreground: #a3a3a3;
+  --muted-foreground: #9aa6bd;
   --accent: rgb(255 255 255 / 0.08);
-  --accent-foreground: #f2f2f2;
+  --accent-foreground: #eef2fa;
   --destructive: #f0614f;
   --border: rgb(255 255 255 / 0.08);
   --input: rgb(255 255 255 / 0.16);
-  --ring: #a78bfa;
+  --ring: #7aa7ff;
   --raised: rgb(255 255 255 / 0.07);
   --positive: #3cc48f;
   --negative: #f08a5d;
   --warning: #f0b43c;
-  /* Teks gelap di atas oranye terang >= 4.5:1. */
-  --brand: #7c5cf0;
-  --brand-hover: #8d70f4;
+  --brand: #1d5fd0;
+  --brand-hover: #2563eb;
   --brand-foreground: #ffffff;
-  --brand-bright: #a78bfa;
+  --brand-bright: #5b8cff;
+  --brand-shadow: rgb(47 107 255 / 0.5);
   --brand-gradient: linear-gradient(
     110deg,
-    #4361ee 0%,
-    #7c3aed 50%,
-    #c026d3 100%
+    #0b2a6f 0%,
+    #123f9e 35%,
+    #1a56c9 70%,
+    #0b6bb8 100%
   );
   --brand-glow-gradient: linear-gradient(
     110deg,
-    #4f7dff 0%,
-    #8b5cf6 50%,
-    #d946ef 100%
+    #2f6bff 0%,
+    #38bdf8 50%,
+    #7aa7ff 100%
   );
-  --glass-blur: 20px;
-  --search-field: #181922;
-  --card-solid: #1a1b23;
+  --glass-blur: 24px;
+  --glass-saturate: 1.5;
   --glass-edge: rgb(255 255 255 / 0.08);
+  --glass-highlight: rgb(255 255 255 / 0.09);
+  --glass-sheen: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.05) 0%,
+    rgb(255 255 255 / 0) 46%
+  );
+  --search-field: #0a0d14;
+  --card-solid: #0b0e16;
   --canvas-mesh:
-    radial-gradient(40% 50% at 8% 0%, rgb(79 125 255 / 0.18), transparent 70%),
-    radial-gradient(35% 45% at 92% 8%, rgb(217 70 239 / 0.14), transparent 70%),
+    radial-gradient(45% 55% at 50% -10%, rgb(29 78 216 / 0.28), transparent 70%),
     radial-gradient(
-      45% 55% at 60% 100%,
-      rgb(139 92 246 / 0.14),
-      transparent 70%
+      35% 45% at 100% 100%,
+      rgb(47 107 255 / 0.12),
+      transparent 72%
     );
-  --spectrum-1: #4f7dff;
-  --spectrum-2: #8b5cf6;
-  --spectrum-3: #d946ef;
-  --spectrum-4: #6366f1;
+  --canvas-contour: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='320'%3E%3Cpath d='M28 0V90C28 120 10 120 10 150V170C10 200 28 200 28 230V320' fill='none' stroke='%23ffffff' stroke-opacity='0.1'/%3E%3C/svg%3E");
+  --canvas-contour-opacity: 0.85;
+  --grain-opacity: 0.08;
+  --spectrum-1: #2f6bff;
+  --spectrum-2: #5b8cff;
+  --spectrum-3: #38bdf8;
+  --spectrum-4: #7aa7ff;
   --glow-opacity: 0.55;
-  --hero-surface: rgb(24 25 33 / 0.62);
+  --hero-surface: rgb(10 14 24 / 0.55);
   --hero-foreground: #ffffff;
-  --hero-ink: #111111;
-  --hero-glow-1: rgb(79 125 255 / 0.24);
-  --hero-glow-2: rgb(217 70 239 / 0.18);
-  --deck: rgb(20 21 28 / 0.66);
+  --hero-ink: #0b1220;
+  --hero-glow-1: rgb(47 107 255 / 0.26);
+  --hero-glow-2: rgb(56 189 248 / 0.16);
+  --deck: rgb(10 14 24 / 0.6);
   --deck-raised: rgb(255 255 255 / 0.06);
-  --deck-edge: rgb(255 255 255 / 0.06);
+  --deck-edge: rgb(255 255 255 / 0.08);
   --deck-line: rgb(255 255 255 / 0.1);
   --deck-tint: rgb(255 255 255 / 0.04);
-  --deck-foreground: #f2f2f2;
-  --deck-muted: #a3a3a3;
-  --deck-glow: rgb(79 125 255 / 0.26);
-  --deck-glow-2: rgb(217 70 239 / 0.2);
+  --deck-foreground: #eef2fa;
+  --deck-muted: #9aa6bd;
+  --deck-glow: rgb(47 107 255 / 0.3);
+  --deck-glow-2: rgb(56 189 248 / 0.16);
   --deck-accent: #3cc48f;
+  --flow-line: rgb(91 140 255 / 0.3);
+  --flow-line-2: rgb(56 189 248 / 0.22);
   /* Seri grafik di deck, lolos validasi CVD di permukaan deck. */
   --deck-series-1: #1fb39a;
   --deck-series-2: #6a8dff;
@@ -221,17 +256,18 @@
   --viz-won: #0ca30c;
   --viz-lost: #e66767;
   --viz-seq: #6a8dff;
-  --sidebar: transparent;
-  --sidebar-foreground: #f2f2f2;
-  --sidebar-primary: #8b6cf6;
+  --sidebar: rgb(3 5 9 / 0.4);
+  --sidebar-sheet: rgb(8 11 18 / 0.92);
+  --sidebar-foreground: #eef2fa;
+  --sidebar-primary: #1d5fd0;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: rgb(255 255 255 / 0.08);
-  --sidebar-accent-foreground: #f2f2f2;
+  --sidebar-accent-foreground: #eef2fa;
   --sidebar-border: rgb(255 255 255 / 0.08);
-  --sidebar-ring: #a78bfa;
-  --topbar: rgb(13 14 19 / 0.66);
-  --shadow-soft: 0 8px 24px rgb(0 0 0 / 0.35);
-  --shadow-popover: 0 12px 32px rgb(0 0 0 / 0.5);
+  --sidebar-ring: #7aa7ff;
+  --topbar: rgb(3 5 9 / 0.55);
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.3), 0 14px 36px -14px rgb(0 0 0 / 0.6);
+  --shadow-popover: 0 20px 48px -12px rgb(0 0 0 / 0.65);
 }
 
 @theme inline {
@@ -311,6 +347,40 @@
     background-image: var(--canvas-mesh);
     background-attachment: fixed;
     min-height: 100svh;
+  }
+  /*
+   * Lapisan dekoratif kanvas (di belakang semua konten, tidak ikut digeser):
+   * ::before = garis kontur bergelombang di sudut kanan atas dan kiri bawah,
+   * ::after = grain halus supaya gradien tidak terlihat banding.
+   */
+  body::before,
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+  body::before {
+    background-image: var(--canvas-contour);
+    background-size: 56px 320px;
+    opacity: var(--canvas-contour-opacity);
+    -webkit-mask-image:
+      radial-gradient(42% 58% at 100% 0%, #000 10%, transparent 78%),
+      radial-gradient(30% 40% at 0% 100%, rgb(0 0 0 / 0.6) 0%, transparent 78%);
+    mask-image:
+      radial-gradient(42% 58% at 100% 0%, #000 10%, transparent 78%),
+      radial-gradient(30% 40% at 0% 100%, rgb(0 0 0 / 0.6) 0%, transparent 78%);
+  }
+  body::after {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    opacity: var(--grain-opacity);
+  }
+  @media print {
+    body::before,
+    body::after {
+      display: none;
+    }
   }
   /*
    * Scrollbar disembunyikan di semua halaman (permintaan owner). Area tetap
@@ -614,6 +684,40 @@
     var(--shadow-soft);
   color: var(--deck-foreground);
 }
+/*
+ * Garis aliran di deck (components/dashboard/flow-lines.tsx): statis, pudar
+ * ke kiri supaya angka utama tetap bersih.
+ */
+.deck-flow {
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgb(0 0 0 / 0.35) 30%,
+    #000 70%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgb(0 0 0 / 0.35) 30%,
+    #000 70%
+  );
+}
+.deck-flow path {
+  fill: none;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.deck-flow-a path {
+  stroke: var(--flow-line);
+}
+.deck-flow-b path {
+  stroke: var(--flow-line-2);
+}
+@media print {
+  .deck-flow {
+    display: none;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   .deck-marker {
     transition: transform 900ms var(--ease-enterprise);
@@ -647,112 +751,85 @@
 }
 
 /*
- * Search topbar (components/topbar.tsx): bingkai gradien ala asisten AI.
- * - Garis warna (biru → ungu → magenta) berputar mengelilingi outline lewat
- *   conic-gradient dengan sudut `--search-angle` yang dianimasikan.
- * - Pendar lembut di sekitar widget memakai gradien yang sama, diburamkan.
- * - Gelombang warna tipis melintas di tengah kolom.
- * Satu putaran 6 detik (tidak terburu-buru, tidak lambat). Tanpa animasi saat
- * pengguna memilih "kurangi gerakan": bingkai gradien tetap, statis.
+ * Command bar Agentic AI (components/ai-command-bar.tsx): bingkai gradien safir.
+ * - Garis warna (spectrum-1..3) berputar mengelilingi outline lewat
+ *   conic-gradient dengan sudut `--ai-angle` yang dianimasikan.
+ * - Pendar lembut di sekitar bar memakai gradien yang sama, diburamkan; hanya
+ *   menyala penuh saat bar fokus.
+ * Satu putaran 8 detik (pelan, tidak mengganggu). Tanpa animasi saat pengguna
+ * memilih "kurangi gerakan": bingkai gradien tetap, statis.
  */
-@property --search-angle {
+@property --ai-angle {
   syntax: "<angle>";
   initial-value: 0deg;
   inherits: false;
 }
-.search-glow {
-  --search-a: #4f7dff;
-  --search-b: #8b5cf6;
-  --search-c: #d946ef;
-  --search-glow-opacity: 0.28;
+.ai-glow {
+  --ai-a: var(--spectrum-1);
+  --ai-b: var(--spectrum-2);
+  --ai-c: var(--spectrum-3);
+  --ai-glow-opacity: 0.22;
   position: relative;
   isolation: isolate;
   border-radius: 9999px;
   padding: 1.5px;
   background:
     conic-gradient(
-      from var(--search-angle),
+      from var(--ai-angle),
       transparent 0deg,
-      var(--search-a) 50deg,
-      var(--search-b) 120deg,
-      var(--search-c) 180deg,
-      transparent 250deg,
+      var(--ai-a) 60deg,
+      var(--ai-b) 130deg,
+      var(--ai-c) 190deg,
+      transparent 260deg,
       transparent 360deg
     ),
     var(--border);
+  transition: box-shadow 240ms var(--ease-enterprise);
 }
-.dark .search-glow {
-  --search-glow-opacity: 0.42;
+.dark .ai-glow {
+  --ai-glow-opacity: 0.38;
 }
-.search-glow::before {
+.ai-glow:focus-within {
+  --ai-glow-opacity: 0.55;
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--ai-b) 22%, transparent);
+}
+.ai-glow::before {
   content: "";
   position: absolute;
   inset: 2px;
   z-index: -1;
   border-radius: inherit;
   background: conic-gradient(
-    from var(--search-angle),
+    from var(--ai-angle),
     transparent 0deg,
-    var(--search-a) 50deg,
-    var(--search-b) 120deg,
-    var(--search-c) 180deg,
-    transparent 250deg,
+    var(--ai-a) 60deg,
+    var(--ai-b) 130deg,
+    var(--ai-c) 190deg,
+    transparent 260deg,
     transparent 360deg
   );
   filter: blur(14px);
-  opacity: var(--search-glow-opacity);
+  opacity: var(--ai-glow-opacity);
   pointer-events: none;
+  transition: opacity 240ms var(--ease-enterprise);
 }
-/* Isi kolom tetap solid supaya teks terbaca di atas gradien. */
-.search-glow .search-glow-field {
-  border-color: transparent;
-  /* Padat: bingkai gradien di belakangnya tidak boleh tembus ke isi kolom. */
+/* Isi bar tetap solid supaya teks terbaca di atas gradien. */
+.ai-glow .ai-glow-field {
   background-color: var(--search-field);
 }
-.search-glow .search-glow-field::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(
-    100deg,
-    transparent 30%,
-    color-mix(in oklch, var(--search-a) 10%, transparent) 42%,
-    color-mix(in oklch, var(--search-b) 14%, transparent) 50%,
-    color-mix(in oklch, var(--search-c) 10%, transparent) 58%,
-    transparent 70%
-  );
-  background-size: 250% 100%;
-  background-position: 120% 0;
-  pointer-events: none;
-}
-@keyframes search-angle-spin {
+@keyframes ai-angle-spin {
   to {
-    --search-angle: 360deg;
-  }
-}
-@keyframes search-wave {
-  0%,
-  15% {
-    background-position: 120% 0;
-  }
-  85%,
-  100% {
-    background-position: -20% 0;
+    --ai-angle: 360deg;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .search-glow,
-  .search-glow::before {
-    animation: search-angle-spin 6s linear infinite;
-  }
-  .search-glow .search-glow-field::after {
-    animation: search-wave 6s var(--ease-enterprise) infinite;
+  .ai-glow,
+  .ai-glow::before {
+    animation: ai-angle-spin 8s linear infinite;
   }
 }
 @media print {
-  .search-glow::before,
-  .search-glow .search-glow-field::after {
+  .ai-glow::before {
     display: none;
   }
 }
@@ -788,23 +865,43 @@
 }
 
 /*
- * Kaca: permukaan tembus pandang dengan blur dan tepi putih tipis. Hanya di
- * permukaan besar (kartu, popover, sidebar, topbar), bukan di setiap pill,
- * supaya ringan di laptop kantor.
+ * Kaca: permukaan tembus pandang dengan blur, tepi tipis, kilau specular 1px
+ * di tepi atas, dan sheen lembut dari atas. Hanya di permukaan besar (kartu,
+ * popover, sidebar, topbar), bukan di setiap pill, supaya ringan di laptop
+ * kantor.
  */
 .bg-card,
 .bg-popover,
 .surface-hero,
 .deck-surface,
 [data-slot="sidebar-inner"],
-[data-slot="sidebar-container"] [data-sidebar="sidebar"] {
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
-  backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
+[data-slot="sidebar-container"] [data-sidebar="sidebar"],
+[data-mobile="true"][data-sidebar="sidebar"] {
+  -webkit-backdrop-filter: blur(var(--glass-blur))
+    saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
 }
-.bg-card {
+.bg-card,
+.bg-popover {
+  background-image: var(--glass-sheen);
   box-shadow:
+    inset 0 1px 0 0 var(--glass-highlight),
     inset 0 0 0 1px var(--glass-edge),
     var(--shadow-soft);
+}
+.bg-popover {
+  box-shadow:
+    inset 0 1px 0 0 var(--glass-highlight),
+    inset 0 0 0 1px var(--glass-edge),
+    var(--shadow-popover);
+}
+/* Sidebar desktop: panel kaca dengan tepi kanan tipis. */
+[data-slot="sidebar-inner"] {
+  box-shadow: inset -1px 0 0 var(--glass-edge);
+}
+/* Sidebar mobile (sheet): kaca lebih padat supaya menu terbaca di atas overlay. */
+[data-mobile="true"][data-sidebar="sidebar"] {
+  background-color: var(--sidebar-sheet);
 }
 @supports not (
     (backdrop-filter: blur(1px)) or
@@ -812,13 +909,51 @@
   ) {
   /* Tanpa blur, kaca terlalu tembus: pakai permukaan padat. */
   :root {
-    --card: #f9f9fc;
+    --card: #f6f8fd;
     --popover: #ffffff;
+    --sidebar: #eef2f9;
+    --topbar: #e8edf6;
   }
   .dark {
-    --card: #1b1c24;
-    --popover: #1f2029;
+    --card: #0d1119;
+    --popover: #0b0e16;
+    --sidebar: #05070c;
+    --topbar: #030509;
   }
+}
+
+/*
+ * Tabel dengan kolom/header sticky. Permukaannya padat (bukan kaca): kaca
+ * tidak bisa disamakan warnanya dengan sel sticky yang harus padat, jadi
+ * header, kolom sticky, dan sel biasa memakai satu warna --card-solid.
+ * Saat baris di-hover/dipilih, sel sticky menumpuk lapisan --raised yang
+ * sama dengan baris, sehingga warnanya identik dan isi yang digeser tidak
+ * pernah tembus.
+ */
+.table-surface {
+  background-color: var(--card-solid);
+  box-shadow:
+    0 0 0 1px var(--border),
+    var(--shadow-soft);
+}
+.table-sticky {
+  background-color: var(--card-solid);
+  transition: background-image 150ms var(--ease-enterprise);
+}
+[data-slot="table-body"] [data-slot="table-row"]:hover > .table-sticky,
+[data-slot="table-body"]
+  [data-slot="table-row"]:has([aria-expanded="true"])
+  > .table-sticky,
+[data-slot="table-body"]
+  [data-slot="table-row"][data-state="selected"]
+  > .table-sticky {
+  background-image: linear-gradient(var(--raised), var(--raised));
+}
+/* Area geser yang punya kolom sticky: tanpa fade tepi, supaya kolom itu utuh. */
+.overflow-x-auto:has(.table-sticky) {
+  -webkit-mask-image: none;
+  mask-image: none;
+  animation: none;
 }
 
 /*

@@ -85,7 +85,7 @@ function LoginPage() {
   }
 
   return (
-    <div className="grid min-h-svh bg-background lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+    <div className="grid min-h-svh lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
       <div className="flex min-h-svh flex-col px-6 py-6 sm:px-10 lg:px-14">
         <header className="flex items-center gap-3">
           <BrandMark className="size-9" />
