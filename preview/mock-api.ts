@@ -150,6 +150,7 @@ const me: MeResponse = {
     isAdmin: true,
   },
   permissions: {
+    projectIntelligence: true,
     manageUsers: true,
     manageSettings: true,
     manageProducts: true,
@@ -679,6 +680,139 @@ globalThis.fetch = async (input, init) => {
     );
   if (p === "/api/me")
     return Response.json({ ...me, tenants: { access: teams, selected } });
+  if (p === "/api/google-import/batches") return Response.json({ items: [] });
+  if (p === "/api/intelligence/whatsapp")
+    return Response.json({
+      available: true,
+      live: false,
+      connections: ids.map((tenant_id) => {
+        const project = projects.find(
+          (x) => x.tenant.id === tenant_id && !x.is_closed,
+        );
+        return {
+          tenant_id,
+          status: "enabled",
+          mode: "shadow",
+          interval_minutes: 15,
+          window_minutes: 30,
+          queued: 0,
+          failed: 0,
+          last_event_at: now.getTime() - 3600000,
+          groups: project
+            ? [
+                {
+                  group_id: "demo-" + tenant_id + "@g.us",
+                  project_id: project.id,
+                  enabled: true,
+                  owner_id: project.owner.id,
+                  routines: [],
+                },
+              ]
+            : [],
+        };
+      }),
+    });
+  if (p === "/api/intelligence") {
+    const examples = [
+      [
+        "whatsapp",
+        "action",
+        "Kirim revisi ruang lingkup uji coba ke tim teknis.",
+        "pending",
+      ],
+      [
+        "gmail",
+        "blocker",
+        "Akses ke lingkungan uji masih menunggu persetujuan tim IT.",
+        "pending",
+      ],
+      [
+        "calendar",
+        "milestone",
+        "Jadwal presentasi hasil uji coba sudah dikonfirmasi.",
+        "pending",
+      ],
+      [
+        "manual",
+        "decision",
+        "Tim menyetujui pelaksanaan migrasi secara bertahap.",
+        "applied",
+      ],
+    ];
+    const options = teams
+      .filter((t) => ids.includes(t.id))
+      .flatMap((t) =>
+        projects
+          .filter((x) => x.tenant.id === t.id && !x.is_closed)
+          .slice(0, examples.length)
+          .map((x) => ({
+            id: x.id,
+            tenant_id: t.id,
+            label: x.customer.name,
+            can_edit: true,
+          })),
+      );
+    const proposals = options
+      .map((project, i) => {
+        const [source, kind, summary, status] = examples[i % examples.length];
+        const created_at = now.getTime() - (i + 1) * 3600000;
+        const current = {
+          funnel_revision: 1,
+          funnel_status: "open",
+          current_stage: null,
+        };
+        return {
+          id: "demo-" + project.id,
+          project_id: project.id,
+          tenant_id: project.tenant_id,
+          source,
+          kind,
+          summary,
+          status,
+          version: 1,
+          created_at,
+          current,
+          baseline: current,
+          automatic: false,
+          approved_at: status === "applied" ? created_at + 60000 : null,
+          evidence:
+            source === "manual"
+              ? []
+              : [
+                  {
+                    event_id: "event-" + project.id,
+                    revision: 1,
+                    body: summary,
+                    sender: "Tim Demo",
+                    occurred_at: created_at - 60000,
+                    ingested_at: created_at,
+                  },
+                ],
+        };
+      })
+      .filter(
+        (x) => !q.get("project_id") || x.project_id === q.get("project_id"),
+      );
+    const status = q.get("status") || "all";
+    const items = proposals.filter(
+      (x) =>
+        (status === "all" ||
+          (status === "active"
+            ? x.status === "pending"
+            : x.status === status)) &&
+        (!q.get("source") ||
+          q.get("source") === "all" ||
+          x.source === q.get("source")) &&
+        (!q.get("kind") || q.get("kind") === "all" || x.kind === q.get("kind")),
+    );
+    return Response.json({
+      projects: options,
+      items,
+      records: [],
+      has_more: false,
+      pending_count: proposals.filter((x) => x.status === "pending").length,
+    });
+  }
   if (p === "/api/google/status") return Response.json({ status: "connected" });
   if (p === "/api/reports/summary") return Response.json(report(url, ids));
   if (p === "/api/projects") return Response.json(projectList(url, ids));
