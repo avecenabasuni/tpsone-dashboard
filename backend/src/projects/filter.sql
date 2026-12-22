@@ -15,8 +15,10 @@ WITH config AS (
     FROM project_stages s WHERE s.project_id=p.id
   ) dates
   WHERE p.deleted_at IS NULL AND ($4::text IS NULL OR p.id=$4)
-    AND EXISTS(SELECT FROM project_divisions d WHERE d.project_id=p.id AND d.tenant_id=ANY($1) AND d.owner_id IN (SELECT radar_people($2)))
-    AND ($3::jsonb->>'tps' IS NULL OR p.owner_id=$3->>'tps')
+    AND EXISTS(SELECT FROM project_divisions d JOIN tenants dt ON dt.id=d.tenant_id
+      WHERE d.project_id=p.id AND d.tenant_id=ANY($1) AND d.owner_id IN (SELECT radar_people($2))
+        AND ($3::jsonb->>'team' IS NULL OR dt.division=$3->>'team'))
+    AND ($3::jsonb->>'tps' IS NULL OR EXISTS(SELECT FROM project_divisions d WHERE d.project_id=p.id AND d.owner_id=$3->>'tps'))
     AND ($3->>'division' IS NULL OR p.sales_division_id=$3->>'division')
     AND ($3->>'stage' IS NULL OR p.current_stage=$3->>'stage')
     AND ($3->>'funnel_status' IS NULL OR p.funnel_status=$3->>'funnel_status')
@@ -26,6 +28,16 @@ WITH config AS (
     AND ($3->>'product' IS NULL OR EXISTS(SELECT FROM project_products pp WHERE pp.project_id=p.id AND pp.product_id=ANY(ARRAY(
       -- Every team's product of the same brand, however it is spelled.
       SELECT r.id FROM products r WHERE radar_product_key(r.name)=(SELECT radar_product_key(x.name) FROM products x WHERE x.id=$3->>'product')))))
+    AND CASE $3->>'focus'
+      WHEN 'overdue' THEN NOT p.is_closed AND nullif(p.target_close_month,'') < to_char(now() AT TIME ZONE 'Asia/Jakarta','YYYY-MM')
+      WHEN 'no_deal_reg' THEN p.funnel_status IN ('in_funnel','commit') AND coalesce(btrim(p.deal_reg),'')=''
+      WHEN 'license' THEN p.funnel_status NOT IN ('lost','dropped')
+        AND p.license_end::date - (now() AT TIME ZONE 'Asia/Jakarta')::date BETWEEN -90 AND 90
+      WHEN 'no_value' THEN NOT p.is_closed AND p.deal_value=0
+      WHEN 'no_target_close' THEN NOT p.is_closed AND nullif(p.target_close_month,'') IS NULL
+      WHEN 'no_deal_type' THEN NOT p.is_closed AND p.deal_type IS NULL
+      WHEN 'no_distributor' THEN NOT p.is_closed AND coalesce(btrim(p.distributor),'')=''
+      ELSE true END
     AND ($3->>'q' IS NULL OR strpos(c.normalized_name,$3->>'q')>0)
 ), measured AS (
   SELECT v.*, coalesce(last_activity,created_date) AS last_update,
@@ -42,4 +54,14 @@ WITH config AS (
   CROSS JOIN config
   WHERE CASE $3->>'status' WHEN 'open' THEN NOT is_closed WHEN 'closed' THEN is_closed
     WHEN 'needs_update' THEN NOT is_closed AND days_since_update>stale ELSE true END
+    AND ($3->>'closed_quarter' IS NULL OR to_char(closed_on,'YYYY-"Q"Q')=$3->>'closed_quarter')
+    -- Same rule as poc_attention in reports/technical.sql.
+    AND ($3->>'focus' IS DISTINCT FROM 'poc' OR (
+      NOT is_closed AND current_stage='poc' AND (
+        poc_start::date<today-warn OR (nullif(poc_result,'') IS NULL AND poc_end::date<today))
+    ) OR (
+      nullif(poc_result,'') IS NULL AND poc_start IS NOT NULL AND (
+        (is_closed AND closed_on>=date_trunc('quarter',today))
+        OR (NOT is_closed AND (poc_end::date<today OR current_stage='tech_proposal')))
+    ))
 )

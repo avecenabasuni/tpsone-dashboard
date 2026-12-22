@@ -111,29 +111,3 @@ export const DIVISION_COLOR: Record<TenantDivision, string> = {
   tps: "var(--chart-1)",
   ps: "var(--chart-2)",
 };
-
-export type DivisionTrendRow = {
-  month: string;
-} & Partial<Record<TenantDivision, number | null>>;
-
-/**
- * Baris grafik "TPS vs PS": satu baris per bulan, satu kolom per divisi
- * berisi nilai metrik (null untuk Win Rate tanpa Close Won/Lost).
- */
-export function divisionTrendRows(
-  divisions: readonly {
-    division: TenantDivision;
-    trend: readonly { month: string; kpi: ReportKpi }[];
-  }[],
-  metric: ComparisonMetric,
-): DivisionTrendRow[] {
-  const months = divisions[0]?.trend.map((point) => point.month) ?? [];
-  return months.map((month, index) => {
-    const row: DivisionTrendRow = { month };
-    for (const division of divisions) {
-      const point = division.trend[index];
-      row[division.division] = point ? metricValue(point.kpi, metric) : null;
-    }
-    return row;
-  });
-}

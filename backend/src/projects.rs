@@ -193,12 +193,27 @@ fn filters(q: &Params) -> Result<Value, Error> {
         ("stage", stages::KEYS),
         ("funnel_status", stages::STATUSES),
         ("deal_type", &["new", "renewal"]),
+        (
+            "focus",
+            &[
+                "overdue",
+                "no_deal_reg",
+                "license",
+                "poc",
+                "no_value",
+                "no_target_close",
+                "no_deal_type",
+                "no_distributor",
+            ],
+        ),
+        ("team", &["ps", "tps"]),
     ] {
         if q.get(key).is_some_and(|v| !allowed.contains(&v.as_str())) {
             return Err(Error::field(key, "Filter tidak valid."));
         }
     }
-    if q.get("target_quarter").is_some_and(|v| {
+    let quarters = ["target_quarter", "closed_quarter"];
+    if quarters.iter().filter_map(|key| q.get(*key)).any(|v| {
         !matches!(
             v.as_bytes(),
             [

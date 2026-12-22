@@ -18,21 +18,22 @@ Lihat [panduan pengembangan dan migrasi](MIGRATION.md) untuk sesi staf lokal tan
 
 ## Fitur
 
-- **Dashboard per role** (Staff, SPV, Manager, GM/Admin) dengan switch Tampilan untuk GM/Admin, pemilih tim TPS 1–2 dan PS 1–4 (per tim, per divisi, atau semua), perbandingan tim dan performa per divisi.
+- **Dashboard per role dan divisi:** PS melihat target, commit, deal yang perlu ditutup, deal reg, dan lisensi yang segera berakhir. TPS melihat POC, stage, aktivitas, dan sertifikasi. Isinya menyesuaikan role (Staff, SPV, Manager), dan GM/Admin bisa berganti antara Gabungan, PS, dan TPS. Periodenya kuartal, dan setiap angka utama membuka deal-nya di Funnel. Laporan per bulan ada di tab "Laporan lengkap". Lihat [aturan hitungnya](docs/metrics.md#dashboard-per-divisi).
 - **Hoshin Plan:** target per brand untuk seluruh perusahaan, dipecah per bulan, dengan realisasi bulanan dari laporan DQ atau Close Won RADAR, FY dan YTD versi principal, serta gap ke target. Admin mengisinya per brand atau lewat import workbook quota (sheet "Quota Division"), file Hoshin Plan, dan tabel Q1-Q4. Halaman ini bisa diekspor ke Excel dengan kolom yang sama. Lihat [aturan hitungnya](docs/metrics.md#hoshin-plan).
-- **Target & forecast:** kurs perencanaan per tahun menggabungkan target USD dan deal IDR. Dashboard menampilkan gauge pencapaian kuartal, forecast per kuartal dengan garis target, pipeline per status, leaderboard, target per produk, serta jenis deal dan distributor.
+- **Target & forecast:** kurs perencanaan per tahun, dengan kurs khusus per brand bila perlu, menggabungkan target USD dan deal IDR. Dashboard menampilkan pencapaian kuartal, forecast per kuartal, dan gap per brand.
 - **Funnel:**
   - Deal bersama TPS ↔ PS (satu record dipakai dua divisi, status funnel bersama, gabung otomatis bila jelas, bisa dilepas).
   - Kolom deal PS: New/Renewal, target close (`DEC-Q4-FY26`), distributor, deal reg; tanggal drop.
   - Edit langsung di tabel ala Notion dan "Tambah baris".
-  - Filter status funnel, jenis deal, kuartal, dan deal bersama.
+  - Grafik status deal dan produk teratas yang mengikuti filter.
+  - Filter status funnel, jenis deal, kuartal, tindak lanjut, brand, dan deal bersama.
   - Import XLSX/CSV dengan pratinjau dan template per divisi; export XLSX/CSV dengan kolom depan mengikuti sheet PS.
   - Tampilan Kanban per status funnel (seret kartu atau menu "Pindah ke"), tampilan tersimpan, pilihan kolom, dan bulk edit deal terpilih.
   - Detail deal: riwayat perubahan (dari audit log), komentar dengan mention @, dan lampiran (proposal, PO; maks. 10 MB, disimpan di PostgreSQL).
 - **Aktivitas dan Sertifikasi:** edit langsung di tabel, tambah baris cepat, tampilan kartu di HP.
 - **Import dari Google** (menu Import Google): pindai agenda Calendar dan email Gmail milik user sendiri. AI menyusun usulan aktivitas, update deal, dan sertifikasi, yang dikonfirmasi di layar tinjauan: ganti tujuan, edit, korelasi ke project, bulk, dan abaikan pengirim. Tidak ada yang tersimpan sebelum disetujui.
 - **[Project Intelligence](docs/project-intelligence.md)** bersifat eksperimental. Update Inbox, pemrosesan percakapan, dan WhatsApp nonaktif secara bawaan.
-- **Asisten AI:** jawaban dengan bukti, grafik (bar/line/area/pie/tabel) yang bisa diunduh PNG/CSV, dan failover antar provider (OpenAI-compatible/Anthropic, OpenRouter bawaan sebagai cadangan terakhir).
+- **Asisten AI:** jawaban dengan bukti, termasuk target dan gap per brand, grafik (bar/line/area/pie/tabel) yang bisa diunduh PNG/CSV, dan failover antar provider (OpenAI-compatible/Anthropic, OpenRouter bawaan sebagai cadangan terakhir).
 - **Settings satu halaman:** Profil (edit nama/jabatan, produk yang dipegang, koneksi Google), master data, Ambang, dan API & AI (admin).
 - **Tampilan:** "Enterprise Glass": gradien merek biru → ungu → magenta, glassmorphism di tema terang dan gelap, animasi halus yang berhenti saat "kurangi gerakan", tanpa scrollbar (area geser diberi fade di tepi), responsif sampai 390 px.
 

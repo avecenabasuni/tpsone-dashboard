@@ -255,6 +255,40 @@
   {
     "type": "function",
     "function": {
+      "name": "target_summary",
+      "description": "Target per brand dari Hoshin Plan (seluruh perusahaan) dibanding realisasi laporan DQ dan Close Won di RADAR, untuk satu bulan, satu kuartal, atau setahun penuh. Isi month ATAU quarter, atau kosongkan keduanya untuk setahun. Gap = target dikurangi realisasi; negatif berarti target terlampaui.",
+      "parameters": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "brand": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Nama brand, misalnya Cisco. Kosongkan untuk semua brand."
+          },
+          "year": {
+            "type": "integer",
+            "minimum": 2020,
+            "maximum": 2100,
+            "description": "Bawaan: tahun ini."
+          },
+          "month": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12
+          },
+          "quarter": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4
+          }
+        }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "cert_summary",
       "description": "Rekap training dan sertifikasi per TPS, ditambah sertifikasi yang segera expired (maks 20).",
       "parameters": {

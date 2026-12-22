@@ -1,11 +1,13 @@
 import type { DealType } from "@shared/deal-fields";
 import type { FunnelStatus } from "@shared/funnel-status";
 import type {
+  ProjectFocus,
   ProjectSort,
   ProjectStatus,
   ProjectUpdateInput,
 } from "@shared/schemas/project";
 import type { StageKey } from "@shared/stages";
+import type { TenantDivision } from "@shared/tenant";
 import type { ProjectListResponse, ProjectView } from "@shared/types";
 import {
   keepPreviousData,
@@ -28,6 +30,10 @@ export type FunnelFilters = {
   deal_type?: DealType;
   /** Kuartal target close `YYYY-Qn`. */
   target_quarter?: string;
+  /** Kuartal deal selesai `YYYY-Qn`. */
+  closed_quarter?: string;
+  team?: TenantDivision;
+  focus?: ProjectFocus;
   /** `1` = hanya deal bersama. */
   shared?: "1";
   q?: string;
@@ -36,17 +42,35 @@ export type FunnelFilters = {
   page_size?: number;
 };
 
+function toQuery(filters: FunnelFilters): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(filters)
+      .filter(([, value]) => value !== undefined && value !== "")
+      .map(([key, value]) => [key, String(value)]),
+  );
+}
+
 /** `GET /api/projects` dengan filter, sort, dan pagination server-side. */
 export function projectsQueryOptions(filters: FunnelFilters) {
-  const query: Record<string, string> = {};
-  for (const [key, value] of Object.entries(filters)) {
-    if (value !== undefined && value !== "") {
-      query[key] = String(value);
-    }
-  }
+  const query = toQuery(filters);
   return queryOptions({
     queryKey: queryKeys.projects.list(query),
     queryFn: () => unwrap(api.api.projects.$get({ query })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Angka untuk grafik Funnel. Halaman dan urutan tidak mengubahnya. */
+export function projectSummaryQueryOptions({
+  sort: _sort,
+  page: _page,
+  page_size: _size,
+  ...filters
+}: FunnelFilters) {
+  const query = toQuery(filters);
+  return queryOptions({
+    queryKey: queryKeys.projects.summary(query),
+    queryFn: () => unwrap(api.api.projects.summary.$get({ query })),
     placeholderData: keepPreviousData,
   });
 }

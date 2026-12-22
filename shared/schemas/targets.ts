@@ -1,6 +1,7 @@
 // Target penjualan per produk/principal (seluruh perusahaan) dan query insight
 // dashboard. Agnostik runtime: dipakai route (validasi) dan UI.
 import { z } from "zod";
+import { TENANT_DIVISIONS } from "../tenant";
 import { DEAL_CURRENCIES } from "./project";
 
 export const TARGET_YEAR_MIN = 2020;
@@ -102,6 +103,8 @@ export const insightsQuerySchema = z.object({
     .int()
     .min(1, { error: "Kuartal 1 sampai 4." })
     .max(4, { error: "Kuartal 1 sampai 4." }),
+  /** Hanya tim terpilih dari divisi ini. */
+  division: z.enum(TENANT_DIVISIONS).optional(),
 });
 export type InsightsQuery = z.output<typeof insightsQuerySchema>;
 

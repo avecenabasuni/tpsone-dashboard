@@ -129,7 +129,7 @@ function TeamPage() {
       <PageHeader
         eyebrow="Organisasi"
         title="Tim"
-        description="Anggota tim TPS beserta jabatan dan produk yang dipegang."
+        description="Anggota tim beserta jabatan dan produk yang dipegang."
         actions={
           canManageUsers ? (
             <>

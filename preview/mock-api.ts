@@ -21,6 +21,12 @@ import type {
   TargetView,
   TenantAccessView,
 } from "../shared/types";
+import {
+  commercial,
+  funnelSummary,
+  insights,
+  technical,
+} from "./mock-dashboard";
 
 const teams: TenantAccessView[] = [
   "TPS 1",
@@ -263,6 +269,10 @@ const projects: ProjectDetailView[] = months.flatMap((month, mi) =>
             ? 8000 + j * 950
             : 90000000 + (j + 1) * (ti + 2) * 17000000,
         deal_currency: j % 6 === 0 ? "USD" : "IDR",
+        deal_type: (["new", "renewal", null] as const)[j % 3] ?? null,
+        target_close_month: j % 4 === 0 ? null : monthOffset(month, 3),
+        distributor: null,
+        deal_reg: j % 3 === 0 ? "DR-" + (1000 + j) : null,
         bant_budget: score >= 25 ? 25 : 0,
         bant_authority: score >= 50 ? 25 : 0,
         bant_need: score >= 75 ? 25 : 0,
@@ -621,10 +631,10 @@ function report(url: URL, ids: string[]): ReportSummary {
     },
   };
 }
-function projectList(url: URL, ids: string[]) {
+function filteredProjects(url: URL, ids: string[]) {
   const q = url.searchParams;
   const owner = q.get("tps") || undefined;
-  const items = projects.filter(
+  return projects.filter(
     (p) =>
       matchProject(p, ids, owner) &&
       (!q.get("q") ||
@@ -637,6 +647,10 @@ function projectList(url: URL, ids: string[]) {
       (q.get("status") !== "closed" || p.is_closed) &&
       (q.get("status") !== "needs_update" || p.is_stale),
   );
+}
+function projectList(url: URL, ids: string[]) {
+  const q = url.searchParams;
+  const items = filteredProjects(url, ids);
   const sort = q.get("sort");
   items.sort((a, b) => {
     if (sort === "customer_asc")
@@ -855,6 +869,16 @@ globalThis.fetch = async (input, init) => {
     });
   if (p === "/api/reports/monthly-won")
     return Response.json({ year: Number(q.get("year")), items: [] });
+  if (p === "/api/reports/commercial")
+    return Response.json(commercial(q, filteredProjects(url, ids)));
+  if (p === "/api/reports/technical")
+    return Response.json(technical(q, filteredProjects(url, ids)));
+  if (p === "/api/reports/insights")
+    return Response.json(
+      insights(q, filteredProjects(url, ids), targets(Number(q.get("year")))),
+    );
+  if (p === "/api/projects/summary")
+    return Response.json(funnelSummary(filteredProjects(url, ids)));
   if (p === "/api/projects") return Response.json(projectList(url, ids));
   if (p === "/api/projects/link-candidates") return Response.json([]);
   if (p.startsWith("/api/projects/")) {
