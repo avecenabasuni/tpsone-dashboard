@@ -763,6 +763,23 @@ globalThis.fetch = async (input, init) => {
     if (resource === "intelligence") {
       if (!id && method==="GET") return json(viewIntelligence(q,ids));
       if (id==="whatsapp" && method==="GET") return json({available:true,live:false,connections:demoConnections.filter(c=>ids.includes(c.tenant_id))});
+      if (id==="whatsapp" && method==="POST" && action==="import") {
+        const c=demoConnections.find(item=>item.tenant_id===body.tenant_id && ids.includes(item.tenant_id));
+        const group=c?.groups.find(g=>g.enabled && g.group_id===body.group_id);
+        if(!c || c.status!=="enabled" || !group || body.approved!==true)
+          return error("Periksa izin grup demo.",403);
+        if(body.messages.some((m:{withdrawn?:boolean;revision?:number})=>m.withdrawn || m.revision))
+          return error("Koreksi dan penarikan belum disimulasikan di preview.",501);
+        const project=scopedProject(group.project_id,c.tenant_id);
+        for(const message of body.messages){
+          const draft=createDraft(project,c.tenant_id,demoFields("update",message.body),"whatsapp",message.body);
+          draft.evidence[0].sender=message.sender;
+          draft.evidence[0].occurred_at=message.occurred_at;
+          demoProposals.unshift(draft);
+        }
+        c.last_event_at=Date.now();
+        return json({accepted:body.messages.length,replayed:0,stale:0,corrected:0,withdrawn:0});
+      }
       if (id==="whatsapp" && method==="POST" && !action) {
         const c=required(demoConnections.find(c=>c.tenant_id===body.tenant_id&&ids.includes(c.tenant_id)),"Tim");
         if(body.action==="enable"){c.status="enabled";c.mode="shadow";}
