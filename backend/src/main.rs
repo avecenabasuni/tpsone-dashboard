@@ -9,8 +9,6 @@ use axum::{
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use std::collections::HashMap;
-use tower::ServiceBuilder;
-use tower_http::trace::TraceLayer;
 mod admin;
 mod ai;
 mod auth;
@@ -18,6 +16,7 @@ mod catalog;
 mod certifications;
 mod google;
 mod intelligence;
+mod observability;
 mod preferences;
 mod projects;
 mod reports;
@@ -150,7 +149,7 @@ async fn audit(
     }
     // AI chat writes are always "ai"; other writes keep the session source (e.g. intelligence).
     let source = thread.as_ref().map(|_| "ai");
-    sqlx::query("insert into audit_log(id,actor_personnel_id,tenant_id,entity,entity_id,action,changes_json,at,source) values($1,$2,$3,$4,$5,$6,$7,$8,coalesce($9,nullif(current_setting('radar.source',true),''),'manual'))").bind(id()).bind(&a.id).bind(tenant).bind(entity).bind(key).bind(action).bind(changes.to_string()).bind(now()).bind(source).execute(tx).await?;
+    observability::database("INSERT audit_log", sqlx::query("insert into audit_log(id,actor_personnel_id,tenant_id,entity,entity_id,action,changes_json,at,source) values($1,$2,$3,$4,$5,$6,$7,$8,coalesce($9,nullif(current_setting('radar.source',true),''),'manual'))").bind(id()).bind(&a.id).bind(tenant).bind(entity).bind(key).bind(action).bind(changes.to_string()).bind(now()).bind(source).execute(tx)).await?;
     Ok(())
 }
 fn app(db: PgPool) -> Router {
@@ -184,21 +183,32 @@ fn app(db: PgPool) -> Router {
         .merge(secured);
     Router::new()
         .nest("/api", api)
-        .layer(
-            ServiceBuilder::new()
-                .layer(TraceLayer::new_for_http())
-                .layer(middleware::from_fn(boundary)),
-        )
+        .layer(middleware::from_fn(boundary))
         .with_state(db)
 }
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = PgPool::connect(&std::env::var("DATABASE_URL")?).await?;
     sqlx::migrate!().run(&db).await?;
-    tokio::spawn(intelligence::worker(db.clone()));
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3100").await?;
-    axum::serve(listener, app(db)).await?;
-    Ok(())
+    let provider = observability::init()?;
+    let worker = tokio::spawn(observability::worker(
+        &provider,
+        intelligence::worker(db.clone()),
+    ));
+    let router = observability::instrument(app(db), &provider);
+    let result = axum::serve(listener, router)
+        .with_graceful_shutdown(observability::shutdown_signal())
+        .await;
+    worker.abort();
+    let _ = worker.await;
+    if !matches!(
+        tokio::task::spawn_blocking(move || provider.shutdown()).await,
+        Ok(Ok(()))
+    ) {
+        eprintln!("RADAR OTLP shutdown failed. Pending spans may have been lost.");
+    }
+    Ok(result?)
 }
 mod activities;
 fn nonempty(v: &Value) -> Result<(), Error> {

@@ -59,11 +59,10 @@ async fn usage(
 }
 async fn models(Extension(a): Extension<Actor>) -> Reply {
     admin(&a)?;
-    let body = client()?
-        .get(auth::endpoint(
-            "https://openrouter.ai/api/v1/models?supported_parameters=tools",
-        ))
-        .send()
+    let req = client()?.get(auth::endpoint(
+        "https://openrouter.ai/api/v1/models?supported_parameters=tools",
+    ));
+    let body = observability::outbound("openrouter", "GET", req)
         .await
         .map_err(|_| FAILURE)?
         .error_for_status()

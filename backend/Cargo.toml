@@ -10,7 +10,12 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "migrate", "json"] }
 tower = "0.5"
-tower-http = { version = "0.6", features = ["trace"] }
+opentelemetry = { version = "0.33.1", default-features = false, features = ["trace"] }
+opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace", "internal-logs"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["registry"] }
+http-body = "1"
+opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["trace", "http-proto", "reqwest-blocking-client"] }
 uuid = { version = "1", features = ["v4"] }
 chrono = "0.4"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
@@ -23,3 +28,7 @@ hmac = "0.12"
 sha2 = "0.10"
 html2text = "0.17.4"
 tokio-stream = "0.1"
+
+[dev-dependencies]
+opentelemetry-proto = { version = "0.33.1", default-features = false, features = ["gen-tonic-messages", "trace"] }
+prost = "0.14"

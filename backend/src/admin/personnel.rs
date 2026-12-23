@@ -129,17 +129,39 @@ fn email_taken(e: sqlx::Error) -> Error {
     e.into()
 }
 
-async fn save_whatsapp(db: &mut PgConnection, a: &Actor, pid: &str, v: &Value) -> Result<(), Error> {
-    let Some(raw) = v.get("whatsapp_number") else { return Ok(()) };
-    let invalid = || Error::field("whatsapp_number", "Gunakan nomor HP seperti 081234567890 atau +6281234567890.");
-    let value = if raw.is_null() { "" } else { raw.as_str().ok_or_else(invalid)?.trim() };
+async fn save_whatsapp(
+    db: &mut PgConnection,
+    a: &Actor,
+    pid: &str,
+    v: &Value,
+) -> Result<(), Error> {
+    let Some(raw) = v.get("whatsapp_number") else {
+        return Ok(());
+    };
+    let invalid = || {
+        Error::field(
+            "whatsapp_number",
+            "Gunakan nomor HP seperti 081234567890 atau +6281234567890.",
+        )
+    };
+    let value = if raw.is_null() {
+        ""
+    } else {
+        raw.as_str().ok_or_else(invalid)?.trim()
+    };
     let changed = if value.is_empty() {
         sqlx::query("delete from personnel_whatsapp where personnel_id=$1")
-            .bind(pid).execute(&mut *db).await?
+            .bind(pid)
+            .execute(&mut *db)
+            .await?
     } else {
-        if value.len() > 32 || value.contains('@') { return Err(invalid()); }
+        if value.len() > 32 || value.contains('@') {
+            return Err(invalid());
+        }
         let phone: Option<String> = sqlx::query_scalar("select radar_wa_phone($1)")
-            .bind(value).fetch_one(&mut *db).await?;
+            .bind(value)
+            .fetch_one(&mut *db)
+            .await?;
         sqlx::query("insert into personnel_whatsapp(personnel_id,phone) values($1,$2)
             on conflict(personnel_id) do update set phone=excluded.phone where personnel_whatsapp.phone<>excluded.phone")
             .bind(pid).bind(phone.ok_or_else(invalid)?).execute(&mut *db).await.map_err(|e| {
@@ -149,7 +171,16 @@ async fn save_whatsapp(db: &mut PgConnection, a: &Actor, pid: &str, v: &Value) -
             })?
     };
     if changed.rows_affected() > 0 {
-        audit(db, a, None, "personnel", pid, "update", json!({"whatsapp_number_changed":true})).await?;
+        audit(
+            db,
+            a,
+            None,
+            "personnel",
+            pid,
+            "update",
+            json!({"whatsapp_number_changed":true}),
+        )
+        .await?;
     }
     Ok(())
 }

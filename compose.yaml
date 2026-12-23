@@ -1,4 +1,21 @@
 services:
+  datadog-agent:
+    image: datadog/agent:7.87.0@sha256:209c46fefbac4d297df8aebeb35ffe81a45a98e83a19a822d6f78b583dace2be
+    restart: unless-stopped
+    secrets:
+      - datadog_api_key
+    environment:
+      DD_SECRET_BACKEND_TYPE: docker.secrets
+      DD_API_KEY: "ENC[datadog_api_key]"
+      DD_SITE: ${DD_SITE:-datadoghq.com}
+      DD_HOSTNAME: ${DD_HOSTNAME:-${COMPOSE_PROJECT_NAME}-host}
+      DD_APM_ENABLED: "true"
+      DD_OTLP_CONFIG_RECEIVER_PROTOCOLS_HTTP_ENDPOINT: "0.0.0.0:4318"
+      HOST_PROC: /proc
+      DD_LOGS_ENABLED: "false"
+      DD_PROCESS_CONFIG_PROCESS_COLLECTION_ENABLED: "false"
+      DD_CONTAINER_EXCLUDE: "name:.*"
+    stop_grace_period: 30s
   db:
     image: postgres:17-alpine
     environment:
@@ -20,6 +37,9 @@ services:
     command: cargo run --locked
     environment:
       DATABASE_URL: postgres://radar:radar_local@db/radar
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-radar-backend}
+      OTEL_RESOURCE_ATTRIBUTES: ${OTEL_RESOURCE_ATTRIBUTES:-deployment.environment.name=development,service.version=local}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://datadog-agent:4318
       RADAR_ORIGIN: ${RADAR_ORIGIN:-http://localhost:5173}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
@@ -35,6 +55,8 @@ services:
       RADAR_INTELLIGENCE_PROVIDER: ${RADAR_INTELLIGENCE_PROVIDER:-}
       CARGO_PROFILE_DEV_DEBUG: "0"
     depends_on:
+      datadog-agent:
+        condition: service_started
       db:
         condition: service_healthy
     ports:
@@ -45,6 +67,9 @@ services:
       - ./package.json:/app/package.json:ro
       - cargo:/usr/local/cargo/registry
       - target:/app/backend/target
+secrets:
+  datadog_api_key:
+    file: ${DD_API_KEY_FILE:-${USERPROFILE:-${HOME}}/.config/radar/secrets/datadog-api-key}
 volumes:
   cargo:
   target:

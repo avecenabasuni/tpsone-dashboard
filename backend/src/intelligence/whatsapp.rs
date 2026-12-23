@@ -49,35 +49,75 @@ async fn lookup_phone(base: &str, session: &str, key: &str, lid: &str) -> Option
         return None;
     }
     let mut url = reqwest::Url::parse(base).ok()?;
-    if !url.username().is_empty() || url.password().is_some() || url.query().is_some()
-        || url.fragment().is_some() || session.is_empty() || matches!(session, "." | "..") {
+    if !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || session.is_empty()
+        || matches!(session, "." | "..")
+    {
         return None;
     }
-    url.path_segments_mut().ok()?.pop_if_empty().extend(["api", session, "lids", digits]);
-    let client = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none())
-        .timeout(std::time::Duration::from_secs(2)).build().ok()?;
-    let response = client.get(url).header("X-Api-Key", key).send().await.ok()?;
-    if response.status() != reqwest::StatusCode::OK { return None; }
+    url.path_segments_mut()
+        .ok()?
+        .pop_if_empty()
+        .extend(["api", session, "lids", digits]);
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(2))
+        .build()
+        .ok()?;
+    let response = observability::outbound("waha", "GET", client.get(url).header("X-Api-Key", key))
+        .await
+        .ok()?;
+    if response.status() != reqwest::StatusCode::OK {
+        return None;
+    }
     let payload = response.json::<Value>().await.ok()?;
     let number = payload["pn"].as_str()?.strip_suffix("@c.us")?;
-    (payload["lid"] == lid && (8..=15).contains(&number.len()) &&
-        number.bytes().all(|c| c.is_ascii_digit())).then(|| number.to_owned())
+    (payload["lid"] == lid
+        && (8..=15).contains(&number.len())
+        && number.bytes().all(|c| c.is_ascii_digit()))
+    .then(|| number.to_owned())
 }
 
-pub(super) async fn resolve_lids(db: &PgPool, events: &mut [Value], lease: &str) -> Result<(), Error> {
+pub(super) async fn resolve_lids(
+    db: &PgPool,
+    events: &mut [Value],
+    lease: &str,
+) -> Result<(), Error> {
     let base = env("RADAR_WAHA_URL");
     let key = env("RADAR_WAHA_API_KEY");
-    if !live() || base.is_empty() || key.is_empty() { return Ok(()); }
+    if !live() || base.is_empty() || key.is_empty() {
+        return Ok(());
+    }
     resolve_batch(db, events, lease, &base, &env("RADAR_WAHA_SESSION"), &key).await
 }
 
-pub(crate) async fn resolve_batch(db: &PgPool, events: &mut [Value], lease: &str, base: &str, session: &str, key: &str) -> Result<(), Error> {
+pub(crate) async fn resolve_batch(
+    db: &PgPool,
+    events: &mut [Value],
+    lease: &str,
+    base: &str,
+    session: &str,
+    key: &str,
+) -> Result<(), Error> {
     let mut seen = std::collections::HashSet::new();
     for event in events.iter() {
-        let Some(sender) = event["sender"].as_str() else { continue };
-        if event["new"] != true || event["verifiable"] != true || !event["identity"].is_null()
-            || !sender.ends_with("@lid") || !seen.insert(sender) { continue; }
-        let Some(phone) = lookup_phone(base, session, key, sender).await else { continue };
+        let Some(sender) = event["sender"].as_str() else {
+            continue;
+        };
+        if event["new"] != true
+            || event["verifiable"] != true
+            || !event["identity"].is_null()
+            || !sender.ends_with("@lid")
+            || !seen.insert(sender)
+        {
+            continue;
+        }
+        let Some(phone) = lookup_phone(base, session, key, sender).await else {
+            continue;
+        };
         // Check the lease and group again after network I/O. Cache only a local
         // active personnel match, never an external contact's phone.
         sqlx::query("insert into whatsapp_lid_links(account_scope,sender,personnel_id)
@@ -93,7 +133,9 @@ pub(crate) async fn resolve_batch(db: &PgPool, events: &mut [Value], lease: &str
             .bind(phone).bind(event["id"].as_str()).bind(sender).bind(account_scope())
             .bind(lease).execute(db).await?;
     }
-    if seen.is_empty() { return Ok(()); }
+    if seen.is_empty() {
+        return Ok(());
+    }
     let rows: Vec<(String, Option<String>)> = sqlx::query_as(
         "update source_events e set captured_sender_id=coalesce(captured_sender_id,radar_event_identity(e))
          where lease=$1 and state='processing' and sender_verifiable and source='whatsapp'
@@ -190,7 +232,9 @@ pub(super) async fn settings(
             }
             if action == "disconnect" {
                 sqlx::query("delete from whatsapp_lid_links where account_scope=$1")
-                    .bind(account_scope()).execute(&mut *tx).await?;
+                    .bind(account_scope())
+                    .execute(&mut *tx)
+                    .await?;
                 sqlx::query("delete from whatsapp_identities where account_scope=$1")
                     .bind(account_scope())
                     .execute(&mut *tx)
@@ -272,10 +316,10 @@ async fn ingest(
         return Err(Error::forbidden());
     }
     let mut tx = db.begin().await?;
-    let (t,p):(String,String)=sqlx::query_as("select s.tenant_id,s.project_id from project_sources s join integration_connections c using(provider)
+    let (t,p):(String,String)=observability::operation("intelligence.match_project", sqlx::query_as("select s.tenant_id,s.project_id from project_sources s join integration_connections c using(provider)
         join tenants t on t.id=s.tenant_id and t.status='active' and t.division in ('tps','ps')
         where s.provider='whatsapp' and s.group_id=$1 and s.enabled and s.account_scope=$3 and c.status='enabled' and ($2::text is null or s.tenant_id=$2) for update of c,s")
-        .bind(g).bind(tenant).bind(account_scope()).fetch_optional(&mut *tx).await?.ok_or_else(Error::forbidden)?;
+        .bind(g).bind(tenant).bind(account_scope()).fetch_optional(&mut *tx)).await?.ok_or_else(Error::forbidden)?;
     sqlx::query_scalar::<_,String>("select p.id from projects p join project_divisions d on d.project_id=p.id where p.id=$1 and p.deleted_at is null and d.tenant_id=$2 for update of p,d")
       .bind(&p).bind(&t).fetch_one(&mut *tx).await?;
     let base = baseline(&mut tx, &p, &t).await?;
@@ -405,7 +449,11 @@ pub(super) async fn import(
             revision,
         });
     }
-    ingest(&db, Some(&t), g, messages, Some(&a)).await
+    observability::operation(
+        "whatsapp.ingest",
+        ingest(&db, Some(&t), g, messages, Some(&a)),
+    )
+    .await
 }
 
 fn signature(h: &HeaderMap, body: &[u8], key: &[u8]) -> Result<(), Error> {
@@ -524,7 +572,8 @@ async fn receive(State(db): State<PgPool>, h: HeaderMap, body: Bytes) -> Reply {
         return Err(Error::forbidden());
     }
     let (g, msg) = decode(&v)?;
-    let result = ingest(&db, None, &g, vec![msg], None).await;
+    let result =
+        observability::operation("whatsapp.ingest", ingest(&db, None, &g, vec![msg], None)).await;
     if result.is_err() {
         sqlx::query("update integration_connections c set last_error='Ingest gagal.',gap_since=coalesce(gap_since,$2) where c.provider='whatsapp' and exists(select from project_sources s where s.group_id=$1 and s.provider=c.provider and s.enabled)").bind(g).bind(now()).execute(&db).await?;
     }

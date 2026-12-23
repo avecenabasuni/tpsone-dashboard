@@ -505,20 +505,19 @@ pub(super) fn correction_index(events: &[Value], claim: &Claim) -> Option<usize>
                 || text.starts_with("ralat ")
                 || text.starts_with("eh blm")
                 || text.starts_with("eh bentar") && text.contains("cuma join");
-            if terms.is_empty()
+            let related = terms.is_empty()
                 || (follow_up
-                    && (event["sender"] == anchor["sender"] || text.contains("cuma join")))
-            {
-                if i == claim.index
+                    && (event["sender"] == anchor["sender"] || text.contains("cuma join")));
+            if related
+                && (i == claim.index
                     || i == claim.index + 1
                     || (i > claim.index
                         && event["sender"] == anchor["sender"]
                         && !events[claim.index + 1..i]
                             .iter()
-                            .any(|e| e["sender"] == anchor["sender"]))
-                {
-                    return Some(i);
-                }
+                            .any(|e| e["sender"] == anchor["sender"])))
+            {
+                return Some(i);
             }
             if terms.iter().any(|word| {
                 work.contains(word)

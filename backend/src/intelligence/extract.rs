@@ -51,8 +51,9 @@ fn unrelated(line: &str) -> bool {
 pub(super) fn completed_reset(line: &str) -> bool {
     let lower = line.to_lowercase();
     let clause = lower.rsplit(',').next().unwrap_or("").trim();
-    ["udh gue reset", "udah gue reset", "sudah saya reset"].iter().any(|p|
-        clause.trim_end_matches(['.', '!']) == *p)
+    ["udh gue reset", "udah gue reset", "sudah saya reset"]
+        .iter()
+        .any(|p| clause.trim_end_matches(['.', '!']) == *p)
 }
 
 fn conversational(line: &str, index: usize) -> Option<Value> {
@@ -186,28 +187,58 @@ pub(super) fn tagged(line: &str, index: usize) -> Option<Value> {
 // Store only an unambiguous clock attached to a dated commitment in Jakarta time.
 fn deadline_time(quote: &str) -> Option<String> {
     let lower = quote.to_lowercase();
-    let words: Vec<_> = lower.split_whitespace().map(|s| s.trim_matches([',','.','!','?'])).collect();
-    if words.iter().any(|w| matches!(*w, "atau"|"sampai"|"hingga"|"wita"|"wit"|"utc"|"gmt"|"or"|"bukan"|"pm"|"am")) {
+    let words: Vec<_> = lower
+        .split_whitespace()
+        .map(|s| s.trim_matches([',', '.', '!', '?']))
+        .collect();
+    if words.iter().any(|w| {
+        matches!(
+            *w,
+            "atau"
+                | "sampai"
+                | "hingga"
+                | "wita"
+                | "wit"
+                | "utc"
+                | "gmt"
+                | "or"
+                | "bukan"
+                | "pm"
+                | "am"
+        )
+    }) {
         return None;
     }
     let mut result = None;
     for (i, &word) in words.iter().enumerate() {
-        let tagged = i > 0 && matches!(words[i-1], "jam"|"pukul");
-        let suffix = words.get(i+1).copied().unwrap_or("");
+        let tagged = i > 0 && matches!(words[i - 1], "jam" | "pukul");
+        let suffix = words.get(i + 1).copied().unwrap_or("");
         let (hour, minute) = match word.split_once([':', '.']) {
-            Some((h,m)) if tagged || suffix == "wib" || word.contains(':') => (h,m),
-            None if tagged => (word,"00"),
+            Some((h, m)) if tagged || suffix == "wib" || word.contains(':') => (h, m),
+            None if tagged => (word, "00"),
             _ => continue,
         };
-        if result.is_some() || hour.len()>2 || minute.len()!=2
-            || !hour.bytes().chain(minute.bytes()).all(|c| c.is_ascii_digit()) {
+        if result.is_some()
+            || hour.len() > 2
+            || minute.len() != 2
+            || !hour
+                .bytes()
+                .chain(minute.bytes())
+                .all(|c| c.is_ascii_digit())
+        {
             return None;
         }
         let mut h = hour.parse::<u8>().ok()?;
         let m = minute.parse::<u8>().ok()?;
-        if h>23 || m>59 { return None; }
-        if matches!(suffix,"siang"|"sore"|"malam") && h<12 { h+=12; }
-        if suffix=="malam" && hour=="12" { return None; }
+        if h > 23 || m > 59 {
+            return None;
+        }
+        if matches!(suffix, "siang" | "sore" | "malam") && h < 12 {
+            h += 12;
+        }
+        if suffix == "malam" && hour == "12" {
+            return None;
+        }
         result = Some(format!("{h:02}:{m:02}"));
     }
     result
@@ -225,7 +256,8 @@ pub(super) fn ground(mut d: Value, e: &Value, method: &str) -> Option<Value> {
     if !body.contains(&quote) || tentative(body) || (e["source"] == "whatsapp" && unrelated(body)) {
         return None;
     }
-    if e["source"] == "whatsapp" && completed_reset(body)
+    if e["source"] == "whatsapp"
+        && completed_reset(body)
         && matches!(d["kind"].as_str(), Some("action" | "update" | "resolution"))
     {
         d["kind"] = json!("activity");
@@ -280,30 +312,56 @@ pub(super) fn ground(mut d: Value, e: &Value, method: &str) -> Option<Value> {
     }
     // An explicit reschedule with one weekday and clock refers to its next
     // occurrence. Leave same-day, alternative and relative-week cases to review.
-    if e["source"] == "whatsapp" && matches!(d["kind"].as_str(),Some("action"|"update"))
-        && d["deadline"].is_null() && deadline_time(&quote).is_some()
+    if e["source"] == "whatsapp"
+        && matches!(d["kind"].as_str(), Some("action" | "update"))
+        && d["deadline"].is_null()
+        && deadline_time(&quote).is_some()
     {
         use chrono::Datelike;
         let lower = quote.to_lowercase();
-        let days = ["senin","selasa","rabu","kamis","jumat","sabtu","minggu"];
-        let targets: Vec<_> = lower.split_whitespace().filter_map(|w| days.iter().position(|day| *day == w)).collect();
+        let days = [
+            "senin", "selasa", "rabu", "kamis", "jumat", "sabtu", "minggu",
+        ];
+        let targets: Vec<_> = lower
+            .split_whitespace()
+            .filter_map(|w| days.iter().position(|day| *day == w))
+            .collect();
         if let [day] = targets.as_slice()
             && (lower.contains("minta geser ke ") || lower.contains("minta reschedule ke "))
-            && !["depan","lalu","pekan","minggu ini","minggu berikut","batal","jangan","kalau","belum","-"].iter().any(|p| lower.contains(p))
+            && ![
+                "depan",
+                "lalu",
+                "pekan",
+                "minggu ini",
+                "minggu berikut",
+                "batal",
+                "jangan",
+                "kalau",
+                "belum",
+                "-",
+            ]
+            .iter()
+            .any(|p| lower.contains(p))
         {
             let date = chrono::DateTime::from_timestamp_millis(e["occurred_at"].as_i64()?)?
-                .checked_add_signed(chrono::Duration::hours(7))?.date_naive();
+                .checked_add_signed(chrono::Duration::hours(7))?
+                .date_naive();
             let offset = (*day as i64 - date.weekday().num_days_from_monday() as i64).rem_euclid(7);
             if offset > 0 {
                 d["kind"] = json!("action");
-                d["deadline"] = json!(date.checked_add_signed(chrono::Duration::days(offset))?.to_string());
+                d["deadline"] = json!(
+                    date.checked_add_signed(chrono::Duration::days(offset))?
+                        .to_string()
+                );
             }
         }
     }
     // Never accept a model-supplied time without literal evidence.
     d["deadline_time"] = Value::Null;
-    if e["source"] == "whatsapp" && !d["deadline"].is_null()
-        && matches!(d["kind"].as_str(), Some("action" | "blocker")) {
+    if e["source"] == "whatsapp"
+        && !d["deadline"].is_null()
+        && matches!(d["kind"].as_str(), Some("action" | "blocker"))
+    {
         d["deadline_time"] = json!(deadline_time(&quote));
     }
     let norm = |s: &str| s.to_lowercase().replace('_', " ");

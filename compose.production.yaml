@@ -1,0 +1,40 @@
+# Use an existing PostgreSQL service. Never inherit the development DB or source mounts.
+services:
+  datadog-agent:
+    extends:
+      file: compose.yaml
+      service: datadog-agent
+    environment:
+      DD_HOSTNAME: ${DD_HOSTNAME:?Set a stable unique name for this host}
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    stop_grace_period: 45s
+    depends_on:
+      datadog-agent:
+        condition: service_started
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set the deployment database URL}
+      RADAR_ORIGIN: ${RADAR_ORIGIN:?Set the public application origin}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set the application secret}
+      AI_PROVIDER_SECRET: ${AI_PROVIDER_SECRET:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      RADAR_WHATSAPP: ${RADAR_WHATSAPP:-manual}
+      RADAR_WAHA_SESSION: ${RADAR_WAHA_SESSION:-}
+      RADAR_WAHA_ACCOUNT: ${RADAR_WAHA_ACCOUNT:-}
+      RADAR_WAHA_HMAC: ${RADAR_WAHA_HMAC:-}
+      RADAR_WAHA_URL: ${RADAR_WAHA_URL:-}
+      RADAR_WAHA_API_KEY: ${RADAR_WAHA_API_KEY:-}
+      RADAR_INTELLIGENCE_PROVIDER: ${RADAR_INTELLIGENCE_PROVIDER:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://datadog-agent:4318
+      OTEL_SERVICE_NAME: radar-backend
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=production,service.version=${RADAR_VERSION:?Set the deployed version}
+    ports:
+      - "127.0.0.1:${RADAR_API_PORT:-3100}:3100"
+secrets:
+  datadog_api_key:
+    file: ${DD_API_KEY_FILE:?Set the absolute path to the Datadog API key file}

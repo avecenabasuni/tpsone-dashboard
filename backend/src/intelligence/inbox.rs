@@ -40,7 +40,7 @@ pub(super) async fn inbox(
         .await?;
     let has_more = items.len() > limit as usize;
     items.truncate(limit as usize);
-    association::enrich(&db,&a,&mut items).await?;
+    association::enrich(&db, &a, &mut items).await?;
     let record_offset = q
         .get("record_offset")
         .and_then(|v| v.parse::<i64>().ok())

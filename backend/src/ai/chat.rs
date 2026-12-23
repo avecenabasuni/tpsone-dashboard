@@ -704,17 +704,20 @@ async fn chat(
         untrusted_history,
     };
     let (tx, rx) = tokio::sync::mpsc::channel(128);
-    tokio::spawn(async move {
-        let result = turn
-            .run(
+    tokio::spawn(observability::inherit(async move {
+        let result = observability::operation(
+            "ai.chat.turn",
+            turn.run(
                 &tx,
                 &providers,
                 messages,
                 &system,
                 settings["ai_zdr_only"] == true,
-            )
-            .await;
-        let saved = turn.save(result.is_ok()).await;
+            ),
+        )
+        .await;
+        let saved =
+            observability::operation("ai.response.persist", turn.save(result.is_ok())).await;
         if result.is_err() || saved.is_err() {
             send(&tx, json!({"type":"error","errorText":FAILURE.2})).await
         } else {
@@ -725,7 +728,7 @@ async fn chat(
             .await;
         }
         let _ = tx.send(Ok(Event::default().data("[DONE]"))).await;
-    });
+    }));
     Ok((
         [
             ("x-vercel-ai-ui-message-stream", "v1"),

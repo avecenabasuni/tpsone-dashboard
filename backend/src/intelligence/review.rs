@@ -17,11 +17,20 @@ pub(super) fn validate(v: &Value) -> Result<Value, Error> {
     }
     let time = optional("deadline_time", 5)?;
     if let Some(t) = time
-        && (deadline.is_none() || t.len() != 5 || t.as_bytes()[2] != b':'
-            || !t.bytes().enumerate().all(|(i,c)| i == 2 || c.is_ascii_digit())
-            || &t[..2] > "23" || &t[3..] > "59")
+        && (deadline.is_none()
+            || t.len() != 5
+            || t.as_bytes()[2] != b':'
+            || !t
+                .bytes()
+                .enumerate()
+                .all(|(i, c)| i == 2 || c.is_ascii_digit())
+            || &t[..2] > "23"
+            || &t[3..] > "59")
     {
-        return Err(Error::field("deadline_time", "Isi tanggal dan jam WIB dalam format HH:MM."));
+        return Err(Error::field(
+            "deadline_time",
+            "Isi tanggal dan jam WIB dalam format HH:MM.",
+        ));
     }
     let value = match kind {
         "activity" => {
@@ -151,7 +160,14 @@ pub(super) async fn review(
         "edit" | "reject" | "dismiss" | "rebase" => {
             let mut draft = row["draft"].clone();
             if action == "edit" {
-                for k in ["kind", "summary", "assignee", "deadline", "deadline_time", "value"] {
+                for k in [
+                    "kind",
+                    "summary",
+                    "assignee",
+                    "deadline",
+                    "deadline_time",
+                    "value",
+                ] {
                     if let Some(x) = v.get(k) {
                         draft[k] = x.clone()
                     }

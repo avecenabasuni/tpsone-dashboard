@@ -61,7 +61,7 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
       and occurred_at between $7::bigint-$8::bigint and $7+$8
       order by available_at,occurred_at,id limit 12 for update skip locked) returning id")
       .bind(&token).bind(start).bind(&t).bind(&p).bind(&source).bind(&conversation).bind(stamp).bind(window).bind(whatsapp::account_scope()).fetch_all(&mut *tx).await?;
-    let mut events:Vec<Value>=sqlx::query_scalar("select jsonb_build_object('id',id,'body',body,'sender',sender,'identity',identity,'verifiable',sender_verifiable,'occurred_at',occurred_at,'source',source,'new',id=any($1),
+    let events:Vec<Value>=sqlx::query_scalar("select jsonb_build_object('id',id,'body',body,'sender',sender,'identity',identity,'verifiable',sender_verifiable,'occurred_at',occurred_at,'source',source,'new',id=any($1),
       'captured_mode',captured_mode,'policy_revision',policy_revision,'revision',revision,'baseline',baseline,'ingested_at',ingested_at)
       from (select *,radar_event_identity(se) as identity from source_events se where tenant_id=$2 and project_id=$3 and source=$4 and conversation=$5
         and (source<>'whatsapp' or account_scope=$8)
@@ -69,10 +69,47 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
         and body is not null order by (id=any($1)) desc,abs(occurred_at-$6),occurred_at,id limit 24) x order by occurred_at,ingested_at,id")
       .bind(&ids).bind(&t).bind(&p).bind(&source).bind(&conversation).bind(stamp).bind(window).bind(whatsapp::account_scope()).fetch_all(&mut *tx).await?;
     tx.commit().await?;
+    // Trace leased work only. Empty polls should not generate traces.
+    let batch = LeasedBatch {
+        tenant: t,
+        project: p,
+        source,
+        conversation,
+        window,
+        token,
+        ids,
+        events,
+    };
+    observability::operation("intelligence.process_job", process_batch(db, batch)).await
+}
+
+struct LeasedBatch {
+    tenant: String,
+    project: String,
+    source: String,
+    conversation: String,
+    window: i64,
+    token: String,
+    ids: Vec<String>,
+    events: Vec<Value>,
+}
+
+async fn process_batch(db: &PgPool, batch: LeasedBatch) -> Result<bool, Error> {
+    let LeasedBatch {
+        tenant: t,
+        project: p,
+        source,
+        conversation,
+        window,
+        token,
+        ids,
+        mut events,
+    } = batch;
     if source == "whatsapp" {
         whatsapp::resolve_lids(db, &mut events, &token).await?;
     }
-    let outcome = extract::run(db, &events, window).await;
+    let outcome =
+        observability::operation("intelligence.extract", extract::run(db, &events, window)).await;
     let mut tx = db.begin().await?;
     let config = if source == "whatsapp" {
         let Some(mut config) = policy::load(&mut tx, &t, &p, &conversation).await? else {
@@ -122,7 +159,9 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
     if claimed.len() != ids.len() || valid_context.len() != context_ids.len() {
         sqlx::query("update source_events set state='queued',lease=null,available_at=$2 where lease=$1 and state='processing'").bind(&token).bind(now()).execute(&mut *tx).await?;
     } else if let Ok(claims) = outcome {
-        let current = baseline(&mut tx, &p, &t).await?;
+        let current =
+            observability::operation("intelligence.load_baseline", baseline(&mut tx, &p, &t))
+                .await?;
         let claims = if source == "whatsapp" {
             policy::late_corrections(&mut tx, &events).await?;
             let people = association::directory(&mut tx, &p).await?;
@@ -169,6 +208,7 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
         .execute(&mut *tx)
         .await?;
     } else {
+        observability::job_failed();
         sqlx::query(
             "update source_events set state=case when attempts>=3 then 'failed' else 'queued' end,
           available_at=$2::bigint+attempts*30000,lease=null where lease=$1 and id=any($3)",
@@ -238,7 +278,10 @@ pub async fn worker(db: PgPool) {
     let mut next = 0;
     loop {
         if now() >= next {
-            if expire(&db).await.is_err() {
+            if observability::operation("intelligence.expire", expire(&db))
+                .await
+                .is_err()
+            {
                 eprintln!("Intelligence retention failed")
             }
             next = now() + 3600000;

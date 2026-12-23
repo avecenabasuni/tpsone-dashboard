@@ -127,9 +127,18 @@ async fn provider_trial() {
 
 #[test]
 fn whatsapp_clock_and_clarifications() {
-    assert_eq!(deadline_time("besok pukul 15.30 WIB").as_deref(), Some("15:30"));
+    assert_eq!(
+        deadline_time("besok pukul 15.30 WIB").as_deref(),
+        Some("15:30")
+    );
     assert_eq!(deadline_time("besok jam 3 sore").as_deref(), Some("15:00"));
-    for quote in ["besok jam 25", "jam 3 atau jam 5", "jam 9 WITA", "besok pagi", "versi 2.45"] {
+    for quote in [
+        "besok jam 25",
+        "jam 3 atau jam 5",
+        "jam 9 WITA",
+        "besok pagi",
+        "versi 2.45",
+    ] {
         assert!(deadline_time(quote).is_none(), "{quote}");
     }
     let mut events = fixture(2);
@@ -142,10 +151,20 @@ fn whatsapp_clock_and_clarifications() {
     ]});
     let parsed = parse(&raw.to_string(), &events, 1800000).unwrap();
     let claims = association::split_reports(parsed, &events);
-    assert_eq!(claims.len(),3);
-    assert_eq!(claims.iter().filter(|c| c.index==1 && c.context.contains(&2) && c.context.contains(&3)).count(),2);
-    assert!(claims.iter().any(|c| c.index==4));
-    assert!(rules(3).iter().any(|c| c.index==5 && c.draft["kind"]=="activity"));
+    assert_eq!(claims.len(), 3);
+    assert_eq!(
+        claims
+            .iter()
+            .filter(|c| c.index == 1 && c.context.contains(&2) && c.context.contains(&3))
+            .count(),
+        2
+    );
+    assert!(claims.iter().any(|c| c.index == 4));
+    assert!(
+        rules(3)
+            .iter()
+            .any(|c| c.index == 5 && c.draft["kind"] == "activity")
+    );
 }
 
 #[test]
@@ -155,25 +174,32 @@ fn prefer_correction_with_both_quotes() {
         {"index":3,"summary":events[3]["body"],"kind":"activity","context":[4]},
         {"index":4,"summary":events[4]["body"],"kind":"update","context":[]}
     ]});
-    let claims = association::split_reports(parse(&raw.to_string(),&events,1800000).unwrap(), &events);
-    assert_eq!(claims.len(),1);
-    assert_eq!(claims[0].index,4);
+    let claims =
+        association::split_reports(parse(&raw.to_string(), &events, 1800000).unwrap(), &events);
+    assert_eq!(claims.len(), 1);
+    assert_eq!(claims[0].index, 4);
     assert!(claims[0].context.contains(&3));
-    assert_eq!(claims[0].draft["corrected"],true);
+    assert_eq!(claims[0].draft["corrected"], true);
 }
 
 #[test]
 fn non_execution_preserves_request_and_schedule() {
     let events = fixture(2);
     let raw = json!({"items":[{"index":6,"kind":"action","summary":"belum gue eksekusi kok","context":[5]}]});
-    let claims = association::split_reports(parse(&raw.to_string(), &events, 1800000).unwrap(), &events);
-    let action = claims.iter().find(|c| c.index==5).unwrap();
+    let claims =
+        association::split_reports(parse(&raw.to_string(), &events, 1800000).unwrap(), &events);
+    let action = claims.iter().find(|c| c.index == 5).unwrap();
     assert_eq!(action.draft["assignee"], "Budi");
-    assert!(action.draft["summary"].as_str().unwrap().contains("approval"));
+    assert!(
+        action.draft["summary"]
+            .as_str()
+            .unwrap()
+            .contains("approval")
+    );
     assert!(action.context.contains(&6));
-    assert!(!claims.iter().any(|c| c.index==6));
+    assert!(!claims.iter().any(|c| c.index == 6));
     let g = rules(3);
-    let schedule = g.iter().find(|c| c.index==1).unwrap();
+    let schedule = g.iter().find(|c| c.index == 1).unwrap();
     assert_eq!(schedule.draft["deadline"], "2026-12-25");
     assert_eq!(schedule.draft["deadline_time"], "15:30");
 }
