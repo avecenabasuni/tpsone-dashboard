@@ -12,15 +12,20 @@ use std::collections::HashMap;
 mod admin;
 mod ai;
 mod auth;
+mod backup;
 mod catalog;
 mod certifications;
 mod google;
 mod intelligence;
+mod jobs;
+mod mail;
+mod notifications;
 mod observability;
 mod preferences;
 mod projects;
 mod reports;
 mod session;
+mod targets;
 use session::Actor;
 type Params = HashMap<String, String>;
 type Reply = Result<Json<Value>, Error>;
@@ -72,6 +77,13 @@ impl From<sqlx::Error> for Error {
             sqlx::Error::Database(err) if err.is_foreign_key_violation() => {
                 Self::bad("Referensi tidak valid")
             }
+            // Deadlock: PostgreSQL cancelled this one so that the other could finish.
+            sqlx::Error::Database(err) if err.code().as_deref() == Some("40P01") => Self(
+                409,
+                "conflict",
+                "Data sedang diubah bersamaan. Coba lagi.",
+                None,
+            ),
             _ => {
                 eprintln!(
                     "SQL error: {}",
@@ -152,7 +164,12 @@ async fn audit(
     observability::database("INSERT audit_log", sqlx::query("insert into audit_log(id,actor_personnel_id,tenant_id,entity,entity_id,action,changes_json,at,source) values($1,$2,$3,$4,$5,$6,$7,$8,coalesce($9,nullif(current_setting('radar.source',true),''),'manual'))").bind(id()).bind(&a.id).bind(tenant).bind(entity).bind(key).bind(action).bind(changes.to_string()).bind(now()).bind(source).execute(tx)).await?;
     Ok(())
 }
+#[cfg(test)]
 fn app(db: PgPool) -> Router {
+    app_with_mail(db, mail::Mail::default())
+}
+
+fn app_with_mail(db: PgPool, mail: mail::Mail) -> Router {
     let secured = session::routes()
         .merge(admin::routes())
         .merge(google::routes())
@@ -161,6 +178,10 @@ fn app(db: PgPool) -> Router {
         .merge(projects::routes())
         .merge(ai::routes())
         .merge(preferences::routes())
+        .merge(notifications::routes())
+        .merge(jobs::routes())
+        .merge(mail::routes())
+        .merge(targets::routes())
         .merge(certifications::routes())
         .merge(catalog::routes())
         .merge(activities::routes())
@@ -183,11 +204,14 @@ fn app(db: PgPool) -> Router {
         .merge(secured);
     Router::new()
         .nest("/api", api)
+        .layer(Extension(mail))
         .layer(middleware::from_fn(boundary))
         .with_state(db)
 }
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Before anything else, so a half finished setup is noticed at once.
+    let mail = mail::Mail::new(mail::MailConfig::from_env()?);
     let db = PgPool::connect(&std::env::var("DATABASE_URL")?).await?;
     sqlx::migrate!().run(&db).await?;
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3100").await?;
@@ -196,7 +220,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         &provider,
         intelligence::worker(db.clone()),
     ));
-    let router = observability::instrument(app(db), &provider);
+    if jobs::enabled() {
+        jobs::start(db.clone(), mail.clone());
+    }
+    let router = observability::instrument(app_with_mail(db, mail), &provider);
     let result = axum::serve(listener, router)
         .with_graceful_shutdown(observability::shutdown_signal())
         .await;

@@ -17,6 +17,7 @@ import {
   MessageSquareText,
   PencilLine,
   Search,
+  Target,
   TrendingUp,
   Wrench,
 } from "lucide-react";
@@ -66,6 +67,11 @@ const TOOL_META: Record<string, ToolMeta> = {
     icon: TrendingUp,
     running: "Merangkum funnel…",
     done: "Funnel dirangkum",
+  },
+  target_summary: {
+    icon: Target,
+    running: "Membandingkan target…",
+    done: "Target dibandingkan",
   },
   cert_summary: {
     icon: BadgeCheck,

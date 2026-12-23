@@ -45,7 +45,10 @@ const recordFields = z.object({
   summary: z.string().trim().min(1).max(2000),
   assignee: z.string().trim().max(120).nullable(),
   deadline: isoDateSchema.nullable(),
-  deadline_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullish(),
+  deadline_time: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+    .nullish(),
 });
 export const draftFields = recordFields.extend({
   kind: z.enum(Object.keys(updateKinds) as (keyof typeof updateKinds)[]),
@@ -226,7 +229,12 @@ export type IntelligenceView = {
     resolved_blockers: number;
     outstanding_actions: number;
     pending_reviews: number;
-    deadlines: { id: string; summary: string; deadline: string; deadline_time?: string | null }[];
+    deadlines: {
+      id: string;
+      summary: string;
+      deadline: string;
+      deadline_time?: string | null;
+    }[];
   } | null;
   items: Proposal[];
   has_more?: boolean;

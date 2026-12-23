@@ -135,7 +135,7 @@ function StaleTab({
         search={{ status: "needs_update", tps: activeOwner }}
         className={linkClass}
       >
-        Buka di Funnel (TPS {ownerName}) →
+        Buka di Funnel ({ownerName}) →
       </Link>
     );
   } else {

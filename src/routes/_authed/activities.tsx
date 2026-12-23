@@ -136,16 +136,16 @@ function ActivitiesPage() {
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <FilterField label="TPS">
+        <FilterField label="Orang">
           <Select
             value={search.tps ?? ALL}
             onValueChange={(value) => setFilter("tps", value)}
           >
-            <SelectTrigger aria-label="Filter TPS" className="w-full">
+            <SelectTrigger aria-label="Filter orang" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>Semua TPS</SelectItem>
+              <SelectItem value={ALL}>Semua orang</SelectItem>
               {(personnel.data ?? [])
                 .filter((person) => canSeeDataOf(me, person.id))
                 .map((person) => (
@@ -267,7 +267,7 @@ function ActivitiesPage() {
               <TableRow>
                 <TableHead>Tanggal</TableHead>
                 {multiTenant ? <TableHead>Tim</TableHead> : null}
-                <TableHead>TPS</TableHead>
+                <TableHead>Nama</TableHead>
                 <TableHead>Tipe</TableHead>
                 <TableHead>Ringkasan</TableHead>
                 <TableHead className="w-24" />

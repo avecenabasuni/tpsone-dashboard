@@ -1,4 +1,4 @@
-import type { MeResponse, PersonnelProduct } from "@shared/types";
+import type { MeResponse } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -9,6 +9,7 @@ import {
   SalesCombobox,
   type SalesOption,
 } from "@/components/master-comboboxes";
+import { ProductCombobox } from "@/components/product-picker";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -17,6 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useDealProducts } from "@/hooks/use-deal-products";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import { personnelQueryOptions } from "@/lib/master-data";
@@ -73,9 +75,9 @@ export function ProjectQuickAddRow({
   const [conflict, setConflict] = useState(false);
 
   const owner = personnel.find((person) => person.id === ownerId);
-  const products: PersonnelProduct[] = (owner?.products ?? []).filter(
-    (product) => product.active,
-  );
+  const dealProducts = useDealProducts(tenantId, owner);
+  const teamHasNoProducts =
+    dealProducts.query.isSuccess && dealProducts.team.length === 0;
   const ready =
     ownerId !== "" && customer !== null && productId !== "" && sales !== null;
 
@@ -123,7 +125,10 @@ export function ProjectQuickAddRow({
       if (!saved) return;
       toast.success(`Project ${saved.customer.name} dibuat.`);
       reset();
-      await queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.projects.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.personnel.all }),
+      ]);
     },
     onError: toastApiError,
   });
@@ -211,31 +216,22 @@ export function ProjectQuickAddRow({
             setConflict(false);
           }}
         />
-        <Select
+        <ProductCombobox
+          groups={[
+            { heading: "Produk saya", products: dealProducts.mine },
+            {
+              heading: "Produk lain di tim (otomatis ditambahkan ke pemilik)",
+              products: dealProducts.others,
+            },
+          ]}
           value={productId}
-          onValueChange={(next) => {
+          onChange={(next) => {
             setProductId(next);
             setConflict(false);
           }}
-          disabled={ownerId === "" || products.length === 0}
-        >
-          <SelectTrigger className="h-9 w-full" aria-label="Produk">
-            <SelectValue
-              placeholder={
-                ownerId !== "" && products.length === 0 && owner
-                  ? "Pemilik belum pegang produk"
-                  : "Produk"
-              }
-            />
-          </SelectTrigger>
-          <SelectContent>
-            {products.map((product) => (
-              <SelectItem key={product.id} value={product.id}>
-                {product.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          disabled={ownerId === "" || teamHasNoProducts}
+          placeholder={teamHasNoProducts ? "Tim belum punya produk" : "Produk"}
+        />
         <SalesCombobox
           value={sales}
           onChange={(next) => {

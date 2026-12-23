@@ -2,6 +2,7 @@ import {
   createFileRoute,
   Link,
   Outlet,
+  redirect,
   useChildMatches,
 } from "@tanstack/react-router";
 import { Users } from "lucide-react";
@@ -10,12 +11,13 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { AiProvidersPanel } from "@/components/ai-providers-panel";
 import { AiSettings } from "@/components/ai-settings";
+import { AutomationSettings } from "@/components/automation-settings";
 import { CustomerSalesMaster } from "@/components/customer-sales-master";
 import { DivisionMaster } from "@/components/division-master";
+import { NotificationSettings } from "@/components/notification-settings";
 import { PageHeader } from "@/components/page-header";
 import { ProductMaster } from "@/components/product-master";
 import { ProfileSettings } from "@/components/profile-settings";
-import { TargetSettings } from "@/components/target-settings";
 import { ThresholdSettings } from "@/components/threshold-settings";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -24,12 +26,13 @@ import { googleConnectErrorMessage } from "@/lib/google";
 
 const TABS = [
   "profile",
+  "notifications",
   "products",
   "divisions",
   "customers",
   "sales",
   "thresholds",
-  "targets",
+  "automation",
   "api",
   "whatsapp",
 ] as const;
@@ -37,24 +40,34 @@ type SettingsTab = (typeof TABS)[number];
 
 const TAB_LABELS: Record<SettingsTab, string> = {
   profile: "Profil",
+  notifications: "Notifikasi",
   products: "Produk",
   divisions: "Divisi",
   customers: "Customer",
   sales: "Sales",
   thresholds: "Ambang",
-  targets: "Target",
+  automation: "Otomasi",
   api: "API & AI",
   whatsapp: "WhatsApp",
 };
 
 const searchSchema = z.object({
-  tab: z.enum(TABS).optional().catch(undefined),
+  // `targets` = tab lama, sekarang halaman Hoshin Plan.
+  tab: z
+    .enum([...TABS, "targets"])
+    .optional()
+    .catch(undefined),
   // Kode error dari redirect Better Auth setelah connect Google (`?error=<code>`).
   error: z.string().max(100).optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/_authed/settings")({
   validateSearch: searchSchema,
+  beforeLoad: ({ search }) => {
+    if (search.tab === "targets") {
+      throw redirect({ to: "/hoshin", replace: true });
+    }
+  },
   component: SettingsPage,
 });
 
@@ -89,9 +102,11 @@ function SettingsPage() {
       case "divisions":
         return permissions.manageDivisions;
       case "profile":
+      case "notifications":
         return true;
+      case "automation":
+        return me.actor.isAdmin;
       case "thresholds":
-      case "targets":
         return permissions.manageSettings;
       case "whatsapp":
         return me.actor.isAdmin;
@@ -101,7 +116,7 @@ function SettingsPage() {
         return permissions.mergeMasterData;
     }
   });
-  const active = tab && available.includes(tab) ? tab : available[0];
+  const active = available.find((key) => key === tab) ?? available[0];
 
   return (
     <div className="flex flex-col gap-6">
@@ -141,6 +156,17 @@ function SettingsPage() {
           <TabsContent value="profile" className="pt-2">
             <ProfileSettings me={me} />
           </TabsContent>
+          <TabsContent value="notifications" className="pt-2">
+            <NotificationSettings
+              hasSubordinates={me.org.subordinate_ids.length > 0}
+              isAdmin={me.actor.role === "admin"}
+            />
+          </TabsContent>
+          {available.includes("automation") ? (
+            <TabsContent value="automation" className="pt-2">
+              <AutomationSettings />
+            </TabsContent>
+          ) : null}
           {available.includes("products") ? (
             <TabsContent value="products" className="pt-2">
               <ProductMaster />
@@ -164,11 +190,6 @@ function SettingsPage() {
           {available.includes("thresholds") ? (
             <TabsContent value="thresholds" className="pt-2">
               <ThresholdSettings />
-            </TabsContent>
-          ) : null}
-          {available.includes("targets") ? (
-            <TabsContent value="targets" className="pt-2">
-              <TargetSettings />
             </TabsContent>
           ) : null}
           {available.includes("whatsapp") ? (

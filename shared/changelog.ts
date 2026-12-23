@@ -74,6 +74,198 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.10.0",
+    date: "2026-12-23",
+    sections: [
+      {
+        title: "Untuk semua pengguna",
+        items: [
+          "Ringkasan Senin dan pengingat penting bisa dikirim ke email kantor, setelah admin mengaktifkan email di server. Keduanya bisa dimatikan di Settings, tab Notifikasi.",
+        ],
+      },
+      {
+        title: "Untuk admin",
+        items: [
+          "Tab Otomasi menampilkan status email dan backup, dan bisa mengirim email percobaan.",
+          "Database bisa di-backup tiap hari dan hasilnya langsung diuji restore. Anda diberi tahu bila backup gagal atau terlambat.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "1.9.0",
+    date: "2026-12-23",
+    sections: [
+      {
+        title: "Import Google",
+        items: [
+          "Agenda dan email bisa dipindai otomatis tiap malam. Aktifkan sendiri di halaman Import Google; secara bawaan nonaktif.",
+          "Anda mendapat notifikasi saat ada usulan. Tidak ada yang tersimpan sebelum Anda menyetujuinya.",
+          "Bila izin Google berakhir, Anda diminta menghubungkan ulang.",
+        ],
+      },
+      {
+        title: "Untuk admin",
+        items: [
+          "Batas biaya AI per hari untuk pindai otomatis bisa diatur di Settings, tab Otomasi.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "1.8.0",
+    date: "2026-12-23",
+    sections: [
+      {
+        title: "Funnel",
+        items: [
+          "Deal Close Won yang lisensinya berakhir dalam 90 hari mendapat saran renewal. Isinya sudah diambil dari deal lama, tinggal disetujui, diubah, atau ditolak.",
+          "Deal renewal dan deal asalnya saling tertaut di panel detail.",
+          "Bila POC sudah Success, atau sudah mulai tetapi stage-nya belum dicatat, RADAR menyarankan stage berikutnya. Stage tidak berubah sebelum Anda menyetujuinya.",
+        ],
+      },
+      {
+        title: "Untuk admin",
+        items: [
+          "Ada pengingat bila angka DQ bulan lalu belum diisi di Hoshin Plan setelah tanggal 5.",
+        ],
+      },
+      {
+        title: "Perubahan aturan",
+        items: [
+          "Deal Close Won tidak lagi mendapat pengingat lisensi, karena diganti saran renewal.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "1.7.0",
+    date: "2026-12-23",
+    highlight: {
+      label: "Baru · Notifikasi",
+      title: "RADAR mengingatkan Anda.",
+      text: "Deal dan sertifikat yang perlu ditindak, komentar yang menyebut Anda, dan ringkasan tiap Senin ada di ikon lonceng.",
+    },
+    sections: [
+      {
+        title: "Untuk semua pengguna",
+        items: [
+          "Lonceng di bagian atas menampilkan jumlah notifikasi yang belum dibaca.",
+          "Pengingat muncul untuk target close yang lewat, lisensi dan sertifikat yang segera berakhir, deal reg yang belum diisi, POC, dan deal yang lama tidak diupdate.",
+          "Anda juga diberi tahu saat disebut di komentar atau saat deal diberikan kepada Anda.",
+          "Notifikasi bisa ditandai dibaca atau ditunda sampai besok, 3 hari, atau 1 minggu.",
+          "Setiap Senin pagi ada ringkasan minggu lalu dan hal yang perlu perhatian.",
+          "Jenis notifikasi bisa dipilih di Settings, tab Notifikasi.",
+        ],
+      },
+      {
+        title: "Untuk atasan",
+        items: [
+          "Pengingat bawahan yang tidak ditindak beberapa hari diteruskan ke atasan langsung.",
+        ],
+      },
+      {
+        title: "Untuk admin",
+        items: [
+          "Tab Otomasi di Settings mengatur batas hari sebelum diteruskan, menampilkan jadwal, dan bisa menjalankannya sekarang.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "1.6.0",
+    date: "2026-12-22",
+    highlight: {
+      label: "Baru · Dashboard per divisi",
+      title: "Dashboard sesuai pekerjaan Anda.",
+      text: "PS melihat target, commit, dan lisensi. TPS melihat POC, stage, dan sertifikasi.",
+    },
+    sections: [
+      {
+        title: "Dashboard",
+        items: [
+          "Tampilan PS berisi pencapaian target, commit, deal yang perlu ditutup, deal reg, dan lisensi yang segera berakhir.",
+          "Tampilan TPS berisi POC yang berjalan, tingkat keberhasilan POC, lama deal di tiap stage, dan sertifikasi per brand.",
+          "Staff melihat pekerjaannya sendiri, SPV dan Manager melihat timnya, GM dan admin bisa berganti antara Gabungan, PS, dan TPS.",
+          "Angka utama dibandingkan dengan kuartal sebelumnya, dan bisa diklik untuk membuka daftar deal di Funnel.",
+          "Admin melihat kelengkapan data: deal tanpa nilai, target close, jenis deal, atau distributor.",
+        ],
+      },
+      {
+        title: "Funnel",
+        items: [
+          'Dua grafik di atas tabel: "Status deal" dan "Produk teratas". Keduanya mengikuti filter, dan bisa diklik untuk memfilter tabel.',
+          "Grafik bisa disembunyikan. Pilihannya diingat di perangkat Anda.",
+          "Filter baru: tindak lanjut (misalnya target close lewat atau belum ada deal reg) dan kuartal penutupan.",
+        ],
+      },
+      {
+        title: "Asisten AI",
+        items: [
+          'RADAR AI bisa menjawab soal target, misalnya "Berapa gap Cisco bulan ini?". RADAR AI tidak bisa mengubah target.',
+        ],
+      },
+      {
+        title: "Perubahan aturan",
+        items: [
+          "Dashboard memakai periode kuartal. Laporan per bulan tetap ada di tab Laporan lengkap.",
+          "Skor kesehatan anggota dihapus. Gantinya tabel per orang dengan jumlah deal, POC, dan deal yang perlu diperbarui.",
+          'Filter dan kolom "TPS" di Funnel berganti nama menjadi "Pemilik", dan ikut menemukan deal bersama milik orang itu.',
+        ],
+      },
+      {
+        title: "Perbaikan",
+        items: [
+          "Deal bersama sekarang dihitung untuk pemilik di kedua divisi, bukan hanya pembuat deal.",
+          "Angka pipeline di Dashboard sama dengan jumlah deal di Funnel.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "1.5.0",
+    date: "2026-12-22",
+    highlight: {
+      label: "Baru · Hoshin Plan",
+      title: "Target dan realisasi per brand, per bulan.",
+      text: "Buka menu Hoshin Plan untuk melihat target, realisasi, dan gap setiap brand.",
+    },
+    sections: [
+      {
+        title: "Untuk semua pengguna",
+        items: [
+          "Hoshin Plan menampilkan target dan realisasi per bulan, tahun fiskal principal, dan gap setiap brand. Realisasinya bisa dari laporan DQ atau Close Won di RADAR.",
+          "Hoshin Plan bisa diekspor ke Excel.",
+          "Form deal menampilkan produk Anda lebih dulu, lalu semua produk tim. Produk yang dipilih otomatis masuk daftar produk pemilik deal.",
+          "Filter produk di Funnel menampilkan satu pilihan per brand, walaupun penulisan namanya berbeda antar tim.",
+          'Deal punya isian opsional "Lisensi berakhir".',
+        ],
+      },
+      {
+        title: "Untuk admin",
+        items: [
+          "Target bisa diimpor dari file quota atau file Hoshin Plan, atau diisi per brand.",
+          "Kurs dolar diisi per tahun, dan brand tertentu bisa memakai kurs khusus.",
+          'Tombol "Samakan produk" menambahkan brand dari Hoshin Plan ke daftar produk setiap tim.',
+        ],
+      },
+      {
+        title: "Perubahan aturan",
+        items: [
+          "Settings > Target pindah ke menu Hoshin Plan. Link lama tetap berfungsi.",
+          "Target disimpan per bulan. Target kuartal yang lama dibagi rata ke tiga bulannya.",
+        ],
+      },
+      {
+        title: "Perbaikan",
+        items: [
+          "Brand dengan beberapa penulisan nama tidak lagi dihitung dua kali.",
+          "File ekspor dalam Rupiah tidak lagi bisa diimpor sebagai target dolar.",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.4.0",
     date: "2026-11-30",
     highlight: {

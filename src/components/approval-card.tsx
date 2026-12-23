@@ -372,7 +372,7 @@ function ProjectSummary({
     <div className="min-w-0 space-y-2">
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
         <KeyValueRow label="Customer" value={project.customer.name} />
-        <KeyValueRow label="TPS" value={project.owner.full_name} />
+        <KeyValueRow label="Pemilik" value={project.owner.full_name} />
         <KeyValueRow
           label="Produk"
           value={project.products.map((p) => p.name).join(", ") || "—"}

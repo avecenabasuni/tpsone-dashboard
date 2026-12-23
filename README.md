@@ -18,21 +18,26 @@ Lihat [panduan pengembangan dan migrasi](MIGRATION.md) untuk sesi staf lokal tan
 
 ## Fitur
 
-- **Dashboard per role** (Staff, SPV, Manager, GM/Admin) dengan switch Tampilan untuk GM/Admin, pemilih tim TPS 1–2 dan PS 1–4 (per tim, per divisi, atau semua), perbandingan tim dan performa per divisi.
-- **Target & forecast:** target per produk/principal untuk seluruh perusahaan (per tahun, dipecah per kuartal, diisi di Settings > Target atau impor XLSX/CSV). Dashboard menampilkan gauge pencapaian kuartal, forecast per kuartal dengan garis target, pipeline per status, leaderboard, target per produk, serta jenis deal dan distributor.
+- **Dashboard per role dan divisi:** PS melihat target, commit, deal yang perlu ditutup, deal reg, dan lisensi yang segera berakhir. TPS melihat POC, stage, aktivitas, dan sertifikasi. Isinya menyesuaikan role (Staff, SPV, Manager), dan GM/Admin bisa berganti antara Gabungan, PS, dan TPS. Periodenya kuartal, dan setiap angka utama membuka deal-nya di Funnel. Laporan per bulan ada di tab "Laporan lengkap". Lihat [aturan hitungnya](docs/metrics.md#dashboard-per-divisi).
+- **Saran renewal dan stage:** deal Close Won yang lisensinya hampir habis mendapat renewal yang sudah terisi, dan data POC menyarankan stage berikutnya. Semuanya menunggu persetujuan.
+- **Email kantor dan backup** (opsional, diatur di server): ringkasan Senin dan pengingat penting lewat SMTP, serta backup PostgreSQL harian yang langsung diuji restore. Lihat [pengaturan email](MIGRATION.md#email) dan [backup](MIGRATION.md#backup-dan-restore).
+- **Notifikasi:** lonceng di topbar berisi pengingat deal dan sertifikat, mention dan penyerahan deal, eskalasi ke atasan, serta ringkasan Senin pagi. Bisa ditunda dan dimatikan per jenis. Lihat [aturan pengingatnya](docs/metrics.md#pengingat-dan-notifikasi).
+- **Hoshin Plan:** target per brand untuk seluruh perusahaan, dipecah per bulan, dengan realisasi bulanan dari laporan DQ atau Close Won RADAR, FY dan YTD versi principal, serta gap ke target. Admin mengisinya per brand atau lewat import workbook quota (sheet "Quota Division"), file Hoshin Plan, dan tabel Q1-Q4. Halaman ini bisa diekspor ke Excel dengan kolom yang sama. Lihat [aturan hitungnya](docs/metrics.md#hoshin-plan).
+- **Target & forecast:** kurs perencanaan per tahun, dengan kurs khusus per brand bila perlu, menggabungkan target USD dan deal IDR. Dashboard menampilkan pencapaian kuartal, forecast per kuartal, dan gap per brand.
 - **Funnel:**
   - Deal bersama TPS ↔ PS (satu record dipakai dua divisi, status funnel bersama, gabung otomatis bila jelas, bisa dilepas).
   - Kolom deal PS: New/Renewal, target close (`DEC-Q4-FY26`), distributor, deal reg; tanggal drop.
   - Edit langsung di tabel ala Notion dan "Tambah baris".
-  - Filter status funnel, jenis deal, kuartal, dan deal bersama.
+  - Grafik status deal dan produk teratas yang mengikuti filter.
+  - Filter status funnel, jenis deal, kuartal, tindak lanjut, brand, dan deal bersama.
   - Import XLSX/CSV dengan pratinjau dan template per divisi; export XLSX/CSV dengan kolom depan mengikuti sheet PS.
   - Tampilan Kanban per status funnel (seret kartu atau menu "Pindah ke"), tampilan tersimpan, pilihan kolom, dan bulk edit deal terpilih.
   - Detail deal: riwayat perubahan (dari audit log), komentar dengan mention @, dan lampiran (proposal, PO; maks. 10 MB, disimpan di PostgreSQL).
 - **Aktivitas dan Sertifikasi:** edit langsung di tabel, tambah baris cepat, tampilan kartu di HP.
-- **Import dari Google** (Update Inbox → Google): pindai agenda Calendar dan email Gmail milik user sendiri. AI menyusun usulan aktivitas, update deal, dan sertifikasi, yang dikonfirmasi di layar tinjauan: ganti tujuan, edit, korelasi ke project, bulk, dan abaikan pengirim. Tidak ada yang tersimpan sebelum disetujui.
+- **Import dari Google** (Update Inbox → Google): pindai agenda Calendar dan email Gmail milik user sendiri. AI menyusun usulan aktivitas, update deal, dan sertifikasi, yang dikonfirmasi di layar tinjauan: ganti tujuan, edit, korelasi ke project, bulk, dan abaikan pengirim. Tidak ada yang tersimpan sebelum disetujui. Pindai otomatis tiap malam (02.00–06.30 WIB) bisa diaktifkan sendiri oleh tiap user untuk akunnya: hanya menyusun usulan dan memberi notifikasi, mengejar paling jauh 7 hari yang terlewat, dan berhenti begitu dimatikan. Per hari dibaca paling banyak 20 agenda dan 25 email (pindai manual: 8 email). Pindai otomatis tidak memulai orang baru setelah 06.30; sisanya dilanjutkan malam berikutnya. Biaya AI-nya dibatasi bersama `autoscan_daily_usd` (bawaan USD 1 per hari, 0–100, diatur admin lewat `/automation`; provider yang tidak melaporkan biaya, dan panggilan yang gagal, dibatasi 1.000 item per malam) dan tidak memotong kuota chat harian.
 - **[Project Intelligence](docs/project-intelligence.md)** selalu aktif untuk Update Inbox, riwayat project, dan pemeriksaan konflik. Hanya integrasi WhatsApp yang dapat dinyalakan atau dimatikan oleh admin.
-- **Asisten AI:** jawaban dengan bukti, grafik (bar/line/area/pie/tabel) yang bisa diunduh PNG/CSV, dan failover antar provider (OpenAI-compatible/Anthropic, OpenRouter bawaan sebagai cadangan terakhir).
-- **Settings satu halaman:** Profil (edit nama/jabatan, produk yang dipegang, koneksi Google), master data, Ambang, Target, dan API & AI (admin).
+- **Asisten AI:** jawaban dengan bukti, termasuk target dan gap per brand, grafik (bar/line/area/pie/tabel) yang bisa diunduh PNG/CSV, dan failover antar provider (OpenAI-compatible/Anthropic, OpenRouter bawaan sebagai cadangan terakhir).
+- **Settings satu halaman:** Profil (edit nama/jabatan, produk yang dipegang, koneksi Google), master data, Ambang, dan API & AI (admin).
 - **Tampilan:** "Enterprise Glass": gradien merek biru → ungu → magenta, glassmorphism di tema terang dan gelap, animasi halus yang berhenti saat "kurangi gerakan", tanpa scrollbar (area geser diberi fade di tepi), responsif sampai 390 px.
 
 ## Referensi

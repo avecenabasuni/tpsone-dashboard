@@ -27,7 +27,10 @@ import { UpdateEditor } from "./update-editor";
 function isOverdue(item: ProjectRecord) {
   if (!item.deadline) return false;
   if (!item.deadline_time) return item.deadline < todayJakarta();
-  return Date.parse(item.deadline + "T" + item.deadline_time + ":00+07:00") < Date.now();
+  return (
+    Date.parse(item.deadline + "T" + item.deadline_time + ":00+07:00") <
+    Date.now()
+  );
 }
 
 export function ProjectUpdates({ projectId }: { projectId: string }) {
@@ -123,7 +126,9 @@ export function ProjectUpdates({ projectId }: { projectId: string }) {
             <ul className="list-inside list-disc">
               {updates.data.daily.deadlines.map((item) => (
                 <li key={item.id}>
-                  {formatTanggal(item.deadline)}{item.deadline_time && " " + item.deadline_time + " WIB"} · {item.summary}
+                  {formatTanggal(item.deadline)}
+                  {item.deadline_time && " " + item.deadline_time + " WIB"} ·{" "}
+                  {item.summary}
                 </li>
               ))}
             </ul>
@@ -153,9 +158,12 @@ export function ProjectUpdates({ projectId }: { projectId: string }) {
       {(["blocker", "action"] as const).map((kind) => {
         const work = open
           .filter((r) => r.kind === kind)
-          .sort((a, b) =>
-            (a.deadline ?? "9999").localeCompare(b.deadline ?? "9999") ||
-            (a.deadline_time ?? "24:00").localeCompare(b.deadline_time ?? "24:00"),
+          .sort(
+            (a, b) =>
+              (a.deadline ?? "9999").localeCompare(b.deadline ?? "9999") ||
+              (a.deadline_time ?? "24:00").localeCompare(
+                b.deadline_time ?? "24:00",
+              ),
           );
         return (
           <section key={kind}>
@@ -261,7 +269,10 @@ function WorkItem({
       data,
     }: {
       status: "open" | "resolved" | "accepted";
-      data: Pick<DraftFields, "summary" | "assignee" | "deadline" | "deadline_time">;
+      data: Pick<
+        DraftFields,
+        "summary" | "assignee" | "deadline" | "deadline_time"
+      >;
     }) =>
       unwrap(
         api.api.intelligence.record({

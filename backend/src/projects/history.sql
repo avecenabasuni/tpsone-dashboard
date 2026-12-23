@@ -49,7 +49,8 @@ SELECT jsonb_build_object(
              WHEN data?'division_joined' THEN 'division_joined' WHEN data?'division_left' THEN 'division_left'
              WHEN e.action='create' THEN 'created' WHEN e.action='delete' THEN 'deleted' ELSE 'updated' END,
  'detail',CASE WHEN e.stage='poc' THEN 'POC' WHEN e.stage IS NOT NULL THEN initcap(replace(e.stage,'_',' '))
-               WHEN data#>>'{after,copied_from}' IS NOT NULL THEN 'Dibuat saat tim keluar dari deal bersama' ELSE t.name END,
+               WHEN data#>>'{after,copied_from}' IS NOT NULL THEN 'Dibuat saat tim keluar dari deal bersama'
+               WHEN data#>>'{after,renewal_of}' IS NOT NULL THEN 'Renewal dari deal sebelumnya' ELSE t.name END,
  'changes',CASE WHEN e.entity='project_stage' THEN jsonb_build_array(jsonb_build_object('field','date',
      'before',coalesce(data#>'{before,date}',data#>'{snapshot,date}'),'after',coalesce(data#>'{after,date}',data->'date')))
    ELSE coalesce((SELECT jsonb_agg(jsonb_build_object('field',k,'before',value->'before','after',value->'after') ORDER BY k)

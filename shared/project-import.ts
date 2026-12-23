@@ -34,6 +34,7 @@ export const IMPORT_COLUMNS = [
   "target_close",
   "distributor",
   "deal_reg",
+  "license_end",
   "notes",
 ] as const;
 export type ImportColumn = (typeof IMPORT_COLUMNS)[number];
@@ -68,7 +69,7 @@ export const IMPORT_COLUMN_DEFS: ImportColumnDef[] = [
     key: "products",
     header: "Produk",
     required: true,
-    help: "Nama produk di katalog tim, pisahkan dengan koma. Harus dipegang pemilik.",
+    help: "Nama produk aktif di katalog tim, pisahkan dengan koma. Produk yang belum dipegang pemilik otomatis ditambahkan.",
   },
   {
     key: "sales",
@@ -176,6 +177,13 @@ export const IMPORT_COLUMN_DEFS: ImportColumnDef[] = [
     help: `Nomor atau catatan deal registration. Maksimal ${DEAL_REG_MAX} karakter.`,
   },
   {
+    key: "license_end",
+    header: "Lisensi berakhir",
+    required: false,
+    help: "Tanggal YYYY-MM-DD atau DD/MM/YYYY.",
+    aliases: ["License End", "License Expiry"],
+  },
+  {
     key: "notes",
     header: "Catatan",
     required: false,
@@ -210,6 +218,7 @@ export const IMPORT_EXAMPLES: Record<TenantDivision, ImportRawRow> = {
     target_close: "2026-12",
     distributor: "",
     deal_reg: "",
+    license_end: "",
     notes: "Menunggu approval budget dari divisi IT.",
   },
   ps: {
@@ -233,6 +242,7 @@ export const IMPORT_EXAMPLES: Record<TenantDivision, ImportRawRow> = {
     target_close: "DEC-Q4-FY26",
     distributor: "Tech Data",
     deal_reg: "",
+    license_end: "2027-12-31",
     notes: "Renewal lisensi, menunggu PO.",
   },
 };

@@ -1,9 +1,16 @@
 import { DEAL_TYPE_LABELS, formatTargetClose } from "@shared/deal-fields";
 import { formatDealValue, formatTanggal } from "@shared/format";
-import type { ProjectDetailView, ProjectStageView } from "@shared/types";
-import { useQuery } from "@tanstack/react-query";
+import type {
+  MeResponse,
+  ProjectDetailView,
+  ProjectStageView,
+  RenewalDraft,
+} from "@shared/types";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouteContext, useRouter } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AgingCell } from "@/components/aging-cell";
+import { DealSuggestions } from "@/components/deal-suggestions";
 import {
   FunnelStatusBadge,
   SharedDealBadge,
@@ -17,6 +24,7 @@ import { ProjectHistory } from "@/components/project-history";
 import { ProjectUpdates } from "@/components/project-updates";
 import { QueryError } from "@/components/query-error";
 import { StageChip } from "@/components/stage-chip";
+import { Button } from "@/components/ui/button";
 import {
   Sheet,
   SheetContent,
@@ -26,8 +34,10 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ApiError } from "@/lib/api-error";
+import { ApiError, toastApiError } from "@/lib/api-error";
+import { saveTenantSelection } from "@/lib/me";
 import { projectDetailQueryOptions } from "@/lib/projects";
+import { getSelected } from "@/lib/tenant-selection";
 
 /**
  * Detail project dalam panel samping. Dibuka lewat `?project=<id>`. Stage
@@ -38,9 +48,12 @@ export function ProjectDrawer({
   projectId,
   onClose,
   onOpen,
+  onEditRenewal,
 }: {
   projectId: string | null;
   onClose: () => void;
+  /** Buka form project dengan isian awal renewal. */
+  onEditRenewal: (draft: RenewalDraft) => void;
   /** Buka project lain di panel ini (mis. salinan setelah melepas deal). */
   onOpen?: (id: string) => void;
 }) {
@@ -53,7 +66,11 @@ export function ProjectDrawer({
     >
       <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
         {projectId ? (
-          <ProjectDrawerBody projectId={projectId} onOpen={onOpen} />
+          <ProjectDrawerBody
+            projectId={projectId}
+            onOpen={onOpen}
+            onEditRenewal={onEditRenewal}
+          />
         ) : (
           <SheetHeader>
             <SheetTitle>Detail project</SheetTitle>
@@ -68,10 +85,13 @@ export function ProjectDrawer({
 function ProjectDrawerBody({
   projectId,
   onOpen,
+  onEditRenewal,
 }: {
   projectId: string;
   onOpen?: (id: string) => void;
+  onEditRenewal: (draft: RenewalDraft) => void;
 }) {
+  const { me } = useRouteContext({ from: "/_authed" });
   const query = useQuery(projectDetailQueryOptions(projectId));
 
   if (query.isPending) {
@@ -93,14 +113,7 @@ function ProjectDrawerBody({
   // 404 = project tidak ada, sudah dihapus, atau milik tim di luar pilihan.
   // Pilihan tim tidak diganti otomatis (Req 3.8).
   if (query.error instanceof ApiError && query.error.status === 404) {
-    return (
-      <SheetHeader>
-        <SheetTitle>Project tidak ditemukan</SheetTitle>
-        <SheetDescription>
-          Project ini tidak ada di tim yang sedang dipilih, atau sudah dihapus.
-        </SheetDescription>
-      </SheetHeader>
-    );
+    return <ProjectNotFound me={me} />;
   }
 
   if (query.isError) {
@@ -136,6 +149,11 @@ function ProjectDrawerBody({
           <TabsTrigger value="attachments">Lampiran</TabsTrigger>
         </TabsList>
         <TabsContent value="detail" className="flex flex-col gap-6">
+          <DealSuggestions
+            project={project}
+            onOpen={onOpen}
+            onEditRenewal={onEditRenewal}
+          />
           <ProjectSummary project={project} />
           <ProjectDivisions project={project} onLeft={onOpen} />
           <ProjectTimeline project={project} />
@@ -194,6 +212,9 @@ function ProjectSummary({ project }: { project: ProjectDetailView }) {
         </Field>
         <Field label="Distributor">{project.distributor ?? "—"}</Field>
         <Field label="Deal reg">{project.deal_reg ?? "—"}</Field>
+        <Field label="Lisensi berakhir">
+          {project.license_end ? formatTanggal(project.license_end) : "—"}
+        </Field>
         <Field label="Sales">
           {project.sales_person
             ? `${project.sales_person.name}${project.sales_division ? ` · ${project.sales_division.code}` : ""}`
@@ -279,5 +300,44 @@ function StageEntry({ stage }: { stage: ProjectStageView }) {
         {formatTanggal(stage.date)}
       </span>
     </div>
+  );
+}
+
+/** Link dari email atau rekan bisa menuju deal di tim yang sedang tidak dipilih. */
+function ProjectNotFound({ me }: { me: MeResponse }) {
+  const queryClient = useQueryClient();
+  const router = useRouter();
+  const teams = me.tenants.access.map((team) => team.id);
+  const hasMore = teams.some((id) => !getSelected().includes(id));
+  const widen = useMutation({
+    mutationFn: async () => {
+      await saveTenantSelection(queryClient, teams);
+      await router.invalidate();
+    },
+    onError: toastApiError,
+  });
+
+  return (
+    <>
+      <SheetHeader>
+        <SheetTitle>Project tidak ditemukan</SheetTitle>
+        <SheetDescription>
+          {hasMore
+            ? "Project ini tidak ada di tim yang sedang dipilih, atau sudah dihapus."
+            : "Project ini sudah dihapus, atau Anda tidak punya akses."}
+        </SheetDescription>
+      </SheetHeader>
+      {hasMore ? (
+        <div className="px-4">
+          <Button
+            variant="outline"
+            disabled={widen.isPending}
+            onClick={() => widen.mutate()}
+          >
+            {widen.isPending ? "Mencari..." : "Cari di semua tim saya"}
+          </Button>
+        </div>
+      ) : null}
+    </>
   );
 }

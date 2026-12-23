@@ -73,8 +73,18 @@ export const queryKeys = {
   settings: {
     all: ["settings"] as const,
   },
+  // Notifikasi mencakup semua tim yang boleh dibuka, jadi tanpa `selectionKey()`.
+  notifications: {
+    all: ["notifications"] as const,
+    count: ["notifications", "count"] as const,
+    lists: ["notifications", "list"] as const,
+    list: (tab: string) => ["notifications", "list", tab] as const,
+    preferences: ["notifications", "preferences"] as const,
+  },
+  automation: ["automation"] as const,
   google: {
     status: ["google", "status"] as const,
+    autoScan: ["google", "auto-scan"] as const,
   },
   intelligence: {
     get all() {
@@ -100,8 +110,14 @@ export const queryKeys = {
     },
     summary: (month: string, tps: string | null) =>
       [selectionKey(), "reports", "summary", { month, tps }] as const,
-    insights: (year: number, quarter: number) =>
-      [selectionKey(), "reports", "insights", { year, quarter }] as const,
+    insights: (query: Record<string, string>) =>
+      [selectionKey(), "reports", "insights", query] as const,
+    commercial: (query: Record<string, string>) =>
+      [selectionKey(), "reports", "commercial", query] as const,
+    technical: (query: Record<string, string>) =>
+      [selectionKey(), "reports", "technical", query] as const,
+    monthlyWon: (year: number) =>
+      [selectionKey(), "reports", "monthly-won", year] as const,
   },
   /** Target produk berlaku untuk seluruh perusahaan, tidak tergantung tim. */
   targets: (year: number) => ["targets", year] as const,
@@ -135,7 +151,11 @@ export const queryKeys = {
     },
     list: (filters: Record<string, unknown>) =>
       [selectionKey(), "projects", "list", filters] as const,
+    summary: (filters: Record<string, unknown>) =>
+      [selectionKey(), "projects", "summary", filters] as const,
     detail: (id: string) => [selectionKey(), "projects", "detail", id] as const,
+    suggestions: (id: string) =>
+      [selectionKey(), "projects", "suggestions", id] as const,
     linkCandidates: (params: Record<string, string>) =>
       [selectionKey(), "projects", "link-candidates", params] as const,
   },

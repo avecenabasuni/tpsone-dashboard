@@ -1,0 +1,76 @@
+-- Notifications of one person with the items that still need action. $1 person, $2 teams the person may
+-- open, $3 readable owners, $4 now. Shared by list.sql and the unread count.
+WITH mine AS MATERIALIZED (
+    SELECT n.id AS nid, r.* FROM notifications n JOIN reminders r ON r.notification_id = n.id
+    WHERE n.personnel_id = $1 AND r.resolved_at IS NULL
+    UNION ALL
+    SELECT n.id, r.* FROM notifications n JOIN reminders r ON r.escalation_id = n.id
+    WHERE n.personnel_id = $1 AND r.resolved_at IS NULL
+), due AS MATERIALIZED (
+    SELECT * FROM radar_due(ARRAY(SELECT DISTINCT personnel_id FROM mine))
+), people AS MATERIALIZED (
+    SELECT radar_people($3) AS id
+), live AS MATERIALIZED (
+    SELECT m.*,
+           CASE WHEN m.kind = 'google' AND m.subject = 'reconnect' THEN 'reconnect'
+                WHEN m.kind = 'backup' THEN
+                    (SELECT CASE WHEN b.state = 'failed' THEN 'failed' ELSE 'late' END
+                     FROM backup_runs b ORDER BY b.started_at DESC, b.id DESC LIMIT 1)
+                ELSE d.state END AS state,
+           -- For the Google scan the scanned day, for backups the day of the last good run.
+           CASE m.kind WHEN 'google' THEN g.day
+                WHEN 'backup' THEN
+                    (to_timestamp(nullif(m.milestone, '0')::bigint / 1000.0) AT TIME ZONE 'Asia/Jakarta')::date::text
+                ELSE d.due END AS due,
+           g.count, p.id AS project_id, p.customer_id, team.tenant_id,
+           e.id AS certification_id, c.body, c.author_personnel_id
+    FROM mine m
+    LEFT JOIN due d USING (personnel_id, kind, subject, milestone)
+    LEFT JOIN project_comments c ON m.kind = 'mention' AND c.id = m.subject
+        AND c.deleted_at IS NULL AND c.mentions_json::jsonb ? $1
+    LEFT JOIN certifications e ON m.kind = 'certification' AND e.id = m.subject
+        AND e.personnel_id IN (SELECT id FROM people)
+    LEFT JOIN projects p ON p.deleted_at IS NULL AND p.id = CASE m.kind
+        WHEN 'mention' THEN c.project_id WHEN 'certification' THEN NULL WHEN 'dq' THEN NULL WHEN 'google' THEN NULL ELSE m.subject END
+    -- Candidates of a nightly scan that still wait for the owner of the batch.
+    LEFT JOIN LATERAL (
+        SELECT nullif(count(*), 0) AS count, min(b.from_date) AS day
+        FROM import_candidates i JOIN import_batches b ON b.id = i.batch_id
+        WHERE m.kind = 'google' AND i.batch_id = m.subject AND i.personnel_id = $1
+          AND i.status = 'pending' AND i.target <> 'ignore'
+    ) g ON true
+    LEFT JOIN LATERAL (
+        -- Reading rights as in projects/filter.sql, over every team instead of the selected ones.
+        SELECT v.tenant_id FROM project_divisions v
+        WHERE v.project_id = p.id AND v.tenant_id = ANY($2) AND v.owner_id IN (SELECT id FROM people)
+        ORDER BY v.owner_id = m.personnel_id DESC, v.tenant_id LIMIT 1
+    ) team ON true
+    WHERE CASE m.kind
+        WHEN 'google' THEN CASE WHEN m.subject = 'reconnect' THEN EXISTS (
+            SELECT FROM google_autoscan s WHERE s.personnel_id = $1 AND s.last_state = 'reconnect')
+            ELSE g.count IS NOT NULL END
+        WHEN 'certification' THEN d.subject IS NOT NULL AND e.id IS NOT NULL
+        WHEN 'mention' THEN team.tenant_id IS NOT NULL
+        WHEN 'dq' THEN d.subject IS NOT NULL
+        WHEN 'assigned' THEN team.tenant_id IS NOT NULL AND EXISTS (
+            SELECT FROM project_divisions v WHERE v.project_id = p.id AND v.owner_id = $1)
+        WHEN 'backup' THEN
+            EXISTS (SELECT FROM personnel w WHERE w.id = $1 AND w.role = 'admin')
+            AND NOT EXISTS (SELECT FROM backup_runs b
+                            WHERE b.state = 'ok' AND b.started_at > m.milestone::bigint)
+        ELSE d.subject IS NOT NULL AND team.tenant_id IS NOT NULL END
+), visible AS MATERIALIZED (
+    SELECT n.*, (SELECT count(*) FROM live l WHERE l.nid = n.id) AS total,
+           coalesce(n.snoozed_until > $4, false) AS snoozed,
+           -- A snoozed notification returns to the top when its time is up.
+           greatest(n.created_at, CASE WHEN n.snoozed_until <= $4 THEN n.snoozed_until END) AS at
+    FROM notifications n
+    WHERE n.personnel_id = $1
+      AND CASE WHEN n.kind = 'digest' THEN
+              -- The figures are stored, so a summary wider than the person's current role stays hidden.
+              CASE n.data->>'scope'
+                  WHEN 'company' THEN $3->>'role' <> 'team'
+                  WHEN 'team' THEN $3->>'role' <> 'team' OR jsonb_array_length($3->'ids') > 1
+                  ELSE true END
+          ELSE EXISTS (SELECT FROM live l WHERE l.nid = n.id) END
+)

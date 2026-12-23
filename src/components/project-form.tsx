@@ -25,13 +25,13 @@ import {
 } from "@shared/schemas/project";
 import type {
   MeResponse,
-  PersonnelProduct,
   ProjectDetailView,
   ProjectView,
+  RenewalDraft,
 } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
@@ -59,6 +59,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useDealProducts } from "@/hooks/use-deal-products";
 import { api } from "@/lib/api";
 import { ApiError, errorMessage, toastApiError, unwrap } from "@/lib/api-error";
 import {
@@ -77,8 +78,9 @@ import type { EntityOption } from "./entity-combobox";
 import { applyServerError, FormField } from "./form-field";
 import { CustomerCombobox, SalesCombobox } from "./master-comboboxes";
 import { MoneyInput } from "./money-input";
-import { ProductChecklist } from "./product-checklist";
+import { ProductMultiPicker } from "./product-picker";
 import { type LinkChoice, ProjectLinkChoice } from "./project-link-choice";
+import { QueryError } from "./query-error";
 import { StageMultiSelect } from "./stage-multi-select";
 import { TenantField } from "./tenant-field";
 
@@ -110,13 +112,29 @@ const FIELDS = [
   "target_close_month",
   "distributor",
   "deal_reg",
+  "license_end",
   "notes",
 ] as const;
 
 function defaultsFor(
   project: ProjectDetailView | null,
   ownerId: string,
+  renewal: RenewalDraft | null,
 ): FormInput {
+  if (renewal) {
+    return {
+      ...defaultsFor(null, renewal.owner.id, null),
+      customer_id: renewal.customer.id,
+      product_ids: renewal.products.map((product) => product.id),
+      sales_person_id: renewal.sales_person?.id ?? "",
+      sales_division_id: renewal.sales_division?.id ?? null,
+      deal_value: renewal.deal_value,
+      deal_currency: renewal.deal_currency,
+      deal_type: renewal.deal_type,
+      target_close_month: renewal.target_close_month,
+      distributor: renewal.distributor ?? "",
+    };
+  }
   return {
     customer_id: project?.customer.id ?? "",
     owner_id: project?.owner.id ?? ownerId,
@@ -140,6 +158,7 @@ function defaultsFor(
     target_close_month: project?.target_close_month ?? null,
     distributor: project?.distributor ?? "",
     deal_reg: project?.deal_reg ?? "",
+    license_end: project?.license_end ?? null,
     notes: project?.notes ?? "",
   };
 }
@@ -147,18 +166,21 @@ function defaultsFor(
 /**
  * Form tambah dan edit project (react-hook-form + schema zod bersama).
  * Field pemilik hanya tampil untuk manager dan admin. Pilihan produk berisi
- * produk aktif yang dipegang pemilik, ditambah produk lama project saat edit.
+ * semua produk aktif tim deal, ditambah produk lama project saat edit.
  */
 export function ProjectFormDialog({
   open,
   onOpenChange,
   project,
+  renewal = null,
   me,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** `null` untuk project baru. */
   project: ProjectView | null;
+  /** Isian awal project baru yang melanjutkan deal Close Won. */
+  renewal?: RenewalDraft | null;
   me: MeResponse;
 }) {
   // Edit membutuhkan daftar stage, yang hanya ada di detail project. Form
@@ -191,6 +213,7 @@ export function ProjectFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       project={detail.data ?? null}
+      renewal={project ? null : renewal}
       me={me}
     />
   );
@@ -200,11 +223,13 @@ function ProjectFormContent({
   open,
   onOpenChange,
   project,
+  renewal,
   me,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   project: ProjectDetailView | null;
+  renewal: RenewalDraft | null;
   me: MeResponse;
 }) {
   const queryClient = useQueryClient();
@@ -215,7 +240,7 @@ function ProjectFormContent({
   const tenantField = useTenantField(me, "can_create");
   const createTenantId = project
     ? undefined
-    : (tenantField.tenantId ?? undefined);
+    : (renewal?.tenant.id ?? tenantField.tenantId ?? undefined);
   const { data: personnel = [] } = useQuery({
     ...personnelQueryOptions(false, createTenantId),
     enabled: open,
@@ -231,7 +256,7 @@ function ProjectFormContent({
 
   const form = useForm<FormInput, unknown, FormOutput>({
     resolver: zodResolver(projectCreateSchema),
-    defaultValues: defaultsFor(project, defaultOwner),
+    defaultValues: defaultsFor(project, defaultOwner, renewal),
   });
   const { control, handleSubmit, reset, setError, setValue, register } = form;
   const errors = form.formState.errors;
@@ -240,22 +265,21 @@ function ProjectFormContent({
 
   useEffect(() => {
     if (!open) return;
-    reset(defaultsFor(project, defaultOwner));
+    reset(defaultsFor(project, defaultOwner, renewal));
+    const source = project ?? renewal;
     setCustomer(
-      project
-        ? { id: project.customer.id, label: project.customer.name }
-        : null,
+      source ? { id: source.customer.id, label: source.customer.name } : null,
     );
     setSales(
-      project?.sales_person
+      source?.sales_person
         ? {
-            id: project.sales_person.id,
-            label: project.sales_person.name,
-            hint: project.sales_division?.code,
+            id: source.sales_person.id,
+            label: source.sales_person.name,
+            hint: source.sales_division?.code,
           }
         : null,
     );
-  }, [open, project, defaultOwner, reset]);
+  }, [open, project, renewal, defaultOwner, reset]);
 
   const ownerId = useWatch({ control, name: "owner_id" }) ?? "";
   const customerId = useWatch({ control, name: "customer_id" }) ?? "";
@@ -305,20 +329,21 @@ function ProjectFormContent({
     name: ["bant_budget", "bant_authority", "bant_need", "bant_timeline"],
   });
 
-  // Produk aktif yang dipegang pemilik, ditambah produk lama project yang
-  // sudah tidak dipegang (boleh dipertahankan, tidak bisa dipilih ulang).
-  const { productChoices, legacyIds } = useMemo(() => {
-    const owner = personnel.find((p) => p.id === ownerId);
-    const held: PersonnelProduct[] = (owner?.products ?? []).filter(
-      (p) => p.active,
-    );
-    const heldIds = new Set(held.map((p) => p.id));
-    const legacy = (project?.products ?? []).filter((p) => !heldIds.has(p.id));
-    return {
-      productChoices: [...held, ...legacy],
-      legacyIds: new Set(legacy.map((p) => p.id)),
-    };
-  }, [personnel, ownerId, project]);
+  const dealProducts = useDealProducts(
+    project?.tenant.id ?? createTenantId,
+    personnel.find((p) => p.id === ownerId),
+  );
+  // Produk lama project yang sudah nonaktif: boleh dipertahankan, tidak bisa
+  // dipilih ulang setelah dilepas.
+  const teamIds = new Set(dealProducts.team.map((p) => p.id));
+  const legacy = (project?.products ?? []).filter(
+    (p) => !teamIds.has(p.id) && productIds.includes(p.id),
+  );
+  const productGroups = [
+    { heading: "Produk di project ini", products: legacy },
+    { heading: "Produk saya", products: dealProducts.mine },
+    { heading: "Produk lain di tim", products: dealProducts.others },
+  ];
 
   const mutation = useMutation({
     mutationFn: async (values: FormOutput) => {
@@ -344,6 +369,7 @@ function ProjectFormContent({
           json: {
             ...body,
             tenant_id: createTenantId,
+            renewal_of: renewal?.renewal_of,
             link: linkChoice ?? "auto",
           },
         }),
@@ -358,7 +384,11 @@ function ProjectFormContent({
             ? `Project ${saved.customer.name} diperbarui.`
             : `Project ${saved.customer.name} dibuat.`,
       );
-      await queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+      // Produk yang belum dipegang pemilik ditambahkan server.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.projects.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.personnel.all }),
+      ]);
       onOpenChange(false);
     },
     onError: (error) => {
@@ -402,8 +432,10 @@ function ProjectFormContent({
     mutation.mutate(values);
   });
 
-  const ownerHasNoProducts =
-    ownerId !== "" && productChoices.length === 0 && personnel.length > 0;
+  const teamHasNoProducts =
+    dealProducts.query.isSuccess &&
+    dealProducts.team.length === 0 &&
+    legacy.length === 0;
 
   return (
     <FormDialog
@@ -414,9 +446,17 @@ function ProjectFormContent({
       className="max-h-[90svh] overflow-y-auto sm:max-w-2xl"
     >
       <DialogHeader>
-        <DialogTitle>{project ? "Edit project" : "Tambah project"}</DialogTitle>
+        <DialogTitle>
+          {project
+            ? "Edit project"
+            : renewal
+              ? `Renewal ${renewal.customer.name}`
+              : "Tambah project"}
+        </DialogTitle>
         <DialogDescription>
-          Customer dan sales bisa dicari atau ditambahkan langsung.
+          {renewal
+            ? `Isian awal diambil dari deal sebelumnya. Deal ini akan masuk ke ${renewal.tenant.name}.`
+            : "Customer dan sales bisa dicari atau ditambahkan langsung."}
         </DialogDescription>
       </DialogHeader>
       <form
@@ -424,7 +464,7 @@ function ProjectFormContent({
         className="grid gap-4 sm:grid-cols-2"
         onSubmit={submit}
       >
-        {!project && tenantField.visible ? (
+        {!project && !renewal && tenantField.visible ? (
           <TenantField
             id="pf-tenant"
             value={tenantField.tenantId}
@@ -475,46 +515,59 @@ function ProjectFormContent({
           </FormField>
         ) : null}
 
-        <FormField
-          id="pf-customer"
-          label="Customer"
-          error={errors.customer_id?.message}
-          className="sm:col-span-2"
-        >
-          <CustomerCombobox
+        {renewal ? null : (
+          <FormField
             id="pf-customer"
-            value={customer}
-            invalid={errors.customer_id !== undefined}
-            onChange={(option) => {
-              setCustomer(option);
-              setValue("customer_id", option?.id ?? "", {
-                shouldDirty: true,
-                shouldValidate: form.formState.isSubmitted,
-              });
-            }}
-          />
-        </FormField>
+            label="Customer"
+            error={errors.customer_id?.message}
+            className="sm:col-span-2"
+          >
+            <CustomerCombobox
+              id="pf-customer"
+              value={customer}
+              invalid={errors.customer_id !== undefined}
+              onChange={(option) => {
+                setCustomer(option);
+                setValue("customer_id", option?.id ?? "", {
+                  shouldDirty: true,
+                  shouldValidate: form.formState.isSubmitted,
+                });
+              }}
+            />
+          </FormField>
+        )}
 
         <FormField
           label="Produk"
           error={errors.product_ids?.message}
-          hint="Bundle jika 2 produk atau lebih."
+          hint="Bundle jika 2 produk atau lebih. Produk yang belum dipegang pemilik otomatis ditambahkan ke daftarnya."
           className="sm:col-span-2"
         >
           {ownerId === "" ? (
             <p className="text-muted-foreground text-sm">
               Pilih pemilik terlebih dahulu.
             </p>
-          ) : ownerHasNoProducts ? (
+          ) : dealProducts.query.isPending ? (
+            <Skeleton className="h-40" />
+          ) : dealProducts.query.isError ? (
+            <QueryError
+              error={dealProducts.query.error}
+              onRetry={() => void dealProducts.query.refetch()}
+            />
+          ) : teamHasNoProducts ? (
             <Alert>
               <AlertDescription>
-                {PROJECT_PRODUCT_MESSAGE} Pemilik belum memegang produk aktif.{" "}
+                {PROJECT_PRODUCT_MESSAGE} Tim ini belum punya produk aktif.{" "}
                 {me.permissions.manageProducts ? (
-                  <Link to="/team" className="underline">
-                    Atur produk di halaman Tim
+                  <Link
+                    to="/settings"
+                    search={{ tab: "products" }}
+                    className="underline"
+                  >
+                    Tambah produk di Settings
                   </Link>
                 ) : (
-                  "Minta manager mengatur produk Anda."
+                  "Minta manager menambahkan produk tim."
                 )}
               </AlertDescription>
             </Alert>
@@ -523,10 +576,8 @@ function ProjectFormContent({
               control={control}
               name="product_ids"
               render={({ field }) => (
-                <ProductChecklist
-                  idPrefix="pf-product"
-                  products={productChoices}
-                  legacyIds={legacyIds}
+                <ProductMultiPicker
+                  groups={productGroups}
                   value={field.value ?? []}
                   onChange={field.onChange}
                 />
@@ -820,6 +871,21 @@ function ProjectFormContent({
           />
         </FormField>
 
+        <FormField
+          id="pf-license-end"
+          label="Lisensi berakhir"
+          error={errors.license_end?.message}
+          hint="Opsional."
+        >
+          <Input
+            id="pf-license-end"
+            type="date"
+            {...register("license_end", {
+              setValueAs: (v: string | null) => (v ? v : null),
+            })}
+          />
+        </FormField>
+
         <div className="grid grid-cols-2 gap-2">
           <FormField
             id="pf-poc-start"
@@ -905,7 +971,7 @@ function ProjectFormContent({
           form="project-form"
           disabled={
             mutation.isPending ||
-            ownerHasNoProducts ||
+            teamHasNoProducts ||
             checkingCandidates ||
             candidatesFailed
           }

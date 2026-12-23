@@ -1,14 +1,15 @@
-import { useQuery } from "@tanstack/react-query";
+import { todayJakarta } from "@shared/dates";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useEffect, useSyncExternalStore } from "react";
 import { z } from "zod";
-import { DASHBOARDS } from "@/components/dashboard/role-dashboards";
+import { CommercialDashboard } from "@/components/dashboard/commercial-dashboard";
+import { ExecutiveDashboard } from "@/components/dashboard/executive-dashboard";
+import { QuarterPicker } from "@/components/dashboard/quarter-picker";
+import { TechnicalDashboard } from "@/components/dashboard/technical-dashboard";
 import { MonthPicker } from "@/components/month-picker";
 import { PageHeader } from "@/components/page-header";
-import { QueryError } from "@/components/query-error";
 import { ReportView } from "@/components/report-view";
 import { SegmentedControl } from "@/components/segmented-control";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   DASHBOARD_ROLE_LABELS,
   DASHBOARD_ROLES,
@@ -16,11 +17,19 @@ import {
   resolveDashboardRole,
 } from "@/lib/dashboard-insights";
 import {
+  DASHBOARD_DIVISION_LABELS,
+  type DashboardDivision,
+  type DashboardScope,
+  divisionOptions,
+  parseQuarter,
+  quarterKey,
+  resolveDivision,
+} from "@/lib/dashboard-views";
+import {
   currentMonth,
   monthToRestore,
   rememberMonth,
 } from "@/lib/report-month";
-import { reportQueryOptions } from "@/lib/reports";
 import { teamScope, teamScopeLabel } from "@/lib/team-scope";
 import { getSelected, subscribeSelection } from "@/lib/tenant-selection";
 
@@ -29,6 +38,13 @@ type Tab = (typeof TABS)[number];
 
 const searchSchema = z.object({
   month: z.string().optional(),
+  /** Kuartal Ringkasan, misalnya `2027-Q1`. */
+  quarter: z
+    .string()
+    .regex(/^\d{4}-Q[1-4]$/)
+    .optional()
+    .catch(undefined),
+  view: z.enum(["all", "ps", "tps"]).optional().catch(undefined),
   tab: z.enum(TABS).optional().catch(undefined),
   /** Pratinjau susunan role lain; hanya dipakai untuk GM dan Admin. */
   as: z
@@ -53,26 +69,42 @@ export const Route = createFileRoute("/_authed/dashboard")({
   component: DashboardPage,
 });
 
-const TITLES: Record<DashboardRole, { title: string; description: string }> = {
-  executive: {
-    title: "Dashboard eksekutif",
-    description: "Pipeline, tren, dan perbandingan seluruh tim yang dipilih.",
-  },
-  manager: {
-    title: "Dashboard departemen",
-    description:
-      "Tren enam bulan, performa anggota, dan project yang tertahan.",
-  },
-  spv: {
-    title: "Dashboard tim",
-    description: "Kondisi tiap anggota tim dan hal yang perlu ditindaklanjuti.",
-  },
-  staff: {
-    title: "Dashboard kerja",
-    description:
-      "Pipeline Anda, tugas yang menunggu, dan aktivitas minggu ini.",
-  },
-};
+function pageTitle(
+  role: DashboardRole,
+  division: DashboardDivision,
+): { title: string; description: string } {
+  if (role === "executive" && division === "all") {
+    return {
+      title: "Dashboard eksekutif",
+      description:
+        "Pencapaian target, PS dan TPS, deal terbesar, dan risiko teknis.",
+    };
+  }
+  const name = DASHBOARD_DIVISION_LABELS[division];
+  const technical = division === "tps";
+  if (role === "staff") {
+    return {
+      title: `Dashboard kerja ${name}`,
+      description: technical
+        ? "Tugas, POC, posisi stage, dan sertifikasi Anda."
+        : "Pipeline, deal yang harus ditutup, dan lisensi customer Anda.",
+    };
+  }
+  if (role === "spv") {
+    return {
+      title: `Dashboard tim ${name}`,
+      description: technical
+        ? "Beban kerja, POC, aktivitas, dan sertifikasi tim."
+        : "Pipeline per orang, deal yang tertahan, dan renewal tim.",
+    };
+  }
+  return {
+    title: `Dashboard departemen ${name}`,
+    description: technical
+      ? "Hasil POC, waktu per stage, dan kesiapan sertifikasi per brand."
+      : "Pencapaian brand terhadap target, forecast, dan renewal.",
+  };
+}
 
 function DashboardPage() {
   const search = Route.useSearch();
@@ -98,6 +130,22 @@ function DashboardPage() {
       ? `Dashboard · ${teamScopeLabel(teamScope(access, selected))}`
       : "Dashboard";
 
+  const selectedDivisions = access
+    .filter((team) => selected.includes(team.id))
+    .map((team) => team.division);
+  const divisions = divisionOptions(role, selectedDivisions);
+  const division = resolveDivision(role, selectedDivisions, search.view);
+  const { title, description } = pageTitle(role, division);
+  const scope: DashboardScope = {
+    ...parseQuarter(search.quarter, todayJakarta()),
+    owner: tps,
+    // Hanya dikirim bila mempersempit tim yang dipilih.
+    division:
+      division !== "all" && new Set(selectedDivisions).size > 1
+        ? division
+        : undefined,
+  };
+
   const setMonth = (next: string) => {
     // Dicatat sebelum navigasi: `beforeLoad` membaca catatan ini saat URL
     // kembali tanpa `month` (pilih bulan berjalan).
@@ -113,16 +161,24 @@ function DashboardPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <PageHeader
-          eyebrow={eyebrow}
-          title={TITLES[role].title}
-          description={TITLES[role].description}
-        />
-        <MonthPicker
-          value={month}
-          onChange={setMonth}
-          className="w-full sm:w-auto"
-        />
+        <PageHeader eyebrow={eyebrow} title={title} description={description} />
+        {tab === "summary" ? (
+          <QuarterPicker
+            value={scope}
+            onChange={(next) =>
+              void navigate({
+                search: (prev) => ({ ...prev, quarter: quarterKey(next) }),
+              })
+            }
+            className="w-full sm:w-auto"
+          />
+        ) : (
+          <MonthPicker
+            value={month}
+            onChange={setMonth}
+            className="w-full sm:w-auto"
+          />
+        )}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -143,47 +199,64 @@ function DashboardPage() {
             { value: "report", label: "Laporan lengkap" },
           ]}
         />
-        {canPreview ? (
-          <div className="flex min-w-0 max-w-full items-center gap-3">
-            <span className="hidden text-muted-foreground text-sm sm:inline">
-              Tampilan
-            </span>
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3">
+          {tab === "summary" && divisions.length > 1 ? (
             <SegmentedControl
-              value={role}
-              onChange={(next) =>
+              value={division}
+              onChange={(view) =>
                 void navigate({
-                  search: (prev) => ({
-                    ...prev,
-                    as: next === "executive" ? undefined : next,
-                  }),
+                  search: (prev) => ({ ...prev, view }),
                   replace: true,
                 })
               }
-              label="Tampilan dashboard"
-              className="max-w-full overflow-x-auto"
-              options={DASHBOARD_ROLES.map((value) => ({
+              label="Divisi"
+              options={divisions.map((value) => ({
                 value,
-                label: DASHBOARD_ROLE_LABELS[value],
+                label: DASHBOARD_DIVISION_LABELS[value],
               }))}
             />
-          </div>
-        ) : null}
+          ) : null}
+          {canPreview ? (
+            <div className="flex min-w-0 max-w-full items-center gap-3">
+              <span className="hidden text-muted-foreground text-sm sm:inline">
+                Tampilan
+              </span>
+              <SegmentedControl
+                value={role}
+                onChange={(next) =>
+                  void navigate({
+                    search: (prev) => ({
+                      ...prev,
+                      as: next === "executive" ? undefined : next,
+                    }),
+                    replace: true,
+                  })
+                }
+                label="Tampilan dashboard"
+                className="max-w-full overflow-x-auto"
+                options={DASHBOARD_ROLES.map((value) => ({
+                  value,
+                  label: DASHBOARD_ROLE_LABELS[value],
+                }))}
+              />
+            </div>
+          ) : null}
+        </div>
       </div>
 
       {tab === "summary" ? (
-        <RoleSummary
-          key={role}
+        <Summary
+          key={`${role}-${division}`}
           role={role}
-          month={month}
-          tps={tps}
-          firstName={me.actor.shortName}
-          preview={canPreview && role !== "executive"}
+          division={division}
+          scope={scope}
+          admin={me.actor.role === "admin"}
         />
       ) : (
         <ReportView
           embedded
-          title={TITLES[role].title}
-          description={TITLES[role].description}
+          title={title}
+          description={description}
           month={month}
           tps={tps}
           onMonthChange={setMonth}
@@ -193,44 +266,23 @@ function DashboardPage() {
   );
 }
 
-function RoleSummary({
+function Summary({
   role,
-  month,
-  tps,
-  firstName,
-  preview,
+  division,
+  scope,
+  admin,
 }: {
   role: DashboardRole;
-  month: string;
-  tps: string | undefined;
-  firstName: string;
-  preview: boolean;
+  division: DashboardDivision;
+  scope: DashboardScope;
+  admin: boolean;
 }) {
-  const query = useQuery(reportQueryOptions(month, tps));
-  if (query.isPending) return <SummarySkeleton />;
-  if (query.isError) {
-    return (
-      <QueryError error={query.error} onRetry={() => void query.refetch()} />
-    );
+  if (division === "all") {
+    return <ExecutiveDashboard scope={scope} admin={admin} />;
   }
-  const Dashboard = DASHBOARDS[role];
+  const Division = division === "ps" ? CommercialDashboard : TechnicalDashboard;
+  // GM dan Admin yang memilih satu divisi melihat susunan Manager divisi itu.
   return (
-    <div className="motion-dim" aria-busy={query.isPlaceholderData}>
-      <Dashboard report={query.data} firstName={firstName} preview={preview} />
-    </div>
-  );
-}
-
-/** Kerangka seukuran dashboard: deck tinggi lalu dua kartu. */
-function SummarySkeleton() {
-  return (
-    <div className="flex flex-col gap-6" aria-busy="true">
-      <span className="sr-only">Memuat dashboard…</span>
-      <Skeleton className="h-[420px] rounded-[28px]" />
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Skeleton className="h-80 rounded-xl" />
-        <Skeleton className="h-80 rounded-xl" />
-      </div>
-    </div>
+    <Division role={role === "executive" ? "manager" : role} scope={scope} />
   );
 }

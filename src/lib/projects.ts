@@ -1,12 +1,18 @@
 import type { DealType } from "@shared/deal-fields";
 import type { FunnelStatus } from "@shared/funnel-status";
 import type {
+  ProjectFocus,
   ProjectSort,
   ProjectStatus,
   ProjectUpdateInput,
 } from "@shared/schemas/project";
 import type { StageKey } from "@shared/stages";
-import type { ProjectListResponse, ProjectView } from "@shared/types";
+import type { TenantDivision } from "@shared/tenant";
+import type {
+  ProjectListResponse,
+  ProjectView,
+  RenewalDraft,
+} from "@shared/types";
 import {
   keepPreviousData,
   queryOptions,
@@ -28,6 +34,10 @@ export type FunnelFilters = {
   deal_type?: DealType;
   /** Kuartal target close `YYYY-Qn`. */
   target_quarter?: string;
+  /** Kuartal deal selesai `YYYY-Qn`. */
+  closed_quarter?: string;
+  team?: TenantDivision;
+  focus?: ProjectFocus;
   /** `1` = hanya deal bersama. */
   shared?: "1";
   q?: string;
@@ -36,17 +46,35 @@ export type FunnelFilters = {
   page_size?: number;
 };
 
+function toQuery(filters: FunnelFilters): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(filters)
+      .filter(([, value]) => value !== undefined && value !== "")
+      .map(([key, value]) => [key, String(value)]),
+  );
+}
+
 /** `GET /api/projects` dengan filter, sort, dan pagination server-side. */
 export function projectsQueryOptions(filters: FunnelFilters) {
-  const query: Record<string, string> = {};
-  for (const [key, value] of Object.entries(filters)) {
-    if (value !== undefined && value !== "") {
-      query[key] = String(value);
-    }
-  }
+  const query = toQuery(filters);
   return queryOptions({
     queryKey: queryKeys.projects.list(query),
     queryFn: () => unwrap(api.api.projects.$get({ query })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Angka untuk grafik Funnel. Halaman dan urutan tidak mengubahnya. */
+export function projectSummaryQueryOptions({
+  sort: _sort,
+  page: _page,
+  page_size: _size,
+  ...filters
+}: FunnelFilters) {
+  const query = toQuery(filters);
+  return queryOptions({
+    queryKey: queryKeys.projects.summary(query),
+    queryFn: () => unwrap(api.api.projects.summary.$get({ query })),
     placeholderData: keepPreviousData,
   });
 }
@@ -60,6 +88,37 @@ export function projectDetailQueryOptions(id: string) {
     retry: (failureCount, error) =>
       !(error instanceof ApiError && error.status === 404) && failureCount < 3,
   });
+}
+
+/** Saran renewal dan stage untuk satu deal, dengan tautan ke deal sebelum dan sesudahnya. */
+export function projectSuggestionsQueryOptions(id: string) {
+  return queryOptions({
+    queryKey: queryKeys.projects.suggestions(id),
+    queryFn: () =>
+      unwrap(api.api.projects[":id"].suggestions.$get({ param: { id } })),
+  });
+}
+
+/**
+ * Body `POST /api/projects` untuk menyetujui renewal apa adanya. `link: "none"`:
+ * bila divisi lain punya deal yang sama, server menolak dan pengguna memilih di form.
+ */
+export function renewalBody(draft: RenewalDraft) {
+  return {
+    renewal_of: draft.renewal_of,
+    tenant_id: draft.tenant.id,
+    owner_id: draft.owner.id,
+    customer_id: draft.customer.id,
+    sales_person_id: draft.sales_person?.id,
+    sales_division_id: draft.sales_division?.id ?? null,
+    product_ids: draft.products.map((product) => product.id),
+    deal_type: draft.deal_type,
+    deal_value: draft.deal_value,
+    deal_currency: draft.deal_currency,
+    distributor: draft.distributor,
+    target_close_month: draft.target_close_month,
+    link: "none",
+  };
 }
 
 /**

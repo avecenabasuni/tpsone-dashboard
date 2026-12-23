@@ -7,7 +7,8 @@ export const FIRST_TENANT_ID = "tnt_tps1";
 export const FIRST_TENANT_NAME = "TPS 1";
 
 /**
- * Divisi sebuah Tenant: TPS (Technical Presales) atau PS (Product Specialist).
+ * Divisi sebuah Tenant: TPS (Technical Product Specialist, sisi teknis
+ * produk) atau PS (Product Specialist, lisensi dan finansial).
  * Dipakai untuk mengelompokkan tim di pemilih tim dan Management View.
  */
 export const TENANT_DIVISIONS = ["tps", "ps"] as const;

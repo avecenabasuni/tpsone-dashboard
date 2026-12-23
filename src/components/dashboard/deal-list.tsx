@@ -1,0 +1,55 @@
+import type { DealCurrency } from "@shared/schemas/project";
+import type { DashboardDeal } from "@shared/types";
+import { Link } from "@tanstack/react-router";
+import { pickMoney } from "@/components/charts/currency-toggle";
+import { FunnelStatusBadge } from "@/components/funnel-status-badge";
+import { formatCompactMoney } from "@/lib/insights";
+
+const ROW =
+  "flex items-center gap-3 rounded-xl px-2 py-2 outline-none transition-colors hover:bg-raised focus-visible:ring-[3px] focus-visible:ring-ring/50";
+
+/** Baris deal; klik membuka detail deal di Funnel. */
+export function DealList({
+  deals,
+  currency,
+  meta,
+}: {
+  deals: readonly DashboardDeal[];
+  currency: DealCurrency;
+  /** Keterangan yang relevan untuk daftar ini, misalnya target close. */
+  meta: (deal: DashboardDeal) => string;
+}) {
+  return (
+    <ul className="flex flex-col gap-1">
+      {deals.map((deal) => {
+        // Tanpa kurs, deal bermata uang lain tetap tampil dengan nilai aslinya.
+        const other = currency === "IDR" ? "USD" : "IDR";
+        const shown = pickMoney(deal.value, currency) > 0 ? currency : other;
+        const value = pickMoney(deal.value, shown);
+        return (
+          <li key={deal.id}>
+            <Link to="/funnel" search={{ project: deal.id }} className={ROW}>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium text-sm">
+                  {deal.customer}
+                </span>
+                <span className="block truncate text-muted-foreground text-xs">
+                  {[deal.products.join(", "), deal.owner, meta(deal)]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </span>
+              <FunnelStatusBadge
+                status={deal.funnel_status}
+                className="hidden sm:inline-flex"
+              />
+              <span className="shrink-0 text-right text-sm tabular-nums">
+                {value > 0 ? formatCompactMoney(value, shown) : "–"}
+              </span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

@@ -16,11 +16,11 @@ To pause WhatsApp, disable the organization connection. This clears routine gran
 
 [Migration 0008](../backend/migrations/0008_contextual_processing.sql) extends the existing PostgreSQL queue, group mappings and proposals. No additional service is required. The operating mode controls the optional group integration. Manual entries and explicit Google extraction keep their reviewed workflows.
 
-| Mode     | Operation                                                                                                                                            |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Disabled | Application default. The process gate or a disabled connection stops group capture and processing. Disabling or disconnecting clears routine grants. |
-| Shadow   | Enabling the connection starts here. Extraction writes only evidence, processing metadata and drafts. A reviewer can still explicitly accept a draft.      |
-| Assisted | A global administrator must explicitly confirm the mode and grant routines for each mapped group. Unmatched or high-risk claims stay in the Inbox.   |
+| Mode     | Operation                                                                                                                                             |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Disabled | Application default. The process gate or a disabled connection stops group capture and processing. Disabling or disconnecting clears routine grants.  |
+| Shadow   | Enabling the connection starts here. Extraction writes only evidence, processing metadata and drafts. A reviewer can still explicitly accept a draft. |
+| Assisted | A global administrator must explicitly confirm the mode and grant routines for each mapped group. Unmatched or high-risk claims stay in the Inbox.    |
 
 Capture persists events immediately. Processing uses fixed time boundaries every 20 minutes by default (configurable from 15 to 30). For example, at 10:07 WIB a new event is due at 10:20 with the default interval. A schedule change affects newly captured events. Configuration changes invalidate prior automatic eligibility, including messages already queued. A message captured in Shadow cannot later be published automatically. Disabling during extraction prevents publication. Account, project, group and tenant delimit the conversation.
 
@@ -28,7 +28,7 @@ The worker orders each slice by occurrence time, receipt time and ID. Nearby pre
 
 ### One organization, approved project groups
 
-Migration 0009 archives the previous team settings, disables the global connection and clears routine grants. Previously active group mappings survive only for enabled teams. The next activation starts in Shadow. Disconnect revokes all groups and forgets sender associations for the current account. Disable pauses the entire organization. The team selector limits group listings, retries, purge and evidence visibility. It does not limit the global switch.
+Migration 0015 archives the previous team settings, disables the global connection and clears routine grants. Previously active group mappings survive only for enabled teams. The next activation starts in Shadow. Disconnect revokes all groups and forgets sender associations for the current account. Disable pauses the entire organization. The team selector limits group listings, retries, purge and evidence visibility. It does not limit the global switch.
 
 A group has one evidence division and one canonical project. An optional group name or short description suggests a visible project by customer and product. Confirm the destination before import. RADAR does not read an unapproved group to discover its project. A different customer detected in the conversation blocks automation. Check the evidence and reject unrelated updates. Multiple groups may point at the same project.
 
@@ -163,7 +163,7 @@ Before a pilot or release, schedule a separate review. Context is bounded, so lo
 
 ### WhatsApp sender matching
 
-After migration 0010 an administrator can set one optional WhatsApp number in the existing personnel dialog. Indonesian mobile formats beginning with 08, 628 and +628 resolve to the same unique number. Clear the previous profile before transferring a number. Use the international country code for other countries.
+After migration 0016 an administrator can set one optional WhatsApp number in the existing personnel dialog. Indonesian mobile formats beginning with 08, 628 and +628 resolve to the same unique number. Clear the previous profile before transferring a number. Use the international country code for other countries.
 
 Verified phone senders (including @c.us and @s.whatsapp.net) are matched locally. An opaque @lid uses the optional lookup below or a confirmed binding. A disagreement between the captured identity, confirmed binding and directory requires review. Active project divisions and the reviewer's permissions still constrain suggestions. A sender reporting a colleague does not automatically receive credit.
 
@@ -171,7 +171,7 @@ The AI request uses a batch-local speaker index. Message bodies remain verbatim 
 
 ### Optional LID resolution and deadlines
 
-Migration 0011 adds a private account-scoped LID cache and nullable WIB deadline times. To enable read-only lookup, set `RADAR_WAHA_URL` to the trusted WAHA origin and inject `RADAR_WAHA_API_KEY` through the deployment secret store. Use TLS or an isolated private service network. Never reuse the webhook HMAC secret. No extra configuration is needed for phone-based senders.
+Migration 0017 adds a private account-scoped LID cache and nullable WIB deadline times. To enable read-only lookup, set `RADAR_WAHA_URL` to the trusted WAHA origin and inject `RADAR_WAHA_API_KEY` through the deployment secret store. Use TLS or an isolated private service network. Never reuse the webhook HMAC secret. No extra configuration is needed for phone-based senders.
 
 After the approved group queue leases a verified event, RADAR calls the [WAHA LIDs endpoint](https://waha.devlike.pro/docs/how-to/contacts/) for an unknown LID. Only an exact returned LID with a phone matching an active personnel record can create a derived link. A missing mapping, mismatched LID, network failure or unavailable credentials leaves attribution for review. A changed phone or disconnect invalidates derived links. Confirmed bindings remain independent of derived links.
 

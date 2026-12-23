@@ -405,9 +405,13 @@ function Connection({
                 Hubungkan hanya grup yang telah menyetujui pemrosesan pesan
                 untuk project ini.
               </p>
-              <label className="grid min-w-0 gap-1 lg:col-span-3">
+              <label
+                htmlFor={`${groupId}-title`}
+                className="grid min-w-0 gap-1 lg:col-span-3"
+              >
                 Nama grup atau konteks project (opsional)
                 <Input
+                  id={`${groupId}-title`}
                   value={title}
                   maxLength={250}
                   placeholder="Nama customer dan produk"

@@ -224,6 +224,8 @@ export type ProductView = {
   active: boolean;
   /** Tenant pemilik produk. */
   tenant: TenantRef;
+  /** Kunci brand: sama untuk semua ejaan dan nama lain, di tim mana pun. */
+  brand_key?: string;
   created_at: number;
   updated_at: number;
 };
@@ -292,6 +294,8 @@ export type ProjectView = {
   target_close_month: string | null;
   distributor: string | null;
   deal_reg: string | null;
+  /** Hari terakhir lisensi customer (`YYYY-MM-DD`). */
+  license_end?: string | null;
   /** Divisi yang ikut deal ini; lebih dari satu = deal bersama. */
   divisions: ProjectDivisionView[];
   /** Tanggal stage (dan nanti aktivitas) paling awal. Kosong jika belum ada. */
@@ -727,7 +731,37 @@ export type ProductTargetView = {
   updated_at: number;
 };
 
-/** Nilai per mata uang. IDR dan USD tidak pernah dijumlahkan. */
+/** Target Hoshin Plan dari API Rust: per bulan, dengan realisasi dan FY principal. */
+export type TargetView = ProductTargetView & {
+  /** Target Januari sampai Desember; kuartal dihitung dari sini. */
+  months: number[];
+  /** Realisasi Januari sampai Desember dari laporan DQ. */
+  actuals: number[];
+  tier: number | null;
+  /** Bulan pertama tahun fiskal principal (`YYYY-MM`). */
+  fy_start: string | null;
+  /** Realisasi YTD versi principal, `null` bila belum diisi. */
+  principal_ytd: number | null;
+  previous_actual: number | null;
+  aliases: string[];
+  /** Kurs khusus brand ini, `null` = ikut kurs tahunan. */
+  usd_idr_rate: number | null;
+};
+
+/** Respons `GET /api/targets`. */
+export type TargetsResponse = {
+  items: TargetView[];
+  /** Kurs perencanaan tahun itu; tanpa kurs, IDR dan USD tidak dijumlahkan. */
+  usd_idr_rate: number | null;
+};
+
+/** Close Won satu brand per bulan, Januari sampai Desember. */
+export type MonthlyWonItem = { name: string; idr: number[]; usd: number[] };
+
+/** Respons `GET /api/reports/monthly-won`. */
+export type MonthlyWonResponse = { year: number; items: MonthlyWonItem[] };
+
+/** Nilai per mata uang. Hanya digabung lewat kurs target (`usd_idr_rate`). */
 export type MoneyPair = { idr: number; usd: number };
 
 /** Satu kuartal di insight dashboard. */
@@ -746,6 +780,8 @@ export type InsightQuarter = {
 export type InsightsResponse = {
   year: number;
   quarter: number;
+  /** Kurs perencanaan tahun ini, bila admin mengisinya di Hoshin Plan. */
+  usd_idr_rate?: number | null;
   quarters: InsightQuarter[];
   /** Pipeline open per status funnel (seluruh tahun, semua deal open). */
   funnel: {
@@ -875,4 +911,386 @@ export type ProjectAttachmentView = {
   uploader: { id: string; full_name: string };
   created_at: number;
   can_delete: boolean;
+};
+
+/** Jumlah deal dan nilainya. */
+export type CountValue = { count: number; value: MoneyPair };
+
+/** Satu brand target dibandingkan dengan katalog produk satu tim. */
+export type ProductSyncItem = {
+  tenant: { id: string; name: string };
+  brand: string;
+  status: "new" | "exists" | "inactive";
+  /** Nama produk yang sudah ada di tim itu, `null` bila belum ada. */
+  product_name: string | null;
+};
+
+/** Respons `GET /api/targets/products`. */
+export type ProductSyncResponse = { year: number; items: ProductSyncItem[] };
+
+/** Respons `GET /api/projects/summary`: ringkasan semua deal hasil filter Funnel. */
+export type FunnelSummary = {
+  total: number;
+  usd_idr_rate: number | null;
+  statuses: ({ status: FunnelStatus } & CountValue)[];
+  /** Satu baris per brand. `product_id` dipakai untuk memfilter. */
+  products: ({ product_id: string; name: string } & CountValue)[];
+};
+
+/** Baris deal di dashboard. */
+export type DashboardDeal = {
+  id: string;
+  customer: string;
+  owner: string;
+  products: string[];
+  funnel_status: FunnelStatus;
+  target_close_month: string | null;
+  license_end: string | null;
+  deal_reg: string | null;
+  value: MoneyPair;
+};
+
+export type DashboardPerson = {
+  id: string;
+  full_name: string;
+  short_name: string;
+};
+
+/** Respons `GET /api/reports/commercial`: sisi lisensi dan finansial (PS). */
+export type CommercialReport = {
+  year: number;
+  quarter: number;
+  usd_idr_rate: number | null;
+  kpi: {
+    /** Semua deal open saat ini. */
+    open: CountValue;
+    commit: CountValue;
+    /** Open dengan target close di kuartal terpilih. */
+    closing: CountValue;
+    /** Open dengan target close sebelum bulan ini. */
+    overdue: CountValue;
+    won: CountValue;
+    /** Close Won kuartal sebelumnya. */
+    won_previous: CountValue;
+    /** Deal open berjenis renewal. */
+    renewal: CountValue;
+    /** Commit dan In funnel tanpa deal reg. */
+    unregistered: CountValue;
+  };
+  status: ({ status: "above_funnel" | "in_funnel" | "commit" } & CountValue)[];
+  mix: ({ type: "new" | "renewal" | "unset" } & CountValue)[];
+  distributors: ({ name: string } & CountValue)[];
+  /** Lisensi berakhir: lewat (maks. 90 hari), lalu 0-30, 31-60, 61-90 hari ke depan. */
+  renewals: ({ bucket: "past" | "30" | "60" | "90" } & CountValue)[];
+  closing_deals: DashboardDeal[];
+  overdue_deals: DashboardDeal[];
+  renewal_deals: DashboardDeal[];
+  /** Commit dan In funnel tanpa deal reg. */
+  unregistered_deals: DashboardDeal[];
+  top_deals: DashboardDeal[];
+  /** Dikreditkan ke pemilik di tim yang dipilih, termasuk deal bersama. */
+  people: {
+    personnel: DashboardPerson;
+    open: CountValue;
+    commit: CountValue;
+    won: CountValue;
+    overdue: number;
+  }[];
+  divisions: {
+    division: TenantDivision;
+    open: CountValue;
+    commit: CountValue;
+    won: CountValue;
+  }[];
+  /** Kelengkapan data deal open. */
+  quality: {
+    open: number;
+    no_value: number;
+    no_target_close: number;
+    no_deal_type: number;
+    no_distributor: number;
+    no_deal_reg: number;
+  };
+};
+
+export type DashboardPoc = {
+  id: string;
+  customer: string;
+  owner: string;
+  products: string[];
+  start: string;
+  end: string | null;
+  /** Hari sejak mulai sampai hari ini. */
+  days: number;
+  /** overdue = lewat tanggal akhir, long = melewati ambang POC, unresolved = selesai tanpa hasil. */
+  state: "running" | "overdue" | "long" | "unresolved";
+};
+
+/** Respons `GET /api/reports/technical`: sisi teknis (TPS). */
+export type TechnicalReport = {
+  year: number;
+  quarter: number;
+  kpi: {
+    open: number;
+    /** Deal open yang stage-nya tidak berubah melewati ambang. */
+    needs_update: number;
+    poc_running: number;
+    /** overdue + long + unresolved. */
+    poc_attention: number;
+    poc_success: number;
+    poc_failed: number;
+    poc_success_previous: number;
+    poc_failed_previous: number;
+    /** Rata-rata hari POC yang selesai di kuartal ini, `null` bila belum ada. */
+    poc_days: number | null;
+    poc_days_previous: number | null;
+    won: number;
+    lost: number;
+    won_previous: number;
+    lost_previous: number;
+    activities: number;
+    activities_previous: number;
+    certs_expiring: number;
+  };
+  pocs: DashboardPoc[];
+  /** Deal open di tiap stage, dan rata-rata hari sebelum pindah stage (12 bulan terakhir). */
+  stages: { stage: StageKey; count: number; avg_days: number | null }[];
+  activity_types: { name: string; count: number }[];
+  people: {
+    personnel: DashboardPerson;
+    open: number;
+    poc_running: number;
+    needs_update: number;
+    activities: number;
+    certs_expiring: number;
+  }[];
+  certifications: {
+    valid: number;
+    expiring: number;
+    expired: number;
+    expiring_items: {
+      id: string;
+      name: string;
+      issuer: string;
+      person: string;
+      expiry: string;
+    }[];
+    /** Per brand: orang dengan sertifikat berlaku, dan deal open brand itu. */
+    brands: { name: string; holders: number; expiring: number; open: number }[];
+  };
+};
+
+/** Jenis notifikasi. Urutan dan nilainya sama dengan `KINDS` di backend/src/notifications.rs. */
+export const NOTIFICATION_KINDS = [
+  "overdue",
+  "license",
+  "deal_reg",
+  "poc",
+  "stale",
+  "certification",
+  "renewal",
+  "next_stage",
+  "dq",
+  "assigned",
+  "mention",
+  "escalation",
+  "digest",
+  "google",
+  "backup",
+] as const;
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+
+/** Satu deal, sertifikat, atau komentar di dalam notifikasi. */
+export type NotificationItem = {
+  id: string;
+  /** Di dalam eskalasi, jenis pengingat aslinya. */
+  kind: Exclude<NotificationKind, "escalation" | "digest">;
+  /**
+   * `license`, `renewal`, dan `certification`: "past" | "30" | "60" | "90".
+   * `next_stage`: stage yang disarankan ("poc" | "tech_proposal").
+   * `poc`: "soon" | "overdue" | "long" | "unresolved". `google`: "reconnect" bila izin
+   * Google perlu dihubungkan ulang. `backup` (khusus admin): "failed" | "late". Selain itu null.
+   */
+  state: string | null;
+  /**
+   * `google`: jumlah usulan yang belum ditinjau di satu batch. Null untuk jenis lain dan
+   * untuk `state: "reconnect"`.
+   */
+  count: number | null;
+  /** `google`: batch yang dibuka. Null bersama `count`. */
+  batch_id: string | null;
+  /** Tanggal yang relevan (`YYYY-MM-DD`), atau bulan (`YYYY-MM`) untuk `overdue` dan `dq`.
+   * `google`: hari yang dipindai. `backup`: hari backup berhasil terakhir, null bila belum pernah.
+   */
+  due: string | null;
+  project: {
+    id: string;
+    /** Tim yang harus ada di lingkup data supaya deal ini bisa dibuka. */
+    tenant_id: string;
+    customer: string;
+    products: string[];
+  } | null;
+  certification: { id: string; name: string; issuer: string } | null;
+  /** Pemilik (eskalasi), penulis (mention), atau yang memindahkan deal. */
+  person: { id: string; short_name: string; full_name: string } | null;
+  excerpt: string | null;
+};
+
+/** Jumlah yang perlu perhatian. Kunci yang tidak relevan untuk divisi orang itu tidak dikirim. */
+export type DigestCounts = {
+  open: number;
+  stale: number;
+  overdue?: number;
+  license?: number;
+  deal_reg?: number;
+  closing?: number;
+  poc?: number;
+  certification?: number;
+};
+
+/** Ringkasan Senin pagi. */
+export type NotificationDigest = {
+  /** Senin minggu itu. */
+  week: string;
+  scope: "self" | "team" | "company";
+  counts: DigestCounts;
+  last_week: { created: number; won: number; activities: number };
+  /** Brand dengan gap terbesar ke target perusahaan, dari Januari sampai `month`. */
+  gaps: {
+    brand: string;
+    currency: "IDR" | "USD";
+    target: number;
+    actual: number;
+    month: number;
+  }[];
+  people?: { id: string; short_name: string; stale: number; overdue: number }[];
+  divisions?: { division: "ps" | "tps"; counts: DigestCounts }[];
+};
+
+export type NotificationView = {
+  id: string;
+  kind: NotificationKind;
+  /** Waktu tampil (epoch ms). */
+  at: number;
+  read_at: number | null;
+  snoozed_until: number | null;
+  /** Jumlah item yang masih perlu tindakan; `items` berisi paling banyak 20. */
+  total: number;
+  items: NotificationItem[];
+  digest: NotificationDigest | null;
+};
+
+export type NotificationList = {
+  unread: number;
+  snoozed: number;
+  items: NotificationView[];
+  /** Kirim sebagai `before` untuk halaman berikutnya. */
+  next: string | null;
+};
+
+/** `GET /api/notifications/preferences`, juga jawaban `PUT`. */
+export type NotificationPreferences = {
+  muted: NotificationKind[];
+  email_digest: boolean;
+  email_reminders: boolean;
+  /** Server sudah dikonfigurasi untuk mengirim email. Hanya dibaca. */
+  email_available: boolean;
+};
+
+export type BackupRun = {
+  started_at: number;
+  finished_at: number;
+  state: "ok" | "failed";
+  size_bytes: number | null;
+  restore_checked: boolean;
+  error_code:
+    | "dump_failed"
+    | "write_failed"
+    | "check_create_failed"
+    | "restore_failed"
+    | "restore_mismatch"
+    | null;
+};
+
+/** Jadwal otomatis untuk admin (`GET /api/automation`). */
+export type AutomationView = {
+  /** `false` bila server dijalankan dengan `RADAR_JOBS=off`. */
+  enabled: boolean;
+  /** Berapa hari sampai pengingat yang tidak ditindak diteruskan ke atasan. */
+  escalate_days: number;
+  /** Batas biaya AI pindai Google otomatis per hari, dalam USD (0 sampai 100). */
+  autoscan_daily_usd: number;
+  email: {
+    configured: boolean;
+    queued: number;
+    /** Gagal terkirim dalam 7 hari terakhir. */
+    failed: number;
+    last_sent_at: number | null;
+  };
+  backup: {
+    /** `none`: belum pernah jalan. `late`: backup berhasil terakhir lebih dari 26 jam lalu. */
+    state: "none" | "ok" | "late" | "failed";
+    last: BackupRun | null;
+  };
+  jobs: {
+    /** `scan` berjalan malam hari dan tidak bisa dijalankan manual. */
+    name: "reminders" | "digest" | "scan";
+    last: {
+      /** Tanggal jadwalnya, atau "manual" bila dijalankan admin. */
+      run_key: string;
+      state: "running" | "done" | "failed";
+      attempts: number;
+      started_at: number;
+      finished_at: number | null;
+    } | null;
+  }[];
+};
+
+/** Renewal yang siap dibuat, diisi dari deal yang sudah menang. */
+export type RenewalDraft = {
+  renewal_of: string;
+  tenant: { id: string; name: string };
+  owner: { id: string; full_name: string; short_name: string };
+  customer: { id: string; name: string };
+  sales_person: { id: string; name: string } | null;
+  sales_division: { id: string; code: string } | null;
+  products: { id: string; name: string }[];
+  deal_type: "renewal";
+  deal_value: number;
+  deal_currency: DealCurrency;
+  distributor: string | null;
+  target_close_month: string;
+};
+
+/** Saran untuk satu deal (`GET /api/projects/:id/suggestions`). */
+export type ProjectSuggestions = {
+  items: (
+    | { kind: "renewal"; state: string; due: string }
+    | {
+        kind: "next_stage";
+        state: "poc" | "tech_proposal";
+        due: string | null;
+      }
+  )[];
+  /** Null bila tidak ada saran renewal atau actor tidak boleh membuatnya. */
+  draft: RenewalDraft | null;
+  /** Deal sebelumnya dan deal lanjutannya, bila actor boleh membukanya. */
+  renews: RenewalLink | null;
+  renewed_by: RenewalLink | null;
+};
+
+export type RenewalLink = {
+  id: string;
+  funnel_status: FunnelStatus;
+  license_end: string | null;
+};
+
+/** Pindai Google otomatis milik sendiri (`GET`/`PUT /api/google-import/auto`). */
+export type GoogleAutoScan = {
+  enabled: boolean;
+  connected: boolean;
+  /** Epoch ms; null sebelum pindai pertama. */
+  last_run_at: number | null;
+  /** `budget`: batas biaya harian habis, dilanjutkan malam berikutnya. */
+  last_state: "ok" | "reconnect" | "failed" | "budget" | null;
 };

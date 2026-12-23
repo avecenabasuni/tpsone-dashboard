@@ -20,11 +20,15 @@ export function deleteSavedView(id: string) {
 }
 
 const HIDDEN_KEY = "radar:funnel-hidden-columns";
+/** Tersembunyi sampai pengguna memilih kolomnya sendiri. */
+const DEFAULT_HIDDEN = ["license_end"];
 
 /** Kolom tersembunyi terakhir (per browser) bila tidak memakai tampilan tersimpan. */
 export function readHiddenColumns(): string[] {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "[]");
+    const stored = localStorage.getItem(HIDDEN_KEY);
+    if (stored === null) return [...DEFAULT_HIDDEN];
+    const value: unknown = JSON.parse(stored);
     return Array.isArray(value)
       ? value.filter((v): v is string => typeof v === "string")
       : [];
@@ -35,4 +39,19 @@ export function readHiddenColumns(): string[] {
 
 export function writeHiddenColumns(ids: string[]): void {
   localStorage.setItem(HIDDEN_KEY, JSON.stringify(ids));
+}
+
+const CHARTS_KEY = "radar:funnel-charts";
+
+/** Grafik Funnel tampil kecuali pengguna menyembunyikannya di browser ini. */
+export function readChartsVisible(): boolean {
+  try {
+    return localStorage.getItem(CHARTS_KEY) !== "hidden";
+  } catch {
+    return true;
+  }
+}
+
+export function writeChartsVisible(visible: boolean): void {
+  localStorage.setItem(CHARTS_KEY, visible ? "visible" : "hidden");
 }

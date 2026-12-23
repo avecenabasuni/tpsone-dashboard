@@ -102,6 +102,7 @@ pub(super) fn project(p: &Value, tool: &str) -> Value {
     for k in [
         "deal_value",
         "deal_currency",
+        "target_close_month",
         "last_update",
         "days_since_update",
         "poc_start",
@@ -226,6 +227,9 @@ async fn run(db: &PgPool, a: &Actor, name: &str, v: &Value) -> Result<Value, Err
     }
     if name == "show_chart" {
         return chart(v);
+    }
+    if name == "target_summary" {
+        return super::targets::summary(db, a, v).await;
     }
     if super::writes::is_write_tool(name) && name != "add_stage" {
         return super::writes::run(db, a, name, v).await;

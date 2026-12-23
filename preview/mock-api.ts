@@ -1,7 +1,9 @@
 // Synthetic fixtures for the standalone UI preview. Never imported by production.
 import { bantPocDecision, bantPriority } from "../shared/bant";
+import { todayJakarta } from "../shared/dates";
 import { expiryStatus } from "../shared/expiry";
 import { isClosedFunnelStatus, statusOfStage } from "../shared/funnel-status";
+import { splitEvenly, sum } from "../shared/hoshin";
 import { STAGES, type StageKey } from "../shared/stages";
 import { TENANT_HEADER, type TenantDivision } from "../shared/tenant";
 import type {
@@ -13,12 +15,21 @@ import type {
   PersonnelView,
   ProductView,
   ProjectDetailView,
+  ProjectSuggestions,
   ProjectView,
   ReportCertCounts,
   ReportKpi,
   ReportSummary,
+  TargetView,
   TenantAccessView,
 } from "../shared/types";
+import {
+  commercial,
+  funnelSummary,
+  insights,
+  technical,
+} from "./mock-dashboard";
+import { notificationFixture } from "./mock-notifications";
 
 const teams: TenantAccessView[] = [
   "TPS 1",
@@ -38,6 +49,37 @@ const teams: TenantAccessView[] = [
   can_create: true,
 }));
 const allIds = teams.map((team) => team.id);
+function targets(year: number): TargetView[] {
+  return ["Example Cloud", "Example Storage", "Example Network"].map(
+    (product_name, i) => {
+      const months = splitEvenly((i + 1) * 1_200_000);
+      const quarter = (n: number) => sum(months.slice(n * 3, n * 3 + 3));
+      return {
+        id: `target-${year}-${i}`,
+        product_name,
+        year,
+        currency: "USD",
+        q1: quarter(0),
+        q2: quarter(1),
+        q3: quarter(2),
+        q4: quarter(3),
+        total: sum(months),
+        updated_at: 0,
+        months,
+        actuals: months.map((value, n) =>
+          n < 6 ? value + (n - 3) * 20_000 : 0,
+        ),
+        tier: i + 1,
+        fy_start: `${year}-01`,
+        principal_ytd: null,
+        previous_actual: null,
+        usd_idr_rate: null,
+        aliases: [],
+      };
+    },
+  );
+}
+
 let selected = [...allIds];
 const now = new Date();
 const today = now.toISOString().slice(0, 10);
@@ -182,6 +224,33 @@ const sectors = [
   "Insurance",
   "Technology",
 ];
+/** A renewal for won deals, so the preview shows the suggestion card. */
+function suggestionsFor(
+  project: ProjectDetailView | undefined,
+  dismissed: boolean,
+): ProjectSuggestions {
+  const none = { items: [], draft: null, renews: null, renewed_by: null };
+  if (!project || dismissed || project.funnel_status !== "won") return none;
+  const due = day(monthOffset(todayJakarta().slice(0, 7), 1), 15);
+  return {
+    ...none,
+    items: [{ kind: "renewal", state: "60", due }],
+    draft: {
+      renewal_of: project.id,
+      tenant: project.tenant,
+      owner: project.owner,
+      customer: project.customer,
+      sales_person: project.sales_person,
+      sales_division: project.sales_division,
+      products: project.products,
+      deal_type: "renewal",
+      deal_value: project.deal_value,
+      deal_currency: project.deal_currency,
+      distributor: project.distributor,
+      target_close_month: due.slice(0, 7),
+    },
+  };
+}
 const projects: ProjectDetailView[] = months.flatMap((month, mi) =>
   teams.flatMap((tenant, ti) =>
     Array.from({ length: 14 + ti * 2 + (mi % 3) * 2 }, (_, j) => {
@@ -229,6 +298,10 @@ const projects: ProjectDetailView[] = months.flatMap((month, mi) =>
             ? 8000 + j * 950
             : 90000000 + (j + 1) * (ti + 2) * 17000000,
         deal_currency: j % 6 === 0 ? "USD" : "IDR",
+        deal_type: (["new", "renewal", null] as const)[j % 3] ?? null,
+        target_close_month: j % 4 === 0 ? null : monthOffset(month, 3),
+        distributor: null,
+        deal_reg: j % 3 === 0 ? "DR-" + (1000 + j) : null,
         bant_budget: score >= 25 ? 25 : 0,
         bant_authority: score >= 50 ? 25 : 0,
         bant_need: score >= 75 ? 25 : 0,
@@ -587,10 +660,10 @@ function report(url: URL, ids: string[]): ReportSummary {
     },
   };
 }
-function projectList(url: URL, ids: string[]) {
+function filteredProjects(url: URL, ids: string[]) {
   const q = url.searchParams;
   const owner = q.get("tps") || undefined;
-  const items = projects.filter(
+  return projects.filter(
     (p) =>
       matchProject(p, ids, owner) &&
       (!q.get("q") ||
@@ -603,6 +676,10 @@ function projectList(url: URL, ids: string[]) {
       (q.get("status") !== "closed" || p.is_closed) &&
       (q.get("status") !== "needs_update" || p.is_stale),
   );
+}
+function projectList(url: URL, ids: string[]) {
+  const q = url.searchParams;
+  const items = filteredProjects(url, ids);
   const sort = q.get("sort");
   items.sort((a, b) => {
     if (sort === "customer_asc")
@@ -672,6 +749,12 @@ globalThis.fetch = async (input, init) => {
     selected = next;
     return Response.json({ selected });
   }
+  if (/^\/api\/projects\/[^/]+\/suggestions/.test(p)) {
+    const item = projects.find(
+      (x) => x.id === p.split("/")[3] && matchProject(x, ids),
+    );
+    return Response.json(suggestionsFor(item, method === "PUT"));
+  }
   if (method !== "GET")
     return Response.json(
       { error: { message: "UI preview is read-only." } },
@@ -679,6 +762,8 @@ globalThis.fetch = async (input, init) => {
     );
   if (p === "/api/me")
     return Response.json({ ...me, tenants: { access: teams, selected } });
+  const notification = notificationFixture(p, q);
+  if (notification) return Response.json(notification);
   if (p === "/api/google-import/batches") return Response.json({ items: [] });
   if (p === "/api/intelligence/whatsapp")
     return Response.json({
@@ -694,15 +779,21 @@ globalThis.fetch = async (input, init) => {
         failed: 0,
         last_event_at: now.getTime() - 3600000,
         groups: ids.flatMap((team) => {
-          const project = projects.find((x) => x.tenant.id === team && !x.is_closed);
-          return project ? [{
-            tenant_id: team,
-            group_id: "demo-" + team + "@g.us",
-            project_id: project.id,
-            enabled: true,
-            owner_id: project.owner.id,
-            routines: [],
-          }] : [];
+          const project = projects.find(
+            (x) => x.tenant.id === team && !x.is_closed,
+          );
+          return project
+            ? [
+                {
+                  tenant_id: team,
+                  group_id: "demo-" + team + "@g.us",
+                  project_id: project.id,
+                  enabled: true,
+                  owner_id: project.owner.id,
+                  routines: [],
+                },
+              ]
+            : [];
         }),
       })),
     });
@@ -809,6 +900,23 @@ globalThis.fetch = async (input, init) => {
   }
   if (p === "/api/google/status") return Response.json({ status: "connected" });
   if (p === "/api/reports/summary") return Response.json(report(url, ids));
+  if (p === "/api/targets")
+    return Response.json({
+      items: targets(Number(q.get("year"))),
+      usd_idr_rate: 16_000,
+    });
+  if (p === "/api/reports/monthly-won")
+    return Response.json({ year: Number(q.get("year")), items: [] });
+  if (p === "/api/reports/commercial")
+    return Response.json(commercial(q, filteredProjects(url, ids)));
+  if (p === "/api/reports/technical")
+    return Response.json(technical(q, filteredProjects(url, ids)));
+  if (p === "/api/reports/insights")
+    return Response.json(
+      insights(q, filteredProjects(url, ids), targets(Number(q.get("year")))),
+    );
+  if (p === "/api/projects/summary")
+    return Response.json(funnelSummary(filteredProjects(url, ids)));
   if (p === "/api/projects") return Response.json(projectList(url, ids));
   if (p === "/api/projects/link-candidates") return Response.json([]);
   if (p.startsWith("/api/projects/")) {

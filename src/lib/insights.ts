@@ -15,22 +15,12 @@ export function formatCompactMoney(value: number, currency: "IDR" | "USD") {
     : `US$${compact.format(value)}`;
 }
 
-/** Tahun dan kuartal dari bulan laporan (`YYYY-MM` atau `ALL` = hari ini). */
-export function quarterOfMonth(month: string, today: string) {
-  const source = /^\d{4}-\d{2}$/.test(month) ? month : today.slice(0, 7);
-  const year = Number(source.slice(0, 4));
-  const quarter = Math.floor((Number(source.slice(5, 7)) - 1) / 3) + 1;
-  return { year, quarter };
-}
-
-export function insightsQueryOptions(year: number, quarter: number) {
+export function monthlyWonQueryOptions(year: number) {
   return queryOptions({
-    queryKey: queryKeys.reports.insights(year, quarter),
+    queryKey: queryKeys.reports.monthlyWon(year),
     queryFn: () =>
       unwrap(
-        api.api.reports.insights.$get({
-          query: { year: String(year), quarter: String(quarter) },
-        }),
+        api.api.reports["monthly-won"].$get({ query: { year: String(year) } }),
       ),
   });
 }

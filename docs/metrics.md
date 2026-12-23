@@ -91,6 +91,101 @@ Kondisi saat ini, tidak dibatasi periode.
 Tabel per TPS menampilkan personnel aktif ber-role `staff`, ditambah personnel nonaktif yang
 masih punya data di periode itu.
 
+## Hoshin Plan
+
+Dihitung di `shared/hoshin.ts` dan `backend/src/reports/monthly.sql`. Target berlaku untuk
+seluruh perusahaan, bukan per TPS.
+
+- Target disimpan per bulan. Quota tahunan tanpa rincian bulan dibagi rata ke 12 bulan, dan
+  sisa pembulatannya dijaga supaya jumlah setahun tetap sama. Target kuartal adalah jumlah tiga
+  bulannya.
+- Realisasi "Laporan DQ" diisi admin atau lewat import. Realisasi "Close Won RADAR" adalah nilai
+  deal menurut tanggal event `close_won`, dari tim yang dipilih dan deal yang boleh dilihat
+  pengguna. Deal dengan beberapa produk dibagi rata.
+- FY principal dimulai di bulan yang diatur per brand dan berlangsung 12 bulan. Sisa bulan
+  adalah jumlah bulan penuh setelah bulan berjalan.
+- YTD principal memakai angka yang diisi admin. Bila kosong, angkanya adalah jumlah realisasi
+  laporan DQ selama FY principal, termasuk bulan di tahun sebelum atau sesudahnya.
+- Persentase = YTD principal / target. Gap = target - YTD principal.
+- Kartu ringkasan memakai realisasi Januari sampai Desember dari sumber yang dipilih, sehingga
+  sisa ke target di kartu bisa berbeda dari gap di tabel.
+- IDR dan USD digabung hanya bila kurs perencanaan tahun itu diisi. Brand boleh punya kurs
+  khusus yang menggantikan kurs tahunan; tanpa kurs tahunan, kurs khusus tidak dipakai. Kurs
+  yang sama dipakai target dan forecast di Dashboard.
+- Nilai deal dengan beberapa produk dibagi rata dulu, lalu tiap bagian dikonversi memakai kurs
+  brand-nya. Deal tanpa produk memakai kurs tahunan. Mata uang deal yang tersimpan tidak berubah.
+- Realisasi laporan DQ dalam USD tidak dihitung ulang saat kurs berubah.
+- Brand dengan target IDR dan USD punya dua baris. Tiap baris hanya menghitung Close Won RADAR
+  dengan mata uang yang sama.
+- Nama brand dicocokkan tanpa membedakan huruf besar, spasi, dan tanda baca, ditambah daftar
+  nama lain per brand.
+
+## Dashboard per divisi
+
+Dihitung di `backend/src/reports/commercial.sql` (PS) dan `technical.sql` (TPS), dan dikunci
+oleh test `backend/src/http_tests/dashboards.rs`. Periodenya satu kuartal kalender. Deal bersama
+dihitung untuk pemilik di setiap divisi yang dipilih, tetapi hanya sekali di angka total.
+
+PS:
+
+- Commit, pipeline open, jenis deal, dan distributor: semua deal open saat ini, tidak dibatasi
+  kuartal.
+- Perlu ditutup: deal open dengan target close di kuartal itu. Target close lewat: deal open
+  dengan target close sebelum bulan ini.
+- Close Won: menurut tanggal event `close_won`, dibandingkan dengan kuartal sebelumnya.
+- Belum ada deal reg: deal In Funnel atau Commit tanpa nomor deal reg.
+- Lisensi: "Lisensi berakhir" dari 90 hari lalu sampai 90 hari ke depan. Deal Won ikut dihitung,
+  deal Lost dan Drop tidak.
+
+TPS:
+
+- POC perlu perhatian: tanggal selesainya lewat tanpa hasil, berjalan lebih dari `poc_warn_days`,
+  atau sudah lanjut stage tanpa hasil. Deal yang sudah ditutup hanya masuk bila ditutup di kuartal
+  berjalan.
+- Keberhasilan POC = Success / (Success + Failed) dari POC yang selesai di kuartal itu.
+- Lama di stage: rata-rata hari sampai pindah ke stage berikutnya, 12 bulan terakhir.
+- Sertifikasi per brand: jumlah orang aktif dengan sertifikat yang masih berlaku, dibandingkan
+  dengan jumlah deal open brand itu.
+
+Grafik di Funnel (`backend/src/projects/summary.sql`) dihitung dari semua deal hasil filter, bukan
+hanya halaman yang tampil. Nilai deal dengan beberapa produk dibagi rata.
+
+## Pengingat dan notifikasi
+
+Aturannya ada di fungsi `radar_due` (versi terbaru di `backend/migrations/0012_suggestions.sql`). Panel membacanya
+langsung, jadi item hilang begitu deal diperbarui. Tanggal memakai Asia/Jakarta. Penerima pengingat
+deal adalah pemilik deal yang masih anggota aktif di tim aktif. Deal yang dihapus tidak dihitung.
+
+| Jenis              | Syarat                                                                                                                                                                    | Divisi             |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| Lewat target close | Deal open, bulan target close sebelum bulan ini                                                                                                                           | PS                 |
+| Lisensi            | Berakhir dari 90 hari lalu sampai 90 hari ke depan; hanya deal open                                                                                                       | PS                 |
+| Belum ada deal reg | Deal open In funnel atau Commit tanpa deal reg                                                                                                                            | Hanya PS           |
+| POC                | Lewat tenggat tanpa hasil, lebih lama dari `poc_warn_days` (default 30), belum ada hasil setelah selesai, ditutup, atau masuk proposal teknis, atau berakhir dalam 3 hari | TPS                |
+| Perlu diupdate     | Deal open yang tanggal stage terakhirnya (atau tanggal dibuat) lebih tua dari `stale_days` (default 14)                                                                   | Semua pemilik      |
+| Saran renewal      | Deal Won yang lisensinya berakhir dalam rentang yang sama, belum punya renewal, dan sarannya belum ditolak                                                                | PS                 |
+| Saran stage        | Hasil POC Success saat stage masih POC, atau POC sudah mulai tetapi stage POC belum dicatat                                                                               | TPS                |
+| DQ belum diisi     | Setelah tanggal 5, bulan lalu punya target tetapi semua angka DQ masih nol                                                                                                | Admin              |
+| Sertifikat         | Sertifikat lulus yang berakhir dari 30 hari lalu sampai 90 hari ke depan, dan belum diperpanjang                                                                          | Pemilik sertifikat |
+
+Bila deal tidak punya divisi yang dituju (PS atau TPS), pengingatnya pergi ke pemilik yang ada,
+kecuali "Belum ada deal reg".
+
+- Pemeriksaan berjalan tiap hari pukul 07.00 WIB. Setiap kejadian dilaporkan sekali; muncul lagi
+  bila sempat selesai lalu terjadi lagi, atau masuk tahap baru (lisensi 90, 60, 30 hari, lewat).
+- Eskalasi: pengingat yang belum selesai selama `escalate_days` hari (default 7) diteruskan satu
+  kali ke atasan langsung. Lisensi, saran renewal, dan sertifikat baru dihitung dalam 30 hari
+  terakhir. Saran stage dan DQ tidak diteruskan. Jenis yang dimatikan pemiliknya tetap diteruskan.
+- Renewal dianggap sudah ada bila deal lanjutannya dibuat dari saran, atau ada deal Renewal yang
+  lebih baru untuk customer dan brand yang sama. Saran yang ditolak berlaku untuk semua pemilik deal
+  dan muncul lagi hanya bila tanggal lisensi atau stage yang disarankan berubah.
+- Ringkasan mingguan dikirim Senin pukul 07.30 WIB (bisa menyusul sampai Selasa), mencakup semua
+  tim orang itu. Tidak dikirim bila tidak ada yang perlu dilaporkan.
+- Email pengingat dikirim pada hari kerja mulai pukul 07.10 WIB, paling banyak satu per orang, untuk
+  item baru yang belum dibaca: target close yang lewat, POC lewat tenggat, eskalasi, serta lisensi,
+  saran renewal, dan sertifikat yang berakhir dalam 30 hari atau sudah lewat.
+- Notifikasi yang lebih tua dari 90 hari dihapus.
+
 ## Contoh perhitungan
 
 Contoh diambil dari fixture di `test/integration/reports.test.ts`, untuk satu staff dengan

@@ -127,7 +127,7 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
     }),
     helper.accessor((row) => row.owner.short_name, {
       id: "tps",
-      header: "TPS",
+      header: "Pemilik",
       cell: (info) => (
         <span title={info.row.original.owner.full_name}>{info.getValue()}</span>
       ),
@@ -302,6 +302,30 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
               <TextEditor {...props} nullable maxLength={DEAL_REG_MAX} />
             )}
             onSave={(v) => cell.save({ deal_reg: v })}
+          />
+        );
+      },
+    }),
+    helper.accessor("license_end", {
+      header: "Lisensi Berakhir",
+      cell: ({ row }) => {
+        const project = row.original;
+        const cell = editable(actions, project);
+        return (
+          <EditableCell<string | null>
+            label="Lisensi berakhir"
+            disabled={cell.disabled}
+            className="min-w-32"
+            value={project.license_end ?? null}
+            renderDisplay={(v) => (
+              <span className="whitespace-nowrap tabular-nums">
+                {dateOrDash(v)}
+              </span>
+            )}
+            renderEditor={(props) => (
+              <DateEditor {...props} type="date" nullable />
+            )}
+            onSave={(v) => cell.save({ license_end: v })}
           />
         );
       },
@@ -666,6 +690,7 @@ export const FUNNEL_COLUMN_OPTIONS: { id: string; label: string }[] = [
   { id: "deal_value", label: "Deal Value" },
   { id: "distributor", label: "Distributor" },
   { id: "deal_reg", label: "Deal Reg" },
+  { id: "license_end", label: "Lisensi Berakhir" },
   { id: "bant_total", label: "BANT" },
   { id: "priority", label: "Priority" },
   { id: "poc_decision", label: "POC Decision" },

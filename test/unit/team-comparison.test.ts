@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { ReportKpi } from "../../shared/types";
 import {
   type ComparisonTeam,
-  divisionTrendRows,
   formatMetric,
   metricMax,
   summarizeDivisions,
@@ -90,70 +89,5 @@ describe("formatMetric", () => {
     expect(formatMetric(0.5, "win_rate")).toBe("50%");
     expect(formatMetric(1200, "projects")).toBe("1.200");
     expect(formatMetric(13_520_000_000, "pipeline")).toMatch(/^Rp 13,5/);
-  });
-});
-
-describe("divisionTrendRows", () => {
-  const kpiOf = (won: number, lost: number, handled: number): ReportKpi => ({
-    projects_handled: handled,
-    close_won: won,
-    close_lost: lost,
-    poc: 0,
-    bundle: 0,
-    pipeline_count: 0,
-    pipeline_value_idr: handled * 1000,
-    pipeline_value_usd: 0,
-    win_rate: won + lost === 0 ? null : won / (won + lost),
-  });
-
-  it("satu baris per bulan, kolom per divisi, Win Rate null tetap null", () => {
-    const rows = divisionTrendRows(
-      [
-        {
-          division: "tps",
-          trend: [
-            { month: "2026-10", kpi: kpiOf(0, 0, 3) },
-            { month: "2026-11", kpi: kpiOf(1, 1, 4) },
-          ],
-        },
-        {
-          division: "ps",
-          trend: [
-            { month: "2026-10", kpi: kpiOf(2, 0, 5) },
-            { month: "2026-11", kpi: kpiOf(0, 0, 0) },
-          ],
-        },
-      ],
-      "win_rate",
-    );
-    expect(rows).toEqual([
-      { month: "2026-10", tps: null, ps: 1 },
-      { month: "2026-11", tps: 0.5, ps: null },
-    ]);
-  });
-
-  it("divisi dengan tren lebih pendek mendapat null, daftar kosong = tanpa baris", () => {
-    expect(
-      divisionTrendRows(
-        [
-          {
-            division: "tps",
-            trend: [
-              { month: "2026-10", kpi: kpiOf(0, 0, 3) },
-              { month: "2026-11", kpi: kpiOf(0, 0, 4) },
-            ],
-          },
-          {
-            division: "ps",
-            trend: [{ month: "2026-10", kpi: kpiOf(0, 0, 1) }],
-          },
-        ],
-        "projects",
-      ),
-    ).toEqual([
-      { month: "2026-10", tps: 3, ps: 1 },
-      { month: "2026-11", tps: 4, ps: null },
-    ]);
-    expect(divisionTrendRows([], "projects")).toEqual([]);
   });
 });

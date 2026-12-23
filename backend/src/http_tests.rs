@@ -483,7 +483,12 @@ async fn mounts_all_worker_routes(db: PgPool) {
         );
     }
 }
+mod autoscan;
 mod contextual;
+mod dashboards;
 mod intelligence_flow;
+mod notifications;
 mod review_integrity;
+mod suggestions;
+mod targets;
 mod telemetry;

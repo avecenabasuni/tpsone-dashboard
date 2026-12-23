@@ -469,7 +469,10 @@ function ProposalRow({
                   Penanggung jawab {item.assignee ?? "belum ditentukan"} ·
                   Tenggat{" "}
                   {item.deadline
-                    ? formatTanggal(item.deadline) + (item.deadline_time ? " " + item.deadline_time + " WIB" : "")
+                    ? formatTanggal(item.deadline) +
+                      (item.deadline_time
+                        ? " " + item.deadline_time + " WIB"
+                        : "")
                     : "belum ditentukan"}
                 </p>
               )}
@@ -681,7 +684,8 @@ function ProposalRow({
                             target.date,
                             target.assignee,
                             target.deadline,
-                            target.deadline_time && target.deadline_time + " WIB",
+                            target.deadline_time &&
+                              target.deadline_time + " WIB",
                             target.status === "resolved" ? "Selesai" : null,
                           ]
                             .filter(Boolean)

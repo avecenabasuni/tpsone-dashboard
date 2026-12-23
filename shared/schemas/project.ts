@@ -13,6 +13,7 @@ import {
 } from "../deal-fields";
 import { FUNNEL_STATUSES } from "../funnel-status";
 import { STAGE_KEYS } from "../stages";
+import { TENANT_DIVISIONS } from "../tenant";
 import { isoDateSchema } from "./common";
 
 export const PROJECT_PRODUCT_MESSAGE =
@@ -184,6 +185,8 @@ const projectFields = {
   target_close_month: targetCloseSchema.nullable(),
   distributor: optionalTextSchema("Distributor", DISTRIBUTOR_MAX).nullable(),
   deal_reg: optionalTextSchema("Deal reg", DEAL_REG_MAX).nullable(),
+  /** Hari terakhir lisensi customer. */
+  license_end: isoDateSchema.nullable(),
 };
 
 const funnelStatusSchema = z.enum(FUNNEL_STATUSES, {
@@ -207,6 +210,8 @@ export const LINK_REQUIRED = "link_required";
 /** Body `POST /api/projects`. */
 export const projectCreateSchema = z
   .object({
+    /** Deal Close Won yang dilanjutkan project ini. */
+    renewal_of: idSchema("Deal asal tidak valid.").optional(),
     /**
      * Tenant project baru. Wajib jika Pilihan_Tenant berisi lebih dari satu
      * Tenant, dan harus salah satu Tenant itu (dicek di service).
@@ -237,6 +242,7 @@ export const projectCreateSchema = z
     target_close_month: projectFields.target_close_month.optional(),
     distributor: projectFields.distributor.optional(),
     deal_reg: projectFields.deal_reg.optional(),
+    license_end: projectFields.license_end.optional(),
     /** Stage yang dicentang. Kosong jika tidak dikirim. */
     stage_keys: stageKeysSchema.default([]),
     /** Status funnel awal. Tanpa nilai: diturunkan dari stage. */
@@ -271,6 +277,7 @@ export const projectUpdateSchema = z
     target_close_month: projectFields.target_close_month.optional(),
     distributor: projectFields.distributor.optional(),
     deal_reg: projectFields.deal_reg.optional(),
+    license_end: projectFields.license_end.optional(),
     /** Daftar stage pengganti. `[]` menghapus semua stage. */
     stage_keys: stageKeysSchema.optional(),
     /**
@@ -304,6 +311,29 @@ export type ProjectSort = (typeof PROJECT_SORTS)[number];
 export const PROJECT_STATUSES = ["open", "closed", "needs_update"] as const;
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 
+/** Deal yang perlu ditindaklanjuti. */
+export const PROJECT_FOCUSES = [
+  "overdue",
+  "no_deal_reg",
+  "license",
+  "poc",
+  "no_value",
+  "no_target_close",
+  "no_deal_type",
+  "no_distributor",
+] as const;
+export type ProjectFocus = (typeof PROJECT_FOCUSES)[number];
+export const PROJECT_FOCUS_LABELS: Record<ProjectFocus, string> = {
+  overdue: "Lewat target close",
+  no_deal_reg: "Belum ada deal reg",
+  license: "Lisensi segera berakhir",
+  poc: "POC perlu perhatian",
+  no_value: "Nilai belum diisi",
+  no_target_close: "Target close belum diisi",
+  no_deal_type: "Jenis deal belum diisi",
+  no_distributor: "Distributor belum diisi",
+};
+
 /** Query `GET /api/projects`. */
 export const projectListQuerySchema = z.object({
   tps: idSchema("Filter TPS tidak valid.").optional(),
@@ -323,6 +353,14 @@ export const projectListQuerySchema = z.object({
     .string()
     .regex(/^\d{4}-Q[1-4]$/, { error: "Kuartal harus berformat YYYY-Qn." })
     .optional(),
+  /** Kuartal deal menjadi Close Won, Close Lost, atau Dropped. */
+  closed_quarter: z
+    .string()
+    .regex(/^\d{4}-Q[1-4]$/, { error: "Kuartal harus berformat YYYY-Qn." })
+    .optional(),
+  /** Deal yang diikuti tim divisi ini. */
+  team: z.enum(TENANT_DIVISIONS, { error: "Divisi tidak dikenal." }).optional(),
+  focus: z.enum(PROJECT_FOCUSES, { error: "Filter tidak dikenal." }).optional(),
   /** `1` = hanya deal bersama (diikuti lebih dari satu divisi). */
   shared: z.literal("1", { error: "shared hanya boleh 1." }).optional(),
   q: z
@@ -365,6 +403,9 @@ export const linkCandidatesQuerySchema = z.object({
     .pipe(productIdsSchema),
 });
 export type LinkCandidatesQuery = z.infer<typeof linkCandidatesQuerySchema>;
+
+/** Body `PUT /api/projects/:id/suggestions/:kind`: tolak saran, atau tampilkan lagi. */
+export const suggestionDecisionSchema = z.object({ dismissed: z.boolean() });
 
 /** Body `POST /api/projects/:id/leave`: divisi yang melepas deal bersama. */
 export const projectLeaveSchema = z.object({

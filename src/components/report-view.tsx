@@ -321,7 +321,7 @@ function BreakdownTableInner({
       <TableHeader>
         <TableRow>
           {multiTenant ? <TableHead rowSpan={2}>Tim</TableHead> : null}
-          <TableHead rowSpan={2}>TPS</TableHead>
+          <TableHead rowSpan={2}>Nama</TableHead>
           <TableHead rowSpan={2} className="text-right">
             Projects Handled
           </TableHead>
@@ -408,14 +408,14 @@ function BreakdownCard({
   return (
     <Card className="motion-reveal min-w-0" {...revealProps}>
       <ReportCardHeader
-        title="Breakdown per TPS"
+        title="Breakdown per orang"
         subtitle={subtitle}
         actions={
           <ViewToggle
             value={view}
             onChange={setView}
             options={BREAKDOWN_VIEWS}
-            label="Tampilan Breakdown per TPS"
+            label="Tampilan Breakdown per orang"
           />
         }
       />
@@ -452,7 +452,7 @@ function ProductivityCard({
         subtitle={
           scoped
             ? "Aktivitas saya per minggu"
-            : "Aktivitas per minggu, total tim (atas) dan per TPS (bawah)"
+            : "Aktivitas per minggu, total tim (atas) dan per orang (bawah)"
         }
       />
       <CardContent className="flex flex-col gap-4">
@@ -485,7 +485,7 @@ function ProductivityHeatmap({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className={sticky}>TPS</TableHead>
+              <TableHead className={sticky}>Nama</TableHead>
               {productivity.weeks.map((week) => (
                 <TableHead
                   key={week.start}
@@ -603,7 +603,7 @@ function CertTable({
         <TableHeader>
           <TableRow>
             {multiTenant ? <TableHead>Tim</TableHead> : null}
-            <TableHead>TPS</TableHead>
+            <TableHead>Nama</TableHead>
             {keys.map((key) => (
               <TableHead key={key} className="text-right whitespace-nowrap">
                 {labels[key]}
@@ -759,7 +759,7 @@ export function ReportView({
             subtitle={
               scoped
                 ? "Project yang saya tangani"
-                : "Project yang ditangani tiap TPS"
+                : "Project yang ditangani tiap orang"
             }
           />
 

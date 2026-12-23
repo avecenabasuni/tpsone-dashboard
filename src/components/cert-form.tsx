@@ -241,7 +241,7 @@ export function CertFormDialog({
         {certification ? (
           // TPS tidak bisa dipindah lewat edit (PATCH tidak menerima personnel_id).
           <div className="flex flex-col gap-1.5 sm:col-span-2">
-            <span className="font-medium text-sm">TPS</span>
+            <span className="font-medium text-sm">Nama</span>
             <p className="text-sm">{certification.personnel.full_name}</p>
           </div>
         ) : canPickPersonnel ? (

@@ -80,6 +80,7 @@ async fn models(Extension(a): Extension<Actor>) -> Reply {
 }
 
 mod model;
+mod targets;
 mod tools;
 mod writes;
 pub async fn complete(

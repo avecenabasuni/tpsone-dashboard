@@ -26,12 +26,21 @@ import type {
   divisionUpdateSchema,
 } from "@shared/schemas/division";
 import type {
+  importAutoSchema,
   importCandidateUpdateSchema,
   importIdsSchema,
   importIgnoreSchema,
   importScanSchema,
 } from "@shared/schemas/google-import";
 import type * as I from "@shared/schemas/intelligence";
+import type {
+  automationRunSchema,
+  automationUpdateSchema,
+  notificationListQuerySchema,
+  notificationPreferencesSchema,
+  notificationReadSchema,
+  notificationSnoozeSchema,
+} from "@shared/schemas/notification";
 import type {
   ownProfileUpdateSchema,
   personnelCreateSchema,
@@ -50,6 +59,7 @@ import type {
   projectLeaveSchema,
   projectListQuerySchema,
   projectUpdateSchema,
+  suggestionDecisionSchema,
 } from "@shared/schemas/project";
 import type {
   projectCommentCreateSchema,
@@ -82,9 +92,13 @@ import type {
   suggestionStatusUpdateSchema,
 } from "@shared/schemas/suggestion";
 import type {
+  dashboardReportQuerySchema,
   insightsQuerySchema,
+  productSyncSchema,
+  targetImportSchema,
   targetListQuerySchema,
-  targetUpsertSchema,
+  targetRateSchema,
+  targetSaveSchema,
 } from "@shared/schemas/targets";
 import type {
   tenantBodySchema,
@@ -165,6 +179,55 @@ export const api = {
           T.PersonnelView,
           typeof ownProfileUpdateSchema
         >(),
+      },
+    },
+    notifications: {
+      $get: endpoint("GET", "/notifications")<
+        T.NotificationList,
+        typeof notificationListQuerySchema
+      >(),
+      count: {
+        $get: endpoint("GET", "/notifications/count")<{ unread: number }>(),
+      },
+      read: {
+        $post: endpoint("POST", "/notifications/read")<
+          { updated: number },
+          typeof notificationReadSchema
+        >(),
+      },
+      preferences: {
+        $get: endpoint(
+          "GET",
+          "/notifications/preferences",
+        )<T.NotificationPreferences>(),
+        $put: endpoint("PUT", "/notifications/preferences")<
+          T.NotificationPreferences,
+          typeof notificationPreferencesSchema
+        >(),
+      },
+      ":key": {
+        snooze: {
+          $post: endpoint("POST", "/notifications/:key/snooze")<
+            { snoozed_until: number | null },
+            typeof notificationSnoozeSchema
+          >(),
+        },
+      },
+    },
+    automation: {
+      $get: endpoint("GET", "/automation")<T.AutomationView>(),
+      $patch: endpoint("PATCH", "/automation")<
+        T.AutomationView,
+        typeof automationUpdateSchema
+      >(),
+      run: {
+        $post: endpoint("POST", "/automation/run")<
+          { job: T.AutomationView["jobs"][number]["name"]; created: number },
+          typeof automationRunSchema
+        >(),
+      },
+      "test-email": {
+        $post: endpoint("POST", "/automation/test-email")<{ sent: true }>(),
       },
     },
     personnel: {
@@ -277,6 +340,12 @@ export const api = {
         T.ProjectCreateResponse,
         typeof projectCreateSchema
       >(),
+      summary: {
+        $get: endpoint("GET", "/projects/summary")<
+          T.FunnelSummary,
+          typeof projectListQuerySchema
+        >(),
+      },
       bulk: {
         $post: endpoint("POST", "/projects/bulk")<
           Items<T.BulkResultItem>,
@@ -315,6 +384,18 @@ export const api = {
             T.ProjectView,
             typeof projectLeaveSchema
           >(),
+        },
+        suggestions: {
+          $get: endpoint(
+            "GET",
+            "/projects/:id/suggestions",
+          )<T.ProjectSuggestions>(),
+          ":kind": {
+            $put: endpoint("PUT", "/projects/:id/suggestions/:kind")<
+              T.ProjectSuggestions,
+              typeof suggestionDecisionSchema
+            >(),
+          },
         },
         history: {
           $get: endpoint("GET", "/projects/:id/history")<
@@ -429,6 +510,24 @@ export const api = {
           typeof insightsQuerySchema
         >(),
       },
+      commercial: {
+        $get: endpoint("GET", "/reports/commercial")<
+          T.CommercialReport,
+          typeof dashboardReportQuerySchema
+        >(),
+      },
+      technical: {
+        $get: endpoint("GET", "/reports/technical")<
+          T.TechnicalReport,
+          typeof dashboardReportQuerySchema
+        >(),
+      },
+      "monthly-won": {
+        $get: endpoint("GET", "/reports/monthly-won")<
+          T.MonthlyWonResponse,
+          typeof targetListQuerySchema
+        >(),
+      },
     },
     "saved-views": {
       $get: endpoint("GET", "/saved-views")<
@@ -449,13 +548,35 @@ export const api = {
     },
     targets: {
       $get: endpoint("GET", "/targets")<
-        Items<T.ProductTargetView>,
+        T.TargetsResponse,
         typeof targetListQuerySchema
       >(),
       $put: endpoint("PUT", "/targets")<
-        T.ProductTargetView,
-        typeof targetUpsertSchema
+        T.TargetView,
+        typeof targetSaveSchema
       >(),
+      rate: {
+        $put: endpoint("PUT", "/targets/rate")<
+          { year: number; usd_idr_rate: number | null },
+          typeof targetRateSchema
+        >(),
+      },
+      products: {
+        $get: endpoint("GET", "/targets/products")<
+          T.ProductSyncResponse,
+          typeof targetListQuerySchema
+        >(),
+        $post: endpoint("POST", "/targets/products")<
+          { year: number; created: number },
+          typeof productSyncSchema
+        >(),
+      },
+      import: {
+        $post: endpoint("POST", "/targets/import")<
+          { year: number; saved: number },
+          typeof targetImportSchema
+        >(),
+      },
       ":id": {
         $delete: endpoint("DELETE", "/targets/:id")<Id>(),
       },
@@ -600,6 +721,13 @@ export const api = {
       },
     },
     "google-import": {
+      auto: {
+        $get: endpoint("GET", "/google-import/auto")<T.GoogleAutoScan>(),
+        $put: endpoint("PUT", "/google-import/auto")<
+          T.GoogleAutoScan,
+          typeof importAutoSchema
+        >(),
+      },
       scan: {
         $post: endpoint("POST", "/google-import/scan")<
           T.ImportBatchDetail,

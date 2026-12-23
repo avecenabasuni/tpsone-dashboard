@@ -6,13 +6,30 @@ pub fn routes() -> Router<PgPool> {
     Router::new()
         .route("/reports/summary", get(summary))
         .route("/reports/insights", get(insights))
+        .route("/reports/monthly-won", get(monthly_won))
+        .route("/reports/commercial", get(commercial))
+        .route("/reports/technical", get(technical))
 }
 
-async fn insights(
+/// Licensing and commercial side of a quarter, for Product Specialists.
+pub(crate) async fn commercial(
     State(db): State<PgPool>,
     Extension(a): Extension<Actor>,
     Query(q): Query<Params>,
 ) -> Reply {
+    dashboard(&db, &a, &q, include_str!("reports/commercial.sql")).await
+}
+
+/// POCs, stages and certificates of a quarter, for Technical Product Specialists.
+pub(crate) async fn technical(
+    State(db): State<PgPool>,
+    Extension(a): Extension<Actor>,
+    Query(q): Query<Params>,
+) -> Reply {
+    dashboard(&db, &a, &q, include_str!("reports/technical.sql")).await
+}
+
+fn period(q: &Params) -> Result<(i64, i64), Error> {
     let number = |k: &str| q.get(k).and_then(|v| v.trim().parse::<i64>().ok());
     let year = number("year")
         .filter(|v| (2020..=2100).contains(v))
@@ -20,8 +37,80 @@ async fn insights(
     let quarter = number("quarter")
         .filter(|v| (1..=4).contains(v))
         .ok_or_else(|| Error::field("quarter", "Kuartal 1 sampai 4."))?;
-    let data = sqlx::query_scalar(include_str!("reports/insights.sql"))
+    Ok((year, quarter))
+}
+
+/// The selected teams, or only those of one division when the dashboard shows a single division.
+async fn teams(db: &PgPool, a: &Actor, q: &Params) -> Result<Vec<String>, Error> {
+    let Some(division) = q.get("division") else {
+        return Ok(a.selected.clone());
+    };
+    if !matches!(division.as_str(), "ps" | "tps") {
+        return Err(Error::field("division", "Divisi harus ps atau tps."));
+    }
+    Ok(
+        sqlx::query_scalar("SELECT id FROM tenants WHERE id = ANY($1) AND division = $2")
+            .bind(&a.selected)
+            .bind(division)
+            .fetch_all(db)
+            .await?,
+    )
+}
+
+async fn dashboard(db: &PgPool, a: &Actor, q: &Params, sql: &'static str) -> Reply {
+    let (year, quarter) = period(q)?;
+    let owner = q.get("owner").map(String::as_str);
+    if owner.is_some_and(|id| id.encode_utf16().count() > 64) {
+        return Err(Error::field("owner", "Filter orang tidak valid."));
+    }
+    let scope = a.scope(owner);
+    if owner.is_some() {
+        let readable: bool = sqlx::query_scalar("SELECT EXISTS (SELECT radar_people($1))")
+            .bind(&scope)
+            .fetch_one(db)
+            .await?;
+        if !readable {
+            return Err(Error::missing());
+        }
+    }
+    let data = sqlx::query_scalar(sql)
+        .bind(teams(db, a, q).await?)
+        .bind(scope)
+        .bind(year)
+        .bind(quarter)
+        .fetch_one(db)
+        .await?;
+    Ok(Json(data))
+}
+
+/// Close Won per brand and month, limited to the deals this user can read.
+pub(crate) async fn monthly_won(
+    State(db): State<PgPool>,
+    Extension(a): Extension<Actor>,
+    Query(q): Query<Params>,
+) -> Reply {
+    let year = q
+        .get("year")
+        .and_then(|v| v.trim().parse::<i64>().ok())
+        .filter(|v| (2020..=2100).contains(v))
+        .ok_or_else(|| Error::field("year", "Tahun harus antara 2020 dan 2100."))?;
+    let data = sqlx::query_scalar(include_str!("reports/monthly.sql"))
         .bind(&a.selected)
+        .bind(a.scope(None))
+        .bind(year)
+        .fetch_one(&db)
+        .await?;
+    Ok(Json(data))
+}
+
+async fn insights(
+    State(db): State<PgPool>,
+    Extension(a): Extension<Actor>,
+    Query(q): Query<Params>,
+) -> Reply {
+    let (year, quarter) = period(&q)?;
+    let data = sqlx::query_scalar(include_str!("reports/insights.sql"))
+        .bind(teams(&db, &a, &q).await?)
         .bind(a.scope(None))
         .bind(year)
         .bind(quarter)
@@ -526,8 +615,9 @@ mod tests {
             INSERT INTO products(id,tenant_id,name) VALUES ('one','a','One'),('two','a','Two');
             INSERT INTO project_products(project_id,product_id)
             VALUES ('won','one'),('won','two'),('open','one');
-            INSERT INTO product_targets(id,product_key,product_name,year,currency,q1,updated_at)
-            VALUES ('t','one','One',2026,'IDR',1000,0);
+            INSERT INTO product_targets(id,product_key,product_name,year,currency,months,aliases,updated_at)
+            VALUES ('t','brand-one','Brand-One',2026,'IDR','{1000,0,0,0,0,0,0,0,0,0,0,0}','{one}',0);
+            INSERT INTO target_rates(year,usd_idr,updated_at) VALUES (2026,16000,0);
             INSERT INTO activities(id,tenant_id,personnel_id,type,date,summary,source,created_by,created_at,updated_at)
             VALUES ('act','a','o','meeting','2026-01-04','test','manual','o',0,0);
             INSERT INTO certifications(id,personnel_id,issuer,name,kind,status,date,expiry,created_at,updated_at)
@@ -589,11 +679,59 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(i["quarters"][0]["won"]["idr"], 400);
-        assert_eq!(i["quarters"][0]["commit"], json!({"usd":100,"idr":0}));
+        assert_eq!(
+            i["quarters"][0]["commit"],
+            json!({"usd":100,"idr":1_600_000})
+        );
         assert_eq!(i["funnel"][1]["count"], 1);
         assert_eq!(i["products"][0]["won"]["idr"], 200);
         assert_eq!(i["products"][0]["forecast"]["usd"], 100);
         assert_eq!(i["products"][1]["won"]["idr"], 200);
+        // The catalog product "One" counts for the target "Brand-One" through its alias.
+        assert_eq!(i["products"][0]["name"], "Brand-One");
+        assert_eq!(i["products"][0]["target"]["idr"], 1000);
+        assert_eq!(i["usd_idr_rate"], 16000);
+
+        // The brand's own rate wins, and only works while the year has a rate.
+        for (sql, idr) in [
+            ("UPDATE product_targets SET usd_idr_rate=20000", 2_000_000),
+            ("DELETE FROM target_rates", 0),
+        ] {
+            sqlx::raw_sql(sql).execute(&db).await.unwrap();
+            let Json(i) = insights(
+                State(db.clone()),
+                Extension(actor.clone()),
+                Query(quarter.clone()),
+            )
+            .await
+            .unwrap();
+            let expected = json!({"usd":100,"idr":idr});
+            assert_eq!(i["quarters"][0]["commit"], expected);
+            assert_eq!(i["funnel"][2]["value"], expected);
+            assert_eq!(i["products"][0]["forecast"], expected);
+        }
+
+        let year = Params::from([("year".into(), "2026".into())]);
+        let Json(m) = monthly_won(
+            State(db.clone()),
+            Extension(actor.clone()),
+            Query(year.clone()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(m["items"].as_array().unwrap().len(), 2);
+        assert_eq!(m["items"][0]["name"], "Brand-One");
+        assert_eq!(
+            m["items"][0]["idr"],
+            json!([200, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+        );
+        assert_eq!(m["items"][1]["name"], "Two");
+        let mut outsider = actor.clone();
+        outsider.reach = vec!["y".into()];
+        let Json(m) = monthly_won(State(db.clone()), Extension(outsider), Query(year))
+            .await
+            .unwrap();
+        assert_eq!(m["items"], json!([]));
 
         actor.selected = vec!["b".into()];
         actor.reach = vec!["p".into()];

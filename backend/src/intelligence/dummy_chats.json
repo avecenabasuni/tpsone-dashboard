@@ -1,206 +1,71 @@
 [
   [
-    [
-      "Andi",
-      "Pagi guys, buat ABC gimana kabarnya?"
-    ],
-    [
-      "Budi",
-      "Gue udah pasang agent di app01 sama app02"
-    ],
-    [
-      "Budi",
-      "yg app03 blm ya, aksesnya msh ditolak"
-    ],
-    [
-      "Citra",
-      "oke Bud, gue follow up ke tim network siang ini"
-    ],
+    ["Andi", "Pagi guys, buat ABC gimana kabarnya?"],
+    ["Budi", "Gue udah pasang agent di app01 sama app02"],
+    ["Budi", "yg app03 blm ya, aksesnya msh ditolak"],
+    ["Citra", "oke Bud, gue follow up ke tim network siang ini"],
     [
       "Andi",
       "@Citra tolong sekalian minta bukain port 443 ya, paling lambat besok jam 10"
     ],
-    [
-      "Citra",
-      "sip, noted 👍"
-    ],
-    [
-      "Budi",
-      "app01 sama app02 udh nongol di dashboard btw"
-    ],
-    [
-      "Andi",
-      "mantap, makasih semua"
-    ]
+    ["Citra", "sip, noted 👍"],
+    ["Budi", "app01 sama app02 udh nongol di dashboard btw"],
+    ["Andi", "mantap, makasih semua"]
   ],
   [
-    [
-      "Andi",
-      "titip update ya, Budi udah deploy collector ke staging"
-    ],
-    [
-      "Citra",
-      "Budi dan Dani sudah selesai smoke test"
-    ],
-    [
-      "Budi",
-      "eh bentar, yg ngetes tadi gue sama Citra, Dani cuma join call"
-    ],
-    [
-      "Dani",
-      "iya gue cuma nyimak, ga ikut testing"
-    ],
-    [
-      "Citra",
-      "Gue udah kirim hasil test ke Andi"
-    ],
-    [
-      "Andi",
-      "Thanks Cit. Budi nanti lanjut prod ya kalau udah ada approval"
-    ],
-    [
-      "Budi",
-      "siap, belum gue eksekusi kok"
-    ],
-    [
-      "Andi",
-      "Dani akan review dokumen 2026-12-24"
-    ]
+    ["Andi", "titip update ya, Budi udah deploy collector ke staging"],
+    ["Citra", "Budi dan Dani sudah selesai smoke test"],
+    ["Budi", "eh bentar, yg ngetes tadi gue sama Citra, Dani cuma join call"],
+    ["Dani", "iya gue cuma nyimak, ga ikut testing"],
+    ["Citra", "Gue udah kirim hasil test ke Andi"],
+    ["Andi", "Thanks Cit. Budi nanti lanjut prod ya kalau udah ada approval"],
+    ["Budi", "siap, belum gue eksekusi kok"],
+    ["Andi", "Dani akan review dokumen 2026-12-24"]
   ],
   [
-    [
-      "Andi",
-      "Temen2, UAT jadi Kamis jam 2 kan?"
-    ],
-    [
-      "Citra",
-      "customer minta geser ke Jumat 15.30 WIB"
-    ],
-    [
-      "Andi",
-      "oke fix Jumat ya. Citra tolong revisi undangannya"
-    ],
-    [
-      "Citra",
-      "Gue udah update invite, cek email ya"
-    ],
-    [
-      "Budi",
-      "gue masih stuck di VPN nih, timeout terus"
-    ],
-    [
-      "Dani",
-      "coba sekarang Bud, udh gue reset"
-    ],
-    [
-      "Budi",
-      "nah udah bisa masuk, thanks Dan!"
-    ],
-    [
-      "Andi",
-      "buat BA, gue kirim besok pagi ya"
-    ]
+    ["Andi", "Temen2, UAT jadi Kamis jam 2 kan?"],
+    ["Citra", "customer minta geser ke Jumat 15.30 WIB"],
+    ["Andi", "oke fix Jumat ya. Citra tolong revisi undangannya"],
+    ["Citra", "Gue udah update invite, cek email ya"],
+    ["Budi", "gue masih stuck di VPN nih, timeout terus"],
+    ["Dani", "coba sekarang Bud, udh gue reset"],
+    ["Budi", "nah udah bisa masuk, thanks Dan!"],
+    ["Andi", "buat BA, gue kirim besok pagi ya"]
   ],
   [
-    [
-      "Andi",
-      "Katanya deal udah won?"
-    ],
-    [
-      "Citra",
-      "belum, PO aja belum turun. jangan diubah dulu ya"
-    ],
-    [
-      "Andi",
-      "ok. btw makan siang di mana?"
-    ],
-    [
-      "Dani",
-      "Gue udah makan duluan wkwk"
-    ],
-    [
-      "Budi",
-      "Gue udah minta Dani buat restart service"
-    ],
-    [
-      "Dani",
-      "belum gue restart, nunggu maintenance window"
-    ],
+    ["Andi", "Katanya deal udah won?"],
+    ["Citra", "belum, PO aja belum turun. jangan diubah dulu ya"],
+    ["Andi", "ok. btw makan siang di mana?"],
+    ["Dani", "Gue udah makan duluan wkwk"],
+    ["Budi", "Gue udah minta Dani buat restart service"],
+    ["Dani", "belum gue restart, nunggu maintenance window"],
     [
       "Citra",
       "Budi sudah selesai bikin dashboard\nDani akan cek alert 2026-12-25"
     ],
-    [
-      "Andi",
-      "👍"
-    ]
+    ["Andi", "👍"]
   ],
   [
-    [
-      "Andi",
-      "Gue udah selesai review arsitektur"
-    ],
-    [
-      "Citra",
-      "Gue udah selesai review kontrak"
-    ],
-    [
-      "Andi",
-      "Koreksi, review arsitektur belum selesai"
-    ],
-    [
-      "Budi",
-      "Budi sudah instalasi agent di server cadangan"
-    ],
-    [
-      "Budi",
-      "eh ralat, baru download installernya doang, blm dipasang"
-    ],
-    [
-      "Dani",
-      "Saya sudah kirim log ke Budi"
-    ],
+    ["Andi", "Gue udah selesai review arsitektur"],
+    ["Citra", "Gue udah selesai review kontrak"],
+    ["Andi", "Koreksi, review arsitektur belum selesai"],
+    ["Budi", "Budi sudah instalasi agent di server cadangan"],
+    ["Budi", "eh ralat, baru download installernya doang, blm dipasang"],
+    ["Dani", "Saya sudah kirim log ke Budi"],
     [
       "Citra",
       "gue kirim ulang ya: \"Budi sudah instalasi agent di server cadangan\""
     ],
-    [
-      "Andi",
-      "oke noted, yg penting jangan deploy dulu"
-    ]
+    ["Andi", "oke noted, yg penting jangan deploy dulu"]
   ],
   [
-    [
-      "Andi",
-      "Gue udah kirim laporan"
-    ],
-    [
-      "Andi",
-      "eh ralat, blm kekirim ternyata. masih di outbox"
-    ],
-    [
-      "Budi",
-      "ok gue tunggu"
-    ],
-    [
-      "Andi",
-      "Gue udah cek dashboard"
-    ],
-    [
-      "Citra",
-      "sip thank you"
-    ],
-    [
-      "Andi",
-      "Gue udah upload dokumen"
-    ],
-    [
-      "Andi",
-      "Batal"
-    ],
-    [
-      "Citra",
-      "besok aja ya"
-    ]
+    ["Andi", "Gue udah kirim laporan"],
+    ["Andi", "eh ralat, blm kekirim ternyata. masih di outbox"],
+    ["Budi", "ok gue tunggu"],
+    ["Andi", "Gue udah cek dashboard"],
+    ["Citra", "sip thank you"],
+    ["Andi", "Gue udah upload dokumen"],
+    ["Andi", "Batal"],
+    ["Citra", "besok aja ya"]
   ]
 ]

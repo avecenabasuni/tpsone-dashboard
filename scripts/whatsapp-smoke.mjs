@@ -156,7 +156,8 @@ try {
   await btn("Tambah grup").waitFor();
   await btn("Kelola").first().click();
   await page
-    .locator("summary").filter({ hasText: "Rutinitas otomatis" })
+    .locator("summary")
+    .filter({ hasText: "Rutinitas otomatis" })
     .first()
     .click();
   await page.getByPlaceholder("Identitas persis pengirim").first().fill("Dina");
