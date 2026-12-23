@@ -74,6 +74,40 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.7.0",
+    date: "2026-12-23",
+    highlight: {
+      label: "Baru · Notifikasi",
+      title: "RADAR mengingatkan Anda.",
+      text: "Deal dan sertifikat yang perlu ditindak, komentar yang menyebut Anda, dan ringkasan tiap Senin ada di ikon lonceng.",
+    },
+    sections: [
+      {
+        title: "Untuk semua pengguna",
+        items: [
+          "Lonceng di bagian atas menampilkan jumlah notifikasi yang belum dibaca.",
+          "Pengingat muncul untuk target close yang lewat, lisensi dan sertifikat yang segera berakhir, deal reg yang belum diisi, POC, dan deal yang lama tidak diupdate.",
+          "Anda juga diberi tahu saat disebut di komentar atau saat deal diberikan kepada Anda.",
+          "Notifikasi bisa ditandai dibaca atau ditunda sampai besok, 3 hari, atau 1 minggu.",
+          "Setiap Senin pagi ada ringkasan minggu lalu dan hal yang perlu perhatian.",
+          "Jenis notifikasi bisa dipilih di Settings, tab Notifikasi.",
+        ],
+      },
+      {
+        title: "Untuk atasan",
+        items: [
+          "Pengingat bawahan yang tidak ditindak beberapa hari diteruskan ke atasan langsung.",
+        ],
+      },
+      {
+        title: "Untuk admin",
+        items: [
+          "Tab Otomasi di Settings mengatur batas hari sebelum diteruskan, menampilkan jadwal, dan bisa menjalankannya sekarang.",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.6.0",
     date: "2026-12-22",
     highlight: {

@@ -27,6 +27,7 @@ import {
   insights,
   technical,
 } from "./mock-dashboard";
+import { notificationFixture } from "./mock-notifications";
 
 const teams: TenantAccessView[] = [
   "TPS 1",
@@ -727,6 +728,8 @@ globalThis.fetch = async (input, init) => {
     );
   if (p === "/api/me")
     return Response.json({ ...me, tenants: { access: teams, selected } });
+  const notification = notificationFixture(p, q);
+  if (notification) return Response.json(notification);
   if (p === "/api/google-import/batches") return Response.json({ items: [] });
   if (p === "/api/intelligence/whatsapp")
     return Response.json({

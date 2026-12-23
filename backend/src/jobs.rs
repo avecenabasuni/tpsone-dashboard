@@ -1,0 +1,319 @@
+//! Scheduled work. Every run is claimed in `job_runs`, so restarts and a second server are safe.
+use crate::*;
+use chrono::{Duration, NaiveDateTime, Timelike, Weekday};
+
+mod digest;
+
+const LEASE: i64 = 10 * 60_000;
+const RETRY: i64 = 5 * 60_000;
+const ATTEMPTS: i32 = 3;
+const KEEP: i64 = 90 * 24 * 3_600_000;
+const ESCALATE_DAYS: i64 = 7;
+
+pub fn routes() -> Router<PgPool> {
+    Router::new()
+        .route("/automation", get(overview).patch(configure))
+        .route("/automation/run", post(run_now))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Job {
+    Reminders,
+    Digest,
+}
+const JOBS: [Job; 2] = [Job::Reminders, Job::Digest];
+
+impl Job {
+    fn name(self) -> &'static str {
+        match self {
+            Job::Reminders => "reminders",
+            Job::Digest => "digest",
+        }
+    }
+    /// The run that should have started by `now` (Jakarta time), if any. A server that was down at the
+    /// planned time catches up later the same day, and the Monday summary until Tuesday night.
+    fn due(self, now: NaiveDateTime) -> Option<String> {
+        let day = now.date();
+        match self {
+            Job::Reminders => (now.hour() >= 7).then(|| day.to_string()),
+            Job::Digest => {
+                let monday = day.week(Weekday::Mon).first_day();
+                let started = day > monday || now.hour() * 60 + now.minute() >= 7 * 60 + 30;
+                (started && day <= monday + Duration::days(1)).then(|| monday.to_string())
+            }
+        }
+    }
+    async fn run(self, db: &PgPool, now: NaiveDateTime) -> Result<i64, Error> {
+        match self {
+            Job::Reminders => remind(db).await,
+            Job::Digest => digest::send(db, now.date()).await,
+        }
+    }
+}
+
+/// Runs started by an admin share one row per job, apart from the scheduled ones.
+const MANUAL: &str = "manual";
+
+pub fn enabled() -> bool {
+    std::env::var("RADAR_JOBS").as_deref() != Ok("off")
+}
+
+fn jakarta() -> NaiveDateTime {
+    (chrono::Utc::now() + Duration::hours(7)).naive_utc()
+}
+
+pub async fn worker(db: PgPool) {
+    loop {
+        tick(&db, jakarta()).await;
+        tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+    }
+}
+
+async fn tick(db: &PgPool, now: NaiveDateTime) {
+    for job in JOBS {
+        let Some(key) = job.due(now) else { continue };
+        let outcome = async {
+            if !claim(db, job, &key).await? {
+                return Ok(());
+            }
+            let result = job.run(db, now).await;
+            finish(db, job, &key, result.is_ok()).await?;
+            result.map(|_| ())
+        };
+        if let Err(e) = outcome.await {
+            eprintln!("Scheduled job {} failed: {}", job.name(), e.2);
+        }
+    }
+}
+
+/// True for the one caller that may run the job now.
+async fn claim(db: &PgPool, job: Job, key: &str) -> Result<bool, Error> {
+    let time = now();
+    Ok(sqlx::query_scalar::<_, i32>(
+        "insert into job_runs(job,run_key,state,lease_until,started_at) values($1,$2,'running',$3,$4)
+         on conflict(job,run_key) do update set state='running',attempts=job_runs.attempts+1,
+           lease_until=excluded.lease_until,started_at=excluded.started_at,finished_at=null
+         where job_runs.state<>'done' and job_runs.lease_until<$4 and job_runs.attempts<$5
+         returning attempts",
+    )
+    .bind(job.name())
+    .bind(key)
+    .bind(time + LEASE)
+    .bind(time)
+    .bind(ATTEMPTS)
+    .fetch_optional(db)
+    .await?
+    .is_some())
+}
+
+async fn finish(db: &PgPool, job: Job, key: &str, ok: bool) -> Result<(), Error> {
+    let time = now();
+    sqlx::query(
+        "update job_runs set state=$3,finished_at=$4,lease_until=$5 where job=$1 and run_key=$2",
+    )
+    .bind(job.name())
+    .bind(key)
+    .bind(if ok { "done" } else { "failed" })
+    .bind(time)
+    .bind(time + RETRY)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+const SAME: &str =
+    "(r.personnel_id,r.kind,r.subject,r.milestone)=(d.personnel_id,d.kind,d.subject,d.milestone)";
+
+/// Compares what needs action now with what was reported before. Returns the number of new items.
+async fn remind(db: &PgPool) -> Result<i64, Error> {
+    let mut tx = db.begin().await?;
+    sqlx::query("select pg_advisory_xact_lock(hashtextextended('radar:reminders',0))")
+        .execute(&mut *tx)
+        .await?;
+    let time = now();
+    sqlx::query("create temp table due on commit drop as select * from radar_due(null)")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "update reminders r set resolved_at=$1 where r.resolved_at is null and r.kind=any($2)
+         and not exists(select from due d where {SAME})"
+    )))
+    .bind(time)
+    .bind(notifications::RULES)
+    .execute(&mut *tx)
+    .await?;
+    // What is left in the table is new, or came back after it was resolved.
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "delete from due d using reminders r where {SAME} and r.resolved_at is null"
+    )))
+    .execute(&mut *tx)
+    .await?;
+    let groups: Vec<(String, String, i64)> = sqlx::query_as(
+        "select personnel_id,kind,count(*) from due group by personnel_id,kind order by 1,2",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut added = 0;
+    for (person, kind, count) in groups {
+        let target = notifications::open(&mut tx, &person, &kind).await?;
+        sqlx::query(
+            "insert into reminders(id,personnel_id,kind,subject,milestone,notification_id,created_at)
+             select gen_random_uuid()::text,personnel_id,kind,subject,milestone,$3,$4 from due
+             where personnel_id=$1 and kind=$2
+             on conflict(personnel_id,kind,subject,milestone) do update set resolved_at=null,
+               notification_id=excluded.notification_id,created_at=excluded.created_at,
+               escalation_id=null,escalated_at=null",
+        )
+        .bind(&person)
+        .bind(&kind)
+        .bind(target)
+        .bind(time)
+        .execute(&mut *tx)
+        .await?;
+        added += count;
+    }
+    escalate(&mut tx, time).await?;
+    sqlx::query("delete from reminders where resolved_at<$1")
+        .bind(time - KEEP)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("delete from notifications where greatest(created_at,snoozed_until)<$1")
+        .bind(time - KEEP)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(added)
+}
+
+async fn escalate_days(conn: &mut sqlx::PgConnection) -> Result<i64, Error> {
+    let saved: Option<String> =
+        sqlx::query_scalar("select value_json from app_settings where key='escalate_days'")
+            .fetch_optional(conn)
+            .await?;
+    Ok(saved.and_then(|v| v.parse().ok()).unwrap_or(ESCALATE_DAYS))
+}
+
+/// Reports items nobody acted on to the direct supervisor, once per occurrence. Licences and
+/// certificates count only in their last 30 days: before that there is nothing to be late with.
+async fn escalate(tx: &mut sqlx::PgConnection, time: i64) -> Result<(), Error> {
+    let days = escalate_days(&mut *tx).await?;
+    let late: Vec<(String, Vec<String>)> = sqlx::query_as(
+        "select s.id,array_agg(r.id) from reminders r
+         join personnel p on p.id=r.personnel_id
+         join personnel s on s.id=p.supervisor_id and s.active
+         where r.resolved_at is null and r.escalated_at is null and r.created_at<=$1 and r.kind=any($2)
+         and (r.kind not in ('license','certification') or r.milestone !~ '^(60|90):')
+         group by s.id",
+    )
+    .bind(time - days * 24 * 3_600_000)
+    .bind(notifications::RULES)
+    .fetch_all(&mut *tx)
+    .await?;
+    for (supervisor, items) in late {
+        let target = notifications::open(&mut *tx, &supervisor, "escalation").await?;
+        sqlx::query("update reminders set escalation_id=$2,escalated_at=$3 where id=any($1)")
+            .bind(items)
+            .bind(target)
+            .bind(time)
+            .execute(&mut *tx)
+            .await?;
+    }
+    Ok(())
+}
+
+async fn view(db: &PgPool) -> Reply {
+    let runs: Vec<Value> = sqlx::query_scalar(
+        "select distinct on (job) to_jsonb(r)-'lease_until' from job_runs r order by job,started_at desc",
+    )
+    .fetch_all(db)
+    .await?;
+    let mut conn = db.acquire().await?;
+    let days = escalate_days(&mut conn).await?;
+    Ok(Json(json!({
+        "enabled": enabled(),
+        "escalate_days": days,
+        "jobs": JOBS.iter().map(|job| json!({
+            "name": job.name(),
+            "last": runs.iter().find(|r| r["job"] == job.name()),
+        })).collect::<Vec<_>>(),
+    })))
+}
+
+fn admin(a: &Actor) -> Result<(), Error> {
+    if a.admin {
+        Ok(())
+    } else {
+        Err(Error::forbidden())
+    }
+}
+
+async fn overview(State(db): State<PgPool>, Extension(a): Extension<Actor>) -> Reply {
+    admin(&a)?;
+    view(&db).await
+}
+
+async fn configure(
+    State(db): State<PgPool>,
+    Extension(a): Extension<Actor>,
+    Json(v): Json<Value>,
+) -> Reply {
+    admin(&a)?;
+    nonempty(&v)?;
+    let days = v["escalate_days"]
+        .as_i64()
+        .filter(|d| (1..=90).contains(d))
+        .ok_or(Error::field("escalate_days", "Isi 1 sampai 90 hari."))?;
+    let mut tx = db.begin().await?;
+    let before = escalate_days(&mut tx).await?;
+    if before != days {
+        sqlx::query(
+            "insert into app_settings(key,value_json,updated_at,updated_by) values('escalate_days',$1,$2,$3)
+             on conflict(key) do update set value_json=excluded.value_json,updated_at=excluded.updated_at,updated_by=excluded.updated_by",
+        )
+        .bind(days.to_string())
+        .bind(now())
+        .bind(&a.id)
+        .execute(&mut *tx)
+        .await?;
+        audit(
+            &mut tx,
+            &a,
+            None,
+            "app_settings",
+            "escalate_days",
+            "update",
+            json!({"before":{"value":before},"after":{"value":days}}),
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    view(&db).await
+}
+
+/// Lets an admin start a job without waiting for its time. Running twice adds nothing.
+async fn run_now(
+    State(db): State<PgPool>,
+    Extension(a): Extension<Actor>,
+    Json(v): Json<Value>,
+) -> Reply {
+    admin(&a)?;
+    let job = JOBS
+        .into_iter()
+        .find(|job| v["job"] == job.name())
+        .ok_or(Error::field("job", "Jadwal tidak dikenal."))?;
+    let created = job.run(&db, jakarta()).await?;
+    let time = now();
+    sqlx::query(
+        "insert into job_runs(job,run_key,state,lease_until,started_at,finished_at) values($1,$2,'done',$3,$3,$3)
+         on conflict(job,run_key) do update set started_at=excluded.started_at,finished_at=excluded.finished_at",
+    )
+    .bind(job.name())
+    .bind(MANUAL)
+    .bind(time)
+    .execute(&db)
+    .await?;
+    Ok(Json(json!({ "job": job.name(), "created": created })))
+}
+
+#[cfg(test)]
+mod tests;

@@ -12,7 +12,7 @@ pub fn routes() -> Router<PgPool> {
 }
 
 /// Licensing and commercial side of a quarter, for Product Specialists.
-async fn commercial(
+pub(crate) async fn commercial(
     State(db): State<PgPool>,
     Extension(a): Extension<Actor>,
     Query(q): Query<Params>,
@@ -21,7 +21,7 @@ async fn commercial(
 }
 
 /// POCs, stages and certificates of a quarter, for Technical Product Specialists.
-async fn technical(
+pub(crate) async fn technical(
     State(db): State<PgPool>,
     Extension(a): Extension<Actor>,
     Query(q): Query<Params>,

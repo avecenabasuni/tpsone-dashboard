@@ -3,6 +3,13 @@ import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  // Alias yang sama dengan vite.config.ts, untuk test yang merender komponen.
+  resolve: {
+    alias: {
+      "@": path.join(import.meta.dirname, "src"),
+      "@shared": path.join(import.meta.dirname, "shared"),
+    },
+  },
   plugins: [
     cloudflareTest(async () => {
       // Migrasi dibaca di Node, lalu diteruskan ke runtime Workers lewat

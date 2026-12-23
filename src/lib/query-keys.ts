@@ -73,6 +73,15 @@ export const queryKeys = {
   settings: {
     all: ["settings"] as const,
   },
+  // Notifikasi mencakup semua tim yang boleh dibuka, jadi tanpa `selectionKey()`.
+  notifications: {
+    all: ["notifications"] as const,
+    count: ["notifications", "count"] as const,
+    lists: ["notifications", "list"] as const,
+    list: (tab: string) => ["notifications", "list", tab] as const,
+    preferences: ["notifications", "preferences"] as const,
+  },
+  automation: ["automation"] as const,
   google: {
     status: ["google", "status"] as const,
   },

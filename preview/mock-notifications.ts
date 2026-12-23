@@ -1,0 +1,161 @@
+// Synthetic notification fixtures for the standalone UI preview. Never imported by production.
+import type { NotificationTab } from "../shared/schemas/notification";
+import {
+  type AutomationView,
+  NOTIFICATION_KINDS,
+  type NotificationItem,
+  type NotificationList,
+  type NotificationView,
+} from "../shared/types";
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const now = Date.now();
+const date = (offset: number) =>
+  new Date(now + offset * DAY).toISOString().slice(0, 10);
+const owner = { id: "demo-owner", short_name: "Raka", full_name: "Raka Demo" };
+
+function deal(
+  kind: NotificationItem["kind"],
+  index: number,
+  extra: Partial<NotificationItem> = {},
+): NotificationItem {
+  return {
+    id: `demo-item-${kind}-${index}`,
+    kind,
+    state: null,
+    due: null,
+    project: {
+      id: `demo-project-0-0-${index}`,
+      tenant_id: "demo-team-0",
+      customer: ["Globex", "Initech", "Umbrella", "Hooli"][index % 4] as string,
+      products: ["Observability", "Cloud Platform"].slice(0, 1 + (index % 2)),
+    },
+    certification: null,
+    person: null,
+    excerpt: null,
+    ...extra,
+  };
+}
+
+function view(
+  kind: NotificationView["kind"],
+  age: number,
+  items: NotificationItem[],
+  extra: Partial<NotificationView> = {},
+): NotificationView {
+  return {
+    id: `demo-notification-${kind}`,
+    kind,
+    at: now - age,
+    read_at: null,
+    snoozed_until: null,
+    total: items.length,
+    items,
+    digest: null,
+    ...extra,
+  };
+}
+
+const monday = date(-((new Date(now).getUTCDay() + 6) % 7));
+
+const items: NotificationView[] = [
+  view("digest", HOUR, [], {
+    digest: {
+      week: monday,
+      scope: "company",
+      counts: { open: 42, stale: 6, overdue: 4, license: 3, poc: 2 },
+      last_week: { created: 5, won: 2, activities: 31 },
+      gaps: [
+        {
+          brand: "Example Cloud",
+          currency: "USD",
+          target: 1_200_000,
+          actual: 480_000,
+          month: 12,
+        },
+      ],
+      people: [{ id: "demo-owner", short_name: "Raka", stale: 3, overdue: 1 }],
+      divisions: [
+        { division: "ps", counts: { open: 30, stale: 2, overdue: 4 } },
+        { division: "tps", counts: { open: 18, stale: 4, poc: 2 } },
+      ],
+    },
+  }),
+  view("overdue", 2 * HOUR, [
+    deal("overdue", 0, { due: date(-40).slice(0, 7) }),
+    deal("overdue", 1, { due: date(-70).slice(0, 7) }),
+  ]),
+  view("license", 3 * HOUR, [
+    deal("license", 2, { state: "30", due: date(12) }),
+    deal("license", 3, { state: "past", due: date(-3) }),
+  ]),
+  view("escalation", 5 * HOUR, [
+    deal("overdue", 1, { due: date(-40).slice(0, 7), person: owner }),
+  ]),
+  view("mention", DAY, [
+    deal("mention", 0, {
+      person: owner,
+      excerpt: "@Alex tolong cek penawaran terbaru untuk deal ini.",
+    }),
+  ]),
+  view("assigned", DAY + HOUR, [deal("assigned", 2, { person: owner })]),
+  view("poc", 2 * DAY, [deal("poc", 3, { state: "overdue", due: date(-3) })]),
+  view("deal_reg", 3 * DAY, [deal("deal_reg", 0)], { read_at: now - DAY }),
+  view("stale", 4 * DAY, [deal("stale", 1, { due: date(-21) })], {
+    read_at: now - DAY,
+  }),
+  view("certification", 9 * DAY, [
+    {
+      ...deal("certification", 0, { state: "30", due: date(20) }),
+      project: null,
+      certification: {
+        id: "demo-cert",
+        name: "Certified Expert",
+        issuer: "Example Cloud",
+      },
+    },
+  ]),
+];
+
+function list(tab: NotificationTab): NotificationList {
+  const unread = items.filter((item) => item.read_at === null);
+  const shown = { inbox: items, unread, snoozed: [] }[tab];
+  return { unread: unread.length, snoozed: 0, items: shown, next: null };
+}
+
+const automation: AutomationView = {
+  enabled: true,
+  escalate_days: 7,
+  jobs: [
+    {
+      name: "reminders",
+      last: {
+        run_key: date(0),
+        state: "done",
+        attempts: 1,
+        started_at: now - 2 * HOUR,
+        finished_at: now - 2 * HOUR,
+      },
+    },
+    { name: "digest", last: null },
+  ],
+};
+
+/** Answer for a notification GET, or `undefined` when the path is something else. */
+export function notificationFixture(path: string, query: URLSearchParams) {
+  switch (path) {
+    case "/api/notifications":
+      return list((query.get("tab") ?? "inbox") as NotificationTab);
+    case "/api/notifications/count":
+      return { unread: list("unread").items.length };
+    case "/api/notifications/preferences":
+      return {
+        muted: NOTIFICATION_KINDS.filter((kind) => kind === "deal_reg"),
+      };
+    case "/api/automation":
+      return automation;
+    default:
+      return undefined;
+  }
+}

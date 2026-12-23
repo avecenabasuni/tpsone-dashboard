@@ -150,6 +150,33 @@ TPS:
 Grafik di Funnel (`backend/src/projects/summary.sql`) dihitung dari semua deal hasil filter, bukan
 hanya halaman yang tampil. Nilai deal dengan beberapa produk dibagi rata.
 
+## Pengingat dan notifikasi
+
+Aturannya ada di fungsi `radar_due` (`backend/migrations/0011_notifications.sql`). Panel membacanya
+langsung, jadi item hilang begitu deal diperbarui. Tanggal memakai Asia/Jakarta. Penerima pengingat
+deal adalah pemilik deal yang masih anggota aktif di tim aktif. Deal yang dihapus tidak dihitung.
+
+| Jenis              | Syarat                                                                                                                                                                    | Divisi             |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| Lewat target close | Deal open, bulan target close sebelum bulan ini                                                                                                                           | PS                 |
+| Lisensi            | Berakhir dari 90 hari lalu sampai 90 hari ke depan; deal Lost dan Drop tidak                                                                                              | PS                 |
+| Belum ada deal reg | Deal open In funnel atau Commit tanpa deal reg                                                                                                                            | Hanya PS           |
+| POC                | Lewat tenggat tanpa hasil, lebih lama dari `poc_warn_days` (default 30), belum ada hasil setelah selesai, ditutup, atau masuk proposal teknis, atau berakhir dalam 3 hari | TPS                |
+| Perlu diupdate     | Deal open yang tanggal stage terakhirnya (atau tanggal dibuat) lebih tua dari `stale_days` (default 14)                                                                   | Semua pemilik      |
+| Sertifikat         | Sertifikat lulus yang berakhir dari 30 hari lalu sampai 90 hari ke depan, dan belum diperpanjang                                                                          | Pemilik sertifikat |
+
+Bila deal tidak punya divisi yang dituju (PS atau TPS), pengingatnya pergi ke pemilik yang ada,
+kecuali "Belum ada deal reg".
+
+- Pemeriksaan berjalan tiap hari pukul 07.00 WIB. Setiap kejadian dilaporkan sekali; muncul lagi
+  bila sempat selesai lalu terjadi lagi, atau masuk tahap baru (lisensi 90, 60, 30 hari, lewat).
+- Eskalasi: pengingat yang belum selesai selama `escalate_days` hari (default 7) diteruskan satu
+  kali ke atasan langsung. Lisensi dan sertifikat baru dihitung dalam 30 hari terakhir. Jenis yang
+  dimatikan pemiliknya tetap diteruskan.
+- Ringkasan mingguan dikirim Senin pukul 07.30 WIB (bisa menyusul sampai Selasa), mencakup semua
+  tim orang itu. Tidak dikirim bila tidak ada yang perlu dilaporkan.
+- Notifikasi yang lebih tua dari 90 hari dihapus.
+
 ## Contoh perhitungan
 
 Contoh diambil dari fixture di `test/integration/reports.test.ts`, untuk satu staff dengan

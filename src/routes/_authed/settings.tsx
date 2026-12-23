@@ -11,8 +11,10 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { AiProvidersPanel } from "@/components/ai-providers-panel";
 import { AiSettings } from "@/components/ai-settings";
+import { AutomationSettings } from "@/components/automation-settings";
 import { CustomerSalesMaster } from "@/components/customer-sales-master";
 import { DivisionMaster } from "@/components/division-master";
+import { NotificationSettings } from "@/components/notification-settings";
 import { PageHeader } from "@/components/page-header";
 import { ProductMaster } from "@/components/product-master";
 import { ProfileSettings } from "@/components/profile-settings";
@@ -23,22 +25,26 @@ import { googleConnectErrorMessage } from "@/lib/google";
 
 const TABS = [
   "profile",
+  "notifications",
   "products",
   "divisions",
   "customers",
   "sales",
   "thresholds",
+  "automation",
   "api",
 ] as const;
 type SettingsTab = (typeof TABS)[number];
 
 const TAB_LABELS: Record<SettingsTab, string> = {
   profile: "Profil",
+  notifications: "Notifikasi",
   products: "Produk",
   divisions: "Divisi",
   customers: "Customer",
   sales: "Sales",
   thresholds: "Ambang",
+  automation: "Otomasi",
   api: "API & AI",
 };
 
@@ -93,7 +99,10 @@ function SettingsPage() {
       case "divisions":
         return permissions.manageDivisions;
       case "profile":
+      case "notifications":
         return true;
+      case "automation":
+        return me.actor.isAdmin;
       case "thresholds":
         return permissions.manageSettings;
       case "api":
@@ -142,6 +151,16 @@ function SettingsPage() {
           <TabsContent value="profile" className="pt-2">
             <ProfileSettings me={me} />
           </TabsContent>
+          <TabsContent value="notifications" className="pt-2">
+            <NotificationSettings
+              hasSubordinates={me.org.subordinate_ids.length > 0}
+            />
+          </TabsContent>
+          {available.includes("automation") ? (
+            <TabsContent value="automation" className="pt-2">
+              <AutomationSettings />
+            </TabsContent>
+          ) : null}
           {available.includes("products") ? (
             <TabsContent value="products" className="pt-2">
               <ProductMaster />

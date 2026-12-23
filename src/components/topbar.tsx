@@ -15,6 +15,7 @@ import {
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import { AiCommandBar } from "@/components/ai-command-bar";
+import { NotificationBell } from "@/components/notifications/notification-bell";
 import { TenantPicker } from "@/components/tenant-picker";
 import { Button } from "@/components/ui/button";
 import {
@@ -139,6 +140,7 @@ export function Topbar({ me, onOpenPalette, onAsk }: TopbarProps) {
             </TooltipContent>
           </Tooltip>
         </div>
+        {me.tenants.access.length > 0 ? <NotificationBell me={me} /> : null}
         <TenantPicker tenants={me.tenants} />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
