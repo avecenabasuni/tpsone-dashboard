@@ -84,15 +84,7 @@ impl From<sqlx::Error> for Error {
                 "Data sedang diubah bersamaan. Coba lagi.",
                 None,
             ),
-            _ => {
-                eprintln!(
-                    "SQL error: {}",
-                    e.as_database_error()
-                        .map(|x| x.message())
-                        .unwrap_or("connection or decoding")
-                );
-                Self(500, "internal", "Terjadi kesalahan internal", None)
-            }
+            _ => Self(500, "internal", "Terjadi kesalahan internal", None),
         }
     }
 }
@@ -215,25 +207,37 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = PgPool::connect(&std::env::var("DATABASE_URL")?).await?;
     sqlx::migrate!().run(&db).await?;
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3100").await?;
-    let provider = observability::init()?;
+    let (provider, logger) = observability::init()?;
     let worker = tokio::spawn(observability::worker(
         &provider,
         intelligence::worker(db.clone()),
     ));
-    if jobs::enabled() {
-        jobs::start(db.clone(), mail.clone());
-    }
+    let jobs = if jobs::enabled() {
+        jobs::start(db.clone(), mail.clone(), &provider)
+    } else {
+        vec![]
+    };
     let router = observability::instrument(app_with_mail(db, mail), &provider);
     let result = axum::serve(listener, router)
         .with_graceful_shutdown(observability::shutdown_signal())
         .await;
     worker.abort();
     let _ = worker.await;
+    for task in jobs {
+        task.abort();
+        let _ = task.await;
+    }
+    observability::service_stopped();
     if !matches!(
-        tokio::task::spawn_blocking(move || provider.shutdown()).await,
+        tokio::task::spawn_blocking(move || {
+            let traces = provider.shutdown();
+            let logs = logger.shutdown();
+            traces.and(logs)
+        })
+        .await,
         Ok(Ok(()))
     ) {
-        eprintln!("RADAR OTLP shutdown failed. Pending spans may have been lost.");
+        eprintln!("RADAR OTLP shutdown failed. Pending telemetry records may have been lost.");
     }
     Ok(result?)
 }

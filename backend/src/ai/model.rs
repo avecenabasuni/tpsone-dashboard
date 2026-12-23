@@ -279,7 +279,10 @@ pub(super) async fn attempt(
         let cooldown = COOLDOWN.lock().unwrap();
         order.sort_by_key(|p| cooldown.get(&p.id).is_some_and(|&d| d > now()));
     }
-    for p in order {
+    for (index, p) in order.into_iter().enumerate() {
+        if index > 0 {
+            observability::warn("ai", "retry");
+        }
         let req = request(p, system, messages, out.is_some(), zdr, schema)?;
         let response = observability::outbound_until(
             observability::provider(&p.kind),

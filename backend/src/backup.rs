@@ -46,8 +46,8 @@ pub(crate) async fn view(db: &PgPool) -> Result<Value, Error> {
 
 pub(crate) async fn worker(db: PgPool) {
     loop {
-        if let Err(e) = watch(&db).await {
-            eprintln!("Backup check failed: {}", e.2);
+        if watch(&db).await.is_err() {
+            crate::observability::job_failed("backup", "backup_failed");
         }
         tokio::time::sleep(std::time::Duration::from_secs(60)).await;
     }

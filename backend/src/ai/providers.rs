@@ -90,17 +90,13 @@ async fn resolve(db: &PgPool) -> Result<(Chain, Vec<Provider>), Error> {
     });
     Ok((c, rows))
 }
-fn unreadable_warning(id: &str) -> String {
-    format!("AI provider {id} has an unreadable API key")
-}
-
 pub(super) async fn candidates(db: &PgPool, settings: &Value) -> Result<Vec<Provider>, Error> {
     let (c, mut rows) = resolve(db).await?;
     rows.truncate(c.order.len());
     rows.retain(|p| {
         let readable = auth::open(&p.api_key_sealed, true).is_ok();
         if !readable {
-            eprintln!("{}", unreadable_warning(&p.id));
+            crate::observability::warn("ai", "unreadable_key");
         }
         readable
     });
@@ -387,8 +383,5 @@ mod candidate_tests {
             rows.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
             vec!["good", "builtin"]
         );
-        let warning = unreadable_warning("bad");
-        assert!(warning.contains("bad"));
-        assert!(!warning.contains("rotated-secret-ciphertext"));
     }
 }

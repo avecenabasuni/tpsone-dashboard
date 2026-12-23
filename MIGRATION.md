@@ -7,7 +7,7 @@ The active backend is the Axum service in `backend/`. The frontend is unchanged 
 Use Docker Compose, Node.js 24 and npm. Use a fresh local Compose project with
 no production application credentials. The Rust stable image compiles the API on first boot.
 The API now starts with the Datadog Agent. Provision the Agent's key file once
-as described in [backend tracing](docs/opentelemetry.md). For offline tests
+as described in [backend tracing and OTLP application logs](docs/opentelemetry.md). For offline tests
 without credentials, use the commands in the verification section below.
 
 ```sh

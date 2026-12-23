@@ -187,11 +187,17 @@ async fn attempt(db: &PgPool, mailer: &Mailer<'_>, row: &Queued) -> Result<(), E
             reason: e.2,
         },
     };
-    eprintln!("Email {} not sent: {}", row.id, failure.reason);
+
     let delay = DELAYS.get(row.attempts as usize - 1);
     match delay.filter(|_| !failure.permanent) {
-        Some(delay) => settle(db, row, "queued", now() + delay).await,
-        None => settle(db, row, "failed", now()).await,
+        Some(delay) => {
+            crate::observability::warn("smtp", "retry");
+            settle(db, row, "queued", now() + delay).await
+        }
+        None => {
+            crate::observability::job_failed("mail.send", "delivery_failed");
+            settle(db, row, "failed", now()).await
+        }
     }
 }
 
@@ -211,8 +217,8 @@ pub(crate) async fn deliver(db: &PgPool, config: &MailConfig) -> Result<(), Erro
 pub(crate) async fn worker(db: PgPool, mail: Mail) {
     let Some(config) = mail.config() else { return };
     loop {
-        if let Err(e) = deliver(&db, config).await {
-            eprintln!("Email delivery failed: {}", e.2);
+        if deliver(&db, config).await.is_err() {
+            crate::observability::job_failed("mail.outbox", "outbox_failed");
         }
         tokio::time::sleep(Duration::from_secs(60)).await;
     }

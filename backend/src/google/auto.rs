@@ -156,13 +156,13 @@ pub(crate) async fn nightly(
             Ok(None) => continue,
             Ok(Some(state)) => state,
             Err(e) if needs_grant(&e) => Outcome::Reconnect,
-            Err(e) => {
-                eprintln!("Nightly Google scan failed for one person: {}", e.1);
+            Err(_) => {
+                crate::observability::warn("google", "scan_failed");
                 Outcome::Failed
             }
         };
-        if let Err(e) = record(db, &person, outcome).await {
-            eprintln!("Nightly Google scan could not save its state: {}", e.1);
+        if record(db, &person, outcome).await.is_err() {
+            crate::observability::warn("postgresql", "scan_state_failed");
         }
     }
     Ok(night.batches)
