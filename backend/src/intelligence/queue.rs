@@ -3,6 +3,21 @@ use tokio::time::{Duration, sleep};
 
 // Claim a bounded conversation slice. No database locks span a provider request.
 pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
+    let Some(batch) = claim_batch(db).await.inspect_err(|_| {
+        observability::job_failed("intelligence.claim", "claim_failed");
+    })?
+    else {
+        return Ok(false);
+    };
+    observability::operation("intelligence.process_job", async {
+        process_batch(db, batch).await.inspect_err(|_| {
+            observability::job_failed("intelligence.process_job", "processing_failed")
+        })
+    })
+    .await
+}
+
+async fn claim_batch(db: &PgPool) -> Result<Option<LeasedBatch>, Error> {
     let mut tx = db.begin().await?;
     let start = now();
     let live = whatsapp::enabled();
@@ -27,7 +42,7 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
     .fetch_optional(&mut *tx)
     .await?;
     let Some((t, p, source, conversation, stamp, minutes)) = first else {
-        return Ok(false);
+        return Ok(None);
     };
     if source == "whatsapp" {
         // Serialize claims for a conversation only while obtaining a lease.
@@ -49,7 +64,7 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
             .fetch_one(&mut *tx)
             .await?
         {
-            return Ok(false);
+            return Ok(None);
         }
     }
     let window = i64::from(minutes) * 60_000;
@@ -80,7 +95,7 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
         ids,
         events,
     };
-    observability::operation("intelligence.process_job", process_batch(db, batch)).await
+    Ok(Some(batch))
 }
 
 struct LeasedBatch {
@@ -156,6 +171,7 @@ async fn process_batch(db: &PgPool, batch: LeasedBatch) -> Result<bool, Error> {
         .collect();
     let valid_context=sqlx::query("select id from source_events where id=any($1) and project_id=$2 and state='processed' and body is not null for share")
         .bind(&context_ids).bind(&p).fetch_all(&mut *tx).await?;
+    let mut extraction_failed = false;
     if claimed.len() != ids.len() || valid_context.len() != context_ids.len() {
         sqlx::query("update source_events set state='queued',lease=null,available_at=$2 where lease=$1 and state='processing'").bind(&token).bind(now()).execute(&mut *tx).await?;
     } else if let Ok(claims) = outcome {
@@ -208,7 +224,7 @@ async fn process_batch(db: &PgPool, batch: LeasedBatch) -> Result<bool, Error> {
         .execute(&mut *tx)
         .await?;
     } else {
-        observability::job_failed();
+        extraction_failed = true;
         sqlx::query(
             "update source_events set state=case when attempts>=3 then 'failed' else 'queued' end,
           available_at=$2::bigint+attempts*30000,lease=null where lease=$1 and id=any($3)",
@@ -223,6 +239,9 @@ async fn process_batch(db: &PgPool, batch: LeasedBatch) -> Result<bool, Error> {
         }
     }
     tx.commit().await?;
+    if extraction_failed {
+        observability::job_failed("intelligence.process_job", "extraction_failed");
+    }
     Ok(true)
 }
 
@@ -278,21 +297,13 @@ pub async fn worker(db: PgPool) {
     let mut next = 0;
     loop {
         if now() >= next {
-            if observability::operation("intelligence.expire", expire(&db))
-                .await
-                .is_err()
-            {
-                eprintln!("Intelligence retention failed")
-            }
+            let _ = observability::job("intelligence.expire", expire(&db)).await;
             next = now() + 3600000;
         }
         match process(&db).await {
             Ok(true) => continue,
             Ok(false) => sleep(Duration::from_secs(3)).await,
-            Err(_) => {
-                eprintln!("Intelligence processing failed");
-                sleep(Duration::from_secs(15)).await
-            }
+            Err(_) => sleep(Duration::from_secs(15)).await,
         }
     }
 }

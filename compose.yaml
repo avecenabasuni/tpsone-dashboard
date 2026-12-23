@@ -12,7 +12,8 @@ services:
       DD_APM_ENABLED: "true"
       DD_OTLP_CONFIG_RECEIVER_PROTOCOLS_HTTP_ENDPOINT: "0.0.0.0:4318"
       HOST_PROC: /proc
-      DD_LOGS_ENABLED: "false"
+      DD_LOGS_ENABLED: "true"
+      DD_OTLP_CONFIG_LOGS_ENABLED: "true"
       DD_PROCESS_CONFIG_PROCESS_COLLECTION_ENABLED: "false"
       DD_CONTAINER_EXCLUDE: "name:.*"
     stop_grace_period: 30s

@@ -91,11 +91,26 @@ fn scan_hours(now: NaiveDateTime) -> bool {
 }
 
 /// The Google scan has its own task: a long night must not delay the morning reminders.
-pub fn start(db: PgPool, mail: mail::Mail) {
-    tokio::spawn(backup::worker(db.clone()));
-    tokio::spawn(mail::worker(db.clone(), mail.clone()));
-    tokio::spawn(worker(db.clone(), mail.clone(), &MORNING));
-    tokio::spawn(worker(db, mail, &[Job::Scan]));
+pub fn start(
+    db: PgPool,
+    mail: mail::Mail,
+    provider: &opentelemetry_sdk::trace::SdkTracerProvider,
+) -> Vec<tokio::task::JoinHandle<()>> {
+    vec![
+        tokio::spawn(observability::worker(provider, backup::worker(db.clone()))),
+        tokio::spawn(observability::worker(
+            provider,
+            mail::worker(db.clone(), mail.clone()),
+        )),
+        tokio::spawn(observability::worker(
+            provider,
+            worker(db.clone(), mail.clone(), &MORNING),
+        )),
+        tokio::spawn(observability::worker(
+            provider,
+            worker(db, mail, &[Job::Scan]),
+        )),
+    ]
 }
 
 async fn worker(db: PgPool, mail: mail::Mail, jobs: &'static [Job]) {
@@ -112,16 +127,17 @@ async fn tick(db: &PgPool, mail: &mail::Mail, now: NaiveDateTime, jobs: &[Job]) 
             continue;
         }
         let Some(key) = job.due(now) else { continue };
-        let outcome = async {
-            if !claim(db, job, &key).await? {
-                return Ok(());
+        match claim(db, job, &key).await {
+            Ok(false) => continue,
+            Err(_) => observability::job_failed(job.name(), "claim_failed"),
+            Ok(true) => {
+                let _ = observability::job(job.name(), async {
+                    let result = job.run(db, mail, now).await;
+                    finish(db, job, &key, result.is_ok()).await?;
+                    result
+                })
+                .await;
             }
-            let result = job.run(db, mail, now).await;
-            finish(db, job, &key, result.is_ok()).await?;
-            result.map(|_| ())
-        };
-        if let Err(e) = outcome.await {
-            eprintln!("Scheduled job {} failed: {}", job.name(), e.2);
         }
     }
 }
