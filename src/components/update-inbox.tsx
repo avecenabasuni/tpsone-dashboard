@@ -469,7 +469,7 @@ function ProposalRow({
                   Penanggung jawab {item.assignee ?? "belum ditentukan"} ·
                   Tenggat{" "}
                   {item.deadline
-                    ? formatTanggal(item.deadline)
+                    ? formatTanggal(item.deadline) + (item.deadline_time ? " " + item.deadline_time + " WIB" : "")
                     : "belum ditentukan"}
                 </p>
               )}
@@ -477,7 +477,7 @@ function ProposalRow({
                 <p>
                   Item terkait ·{" "}
                   {linked
-                    ? `${linked.summary} · ${linked.assignee ?? "Belum ditugaskan"} · ${linked.deadline ?? "Tanpa tenggat"} · ${linked.status === "open" ? "Terbuka" : "Selesai"}`
+                    ? `${linked.summary} · ${linked.assignee ?? "Belum ditugaskan"} · ${linked.deadline ?? "Tanpa tenggat"}${linked.deadline_time ? " " + linked.deadline_time + " WIB" : ""} · ${linked.status === "open" ? "Terbuka" : "Selesai"}`
                     : "Pilih item terbuka melalui Ubah"}
                 </p>
               )}
@@ -559,6 +559,12 @@ function ProposalRow({
               )}
               {item.reason && (
                 <p className="text-muted-foreground">{item.reason}</p>
+              )}
+              {editable && item.sender_conflict && (
+                <p className="text-destructive">
+                  Identitas pengirim berubah atau bertentangan dengan data
+                  personnel. Periksa bukti sebelum memilih pelaksana.
+                </p>
               )}
               {editable && item.speaker && (
                 <p>Pengirim · {item.speaker.label}</p>
@@ -675,6 +681,7 @@ function ProposalRow({
                             target.date,
                             target.assignee,
                             target.deadline,
+                            target.deadline_time && target.deadline_time + " WIB",
                             target.status === "resolved" ? "Selesai" : null,
                           ]
                             .filter(Boolean)

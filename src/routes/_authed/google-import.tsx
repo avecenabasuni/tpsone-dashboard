@@ -62,18 +62,6 @@ export const Route = createFileRoute("/_authed/google-import")({
 function UpdateInboxPage() {
   const { me } = Route.useRouteContext();
   const { project } = Route.useSearch();
-  if (!me.permissions.projectIntelligence) {
-    return (
-      <div className="flex flex-col gap-6">
-        <PageHeader
-          eyebrow="Import"
-          title="Import dari Google"
-          description="Pindai agenda Calendar dan email Gmail Anda. Periksa usulan sebelum menyimpan."
-        />
-        <GoogleImportPage />
-      </div>
-    );
-  }
   return (
     <div className="flex min-w-0 flex-col gap-8">
       <PageHeader
@@ -666,8 +654,6 @@ function CandidateRow({
   onCommit: (distinct?: boolean) => void;
   disabled: boolean;
 }) {
-  const { me } = Route.useRouteContext();
-  const enabled = me.permissions.projectIntelligence;
   const [summary, setSummary] = useState(candidate.fields.summary);
   const [extracting, setExtracting] = useState<ImportCandidateView | null>(
     null,
@@ -835,8 +821,7 @@ function CandidateRow({
               }}
             />
           ) : null}
-          {candidate.target === "project" ||
-          (enabled && candidate.target === "activity") ? (
+          {candidate.target === "project" || candidate.target === "activity" ? (
             <ProjectMatch
               candidate={candidate}
               disabled={!editable || disabled || update.isPending}
@@ -916,16 +901,14 @@ function CandidateRow({
                         : "Gunakan keputusan terbaru sebagai acuan"}
                     </Button>
                   )}
-                {enabled && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={disabled || update.isPending || extract.isPending}
-                    onClick={() => setExtracting(structuredClone(candidate))}
-                  >
-                    Usulkan update project
-                  </Button>
-                )}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={disabled || update.isPending || extract.isPending}
+                  onClick={() => setExtracting(structuredClone(candidate))}
+                >
+                  Usulkan update project
+                </Button>
                 {extracting && (
                   <ConfirmDialog
                     open

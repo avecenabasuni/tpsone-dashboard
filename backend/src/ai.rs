@@ -117,14 +117,67 @@ pub(crate) async fn extract_pinned(
         .into_iter()
         .find(|p| p.kind != "builtin" && format!("{}@{}", p.id, p.updated_at) == pin)
         .ok_or_else(Error::forbidden)?;
+    extract_with(
+        provider,
+        system,
+        input,
+        schema,
+        settings["ai_zdr_only"] == true,
+    )
+    .await
+}
+
+async fn extract_with(
+    provider: Provider,
+    system: &str,
+    input: Value,
+    schema: &Value,
+    zdr: bool,
+) -> Result<String, Error> {
     let answer = model::attempt(
         &[provider],
         system,
         &[json!({"role":"user","content":input.to_string()})],
         None,
-        settings["ai_zdr_only"] == true,
+        zdr,
         Some(schema),
     )
     .await?;
     Ok(answer["text"].as_str().ok_or(FAILURE)?.to_owned())
+}
+
+// Only compiled into the test binary. No provider record, chain or application
+// database is consulted. The key is read by the caller from standard input.
+#[cfg(test)]
+pub(crate) async fn extract_fixture(
+    url: &str,
+    model: &str,
+    key: &str,
+    system: &str,
+    input: Value,
+    schema: &Value,
+) -> Result<String, Error> {
+    let base = reqwest::Url::parse(url).map_err(|_| FAILURE)?;
+    if base.scheme() != "https"
+        || !base.has_host()
+        || !base.username().is_empty()
+        || base.password().is_some()
+        || base.query().is_some()
+        || base.fragment().is_some()
+        || key.is_empty()
+        || model.is_empty()
+    {
+        return Err(FAILURE);
+    }
+    let provider = Provider {
+        id: "fixture".into(),
+        name: "Fixture".into(),
+        kind: "openai_compatible".into(),
+        model: model.into(),
+        base_url: Some(url.trim_end_matches('/').into()),
+        updated_at: 0,
+        api_key_hint: String::new(),
+        api_key_sealed: auth::seal(key, true)?,
+    };
+    extract_with(provider, system, input, schema, false).await
 }

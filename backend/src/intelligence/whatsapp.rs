@@ -1,4 +1,4 @@
-//! Inbound only. No client for messaging, account pairing or session credentials.
+//! Inbound messages and optional read-only LID resolution. No messaging or pairing client.
 use super::*;
 use axum::{body::Bytes, extract::DefaultBodyLimit};
 use hmac::{Hmac, Mac};
@@ -7,6 +7,12 @@ use std::sync::Mutex;
 
 fn env(k: &str) -> String {
     std::env::var(k).unwrap_or_default()
+}
+fn manual() -> bool {
+    matches!(
+        std::env::var("RADAR_WHATSAPP").as_deref(),
+        Ok("manual") | Err(std::env::VarError::NotPresent)
+    )
 }
 fn live() -> bool {
     env("RADAR_WHATSAPP") == "waha"
@@ -26,13 +32,81 @@ pub(super) fn account_scope() -> String {
                 env("RADAR_WAHA_SESSION")
             ))
         )
+    } else if manual() {
+        "manual".into()
     } else {
         "mock".into()
     }
 }
 pub(super) fn enabled() -> bool {
-    env("RADAR_WHATSAPP") == "mock" || live()
+    manual() || env("RADAR_WHATSAPP") == "mock" || live()
 }
+// Look up only the signed participant of an approved, leased group event.
+// Never send chat contents, use a numeric LID as a phone, or follow redirects.
+async fn lookup_phone(base: &str, session: &str, key: &str, lid: &str) -> Option<String> {
+    let digits = lid.strip_suffix("@lid")?;
+    if digits.is_empty() || !digits.bytes().all(|c| c.is_ascii_digit()) || key.is_empty() {
+        return None;
+    }
+    let mut url = reqwest::Url::parse(base).ok()?;
+    if !url.username().is_empty() || url.password().is_some() || url.query().is_some()
+        || url.fragment().is_some() || session.is_empty() || matches!(session, "." | "..") {
+        return None;
+    }
+    url.path_segments_mut().ok()?.pop_if_empty().extend(["api", session, "lids", digits]);
+    let client = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(2)).build().ok()?;
+    let response = client.get(url).header("X-Api-Key", key).send().await.ok()?;
+    if response.status() != reqwest::StatusCode::OK { return None; }
+    let payload = response.json::<Value>().await.ok()?;
+    let number = payload["pn"].as_str()?.strip_suffix("@c.us")?;
+    (payload["lid"] == lid && (8..=15).contains(&number.len()) &&
+        number.bytes().all(|c| c.is_ascii_digit())).then(|| number.to_owned())
+}
+
+pub(super) async fn resolve_lids(db: &PgPool, events: &mut [Value], lease: &str) -> Result<(), Error> {
+    let base = env("RADAR_WAHA_URL");
+    let key = env("RADAR_WAHA_API_KEY");
+    if !live() || base.is_empty() || key.is_empty() { return Ok(()); }
+    resolve_batch(db, events, lease, &base, &env("RADAR_WAHA_SESSION"), &key).await
+}
+
+pub(crate) async fn resolve_batch(db: &PgPool, events: &mut [Value], lease: &str, base: &str, session: &str, key: &str) -> Result<(), Error> {
+    let mut seen = std::collections::HashSet::new();
+    for event in events.iter() {
+        let Some(sender) = event["sender"].as_str() else { continue };
+        if event["new"] != true || event["verifiable"] != true || !event["identity"].is_null()
+            || !sender.ends_with("@lid") || !seen.insert(sender) { continue; }
+        let Some(phone) = lookup_phone(base, session, key, sender).await else { continue };
+        // Check the lease and group again after network I/O. Cache only a local
+        // active personnel match, never an external contact's phone.
+        sqlx::query("insert into whatsapp_lid_links(account_scope,sender,personnel_id)
+            select e.account_scope,e.sender,w.personnel_id from source_events e
+            join project_sources s on s.provider=e.source and s.group_id=e.conversation
+                and s.project_id=e.project_id and s.tenant_id=e.tenant_id and s.account_scope=e.account_scope
+            join integration_connections c on c.provider=s.provider
+            join personnel_whatsapp w on w.phone=$1 join personnel p on p.id=w.personnel_id
+            where e.id=$2 and e.sender=$3 and e.source='whatsapp' and e.sender_verifiable
+                and e.account_scope=$4 and e.lease=$5 and e.state='processing' and s.enabled
+                and c.status='enabled' and p.active
+            on conflict do nothing")
+            .bind(phone).bind(event["id"].as_str()).bind(sender).bind(account_scope())
+            .bind(lease).execute(db).await?;
+    }
+    if seen.is_empty() { return Ok(()); }
+    let rows: Vec<(String, Option<String>)> = sqlx::query_as(
+        "update source_events e set captured_sender_id=coalesce(captured_sender_id,radar_event_identity(e))
+         where lease=$1 and state='processing' and sender_verifiable and source='whatsapp'
+         returning e.id,radar_event_identity(e)")
+        .bind(lease).fetch_all(db).await?;
+    for (id, identity) in rows {
+        if let Some(e) = events.iter_mut().find(|e| e["id"] == id) {
+            e["identity"] = json!(identity);
+        }
+    }
+    Ok(())
+}
+
 pub fn webhook() -> Router<PgPool> {
     Router::new()
         .route("/webhooks/waha", post(receive))
@@ -115,6 +189,8 @@ pub(super) async fn settings(
                   .execute(&mut *tx).await?;
             }
             if action == "disconnect" {
+                sqlx::query("delete from whatsapp_lid_links where account_scope=$1")
+                    .bind(account_scope()).execute(&mut *tx).await?;
                 sqlx::query("delete from whatsapp_identities where account_scope=$1")
                     .bind(account_scope())
                     .execute(&mut *tx)
@@ -251,8 +327,8 @@ async fn ingest(
         if deleted {
             withdrawn += 1
         }
-        sqlx::query("insert into source_events(id,tenant_id,project_id,source,conversation,external_id,revision,sender,body,occurred_at,ingested_at,baseline,state,available_at,account_scope,policy_revision,captured_mode,sender_verifiable)
-          values($1,$2,$3,'whatsapp',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)")
+        sqlx::query("insert into source_events(id,tenant_id,project_id,source,conversation,external_id,revision,sender,body,occurred_at,ingested_at,baseline,state,available_at,account_scope,policy_revision,captured_mode,sender_verifiable,captured_sender_id)
+          values($1,$2,$3,'whatsapp',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,case when $17 and $7 is not null then radar_wa_identity($14,$7) end)")
           .bind(id()).bind(&t).bind(&p).bind(g).bind(m.external).bind(if deleted{i64::MAX}else{m.revision})
           .bind(if deleted{None}else{Some(m.sender)}).bind(m.body).bind(m.at).bind(captured).bind(&base)
           .bind(if deleted{"deleted"}else{"queued"}).bind(due).bind(account_scope()).bind(revision)

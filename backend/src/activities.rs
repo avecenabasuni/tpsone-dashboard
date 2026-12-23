@@ -105,14 +105,10 @@ async fn project(tx: &mut sqlx::PgConnection, a: &Actor, t: &str, v: &Value) -> 
     Ok(())
 }
 async fn create(
-    Extension(feature): Extension<ProjectIntelligence>,
     State(db): State<PgPool>,
     Extension(a): Extension<Actor>,
     Json(v): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), Error> {
-    if !feature.0 && v.get("project_id").is_some() {
-        return Err(Error::field("project_id", "Fitur project belum aktif."));
-    }
     nonempty(&v)?;
     let mut tx = db.begin().await?;
     let item = insert(&mut tx, &a, v).await?;
@@ -261,15 +257,11 @@ async fn lock(tx: &mut sqlx::PgConnection, a: &Actor, key: &str) -> Result<Strin
     Ok(t)
 }
 async fn update(
-    Extension(feature): Extension<ProjectIntelligence>,
     State(db): State<PgPool>,
     Extension(a): Extension<Actor>,
     Path(key): Path<String>,
     Json(mut v): Json<Value>,
 ) -> Reply {
-    if !feature.0 && v.get("project_id").is_some() {
-        return Err(Error::field("project_id", "Fitur project belum aktif."));
-    }
     nonempty(&v)?;
     let mut tx = db.begin().await?;
     let t = lock(&mut tx, &a, &key).await?;

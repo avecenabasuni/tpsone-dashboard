@@ -460,3 +460,171 @@ async fn correction_only_holds_related_work(db: PgPool) {
     );
     assert_eq!(result["daily"]["activities"], 0);
 }
+
+#[sqlx::test]
+async fn informal_retractions_guard_routines_and_preserve_history(db: PgPool) {
+    if std::env::var("RADAR_WHATSAPP").as_deref() != Ok("mock") {
+        return;
+    }
+    let r = start(&db).await;
+    assisted(&r, &db).await;
+    let t = now() - 10000;
+    send(
+        &r,
+        json!([
+            message("1", "Gue udah Demo", t),
+            message("2", "eh ralat, blm selesai ternyata", t + 1),
+            message("3", "Update: Testing", t + 2)
+        ]),
+    )
+    .await;
+    drain(&db).await;
+    let data = inbox(&r).await;
+    let demo = data["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["summary"] == "Demo")
+        .unwrap();
+    assert_eq!(demo["status"], "pending");
+    assert_eq!(demo["evidence"].as_array().unwrap().len(), 2);
+    assert_eq!(data["daily"]["activities"], 0);
+    send(
+        &r,
+        json!([message("4", "eh ralat, blm bener hasilnya", t + 3)]),
+    )
+    .await;
+    drain(&db).await;
+    let result = inbox(&r).await;
+    let old = result["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["summary"] == "Testing")
+        .unwrap();
+    assert_eq!(old["status"], "applied");
+    assert_eq!(old["reconciliation"], true);
+    assert_eq!(old["evidence"].as_array().unwrap().len(), 2);
+}
+
+#[sqlx::test]
+async fn whatsapp_phone_directory(db: PgPool) {
+    if std::env::var("RADAR_WHATSAPP").as_deref() != Ok("mock") {
+        return;
+    }
+    let r = start(&db).await;
+    sqlx::raw_sql("update personnel set short_name='Andi' where id='staff';
+        update tenants set division='ps' where id='private';
+        insert into personnel(id,email,full_name,short_name,role) values
+            ('bud','bud@example.invalid','Budi Test','Budi','staff'),
+            ('cit','cit@example.invalid','Citra Test','Citra','staff');
+        insert into tenant_members(tenant_id,personnel_id,created_at,updated_at) values
+            ('private','bud',0,0),('private','cit',0,0);
+        insert into project_divisions(project_id,tenant_id,owner_id,joined_at) values('p','private','bud',0);")
+        .execute(&db).await.unwrap();
+    let both = "tnt_tps1,private";
+    for (id, number, expected) in [
+        ("staff","0800-0000-0001","+6280000000001"),
+        ("bud","6280000000002","+6280000000002"),
+        ("cit","+62 800 0000 0003","+6280000000003"),
+    ] {
+        let res = call(&r,"admin","PATCH",&format!("/personnel/{id}"),both,json!({"whatsapp_number":number}),200).await;
+        assert_eq!(res["whatsapp_number"],expected);
+    }
+    for invalid in ["+6280000000001","6280000000001@lid","123"] {
+        call(&r,"admin","PATCH","/personnel/bud",both,json!({"whatsapp_number":invalid}),400).await;
+    }
+    call(&r,"staff","PATCH","/personnel/staff",TEAM,json!({"whatsapp_number":null}),403).await;
+    let list = call(&r,"staff","GET","/personnel",TEAM,Value::Null,200).await;
+    assert!(!list.to_string().contains("whatsapp_number"));
+    let chats = [
+        ("6280000000001@c.us","titip update ya, Budi udah deploy collector ke staging"),
+        ("6280000000003@c.us","Budi dan Dani sudah selesai smoke test"),
+        ("6280000000002:7@s.whatsapp.net","eh bentar, yg ngetes tadi gue sama Citra, Dani cuma join call"),
+        ("6280000000002@s.whatsapp.net","Gue udah pasang agent di app01 sama app02"),
+        ("6280000000002@lid","Gue udah kirim dokumen"),
+        ("6280000000099@c.us","Gue udah kirim quotation"),
+    ];
+    let stamp = now() - 60000;
+    let messages: Vec<_> = chats.iter().enumerate().map(|(i,(from,body))|
+        json!({"id":format!("phone{i}"),"sender":from,"body":body,"occurred_at":stamp+i as i64*1000})
+    ).collect();
+    send(&r,json!(messages)).await;
+    drain(&db).await;
+    let data = call(&r,"admin","GET","/intelligence",both,Value::Null,200).await;
+    let items = data["items"].as_array().unwrap();
+    for i in items {
+        println!("{} | speaker {} | contributor {} | assignee {}",i["summary"],i["speaker"]["personnel_id"],i["suggested"]["personnel_id"],i["assignee"]);
+    }
+    let find = |term:&str| items.iter().find(|i| i["summary"].as_str().unwrap().contains(term)).unwrap();
+    assert_eq!(find("staging")["speaker"]["personnel_id"],"staff");
+    assert_eq!(find("staging")["suggested"]["personnel_id"],"bud");
+    assert_eq!(find("app01")["suggested"]["tenant_id"],"private");
+    assert_eq!(find("app01")["remember_allowed"],false);
+    for term in ["dokumen","quotation"] {
+        assert!(find(term)["suggested"].is_null());
+    }
+    let mut contributors:Vec<_> = items.iter().filter(|i| i["summary"].as_str().unwrap().contains("smoke test"))
+        .map(|i| i["suggested"]["personnel_id"].as_str().unwrap()).collect();
+    contributors.sort();
+    assert_eq!(contributors,["bud","cit"]);
+    assert!(!inbox(&r).await.to_string().contains("6280000000"));
+    call(&r,"admin","PATCH","/personnel/bud",both,json!({"whatsapp_number":""}),200).await;
+    call(&r,"admin","PATCH","/personnel/cit",both,json!({"whatsapp_number":"080000000002"}),200).await;
+    let again = call(&r,"admin","GET","/intelligence",both,Value::Null,200).await;
+    let old = again["items"].as_array().unwrap().iter().find(|i| i["summary"].as_str().unwrap().contains("app01")).unwrap();
+    assert!(old["suggested"].is_null());
+    assert_eq!(old["sender_conflict"],true);
+    assert_eq!(old["remember_allowed"],false);
+}
+
+#[sqlx::test]
+async fn whatsapp_lid_and_deadline(db: PgPool) {
+    if std::env::var("RADAR_WHATSAPP").as_deref() != Ok("mock") { return; }
+    let r = start(&db).await;
+    call(&r,"admin","PATCH","/personnel/staff",TEAM,json!({"whatsapp_number":"080000000001"}),200).await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}",listener.local_addr().unwrap());
+    let stub = Router::new()
+        .route("/api/trial/lids/42", axum::routing::get(|h: HeaderMap| async move {
+            assert_eq!(h["x-api-key"],"dummy");
+            Json(json!({"lid":"42@lid","pn":"6280000000001@c.us"}))
+        }))
+        .route("/api/trial/lids/43", axum::routing::get(|| async {
+            Json(json!({"lid":"999@lid","pn":"6280000000001@c.us"}))
+        }));
+    let server = tokio::spawn(async move { axum::serve(listener,stub).await.unwrap() });
+    send(&r,json!([
+        {"id":"a","sender":"42@lid","body":"Gue udah cek dashboard","occurred_at":now()-3000},
+        {"id":"b","sender":"43@lid","body":"Gue udah kirim laporan","occurred_at":now()-2000},
+        {"id":"c","sender":"42@lid","body":"@Citra tolong bukain port 443 paling lambat besok jam 10","occurred_at":now()-1000}
+    ])).await;
+    let mut events:Vec<Value>=sqlx::query_scalar("update source_events set lease='trial',state='processing'
+        where source='whatsapp' returning jsonb_build_object('id',id,'sender',sender,'new',true,'verifiable',sender_verifiable)")
+        .fetch_all(&db).await.unwrap();
+    intelligence::resolve_batch(&db,&mut events,"trial",&base,"trial","dummy").await.unwrap();
+    server.abort();
+    for e in events {
+        if e["sender"]=="42@lid" { assert_eq!(e["identity"],"staff"); }
+        else { assert!(e["identity"].is_null()); }
+    }
+    sqlx::query("update source_events set state='queued',lease=null where lease='trial'").execute(&db).await.unwrap();
+    drain(&db).await;
+    let data = inbox(&r).await;
+    let list = data["items"].as_array().unwrap();
+    let item = list.iter().find(|i| i["kind"]=="action").unwrap();
+    assert_eq!(item["deadline_time"],"10:00","{item}");
+    assert_eq!(item["speaker"]["personnel_id"],"staff");
+    let path = format!("/intelligence/{}/review",item["id"].as_str().unwrap());
+    call(&r,"admin","POST",&path,TEAM,json!({"action":"approve","version":1}),200).await;
+    let record: Value = sqlx::query_scalar("select to_jsonb(r) from project_records r where kind='action'").fetch_one(&db).await.unwrap();
+    assert_eq!(record["deadline_time"],"10:00");
+    let path = format!("/intelligence/records/{}",record["id"].as_str().unwrap());
+    call(&r,"admin","POST",&path,TEAM,json!({"deadline_time":"25:00","version":record["version"]}),400).await;
+    call(&r,"admin","POST",&path,TEAM,json!({"deadline_time":"14:30","version":record["version"]}),200).await;
+    let updated = inbox(&r).await;
+    assert_eq!(updated["daily"]["deadlines"][0]["deadline_time"],"14:30","{updated}");
+    call(&r,"admin","PATCH","/personnel/staff",TEAM,json!({"whatsapp_number":"080000000002"}),200).await;
+    let count:i64=sqlx::query_scalar("select count(*) from whatsapp_lid_links").fetch_one(&db).await.unwrap();
+    assert_eq!(count,0);
+}

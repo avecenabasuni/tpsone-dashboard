@@ -153,28 +153,11 @@ async fn audit(
     sqlx::query("insert into audit_log(id,actor_personnel_id,tenant_id,entity,entity_id,action,changes_json,at,source) values($1,$2,$3,$4,$5,$6,$7,$8,coalesce($9,nullif(current_setting('radar.source',true),''),'manual'))").bind(id()).bind(&a.id).bind(tenant).bind(entity).bind(key).bind(action).bind(changes.to_string()).bind(now()).bind(source).execute(tx).await?;
     Ok(())
 }
-#[derive(Clone, Copy, Default)]
-struct ProjectIntelligence(bool);
-
-impl ProjectIntelligence {
-    fn configured() -> Self {
-        Self(std::env::var("RADAR_PROJECT_INTELLIGENCE").as_deref() == Ok("on"))
-    }
-}
-
 fn app(db: PgPool) -> Router {
-    app_with_features(db, ProjectIntelligence::configured())
-}
-
-fn app_with_features(db: PgPool, feature: ProjectIntelligence) -> Router {
     let secured = session::routes()
         .merge(admin::routes())
         .merge(google::routes())
-        .merge(if feature.0 {
-            intelligence::routes()
-        } else {
-            Router::new()
-        })
+        .merge(intelligence::routes())
         .merge(reports::routes())
         .merge(projects::routes())
         .merge(ai::routes())
@@ -197,15 +180,10 @@ fn app_with_features(db: PgPool, feature: ProjectIntelligence) -> Router {
             }),
         )
         .merge(auth::routes())
-        .merge(if feature.0 {
-            intelligence::webhook()
-        } else {
-            Router::new()
-        })
+        .merge(intelligence::webhook())
         .merge(secured);
     Router::new()
         .nest("/api", api)
-        .layer(Extension(feature))
         .layer(
             ServiceBuilder::new()
                 .layer(TraceLayer::new_for_http())
@@ -217,9 +195,7 @@ fn app_with_features(db: PgPool, feature: ProjectIntelligence) -> Router {
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = PgPool::connect(&std::env::var("DATABASE_URL")?).await?;
     sqlx::migrate!().run(&db).await?;
-    if ProjectIntelligence::configured().0 {
-        tokio::spawn(intelligence::worker(db.clone()));
-    }
+    tokio::spawn(intelligence::worker(db.clone()));
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3100").await?;
     axum::serve(listener, app(db)).await?;
     Ok(())

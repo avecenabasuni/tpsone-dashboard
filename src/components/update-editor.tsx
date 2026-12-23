@@ -86,6 +86,7 @@ export function UpdateEditor({
   const [summary, setSummary] = useState(initial?.summary ?? "");
   const [assignee, setAssignee] = useState(initial?.assignee ?? "");
   const [deadline, setDeadline] = useState(initial?.deadline ?? "");
+  const [time, setTime] = useState(initial?.deadline_time ?? "");
   const tracked = kind === "blocker" || kind === "action";
   const options =
     kind === "stage"
@@ -116,6 +117,7 @@ export function UpdateEditor({
             summary: summary.trim(),
             assignee: tracked ? assignee.trim() || null : null,
             deadline: tracked ? deadline || null : null,
+            deadline_time: tracked && deadline ? time || null : null,
             value: options || kind === "activity" ? value || null : null,
           });
       }}
@@ -186,7 +188,20 @@ export function UpdateEditor({
               id={`${prefix}-deadline`}
               type="date"
               value={deadline}
-              onChange={(e) => setDeadline(e.target.value)}
+              onChange={(e) => {
+                setDeadline(e.target.value);
+                if (!e.target.value) setTime("");
+              }}
+            />
+          </label>
+          <label className="grid min-w-0 gap-1" htmlFor={prefix + "-time"}>
+            Jam tenggat (WIB)
+            <Input
+              id={prefix + "-time"}
+              type="time"
+              disabled={!deadline}
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
             />
           </label>
         </div>

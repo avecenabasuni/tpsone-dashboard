@@ -19,6 +19,7 @@ import { TargetSettings } from "@/components/target-settings";
 import { ThresholdSettings } from "@/components/threshold-settings";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WhatsAppSettings } from "@/components/whatsapp-settings";
 import { googleConnectErrorMessage } from "@/lib/google";
 
 const TABS = [
@@ -30,6 +31,7 @@ const TABS = [
   "thresholds",
   "targets",
   "api",
+  "whatsapp",
 ] as const;
 type SettingsTab = (typeof TABS)[number];
 
@@ -42,6 +44,7 @@ const TAB_LABELS: Record<SettingsTab, string> = {
   thresholds: "Ambang",
   targets: "Target",
   api: "API & AI",
+  whatsapp: "WhatsApp",
 };
 
 const searchSchema = z.object({
@@ -90,6 +93,8 @@ function SettingsPage() {
       case "thresholds":
       case "targets":
         return permissions.manageSettings;
+      case "whatsapp":
+        return me.actor.isAdmin;
       case "api":
         return permissions.manageAiProviders || permissions.manageSettings;
       default:
@@ -164,6 +169,11 @@ function SettingsPage() {
           {available.includes("targets") ? (
             <TabsContent value="targets" className="pt-2">
               <TargetSettings />
+            </TabsContent>
+          ) : null}
+          {available.includes("whatsapp") ? (
+            <TabsContent value="whatsapp" className="pt-2">
+              <WhatsAppSettings tenants={me.tenants.access} />
             </TabsContent>
           ) : null}
           {available.includes("api") ? (

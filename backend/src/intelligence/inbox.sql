@@ -11,7 +11,7 @@ SELECT c.draft || jsonb_build_object(
   'source',c.source,'approved_at',c.approved_at,'created_at',c.created_at,'version',c.version,'reason',c.reason,
   'baseline',c.baseline-'work','current',radar_baseline(p),
   'evidence',(SELECT jsonb_agg(jsonb_build_object('anchor',e.id=coalesce(c.extraction->>'anchor',e.id),
-    'can_bind',e.sender_verifiable,'identity',case when e.sender_verifiable then (select personnel_id from whatsapp_identities w where w.account_scope=e.account_scope and w.sender=e.sender) end,
+    'can_bind',e.sender_verifiable,'identity',radar_event_identity(e),
     'sender',e.sender,'body',e.body,
     'ingested_at',e.ingested_at,'occurred_at',e.occurred_at,'event_id',e.id,'revision',e.revision) ORDER BY e.occurred_at)
     FROM proposal_evidence pe JOIN source_events e ON e.id=pe.event_id

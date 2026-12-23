@@ -156,6 +156,7 @@ function SupervisorSelect({
 const CREATE_FIELDS = [
   "full_name",
   "short_name",
+  "whatsapp_number",
   "title",
   "email",
   "role",
@@ -190,6 +191,7 @@ export function PersonnelCreateDialog({
     defaultValues: {
       full_name: "",
       short_name: "",
+      whatsapp_number: "",
       title: "",
       email: "",
       role: "staff",
@@ -268,6 +270,20 @@ export function PersonnelCreateDialog({
           error={errors.short_name?.message}
         >
           <Input id="pc-short-name" {...register("short_name")} />
+        </FormField>
+        <FormField
+          id="pc-whatsapp"
+          label="Nomor WhatsApp (opsional)"
+          hint="Hanya admin yang dapat melihat nomor ini. RADAR memakainya untuk mengenali pengirim pesan."
+          error={errors.whatsapp_number?.message}
+        >
+          <Input
+            id="pc-whatsapp"
+            type="tel"
+            autoComplete="off"
+            placeholder="0812 3456 7890"
+            {...register("whatsapp_number")}
+          />
         </FormField>
         <FormField
           id="pc-email"
@@ -440,6 +456,7 @@ export function PersonnelCreateDialog({
 const EDIT_FIELDS = [
   "full_name",
   "short_name",
+  "whatsapp_number",
   "title",
   "email",
   "role",
@@ -470,6 +487,7 @@ export function PersonnelEditDialog({
       reset({
         full_name: person.full_name,
         short_name: person.short_name,
+        whatsapp_number: person.whatsapp_number ?? "",
         title: person.title ?? "",
         email: person.email,
         role: person.role,
@@ -532,6 +550,20 @@ export function PersonnelEditDialog({
           error={errors.short_name?.message}
         >
           <Input id="pe-short-name" {...register("short_name")} />
+        </FormField>
+        <FormField
+          id="pe-whatsapp"
+          label="Nomor WhatsApp (opsional)"
+          hint="Hanya admin yang dapat melihat nomor ini. RADAR memakainya untuk mengenali pengirim pesan."
+          error={errors.whatsapp_number?.message}
+        >
+          <Input
+            id="pe-whatsapp"
+            type="tel"
+            autoComplete="off"
+            placeholder="0812 3456 7890"
+            {...register("whatsapp_number")}
+          />
         </FormField>
         <FormField
           id="pe-email"

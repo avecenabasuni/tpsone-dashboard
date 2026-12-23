@@ -13,6 +13,8 @@ mod whatsapp;
 pub use queue::worker;
 pub(crate) use review::{apply, propose};
 pub use whatsapp::webhook;
+#[cfg(test)]
+pub(crate) use whatsapp::resolve_batch;
 
 pub fn routes() -> Router<PgPool> {
     Router::new()

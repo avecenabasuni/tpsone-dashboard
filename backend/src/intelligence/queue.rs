@@ -61,14 +61,17 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
       and occurred_at between $7::bigint-$8::bigint and $7+$8
       order by available_at,occurred_at,id limit 12 for update skip locked) returning id")
       .bind(&token).bind(start).bind(&t).bind(&p).bind(&source).bind(&conversation).bind(stamp).bind(window).bind(whatsapp::account_scope()).fetch_all(&mut *tx).await?;
-    let events:Vec<Value>=sqlx::query_scalar("select jsonb_build_object('id',id,'body',body,'sender',sender,'occurred_at',occurred_at,'source',source,'new',id=any($1),
+    let mut events:Vec<Value>=sqlx::query_scalar("select jsonb_build_object('id',id,'body',body,'sender',sender,'identity',identity,'verifiable',sender_verifiable,'occurred_at',occurred_at,'source',source,'new',id=any($1),
       'captured_mode',captured_mode,'policy_revision',policy_revision,'revision',revision,'baseline',baseline,'ingested_at',ingested_at)
-      from (select * from source_events where tenant_id=$2 and project_id=$3 and source=$4 and conversation=$5
+      from (select *,radar_event_identity(se) as identity from source_events se where tenant_id=$2 and project_id=$3 and source=$4 and conversation=$5
         and (source<>'whatsapp' or account_scope=$8)
         and (id=any($1) or (state='processed' and occurred_at between $6::bigint-$7::bigint and $6+$7))
         and body is not null order by (id=any($1)) desc,abs(occurred_at-$6),occurred_at,id limit 24) x order by occurred_at,ingested_at,id")
       .bind(&ids).bind(&t).bind(&p).bind(&source).bind(&conversation).bind(stamp).bind(window).bind(whatsapp::account_scope()).fetch_all(&mut *tx).await?;
     tx.commit().await?;
+    if source == "whatsapp" {
+        whatsapp::resolve_lids(db, &mut events, &token).await?;
+    }
     let outcome = extract::run(db, &events, window).await;
     let mut tx = db.begin().await?;
     let config = if source == "whatsapp" {
@@ -121,6 +124,13 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
     } else if let Ok(claims) = outcome {
         let current = baseline(&mut tx, &p, &t).await?;
         let claims = if source == "whatsapp" {
+            policy::late_corrections(&mut tx, &events).await?;
+            let people = association::directory(&mut tx, &p).await?;
+            for event in &mut events {
+                if let Some(person) = people.iter().find(|u| u["id"] == event["identity"]) {
+                    event["speaker_name"] = person["short"].clone();
+                }
+            }
             association::split_reports(claims, &events)
         } else {
             claims
@@ -209,7 +219,7 @@ pub(super) async fn redact(
       status=case when status in ('pending','conflict') then 'dismissed' else status end
       where id in(select proposal_id from proposal_evidence where event_id=any($1))")
       .bind(ids).bind(reason).bind(now()).bind(matches!(cause,Redaction::Revised)).execute(&mut *tx).await?;
-    sqlx::query("update source_events set sender=null,body=null,lease=null,state=case when state in ('superseded','deleted') then state else 'expired' end where id=any($1)").bind(ids).execute(tx).await?;
+    sqlx::query("update source_events set sender=null,captured_sender_id=null,body=null,lease=null,state=case when state in ('superseded','deleted') then state else 'expired' end where id=any($1)").bind(ids).execute(tx).await?;
     Ok(())
 }
 async fn expire(db: &PgPool) -> Result<(), Error> {

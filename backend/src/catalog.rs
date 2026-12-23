@@ -30,7 +30,9 @@ fn narrow(a: &Actor, q: &Params) -> Result<Vec<String>, Error> {
         None => Ok(a.selected.clone()),
     }
 }
-const PEOPLE: &str = r#"select (to_jsonb(p)-'user_id')||jsonb_build_object('linked',p.user_id is not null,'is_admin',p.role='admin',
+const PEOPLE: &str = r#"select (to_jsonb(p)-'user_id')||
+(case when $3 then jsonb_build_object('whatsapp_number',(select '+'||phone from personnel_whatsapp where personnel_id=p.id)) else '{}'::jsonb end)
+||jsonb_build_object('linked',p.user_id is not null,'is_admin',p.role='admin',
 'memberships',coalesce((select jsonb_agg(jsonb_build_object('tenant',jsonb_build_object('id',t.id,'name',t.name),'active',m.active,'is_tenant_admin',m.is_tenant_admin) order by t.name) from tenant_members m join tenants t on t.id=m.tenant_id where m.personnel_id=p.id and ($2 or m.tenant_id=any($1))),'[]'),
 'products',coalesce(pr.items,'[]'),'product_ids',coalesce(pr.ids,'[]'))
 from personnel p left join lateral (

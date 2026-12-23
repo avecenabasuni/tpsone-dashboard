@@ -124,11 +124,7 @@ function ActivitiesPage() {
       <PageHeader
         eyebrow="Catatan kerja"
         title="Aktivitas"
-        description={
-          me.permissions.projectIntelligence
-            ? "Catat pekerjaan harian dan tautkan ke project bila relevan."
-            : "Catat pekerjaan harian Anda."
-        }
+        description="Catat pekerjaan harian dan tautkan ke project bila relevan."
         actions={
           creatableTenants(me, "can_create").length > 0 ? (
             <Button onClick={() => setQuickAddOpen(true)}>

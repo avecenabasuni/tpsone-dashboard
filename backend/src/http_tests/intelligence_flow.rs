@@ -3,8 +3,7 @@ pub(super) const TEAM: &str = "tnt_tps1";
 pub(super) const WA: &str = "/intelligence/whatsapp";
 pub(super) const POST_EVENTS: &str = "/intelligence/whatsapp/import";
 pub(super) async fn setup(db: &PgPool) -> Router {
-    let _ = fixture(db).await;
-    let r = app_with_features(db.clone(), ProjectIntelligence(true));
+    let r = fixture(db).await;
     sqlx::raw_sql("insert into customers(id,name,normalized_name,created_by,created_at,updated_at) values('c','Example','example','staff',0,0);
     insert into projects(id,customer_id,owner_id,tenant_id,created_by,created_at,updated_at,notes) values('p','c','staff','tnt_tps1','staff',0,0,'Keep');
     insert into import_batches values('b','staff','2026-01-01','2026-01-01','gmail',1,0);
@@ -13,15 +12,22 @@ pub(super) async fn setup(db: &PgPool) -> Router {
     r
 }
 #[sqlx::test]
-async fn disabled_preserves_google_without_inbox(db: PgPool) {
-    let _ = setup(&db).await;
-    let r = app_with_features(db.clone(), ProjectIntelligence::default());
-    let me = call(&r, "admin", "GET", "/me", TEAM, Value::Null, 200).await;
-    assert!(me["permissions"]["projectIntelligence"].is_null());
-    for path in ["/intelligence", WA] {
-        call(&r, "admin", "GET", path, TEAM, Value::Null, 404).await;
-    }
-    call(&r, "admin", "POST", "/webhooks/waha", TEAM, json!({}), 404).await;
+async fn core_updates_work_without_whatsapp_activation(db: PgPool) {
+    let r = setup(&db).await;
+    let health = call(&r, "admin", "GET", WA, TEAM, Value::Null, 200).await;
+    assert_eq!(health["connections"][0]["status"], "disabled");
+    call(
+        &r,
+        "staff",
+        "POST",
+        "/intelligence/manual",
+        TEAM,
+        json!({"project_id":"p","kind":"blocker","summary":"Manual blocker"}),
+        200,
+    )
+    .await;
+    call(&r,"staff","POST","/activities",TEAM,
+        json!({"project_id":"p","type_id":"meeting","date":"2026-01-01","summary":"Manual activity"}),201).await;
     sqlx::query("update import_candidates set fields_json='{}' where id='g'")
         .execute(&db)
         .await
@@ -38,8 +44,26 @@ async fn disabled_preserves_google_without_inbox(db: PgPool) {
     .await;
     assert_eq!(res["items"][0]["status"], "imported");
     let (notes, events, proposals): (String,i64,i64) = sqlx::query_as("select notes,(select count(*) from source_events),(select count(*) from change_proposals) from projects where id='p'").fetch_one(&db).await.unwrap();
-    assert_eq!(notes, "Keep\n[Import email 2026-01-01] Update");
-    assert_eq!((events, proposals), (0, 0));
+    assert_eq!(notes, "Keep");
+    assert_eq!((events, proposals), (2, 2));
+    let inbox = call(
+        &r,
+        "staff",
+        "GET",
+        "/intelligence?project_id=p",
+        TEAM,
+        Value::Null,
+        200,
+    )
+    .await;
+    assert_eq!(inbox["records"][0]["source"], "gmail");
+    assert!(
+        inbox["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["source"] == "manual" && i["status"] == "pending")
+    );
 }
 
 #[sqlx::test]
@@ -197,7 +221,8 @@ async fn controls_and_mock(db: PgPool) {
         403,
     )
     .await;
-    if std::env::var("RADAR_WHATSAPP").as_deref() != Ok("mock") {
+    let mode = std::env::var("RADAR_WHATSAPP").unwrap_or_else(|_| "manual".into());
+    if mode != "mock" && mode != "manual" {
         call(&r, "admin", "POST", WA, TEAM, enable, 403).await;
         return;
     }
@@ -217,6 +242,33 @@ async fn controls_and_mock(db: PgPool) {
         200,
     )
     .await;
+    if mode == "manual" {
+        let health = call(&r, "admin", "GET", WA, TEAM, Value::Null, 200).await;
+        assert_eq!(health["available"], true);
+        assert_eq!(health["live"], false);
+        call(
+            &r,
+            "admin",
+            "POST",
+            POST_EVENTS,
+            TEAM,
+            messages.clone(),
+            200,
+        )
+        .await;
+        call(
+            &r,
+            "admin",
+            "POST",
+            WA,
+            TEAM,
+            json!({"action":"disable"}),
+            200,
+        )
+        .await;
+        call(&r, "admin", "POST", POST_EVENTS, TEAM, messages, 403).await;
+        return;
+    }
     for count in [4, 0] {
         assert_eq!(
             call(

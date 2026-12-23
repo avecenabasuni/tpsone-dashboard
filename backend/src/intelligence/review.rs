@@ -15,6 +15,14 @@ pub(super) fn validate(v: &Value) -> Result<Value, Error> {
     if let Some(s) = deadline {
         activities::date(s)?;
     }
+    let time = optional("deadline_time", 5)?;
+    if let Some(t) = time
+        && (deadline.is_none() || t.len() != 5 || t.as_bytes()[2] != b':'
+            || !t.bytes().enumerate().all(|(i,c)| i == 2 || c.is_ascii_digit())
+            || &t[..2] > "23" || &t[3..] > "59")
+    {
+        return Err(Error::field("deadline_time", "Isi tanggal dan jam WIB dalam format HH:MM."));
+    }
     let value = match kind {
         "activity" => {
             let day = required(v, "value", 10)?;
@@ -39,7 +47,11 @@ pub(super) fn validate(v: &Value) -> Result<Value, Error> {
         "action" | "blocker" | "update" | "decision" | "dependency" | "milestone" => None,
         _ => return Err(Error::bad("Jenis atau nilai usulan tidak valid.")),
     };
-    Ok(json!({"kind":kind,"summary":summary,"assignee":assignee,"deadline":deadline,"value":value}))
+    let mut draft = json!({"kind":kind,"summary":summary,"assignee":assignee,"deadline":deadline,"value":value});
+    if let Some(time) = time {
+        draft["deadline_time"] = json!(time);
+    }
+    Ok(draft)
 }
 
 // Callers hold the canonical project lock. Multiple messages can support a single draft.
@@ -139,7 +151,7 @@ pub(super) async fn review(
         "edit" | "reject" | "dismiss" | "rebase" => {
             let mut draft = row["draft"].clone();
             if action == "edit" {
-                for k in ["kind", "summary", "assignee", "deadline", "value"] {
+                for k in ["kind", "summary", "assignee", "deadline", "deadline_time", "value"] {
                     if let Some(x) = v.get(k) {
                         draft[k] = x.clone()
                     }
@@ -343,9 +355,9 @@ async fn apply_locked(
                 status="noop";result=existing;
             } else {
                 result = id();
-                sqlx::query("insert into project_records(id,tenant_id,project_id,kind,summary,assignee,deadline,source,status,created_at,updated_at) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10)")
+                sqlx::query("insert into project_records(id,tenant_id,project_id,kind,summary,assignee,deadline,source,status,created_at,updated_at,deadline_time) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11)")
                  .bind(&result).bind(t).bind(p).bind(kind).bind(summary).bind(d["assignee"].as_str()).bind(d["deadline"].as_str())
-                 .bind(source).bind(if open{"open"}else{"accepted"}).bind(now()).execute(&mut *tx).await?;
+                 .bind(source).bind(if open{"open"}else{"accepted"}).bind(now()).bind(d["deadline_time"].as_str()).execute(&mut *tx).await?;
             }
         }
     }
@@ -395,7 +407,7 @@ pub(super) async fn record(
             .await?;
     version(&old, &v)?;
     let mut data = old.clone();
-    for k in ["summary", "assignee", "deadline", "status"] {
+    for k in ["summary", "assignee", "deadline", "deadline_time", "status"] {
         if let Some(x) = v.get(k) {
             data[k] = x.clone()
         }
@@ -409,8 +421,8 @@ pub(super) async fn record(
         return Err(Error::bad("Status tidak valid."));
     }
     let d = validate(&data)?;
-    sqlx::query("update project_records set summary=$2,assignee=$3,deadline=$4,status=$5,version=version+1,updated_at=$6 where id=$1")
-      .bind(&key).bind(d["summary"].as_str()).bind(d["assignee"].as_str()).bind(d["deadline"].as_str()).bind(status).bind(now()).execute(&mut *tx).await?;
+    sqlx::query("update project_records set summary=$2,assignee=$3,deadline=$4,status=$5,deadline_time=$7,version=version+1,updated_at=$6 where id=$1")
+      .bind(&key).bind(d["summary"].as_str()).bind(d["assignee"].as_str()).bind(d["deadline"].as_str()).bind(status).bind(now()).bind(d["deadline_time"].as_str()).execute(&mut *tx).await?;
     audit(
         &mut tx,
         &a,
