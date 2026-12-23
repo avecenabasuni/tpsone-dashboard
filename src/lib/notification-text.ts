@@ -4,6 +4,7 @@ import { formatNumber } from "../../shared/format";
 import type { AutomationJob } from "../../shared/schemas/notification";
 import type {
   AutomationView,
+  BackupRun,
   GoogleAutoScan,
   NotificationItem,
   NotificationKind,
@@ -97,6 +98,11 @@ export const KIND_INFO: Record<
     description:
       "Usulan dari pindai otomatis, dan saat izin Google perlu dihubungkan ulang.",
   },
+  backup: {
+    label: "Backup database",
+    description:
+      "Saat backup gagal atau tidak ada yang berhasil 26 jam terakhir.",
+  },
 };
 
 export function badgeLabel(unread: number): string {
@@ -149,6 +155,8 @@ export function notificationTitle({
       return items.every((item) => item.state === "reconnect")
         ? "Izin Google perlu dihubungkan ulang"
         : "Usulan dari Google siap ditinjau";
+    case "backup":
+      return "Backup database bermasalah";
   }
 }
 
@@ -215,6 +223,10 @@ export function itemState(item: NotificationItem, today: IsoDate): string {
       return item.state === "reconnect"
         ? "Pindai otomatis berhenti sampai dihubungkan ulang"
         : `${formatNumber(item.count ?? 0)} usulan menunggu tinjauan`;
+    case "backup":
+      return due
+        ? `Berhasil terakhir ${shortDate.format(Date.parse(due))}`
+        : "Belum pernah berhasil";
     case "deal_reg":
       return "Deal reg belum diisi";
     case "poc":
@@ -239,6 +251,7 @@ function shortMonth(month: string): string {
 /** Judul baris item: customer, nama sertifikat, bulan DQ, atau hari pindai. */
 export function itemName({
   kind,
+  state,
   due,
   project,
   certification,
@@ -248,6 +261,9 @@ export function itemName({
     return due
       ? `Agenda dan email ${shortDate.format(Date.parse(due))}`
       : "Koneksi Google";
+  }
+  if (kind === "backup") {
+    return state === "failed" ? "Backup terakhir gagal" : "Backup terlambat";
   }
   return project?.customer ?? certification?.name ?? "Tanpa nama";
 }
@@ -308,4 +324,48 @@ export function autoScanText({
     return `Batas biaya AI habis pada ${runTime(at)}. Sisanya dipindai malam berikutnya.`;
   }
   return `Terakhir dipindai ${runTime(at)}.`;
+}
+
+export function emailStatusText({
+  configured,
+  queued,
+  failed,
+  last_sent_at: sentAt,
+}: AutomationView["email"]): string {
+  if (!configured) {
+    return "Belum aktif. Isi pengaturan SMTP di server untuk mengaktifkannya.";
+  }
+  const parts = [
+    sentAt ? `Terakhir terkirim ${runTime(sentAt)}` : "Belum ada yang terkirim",
+    `${formatNumber(queued)} menunggu`,
+    `${formatNumber(failed)} gagal dalam 7 hari terakhir`,
+  ];
+  return `${parts.join(", ")}.`;
+}
+
+const BACKUP_ERRORS: Record<NonNullable<BackupRun["error_code"]>, string> = {
+  dump_failed: "Database tidak bisa disalin.",
+  write_failed: "File backup tidak bisa ditulis. Periksa folder dan sisa disk.",
+  check_create_failed: "Database untuk uji restore tidak bisa dibuat.",
+  restore_failed: "File backup tidak bisa di-restore.",
+  restore_mismatch: "Isi hasil restore berbeda dari database asli.",
+};
+
+export function backupStatusText({
+  state,
+  last,
+}: AutomationView["backup"]): string {
+  if (!last) {
+    return "Belum pernah berjalan. Isi RADAR_BACKUP_DIR di server untuk mengaktifkannya.";
+  }
+  const when = runTime(last.started_at);
+  if (state === "failed") {
+    const reason = last.error_code ? ` ${BACKUP_ERRORS[last.error_code]}` : "";
+    return `Backup ${when} gagal.${reason}`;
+  }
+  const size = last.size_bytes
+    ? ` (${formatNumber(Math.max(1, Math.round(last.size_bytes / 1_048_576)))} MB)`
+    : "";
+  const done = `Backup ${when} berhasil dan sudah diuji restore${size}.`;
+  return state === "late" ? `${done} Belum ada backup baru sejak itu.` : done;
 }

@@ -4,7 +4,7 @@ pub(super) const WA: &str = "/intelligence/whatsapp";
 pub(super) const POST_EVENTS: &str = "/intelligence/whatsapp/import";
 pub(super) async fn setup(db: &PgPool) -> Router {
     let _ = fixture(db).await;
-    let r = app_with_features(db.clone(), ProjectIntelligence(true));
+    let r = app_with_features(db.clone(), ProjectIntelligence(true), Default::default());
     sqlx::raw_sql("insert into customers(id,name,normalized_name,created_by,created_at,updated_at) values('c','Example','example','staff',0,0);
     insert into projects(id,customer_id,owner_id,tenant_id,created_by,created_at,updated_at,notes) values('p','c','staff','tnt_tps1','staff',0,0,'Keep');
     insert into import_batches values('b','staff','2026-01-01','2026-01-01','gmail',1,0);
@@ -15,7 +15,11 @@ pub(super) async fn setup(db: &PgPool) -> Router {
 #[sqlx::test]
 async fn disabled_preserves_google_without_inbox(db: PgPool) {
     let _ = setup(&db).await;
-    let r = app_with_features(db.clone(), ProjectIntelligence::default());
+    let r = app_with_features(
+        db.clone(),
+        ProjectIntelligence::default(),
+        Default::default(),
+    );
     let me = call(&r, "admin", "GET", "/me", TEAM, Value::Null, 200).await;
     assert!(me["permissions"]["projectIntelligence"].is_null());
     for path in ["/intelligence", WA] {

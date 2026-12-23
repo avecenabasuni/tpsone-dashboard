@@ -10,7 +10,7 @@ import {
 } from "@shared/schemas/notification";
 import type { AutomationView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Play } from "lucide-react";
+import { Mail, Play } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { QueryError } from "@/components/query-error";
@@ -19,7 +19,12 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
-import { jobResultText, lastRunText } from "@/lib/notification-text";
+import {
+  backupStatusText,
+  emailStatusText,
+  jobResultText,
+  lastRunText,
+} from "@/lib/notification-text";
 import { automationQueryOptions } from "@/lib/notifications";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -87,6 +92,15 @@ export function AutomationSettings() {
             <Schedule key={job.name} job={job} />
           ))}
         </ul>
+      </section>
+      <EmailStatus email={query.data.email} />
+      <section aria-labelledby="backup" className="flex flex-col gap-3">
+        <h2 id="backup" className="font-medium">
+          Backup database
+        </h2>
+        <p className="rounded-xl bg-raised p-4 text-sm">
+          {backupStatusText(query.data.backup)}
+        </p>
       </section>
     </div>
   );
@@ -208,5 +222,37 @@ function RunButton({ job }: { job: AutomationJob }) {
       <Play />
       {run.isPending ? "Menjalankan..." : "Jalankan sekarang"}
     </Button>
+  );
+}
+
+function EmailStatus({ email }: { email: AutomationView["email"] }) {
+  const test = useMutation({
+    mutationFn: () => unwrap(api.api.automation["test-email"].$post()),
+    onSuccess: () =>
+      toast.success("Email percobaan dikirim ke alamat email Anda."),
+    onError: toastApiError,
+  });
+
+  return (
+    <section aria-labelledby="email-status" className="flex flex-col gap-3">
+      <h2 id="email-status" className="font-medium">
+        Email
+      </h2>
+      <div className="flex flex-col gap-2 rounded-xl bg-raised p-4">
+        <p className="text-sm">{emailStatusText(email)}</p>
+        {email.configured ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className="self-start border-border"
+            disabled={test.isPending}
+            onClick={() => test.mutate()}
+          >
+            <Mail />
+            {test.isPending ? "Mengirim..." : "Kirim email percobaan"}
+          </Button>
+        ) : null}
+      </div>
+    </section>
   );
 }

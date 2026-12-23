@@ -181,6 +181,9 @@ kecuali "Belum ada deal reg".
   dan muncul lagi hanya bila tanggal lisensi atau stage yang disarankan berubah.
 - Ringkasan mingguan dikirim Senin pukul 07.30 WIB (bisa menyusul sampai Selasa), mencakup semua
   tim orang itu. Tidak dikirim bila tidak ada yang perlu dilaporkan.
+- Email pengingat dikirim pada hari kerja mulai pukul 07.10 WIB, paling banyak satu per orang, untuk
+  item baru yang belum dibaca: target close yang lewat, POC lewat tenggat, eskalasi, serta lisensi,
+  saran renewal, dan sertifikat yang berakhir dalam 30 hari atau sudah lewat.
 - Notifikasi yang lebih tua dari 90 hari dihapus.
 
 ## Contoh perhitungan

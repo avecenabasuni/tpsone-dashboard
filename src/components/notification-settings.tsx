@@ -1,4 +1,8 @@
-import { NOTIFICATION_KINDS, type NotificationKind } from "@shared/types";
+import {
+  NOTIFICATION_KINDS,
+  type NotificationKind,
+  type NotificationPreferences,
+} from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { QueryError } from "@/components/query-error";
@@ -8,6 +12,21 @@ import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import { KIND_INFO } from "@/lib/notification-text";
 import { preferencesQueryOptions } from "@/lib/notifications";
+
+const ADMIN_KINDS: NotificationKind[] = ["dq", "backup"];
+const EMAILS = [
+  {
+    field: "email_digest",
+    label: "Ringkasan Senin",
+    description: "Ringkasan mingguan juga dikirim ke email kantor Anda.",
+  },
+  {
+    field: "email_reminders",
+    label: "Pengingat penting",
+    description:
+      "Target close yang lewat, lisensi dan sertifikat dalam 30 hari, POC lewat tenggat, dan eskalasi. Paling banyak satu email per hari kerja.",
+  },
+] as const;
 
 /** Jenis notifikasi yang diterima. Setiap perubahan langsung disimpan. */
 export function NotificationSettings({
@@ -22,18 +41,18 @@ export function NotificationSettings({
   const { queryKey } = preferencesQueryOptions;
 
   const mutation = useMutation({
-    mutationFn: (muted: NotificationKind[]) =>
-      unwrap(api.api.notifications.preferences.$put({ json: { muted } })),
+    mutationFn: ({ email_available, ...json }: NotificationPreferences) =>
+      unwrap(api.api.notifications.preferences.$put({ json })),
     // Berurutan, supaya jawaban lama tidak menimpa pilihan yang lebih baru.
     scope: { id: "notification-preferences" },
-    onMutate: async (muted) => {
+    onMutate: async (next) => {
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData(queryKey);
-      queryClient.setQueryData(queryKey, { muted });
+      queryClient.setQueryData(queryKey, next);
       return previous;
     },
     onSuccess: () => toast.success("Preferensi disimpan."),
-    onError: (error, _muted, previous) => {
+    onError: (error, _next, previous) => {
       queryClient.setQueryData(queryKey, previous);
       toastApiError(error);
     },
@@ -49,47 +68,89 @@ export function NotificationSettings({
     );
   }
 
-  const muted = new Set(query.data.muted);
-  const toggle = (kind: NotificationKind, on: boolean) => {
-    const next = new Set(muted);
-    if (on) next.delete(kind);
-    else next.add(kind);
-    mutation.mutate([...next]);
-  };
+  const saved = query.data;
+  const kinds = NOTIFICATION_KINDS.filter(
+    (kind) =>
+      (kind !== "escalation" || hasSubordinates) &&
+      (!ADMIN_KINDS.includes(kind) || isAdmin),
+  );
+  const toggle = (kind: NotificationKind, on: boolean) =>
+    mutation.mutate({
+      ...saved,
+      muted: on
+        ? saved.muted.filter((muted) => muted !== kind)
+        : [...saved.muted, kind],
+    });
 
   return (
-    <div className="flex max-w-xl flex-col gap-3">
-      <p className="text-muted-foreground text-sm">
-        Pilih pengingat yang muncul di panel notifikasi Anda. Pengingat deal
-        yang dimatikan tetap diteruskan ke atasan bila tidak ditindak.
-      </p>
-      <ul className="flex flex-col divide-y rounded-xl bg-raised px-4">
-        {NOTIFICATION_KINDS.filter(
-          (kind) =>
-            (kind !== "escalation" || hasSubordinates) &&
-            (kind !== "dq" || isAdmin),
-        ).map((kind) => (
-          <li key={kind} className="flex items-center gap-4 py-3">
-            <label htmlFor={`notify-${kind}`} className="min-w-0 flex-1">
-              <span className="block font-medium text-sm">
-                {KIND_INFO[kind].label}
-              </span>
-              <span
-                id={`notify-${kind}-hint`}
-                className="block text-muted-foreground text-xs"
-              >
-                {KIND_INFO[kind].description}
-              </span>
-            </label>
-            <Switch
+    <div className="flex max-w-xl flex-col gap-6">
+      <section className="flex flex-col gap-3">
+        <p className="text-muted-foreground text-sm">
+          Pilih pengingat yang muncul di panel notifikasi Anda. Pengingat deal
+          yang dimatikan tetap diteruskan ke atasan bila tidak ditindak.
+        </p>
+        <ul className="flex flex-col divide-y rounded-xl bg-raised px-4">
+          {kinds.map((kind) => (
+            <PreferenceSwitch
+              key={kind}
               id={`notify-${kind}`}
-              aria-describedby={`notify-${kind}-hint`}
-              checked={!muted.has(kind)}
-              onCheckedChange={(on) => toggle(kind, on)}
+              {...KIND_INFO[kind]}
+              checked={!saved.muted.includes(kind)}
+              onChange={(on) => toggle(kind, on)}
             />
-          </li>
-        ))}
-      </ul>
+          ))}
+        </ul>
+      </section>
+      {saved.email_available ? (
+        <section aria-labelledby="email-prefs" className="flex flex-col gap-3">
+          <h2 id="email-prefs" className="font-medium">
+            Email
+          </h2>
+          <ul className="flex flex-col divide-y rounded-xl bg-raised px-4">
+            {EMAILS.map(({ field, label, description }) => (
+              <PreferenceSwitch
+                key={field}
+                id={field}
+                label={label}
+                description={description}
+                checked={saved[field]}
+                onChange={(on) => mutation.mutate({ ...saved, [field]: on })}
+              />
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
+  );
+}
+
+function PreferenceSwitch({
+  id,
+  label,
+  description,
+  checked,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  description: string;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <li className="flex items-center gap-4 py-3">
+      <label htmlFor={id} className="min-w-0 flex-1">
+        <span className="block font-medium text-sm">{label}</span>
+        <span id={`${id}-hint`} className="block text-muted-foreground text-xs">
+          {description}
+        </span>
+      </label>
+      <Switch
+        id={id}
+        aria-describedby={`${id}-hint`}
+        checked={checked}
+        onCheckedChange={onChange}
+      />
+    </li>
   );
 }

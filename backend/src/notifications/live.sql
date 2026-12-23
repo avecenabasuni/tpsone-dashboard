@@ -11,8 +11,18 @@ WITH mine AS MATERIALIZED (
 ), people AS MATERIALIZED (
     SELECT radar_people($3) AS id
 ), live AS MATERIALIZED (
-    SELECT m.*, CASE WHEN m.kind = 'google' AND m.subject = 'reconnect' THEN 'reconnect' ELSE d.state END AS state,
-           coalesce(d.due, g.day) AS due, g.count, p.id AS project_id, p.customer_id, team.tenant_id,
+    SELECT m.*,
+           CASE WHEN m.kind = 'google' AND m.subject = 'reconnect' THEN 'reconnect'
+                WHEN m.kind = 'backup' THEN
+                    (SELECT CASE WHEN b.state = 'failed' THEN 'failed' ELSE 'late' END
+                     FROM backup_runs b ORDER BY b.started_at DESC, b.id DESC LIMIT 1)
+                ELSE d.state END AS state,
+           -- For the Google scan the scanned day, for backups the day of the last good run.
+           CASE m.kind WHEN 'google' THEN g.day
+                WHEN 'backup' THEN
+                    (to_timestamp(nullif(m.milestone, '0')::bigint / 1000.0) AT TIME ZONE 'Asia/Jakarta')::date::text
+                ELSE d.due END AS due,
+           g.count, p.id AS project_id, p.customer_id, team.tenant_id,
            e.id AS certification_id, c.body, c.author_personnel_id
     FROM mine m
     LEFT JOIN due d USING (personnel_id, kind, subject, milestone)
@@ -44,6 +54,10 @@ WITH mine AS MATERIALIZED (
         WHEN 'dq' THEN d.subject IS NOT NULL
         WHEN 'assigned' THEN team.tenant_id IS NOT NULL AND EXISTS (
             SELECT FROM project_divisions v WHERE v.project_id = p.id AND v.owner_id = $1)
+        WHEN 'backup' THEN
+            EXISTS (SELECT FROM personnel w WHERE w.id = $1 AND w.role = 'admin')
+            AND NOT EXISTS (SELECT FROM backup_runs b
+                            WHERE b.state = 'ok' AND b.started_at > m.milestone::bigint)
         ELSE d.subject IS NOT NULL AND team.tenant_id IS NOT NULL END
 ), visible AS MATERIALIZED (
     SELECT n.*, (SELECT count(*) FROM live l WHERE l.nid = n.id) AS total,

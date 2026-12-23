@@ -50,6 +50,9 @@ switched the nightly Google scan on. Also Rust-only:
 - `GET` and `PUT /api/google-import/auto` (`{"enabled":true|false}`, always the caller's own account)
 - `PATCH /api/automation` accepts `autoscan_daily_usd`, the AI cost limit for everyone together
 
+Migration `0014_email_and_backups.sql` adds `email_outbox`, `backup_runs` and two email switches in
+`notification_preferences`. Also Rust-only: `POST /api/automation/test-email` (admins only).
+
 The API process runs the daily check and the weekly summary itself. Each run is
 claimed in `job_runs`, so restarts and a second instance do not repeat it.
 `RADAR_JOBS=off` disables the schedule; admins can still start a job by hand.
@@ -78,7 +81,122 @@ separately in the profile. For configured AI providers use a distinct random
 `AI_PROVIDER_SECRET` of at least 32 bytes. `OPENROUTER_API_KEY` is optional.
 Keep secrets out of Git. Automated tests use local stand-ins for upstream APIs.
 
-Copy `.env.example` to `.env` for optional integrations. Do not reuse the development database password. For a different local API port set `RADAR_API_PORT` in Compose and export the matching `RADAR_API_URL` before launching Vite. Set `RADAR_DB_PORT` to override the host database port. The release API image builds from the repository root with `docker build -f backend/Dockerfile -t radar-api .`. It requires `DATABASE_URL` and the configured public `RADAR_ORIGIN`. Serve the built SPA and proxy `/api` on the same origin.
+Copy `.env.example` to `.env` for optional integrations. Do not reuse the development database password. For a different local API port set `RADAR_API_PORT` in Compose and export the matching `RADAR_API_URL` before launching Vite. Set `RADAR_DB_PORT` to override the host database port. The release API image builds from the repository root with `docker build -f backend/Dockerfile -t radar-api .`. It requires `DATABASE_URL` and the configured public `RADAR_ORIGIN`. Serve the built SPA and proxy `/api` on the same origin. Office email and backups are optional and described below.
+
+## Email
+
+RADAR can send the Monday summary and important reminders (overdue target close,
+licence, renewal or certification at 30 days or past, overdue POC, escalation) to office
+addresses. It is off until the server has these variables. In the release image
+pass them to the container; in Compose put them in `.env`.
+
+| Variable                                 | Meaning                                                                                                                    |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `RADAR_SMTP_HOST`                        | SMTP server. Empty turns email off.                                                                                        |
+| `RADAR_SMTP_PORT`                        | Default 587.                                                                                                               |
+| `RADAR_SMTP_SECURITY`                    | `starttls` (default), `tls`, or `none`. `none` is accepted only for `localhost`, `127.0.0.1`, `::1`, `mail` and `mailpit`. |
+| `RADAR_SMTP_USER`, `RADAR_SMTP_PASSWORD` | Both or neither.                                                                                                           |
+| `RADAR_MAIL_FROM`                        | Sender, for example `RADAR <radar@example.invalid>`. Required with a host.                                                 |
+| `RADAR_ORIGIN`                           | Public address of the application, used in the links. Required with a host other than a local test server.                 |
+
+The server refuses to start when the setup is half finished and says which
+variable is wrong. Certificates are checked against the public roots built into
+the binary (webpki-roots), so a mail server with a private certificate authority
+is not accepted.
+
+Restart the API, sign in as an administrator and call
+`POST /api/automation/test-email` (the button on the automation settings page).
+The message goes to your own address. `GET /api/automation` shows how many
+messages are queued, how many failed in the last seven days and when the last
+one went out.
+
+Behaviour: only active people with an address in the sign-in domain get mail,
+and each person can switch the summary and the reminders off. Reminders are
+queued on weekdays from 07:10 Jakarta, the summary after the Monday job. At most
+20 messages go out per minute, with three attempts (after 5 and 30 minutes);
+a permanent refusal is not retried. A message waiting for two days counts as
+failed and its items go into the next reminder email. The queue stores no address or text: the message is built when it is
+sent, so resolved items and lost access are respected. Email needs the scheduled
+jobs (`RADAR_JOBS` not `off`); only the test message works without them. A
+summary created while email was off is not mailed afterwards.
+
+To try it locally, run `axllent/mailpit` on the Compose network under the name
+`mailpit`, with `RADAR_SMTP_HOST=mailpit`, `RADAR_SMTP_PORT=1025` and
+`RADAR_SMTP_SECURITY=none`.
+
+## Backup dan restore
+
+**The backup files contain customer data, personal data and encrypted Google
+grants and AI provider keys.** Sign-in sessions are left out. Keep them on another disk or
+machine, limit who can read them, and keep `BETTER_AUTH_SECRET` and
+`AI_PROVIDER_SECRET` separately (a password manager, not the backup folder).
+Without the same secrets the grants and keys in a restored database cannot be
+read.
+
+### Setup
+
+Set `RADAR_BACKUP_DIR` in `.env` to a folder on the host, then:
+
+```sh
+docker compose --profile backup up -d backup
+docker compose --profile backup run --rm backup once   # one backup now
+docker compose --profile backup logs backup
+```
+
+The service runs at `RADAR_BACKUP_HOUR` (default 1) Jakarta time, or right
+after it starts if that hour has passed and there is no backup of today. Each
+run writes `radar-YYYYMMDD-HHMMSS.dump` (`pg_dump -Fc`, mode 600) and a
+`.sha256` file, restores the dump into the temporary database
+`radar_restore_check`, compares migrations, tables and row counts with the
+snapshot the dump was taken from, and drops that database. A dump that fails the
+check is kept as `.unverified` until the next good run. After a good run the
+newest file of each of the last 14 days and 8 weeks that have one is kept
+(`RADAR_BACKUP_KEEP_DAILY`, `RADAR_BACKUP_KEEP_WEEKLY`), so an extra manual
+backup replaces an earlier one of the same day. Other files in the folder are
+not touched. The database user needs `CREATEDB`, the server needs room for one
+extra copy of the database, and `radar_restore_check` is reserved: it is
+dropped on every run.
+
+Administrators see the state on the automation page and get a notification when
+a backup fails or no good one exists for 26 hours. Nothing is reported before the
+first run.
+
+Outside Compose, run `backend/backup/backup.sh` in a `postgres:17-alpine`
+container with the folder mounted at `/backups`, `RADAR_BACKUP_DIR` set to
+that host folder, and `PGHOST`, `PGUSER`, `PGPASSWORD` and `PGDATABASE`
+for the application database. The API must have applied its migrations.
+
+### Restore
+
+1. Stop everything that writes: `docker compose stop api` and
+   `docker compose --profile backup stop backup`.
+2. Open a shell with the backup folder and the database connection:
+   `docker compose --profile backup run --rm --entrypoint sh backup`.
+3. Choose a file and check it: `cd /backups`, then
+   `sha256sum -c radar-YYYYMMDD-HHMMSS.dump.sha256`.
+4. Restore next to the current database:
+
+   ```sh
+   createdb radar_restored
+   pg_restore --exit-on-error --no-owner -d radar_restored radar-YYYYMMDD-HHMMSS.dump
+   ```
+
+5. Swap the names, so the old data stays available:
+
+   ```sh
+   psql -d postgres -c 'alter database radar rename to radar_before_restore' \
+     -c 'alter database radar_restored rename to radar'
+   ```
+
+6. Switch the nightly Google scan off, because the file may bring back a switch
+   that someone turned off since: `psql -d radar -c 'delete from google_autoscan'`.
+   Then `exit`. People who want it switch it on again.
+7. Start the API with the same `BETTER_AUTH_SECRET` and `AI_PROVIDER_SECRET`:
+   `docker compose up -d api`. Everyone signs in again, because the file holds no
+   sessions. Check recent data. Reminders and emails sent after the backup was
+   taken can be sent a second time.
+8. Start the backup service again and run one backup with `once`. When you are
+   sure, drop `radar_before_restore`.
 
 ## Verification
 

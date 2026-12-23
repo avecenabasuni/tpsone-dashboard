@@ -1,6 +1,9 @@
 //! Reminders, escalation, events and weekly summaries through the router. All data is synthetic.
 use super::*;
 
+mod backups;
+mod email;
+
 /// `day(n)` is today plus n days in Jakarta, `month(n)` the month n months from now. "staff" works in
 /// the TPS team, "peer" in the PS team, "boss" leads both and "far" works in a third team.
 pub(super) async fn seed(db: &PgPool) -> Router {

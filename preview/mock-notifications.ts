@@ -6,6 +6,7 @@ import {
   NOTIFICATION_KINDS,
   type NotificationItem,
   type NotificationList,
+  type NotificationPreferences,
   type NotificationView,
 } from "../shared/types";
 
@@ -143,6 +144,23 @@ const automation: AutomationView = {
   enabled: true,
   escalate_days: 7,
   autoscan_daily_usd: 1,
+  email: {
+    configured: true,
+    queued: 2,
+    failed: 0,
+    last_sent_at: now - 3 * HOUR,
+  },
+  backup: {
+    state: "ok",
+    last: {
+      started_at: now - 9 * HOUR,
+      finished_at: now - 9 * HOUR + 20_000,
+      state: "ok",
+      size_bytes: 48 * 1_048_576,
+      restore_checked: true,
+      error_code: null,
+    },
+  },
   jobs: [
     {
       name: "reminders",
@@ -169,7 +187,10 @@ export function notificationFixture(path: string, query: URLSearchParams) {
     case "/api/notifications/preferences":
       return {
         muted: NOTIFICATION_KINDS.filter((kind) => kind === "deal_reg"),
-      };
+        email_digest: true,
+        email_reminders: false,
+        email_available: true,
+      } satisfies NotificationPreferences;
     case "/api/google-import/auto":
       return {
         enabled: true,

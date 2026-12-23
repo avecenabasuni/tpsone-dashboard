@@ -74,6 +74,25 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.10.0",
+    date: "2026-12-23",
+    sections: [
+      {
+        title: "Untuk semua pengguna",
+        items: [
+          "Ringkasan Senin dan pengingat penting bisa dikirim ke email kantor, setelah admin mengaktifkan email di server. Keduanya bisa dimatikan di Settings, tab Notifikasi.",
+        ],
+      },
+      {
+        title: "Untuk admin",
+        items: [
+          "Tab Otomasi menampilkan status email dan backup, dan bisa mengirim email percobaan.",
+          "Database bisa di-backup tiap hari dan hasilnya langsung diuji restore. Anda diberi tahu bila backup gagal atau terlambat.",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.9.0",
     date: "2026-12-23",
     sections: [

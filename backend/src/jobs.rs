@@ -1,8 +1,9 @@
 //! Scheduled work. Every run is claimed in `job_runs`, so restarts and a second server are safe.
 use crate::*;
-use chrono::{Duration, NaiveDateTime, Timelike, Weekday};
+use chrono::{Datelike, Duration, NaiveDateTime, Timelike, Weekday};
 
 mod digest;
+pub(crate) use digest::compose as summary;
 
 const LEASE: i64 = 10 * 60_000;
 const RETRY: i64 = 5 * 60_000;
@@ -21,16 +22,20 @@ pub fn routes() -> Router<PgPool> {
 enum Job {
     Reminders,
     Digest,
+    ReminderMail,
     Scan,
 }
-const JOBS: [Job; 3] = [Job::Reminders, Job::Digest, Job::Scan];
-const MORNING: [Job; 2] = [Job::Reminders, Job::Digest];
+/// In the order they run: the reminder email needs the outcome of the daily check.
+const MORNING: [Job; 3] = [Job::Reminders, Job::Digest, Job::ReminderMail];
+/// The jobs an admin sees. Email has its own figures.
+const LISTED: [Job; 3] = [Job::Reminders, Job::Digest, Job::Scan];
 
 impl Job {
     fn name(self) -> &'static str {
         match self {
             Job::Reminders => "reminders",
             Job::Digest => "digest",
+            Job::ReminderMail => "reminder_mail",
             Job::Scan => "scan",
         }
     }
@@ -45,14 +50,26 @@ impl Job {
                 let started = day > monday || now.hour() * 60 + now.minute() >= 7 * 60 + 30;
                 (started && day <= monday + Duration::days(1)).then(|| monday.to_string())
             }
+            Job::ReminderMail => {
+                let weekend = matches!(day.weekday(), Weekday::Sat | Weekday::Sun);
+                (!weekend && now.hour() * 60 + now.minute() >= 7 * 60 + 10).then(|| day.to_string())
+            }
             // Only at night: a day that was missed is caught up by the next night's scan.
             Job::Scan => scan_hours(now).then(|| day.to_string()),
         }
     }
-    async fn run(self, db: &PgPool, now: NaiveDateTime) -> Result<i64, Error> {
+    async fn run(self, db: &PgPool, mail: &mail::Mail, now: NaiveDateTime) -> Result<i64, Error> {
         match self {
             Job::Reminders => remind(db).await,
-            Job::Digest => digest::send(db, now.date()).await,
+            Job::Digest => {
+                let sent = digest::send(db, now.date()).await?;
+                if mail.is_on() {
+                    mail::queue_digest(db, now.date().week(Weekday::Mon).first_day()).await?;
+                }
+                Ok(sent)
+            }
+            Job::ReminderMail if mail.is_on() => mail::queue_reminders(db, now.date()).await,
+            Job::ReminderMail => Ok(0),
             Job::Scan => google::nightly(db, now.date(), &|| scan_hours(jakarta())).await,
         }
     }
@@ -74,26 +91,32 @@ fn scan_hours(now: NaiveDateTime) -> bool {
 }
 
 /// The Google scan has its own task: a long night must not delay the morning reminders.
-pub fn start(db: PgPool) {
-    tokio::spawn(worker(db.clone(), &MORNING));
-    tokio::spawn(worker(db, &[Job::Scan]));
+pub fn start(db: PgPool, mail: mail::Mail) {
+    tokio::spawn(backup::worker(db.clone()));
+    tokio::spawn(mail::worker(db.clone(), mail.clone()));
+    tokio::spawn(worker(db.clone(), mail.clone(), &MORNING));
+    tokio::spawn(worker(db, mail, &[Job::Scan]));
 }
 
-async fn worker(db: PgPool, jobs: &'static [Job]) {
+async fn worker(db: PgPool, mail: mail::Mail, jobs: &'static [Job]) {
     loop {
-        tick(&db, jakarta(), jobs).await;
+        tick(&db, &mail, jakarta(), jobs).await;
         tokio::time::sleep(std::time::Duration::from_secs(30)).await;
     }
 }
 
-async fn tick(db: &PgPool, now: NaiveDateTime, jobs: &[Job]) {
+async fn tick(db: &PgPool, mail: &mail::Mail, now: NaiveDateTime, jobs: &[Job]) {
     for &job in jobs {
+        // Not claimed while email is off, so it still runs on the day email is switched on.
+        if job == Job::ReminderMail && !mail.is_on() {
+            continue;
+        }
         let Some(key) = job.due(now) else { continue };
         let outcome = async {
             if !claim(db, job, &key).await? {
                 return Ok(());
             }
-            let result = job.run(db, now).await;
+            let result = job.run(db, mail, now).await;
             finish(db, job, &key, result.is_ok()).await?;
             result.map(|_| ())
         };
@@ -211,6 +234,7 @@ async fn remind(db: &PgPool) -> Result<i64, Error> {
         .bind(time - KEEP)
         .execute(&mut *tx)
         .await?;
+    mail::prune(&mut tx, time).await?;
     tx.commit().await?;
     Ok(added)
 }
@@ -263,7 +287,7 @@ pub(crate) async fn autoscan_daily_usd(conn: &mut sqlx::PgConnection) -> Result<
         .unwrap_or(AUTOSCAN_DAILY_USD))
 }
 
-async fn view(db: &PgPool) -> Reply {
+async fn view(db: &PgPool, mail: &mail::Mail) -> Reply {
     let runs: Vec<Value> = sqlx::query_scalar(
         "select distinct on (job) to_jsonb(r)-'lease_until' from job_runs r order by job,started_at desc",
     )
@@ -276,7 +300,9 @@ async fn view(db: &PgPool) -> Reply {
         "enabled": enabled(),
         "escalate_days": days,
         "autoscan_daily_usd": usd,
-        "jobs": JOBS.iter().map(|job| json!({
+        "email": mail::stats(db, mail).await?,
+        "backup": backup::view(db).await?,
+        "jobs": LISTED.iter().map(|job| json!({
             "name": job.name(),
             "last": runs.iter().find(|r| r["job"] == job.name()),
         })).collect::<Vec<_>>(),
@@ -291,14 +317,19 @@ fn admin(a: &Actor) -> Result<(), Error> {
     }
 }
 
-async fn overview(State(db): State<PgPool>, Extension(a): Extension<Actor>) -> Reply {
+async fn overview(
+    State(db): State<PgPool>,
+    Extension(a): Extension<Actor>,
+    Extension(mail): Extension<mail::Mail>,
+) -> Reply {
     admin(&a)?;
-    view(&db).await
+    view(&db, &mail).await
 }
 
 async fn configure(
     State(db): State<PgPool>,
     Extension(a): Extension<Actor>,
+    Extension(mail): Extension<mail::Mail>,
     Json(v): Json<Value>,
 ) -> Reply {
     admin(&a)?;
@@ -336,7 +367,7 @@ async fn configure(
         }
     }
     tx.commit().await?;
-    view(&db).await
+    view(&db, &mail).await
 }
 
 async fn save_setting(
@@ -373,14 +404,15 @@ async fn save_setting(
 async fn run_now(
     State(db): State<PgPool>,
     Extension(a): Extension<Actor>,
+    Extension(mail): Extension<mail::Mail>,
     Json(v): Json<Value>,
 ) -> Reply {
     admin(&a)?;
-    let job = JOBS
+    let job = LISTED
         .into_iter()
         .find(|job| *job != Job::Scan && v["job"] == job.name())
         .ok_or(Error::field("job", "Jadwal tidak dikenal."))?;
-    let created = job.run(&db, jakarta()).await?;
+    let created = job.run(&db, &mail, jakarta()).await?;
     let time = now();
     sqlx::query(
         "insert into job_runs(job,run_key,state,lease_until,started_at,finished_at) values($1,$2,'done',$3,$3,$3)

@@ -1096,6 +1096,7 @@ export const NOTIFICATION_KINDS = [
   "escalation",
   "digest",
   "google",
+  "backup",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -1108,7 +1109,7 @@ export type NotificationItem = {
    * `license`, `renewal`, dan `certification`: "past" | "30" | "60" | "90".
    * `next_stage`: stage yang disarankan ("poc" | "tech_proposal").
    * `poc`: "soon" | "overdue" | "long" | "unresolved". `google`: "reconnect" bila izin
-   * Google perlu dihubungkan ulang. Selain itu null.
+   * Google perlu dihubungkan ulang. `backup` (khusus admin): "failed" | "late". Selain itu null.
    */
   state: string | null;
   /**
@@ -1119,7 +1120,8 @@ export type NotificationItem = {
   /** `google`: batch yang dibuka. Null bersama `count`. */
   batch_id: string | null;
   /** Tanggal yang relevan (`YYYY-MM-DD`), atau bulan (`YYYY-MM`) untuk `overdue` dan `dq`.
-   * `google`: hari yang dipindai. */
+   * `google`: hari yang dipindai. `backup`: hari backup berhasil terakhir, null bila belum pernah.
+   */
   due: string | null;
   project: {
     id: string;
@@ -1186,6 +1188,30 @@ export type NotificationList = {
   next: string | null;
 };
 
+/** `GET /api/notifications/preferences`, juga jawaban `PUT`. */
+export type NotificationPreferences = {
+  muted: NotificationKind[];
+  email_digest: boolean;
+  email_reminders: boolean;
+  /** Server sudah dikonfigurasi untuk mengirim email. Hanya dibaca. */
+  email_available: boolean;
+};
+
+export type BackupRun = {
+  started_at: number;
+  finished_at: number;
+  state: "ok" | "failed";
+  size_bytes: number | null;
+  restore_checked: boolean;
+  error_code:
+    | "dump_failed"
+    | "write_failed"
+    | "check_create_failed"
+    | "restore_failed"
+    | "restore_mismatch"
+    | null;
+};
+
 /** Jadwal otomatis untuk admin (`GET /api/automation`). */
 export type AutomationView = {
   /** `false` bila server dijalankan dengan `RADAR_JOBS=off`. */
@@ -1194,6 +1220,18 @@ export type AutomationView = {
   escalate_days: number;
   /** Batas biaya AI pindai Google otomatis per hari, dalam USD (0 sampai 100). */
   autoscan_daily_usd: number;
+  email: {
+    configured: boolean;
+    queued: number;
+    /** Gagal terkirim dalam 7 hari terakhir. */
+    failed: number;
+    last_sent_at: number | null;
+  };
+  backup: {
+    /** `none`: belum pernah jalan. `late`: backup berhasil terakhir lebih dari 26 jam lalu. */
+    state: "none" | "ok" | "late" | "failed";
+    last: BackupRun | null;
+  };
   jobs: {
     /** `scan` berjalan malam hari dan tidak bisa dijalankan manual. */
     name: "reminders" | "digest" | "scan";

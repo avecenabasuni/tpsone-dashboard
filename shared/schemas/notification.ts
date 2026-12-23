@@ -30,9 +30,15 @@ export const notificationSnoozeSchema = z.object({
   days: z.literal(SNOOZE_DAYS),
 });
 
+/** Field email yang tidak dikirim tidak berubah. */
 export const notificationPreferencesSchema = z.object({
   muted: z.array(z.enum(NOTIFICATION_KINDS)),
+  email_digest: z.boolean().optional(),
+  email_reminders: z.boolean().optional(),
 });
+export type NotificationPreferencesInput = z.infer<
+  typeof notificationPreferencesSchema
+>;
 
 export const AUTOSCAN_USD_MAX = 100;
 const DAYS_HINT = { error: "Isi 1 sampai 90 hari." };
