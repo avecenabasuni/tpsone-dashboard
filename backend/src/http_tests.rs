@@ -488,4 +488,5 @@ mod dashboards;
 mod intelligence_flow;
 mod notifications;
 mod review_integrity;
+mod suggestions;
 mod targets;

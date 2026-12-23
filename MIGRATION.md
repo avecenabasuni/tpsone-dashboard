@@ -37,6 +37,13 @@ These endpoints exist only in the Rust API, not in the Hono reference:
 - `GET` and `PUT /api/notifications/preferences`
 - `GET` and `PATCH /api/automation`, `POST /api/automation/run` (admins only)
 
+Migration `0012_suggestions.sql` adds `projects.renewed_from` and `suggestion_dismissals`, and
+replaces `radar_due`. Also Rust-only:
+
+- `GET /api/projects/{id}/suggestions` (open suggestions, a renewal draft, linked deals)
+- `PUT /api/projects/{id}/suggestions/{renewal|next_stage}` (`{"dismissed":true|false}`)
+- `POST /api/projects` accepts `renewal_of`, the Close Won deal the new one continues
+
 The API process runs the daily check and the weekly summary itself. Each run is
 claimed in `job_runs`, so restarts and a second instance do not repeat it.
 `RADAR_JOBS=off` disables the schedule; admins can still start a job by hand.

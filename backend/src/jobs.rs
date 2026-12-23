@@ -193,7 +193,7 @@ async fn escalate_days(conn: &mut sqlx::PgConnection) -> Result<i64, Error> {
     Ok(saved.and_then(|v| v.parse().ok()).unwrap_or(ESCALATE_DAYS))
 }
 
-/// Reports items nobody acted on to the direct supervisor, once per occurrence. Licences and
+/// Reports items nobody acted on to the direct supervisor, once per occurrence. Licences, renewals and
 /// certificates count only in their last 30 days: before that there is nothing to be late with.
 async fn escalate(tx: &mut sqlx::PgConnection, time: i64) -> Result<(), Error> {
     let days = escalate_days(&mut *tx).await?;
@@ -202,7 +202,8 @@ async fn escalate(tx: &mut sqlx::PgConnection, time: i64) -> Result<(), Error> {
          join personnel p on p.id=r.personnel_id
          join personnel s on s.id=p.supervisor_id and s.active
          where r.resolved_at is null and r.escalated_at is null and r.created_at<=$1 and r.kind=any($2)
-         and (r.kind not in ('license','certification') or r.milestone !~ '^(60|90):')
+         and r.kind not in ('next_stage','dq')
+         and (r.kind not in ('license','renewal','certification') or r.milestone !~ '^(60|90):')
          group by s.id",
     )
     .bind(time - days * 24 * 3_600_000)

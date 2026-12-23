@@ -58,6 +58,7 @@ import type {
   projectLeaveSchema,
   projectListQuerySchema,
   projectUpdateSchema,
+  suggestionDecisionSchema,
 } from "@shared/schemas/project";
 import type {
   projectCommentCreateSchema,
@@ -378,6 +379,18 @@ export const api = {
             T.ProjectView,
             typeof projectLeaveSchema
           >(),
+        },
+        suggestions: {
+          $get: endpoint(
+            "GET",
+            "/projects/:id/suggestions",
+          )<T.ProjectSuggestions>(),
+          ":kind": {
+            $put: endpoint("PUT", "/projects/:id/suggestions/:kind")<
+              T.ProjectSuggestions,
+              typeof suggestionDecisionSchema
+            >(),
+          },
         },
         history: {
           $get: endpoint("GET", "/projects/:id/history")<

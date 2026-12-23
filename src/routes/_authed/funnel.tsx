@@ -11,7 +11,7 @@ import {
 import type { FunnelViewState } from "@shared/schemas/saved-views";
 import { STAGE_KEYS, STAGES } from "@shared/stages";
 import { TENANT_DIVISIONS } from "@shared/tenant";
-import type { ProductView, ProjectView } from "@shared/types";
+import type { ProductView, ProjectView, RenewalDraft } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import {
@@ -183,6 +183,7 @@ function FunnelPage() {
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<ProjectView | null>(null);
+  const [renewal, setRenewal] = useState<RenewalDraft | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const saveInline = useProjectInlineSave();
   const canCreate = creatableTenants(me, "can_create").length > 0;
@@ -572,6 +573,11 @@ function FunnelPage() {
         onOpen={(id) =>
           void navigate({ search: (prev) => ({ ...prev, project: id }) })
         }
+        onEditRenewal={(draft) => {
+          setEditing(null);
+          setRenewal(draft);
+          setFormOpen(true);
+        }}
         onClose={() =>
           void navigate({
             search: (prev) => ({ ...prev, project: undefined }),
@@ -586,8 +592,12 @@ function FunnelPage() {
       />
       <ProjectFormDialog
         open={formOpen}
-        onOpenChange={setFormOpen}
+        onOpenChange={(open) => {
+          setFormOpen(open);
+          if (!open) setRenewal(null);
+        }}
         project={editing}
+        renewal={renewal}
         me={me}
       />
       <ConfirmDialog

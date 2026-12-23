@@ -154,6 +154,7 @@ function SettingsPage() {
           <TabsContent value="notifications" className="pt-2">
             <NotificationSettings
               hasSubordinates={me.org.subordinate_ids.length > 0}
+              isAdmin={me.actor.role === "admin"}
             />
           </TabsContent>
           {available.includes("automation") ? (

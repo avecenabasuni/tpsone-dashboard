@@ -131,7 +131,7 @@ function PanelBody({ me, onClose }: { me: MeResponse; onClose: () => void }) {
   );
 }
 
-/** Buka deal atau sertifikat; timnya ditambahkan dulu ke lingkup data bila perlu. */
+/** Buka deal, sertifikat, atau Hoshin Plan; timnya ditambahkan dulu ke lingkup data bila perlu. */
 function useOpenItem(me: MeResponse, onClose: () => void) {
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -157,6 +157,11 @@ function useOpenItem(me: MeResponse, onClose: () => void) {
       await navigate({ to: "/funnel", search: { project: item.project.id } });
     } else if (item.certification) {
       await navigate({ to: "/certifications" });
+    } else if (item.kind === "dq" && item.due) {
+      await navigate({
+        to: "/hoshin",
+        search: { year: Number(item.due.slice(0, 4)) },
+      });
     }
   };
 }

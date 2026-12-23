@@ -12,8 +12,10 @@ import { preferencesQueryOptions } from "@/lib/notifications";
 /** Jenis notifikasi yang diterima. Setiap perubahan langsung disimpan. */
 export function NotificationSettings({
   hasSubordinates,
+  isAdmin,
 }: {
   hasSubordinates: boolean;
+  isAdmin: boolean;
 }) {
   const queryClient = useQueryClient();
   const query = useQuery(preferencesQueryOptions);
@@ -63,7 +65,9 @@ export function NotificationSettings({
       </p>
       <ul className="flex flex-col divide-y rounded-xl bg-raised px-4">
         {NOTIFICATION_KINDS.filter(
-          (kind) => kind !== "escalation" || hasSubordinates,
+          (kind) =>
+            (kind !== "escalation" || hasSubordinates) &&
+            (kind !== "dq" || isAdmin),
         ).map((kind) => (
           <li key={kind} className="flex items-center gap-4 py-3">
             <label htmlFor={`notify-${kind}`} className="min-w-0 flex-1">

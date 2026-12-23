@@ -20,7 +20,7 @@ WITH mine AS MATERIALIZED (
     LEFT JOIN certifications e ON m.kind = 'certification' AND e.id = m.subject
         AND e.personnel_id IN (SELECT id FROM people)
     LEFT JOIN projects p ON p.deleted_at IS NULL AND p.id = CASE m.kind
-        WHEN 'mention' THEN c.project_id WHEN 'certification' THEN NULL ELSE m.subject END
+        WHEN 'mention' THEN c.project_id WHEN 'certification' THEN NULL WHEN 'dq' THEN NULL ELSE m.subject END
     LEFT JOIN LATERAL (
         -- Reading rights as in projects/filter.sql, over every team instead of the selected ones.
         SELECT v.tenant_id FROM project_divisions v
@@ -30,6 +30,7 @@ WITH mine AS MATERIALIZED (
     WHERE CASE m.kind
         WHEN 'certification' THEN d.subject IS NOT NULL AND e.id IS NOT NULL
         WHEN 'mention' THEN team.tenant_id IS NOT NULL
+        WHEN 'dq' THEN d.subject IS NOT NULL
         WHEN 'assigned' THEN team.tenant_id IS NOT NULL AND EXISTS (
             SELECT FROM project_divisions v WHERE v.project_id = p.id AND v.owner_id = $1)
         ELSE d.subject IS NOT NULL AND team.tenant_id IS NOT NULL END

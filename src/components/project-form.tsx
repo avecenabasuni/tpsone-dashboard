@@ -23,7 +23,12 @@ import {
   PROJECT_PRODUCT_MESSAGE,
   projectCreateSchema,
 } from "@shared/schemas/project";
-import type { MeResponse, ProjectDetailView, ProjectView } from "@shared/types";
+import type {
+  MeResponse,
+  ProjectDetailView,
+  ProjectView,
+  RenewalDraft,
+} from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -114,7 +119,22 @@ const FIELDS = [
 function defaultsFor(
   project: ProjectDetailView | null,
   ownerId: string,
+  renewal: RenewalDraft | null,
 ): FormInput {
+  if (renewal) {
+    return {
+      ...defaultsFor(null, renewal.owner.id, null),
+      customer_id: renewal.customer.id,
+      product_ids: renewal.products.map((product) => product.id),
+      sales_person_id: renewal.sales_person?.id ?? "",
+      sales_division_id: renewal.sales_division?.id ?? null,
+      deal_value: renewal.deal_value,
+      deal_currency: renewal.deal_currency,
+      deal_type: renewal.deal_type,
+      target_close_month: renewal.target_close_month,
+      distributor: renewal.distributor ?? "",
+    };
+  }
   return {
     customer_id: project?.customer.id ?? "",
     owner_id: project?.owner.id ?? ownerId,
@@ -152,12 +172,15 @@ export function ProjectFormDialog({
   open,
   onOpenChange,
   project,
+  renewal = null,
   me,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** `null` untuk project baru. */
   project: ProjectView | null;
+  /** Isian awal project baru yang melanjutkan deal Close Won. */
+  renewal?: RenewalDraft | null;
   me: MeResponse;
 }) {
   // Edit membutuhkan daftar stage, yang hanya ada di detail project. Form
@@ -190,6 +213,7 @@ export function ProjectFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       project={detail.data ?? null}
+      renewal={project ? null : renewal}
       me={me}
     />
   );
@@ -199,11 +223,13 @@ function ProjectFormContent({
   open,
   onOpenChange,
   project,
+  renewal,
   me,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   project: ProjectDetailView | null;
+  renewal: RenewalDraft | null;
   me: MeResponse;
 }) {
   const queryClient = useQueryClient();
@@ -214,7 +240,7 @@ function ProjectFormContent({
   const tenantField = useTenantField(me, "can_create");
   const createTenantId = project
     ? undefined
-    : (tenantField.tenantId ?? undefined);
+    : (renewal?.tenant.id ?? tenantField.tenantId ?? undefined);
   const { data: personnel = [] } = useQuery({
     ...personnelQueryOptions(false, createTenantId),
     enabled: open,
@@ -230,7 +256,7 @@ function ProjectFormContent({
 
   const form = useForm<FormInput, unknown, FormOutput>({
     resolver: zodResolver(projectCreateSchema),
-    defaultValues: defaultsFor(project, defaultOwner),
+    defaultValues: defaultsFor(project, defaultOwner, renewal),
   });
   const { control, handleSubmit, reset, setError, setValue, register } = form;
   const errors = form.formState.errors;
@@ -239,22 +265,21 @@ function ProjectFormContent({
 
   useEffect(() => {
     if (!open) return;
-    reset(defaultsFor(project, defaultOwner));
+    reset(defaultsFor(project, defaultOwner, renewal));
+    const source = project ?? renewal;
     setCustomer(
-      project
-        ? { id: project.customer.id, label: project.customer.name }
-        : null,
+      source ? { id: source.customer.id, label: source.customer.name } : null,
     );
     setSales(
-      project?.sales_person
+      source?.sales_person
         ? {
-            id: project.sales_person.id,
-            label: project.sales_person.name,
-            hint: project.sales_division?.code,
+            id: source.sales_person.id,
+            label: source.sales_person.name,
+            hint: source.sales_division?.code,
           }
         : null,
     );
-  }, [open, project, defaultOwner, reset]);
+  }, [open, project, renewal, defaultOwner, reset]);
 
   const ownerId = useWatch({ control, name: "owner_id" }) ?? "";
   const customerId = useWatch({ control, name: "customer_id" }) ?? "";
@@ -344,6 +369,7 @@ function ProjectFormContent({
           json: {
             ...body,
             tenant_id: createTenantId,
+            renewal_of: renewal?.renewal_of,
             link: linkChoice ?? "auto",
           },
         }),
@@ -420,9 +446,17 @@ function ProjectFormContent({
       className="max-h-[90svh] overflow-y-auto sm:max-w-2xl"
     >
       <DialogHeader>
-        <DialogTitle>{project ? "Edit project" : "Tambah project"}</DialogTitle>
+        <DialogTitle>
+          {project
+            ? "Edit project"
+            : renewal
+              ? `Renewal ${renewal.customer.name}`
+              : "Tambah project"}
+        </DialogTitle>
         <DialogDescription>
-          Customer dan sales bisa dicari atau ditambahkan langsung.
+          {renewal
+            ? `Isian awal diambil dari deal sebelumnya. Deal ini akan masuk ke ${renewal.tenant.name}.`
+            : "Customer dan sales bisa dicari atau ditambahkan langsung."}
         </DialogDescription>
       </DialogHeader>
       <form
@@ -430,7 +464,7 @@ function ProjectFormContent({
         className="grid gap-4 sm:grid-cols-2"
         onSubmit={submit}
       >
-        {!project && tenantField.visible ? (
+        {!project && !renewal && tenantField.visible ? (
           <TenantField
             id="pf-tenant"
             value={tenantField.tenantId}
@@ -481,25 +515,27 @@ function ProjectFormContent({
           </FormField>
         ) : null}
 
-        <FormField
-          id="pf-customer"
-          label="Customer"
-          error={errors.customer_id?.message}
-          className="sm:col-span-2"
-        >
-          <CustomerCombobox
+        {renewal ? null : (
+          <FormField
             id="pf-customer"
-            value={customer}
-            invalid={errors.customer_id !== undefined}
-            onChange={(option) => {
-              setCustomer(option);
-              setValue("customer_id", option?.id ?? "", {
-                shouldDirty: true,
-                shouldValidate: form.formState.isSubmitted,
-              });
-            }}
-          />
-        </FormField>
+            label="Customer"
+            error={errors.customer_id?.message}
+            className="sm:col-span-2"
+          >
+            <CustomerCombobox
+              id="pf-customer"
+              value={customer}
+              invalid={errors.customer_id !== undefined}
+              onChange={(option) => {
+                setCustomer(option);
+                setValue("customer_id", option?.id ?? "", {
+                  shouldDirty: true,
+                  shouldValidate: form.formState.isSubmitted,
+                });
+              }}
+            />
+          </FormField>
+        )}
 
         <FormField
           label="Produk"

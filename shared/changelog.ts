@@ -74,6 +74,32 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.8.0",
+    date: "2026-12-23",
+    sections: [
+      {
+        title: "Funnel",
+        items: [
+          "Deal Close Won yang lisensinya berakhir dalam 90 hari mendapat saran renewal. Isinya sudah diambil dari deal lama, tinggal disetujui, diubah, atau ditolak.",
+          "Deal renewal dan deal asalnya saling tertaut di panel detail.",
+          "Bila POC sudah Success, atau sudah mulai tetapi stage-nya belum dicatat, RADAR menyarankan stage berikutnya. Stage tidak berubah sebelum Anda menyetujuinya.",
+        ],
+      },
+      {
+        title: "Untuk admin",
+        items: [
+          "Ada pengingat bila angka DQ bulan lalu belum diisi di Hoshin Plan setelah tanggal 5.",
+        ],
+      },
+      {
+        title: "Perubahan aturan",
+        items: [
+          "Deal Close Won tidak lagi mendapat pengingat lisensi, karena diganti saran renewal.",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.7.0",
     date: "2026-12-23",
     highlight: {

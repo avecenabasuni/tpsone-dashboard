@@ -1,10 +1,15 @@
 import { DEAL_TYPE_LABELS, formatTargetClose } from "@shared/deal-fields";
 import { formatDealValue, formatTanggal } from "@shared/format";
-import type { ProjectDetailView, ProjectStageView } from "@shared/types";
+import type {
+  ProjectDetailView,
+  ProjectStageView,
+  RenewalDraft,
+} from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AgingCell } from "@/components/aging-cell";
+import { DealSuggestions } from "@/components/deal-suggestions";
 import {
   FunnelStatusBadge,
   SharedDealBadge,
@@ -39,9 +44,12 @@ export function ProjectDrawer({
   projectId,
   onClose,
   onOpen,
+  onEditRenewal,
 }: {
   projectId: string | null;
   onClose: () => void;
+  /** Buka form project dengan isian awal renewal. */
+  onEditRenewal: (draft: RenewalDraft) => void;
   /** Buka project lain di panel ini (mis. salinan setelah melepas deal). */
   onOpen?: (id: string) => void;
 }) {
@@ -54,7 +62,11 @@ export function ProjectDrawer({
     >
       <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
         {projectId ? (
-          <ProjectDrawerBody projectId={projectId} onOpen={onOpen} />
+          <ProjectDrawerBody
+            projectId={projectId}
+            onOpen={onOpen}
+            onEditRenewal={onEditRenewal}
+          />
         ) : (
           <SheetHeader>
             <SheetTitle>Detail project</SheetTitle>
@@ -69,9 +81,11 @@ export function ProjectDrawer({
 function ProjectDrawerBody({
   projectId,
   onOpen,
+  onEditRenewal,
 }: {
   projectId: string;
   onOpen?: (id: string) => void;
+  onEditRenewal: (draft: RenewalDraft) => void;
 }) {
   const { me } = useRouteContext({ from: "/_authed" });
   const query = useQuery(projectDetailQueryOptions(projectId));
@@ -140,6 +154,11 @@ function ProjectDrawerBody({
           <TabsTrigger value="attachments">Lampiran</TabsTrigger>
         </TabsList>
         <TabsContent value="detail" className="flex flex-col gap-6">
+          <DealSuggestions
+            project={project}
+            onOpen={onOpen}
+            onEditRenewal={onEditRenewal}
+          />
           <ProjectSummary project={project} />
           <ProjectDivisions project={project} onLeft={onOpen} />
           <ProjectTimeline project={project} />

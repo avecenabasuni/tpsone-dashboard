@@ -90,6 +90,15 @@ const items: NotificationView[] = [
     deal("license", 2, { state: "30", due: date(12) }),
     deal("license", 3, { state: "past", due: date(-3) }),
   ]),
+  view("renewal", 4 * HOUR, [
+    deal("renewal", 1, { state: "60", due: date(45) }),
+  ]),
+  view("next_stage", 4 * HOUR, [
+    deal("next_stage", 0, { state: "tech_proposal", due: date(-2) }),
+  ]),
+  view("dq", 5 * HOUR, [
+    { ...deal("dq", 0, { due: date(-30).slice(0, 7) }), project: null },
+  ]),
   view("escalation", 5 * HOUR, [
     deal("overdue", 1, { due: date(-40).slice(0, 7), person: owner }),
   ]),

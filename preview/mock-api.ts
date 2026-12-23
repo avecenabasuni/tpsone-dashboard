@@ -1,5 +1,6 @@
 // Synthetic fixtures for the standalone UI preview. Never imported by production.
 import { bantPocDecision, bantPriority } from "../shared/bant";
+import { todayJakarta } from "../shared/dates";
 import { expiryStatus } from "../shared/expiry";
 import { isClosedFunnelStatus, statusOfStage } from "../shared/funnel-status";
 import { splitEvenly, sum } from "../shared/hoshin";
@@ -14,6 +15,7 @@ import type {
   PersonnelView,
   ProductView,
   ProjectDetailView,
+  ProjectSuggestions,
   ProjectView,
   ReportCertCounts,
   ReportKpi,
@@ -223,6 +225,33 @@ const sectors = [
   "Insurance",
   "Technology",
 ];
+/** A renewal for won deals, so the preview shows the suggestion card. */
+function suggestionsFor(
+  project: ProjectDetailView | undefined,
+  dismissed: boolean,
+): ProjectSuggestions {
+  const none = { items: [], draft: null, renews: null, renewed_by: null };
+  if (!project || dismissed || project.funnel_status !== "won") return none;
+  const due = day(monthOffset(todayJakarta().slice(0, 7), 1), 15);
+  return {
+    ...none,
+    items: [{ kind: "renewal", state: "60", due }],
+    draft: {
+      renewal_of: project.id,
+      tenant: project.tenant,
+      owner: project.owner,
+      customer: project.customer,
+      sales_person: project.sales_person,
+      sales_division: project.sales_division,
+      products: project.products,
+      deal_type: "renewal",
+      deal_value: project.deal_value,
+      deal_currency: project.deal_currency,
+      distributor: project.distributor,
+      target_close_month: due.slice(0, 7),
+    },
+  };
+}
 const projects: ProjectDetailView[] = months.flatMap((month, mi) =>
   teams.flatMap((tenant, ti) =>
     Array.from({ length: 14 + ti * 2 + (mi % 3) * 2 }, (_, j) => {
@@ -720,6 +749,12 @@ globalThis.fetch = async (input, init) => {
       );
     selected = next;
     return Response.json({ selected });
+  }
+  if (/^\/api\/projects\/[^/]+\/suggestions/.test(p)) {
+    const item = projects.find(
+      (x) => x.id === p.split("/")[3] && matchProject(x, ids),
+    );
+    return Response.json(suggestionsFor(item, method === "PUT"));
   }
   if (method !== "GET")
     return Response.json(

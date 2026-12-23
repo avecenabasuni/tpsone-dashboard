@@ -210,6 +210,8 @@ export const LINK_REQUIRED = "link_required";
 /** Body `POST /api/projects`. */
 export const projectCreateSchema = z
   .object({
+    /** Deal Close Won yang dilanjutkan project ini. */
+    renewal_of: idSchema("Deal asal tidak valid.").optional(),
     /**
      * Tenant project baru. Wajib jika Pilihan_Tenant berisi lebih dari satu
      * Tenant, dan harus salah satu Tenant itu (dicek di service).
@@ -401,6 +403,9 @@ export const linkCandidatesQuerySchema = z.object({
     .pipe(productIdsSchema),
 });
 export type LinkCandidatesQuery = z.infer<typeof linkCandidatesQuerySchema>;
+
+/** Body `PUT /api/projects/:id/suggestions/:kind`: tolak saran, atau tampilkan lagi. */
+export const suggestionDecisionSchema = z.object({ dismissed: z.boolean() });
 
 /** Body `POST /api/projects/:id/leave`: divisi yang melepas deal bersama. */
 export const projectLeaveSchema = z.object({
