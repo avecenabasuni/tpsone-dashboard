@@ -146,7 +146,6 @@ export type TenantScope = {
 
 /** Flag izin untuk UI, dihitung server dari `worker/policy.ts`. */
 export type Permissions = {
-  projectIntelligence?: boolean;
   manageUsers: boolean;
   manageSettings: boolean;
   manageProducts: boolean;
@@ -469,6 +468,7 @@ export type PersonnelMembership = {
 
 /** Profil personnel untuk daftar Tim dan respons create/update. */
 export type PersonnelView = {
+  whatsapp_number?: string | null;
   id: string;
   email: string;
   full_name: string;

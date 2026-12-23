@@ -1,40 +1,58 @@
 # RADAR project intelligence
 
-Experimental feature branch `feat/project-intelligence`. PostgreSQL is authoritative. There is no outbound WhatsApp client. No real account, gateway, Google grant, or AI endpoint is needed for the synthetic workflow.
+Feature branch `feat/central-whatsapp`. PostgreSQL is authoritative. There is no outbound WhatsApp client. No real account, gateway, Google grant, or AI endpoint is needed for the synthetic workflow.
 
-## Release switches and rollback
+## Core processing and WhatsApp controls
 
-Both switches default to off. Only the exact server setting `RADAR_PROJECT_INTELLIGENCE=on` exposes the Inbox and project updates, mounts review routes, starts the queue worker and enables Google excerpt capture. The frontend reads the capability from the signed-in session. WhatsApp also requires its separate process setting and a tenant opt-in. Assisted requires an explicit administrator grant. Keep both switches off outside an approved pilot.
+Project Intelligence runs on every API start. The Inbox, project timeline, manual activity links, Google review, queue worker and evidence retention remain active when WhatsApp is disabled. Older environment settings for switching off Project Intelligence are ignored.
 
-With the experiment off, Import Google remains available. Confirmed project imports append notes and use the existing project write path with funnel conflict checks. Standard activity duplicate checks and record revisions remain in force. No experimental proposals are generated. SQLx still applies migrations 0006–0008 at startup. Back up PostgreSQL before rollout.
+Google scans retain up to 300 characters of source text for review. Confirmed project imports create operational records with evidence and leave manual project notes intact. Existing historical notes are not replayed. Explicit extraction uses local rules unless an approved AI provider is pinned.
 
-For rollback, disable the tenant and revoke routine grants before setting both switches to off and restarting the API. If immediate shutdown is necessary, stop the worker first. Review saved grants and pending events before re-enabling. While the worker is stopped its periodic redaction also stops. Preserve the migrated schema and approved business records. For a code revert retain applied migrations and use a forward fix, since a pre-migration SQLx binary may reject unknown versions.
+WhatsApp defaults to `RADAR_WHATSAPP=manual` for approved imports only. The organization starts disabled. An administrator enables it once and approves each group. Manual, mock and live mappings are separate. Live inbound requires explicit `waha` configuration below. Assisted requires an explicit administrator grant.
+
+To pause WhatsApp, disable the organization connection. This clears routine grants and pauses capture and queued WhatsApp processing. Existing proposals remain reviewable until their evidence expires. Set `RADAR_WHATSAPP=off` and restart the API to block the integration at the process level. Review saved grants and pending events before re-enabling. Back up PostgreSQL before rollout. Preserve applied migrations and approved business records.
 
 ## Contextual processing and operating modes
 
 [Migration 0008](../backend/migrations/0008_contextual_processing.sql) extends the existing PostgreSQL queue, group mappings and proposals. No additional service is required. The operating mode controls the optional group integration. Manual entries and explicit Google extraction keep their reviewed workflows.
 
-| Mode     | Operation                                                                                                                                            |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Disabled | Application default. The process gate or a disabled tenant stops group capture and processing. A tenant disable or disconnect clears routine grants. |
-| Shadow   | Enabling a tenant starts here. Extraction writes only evidence, processing metadata and drafts. A reviewer can still explicitly accept a draft.      |
-| Assisted | A global administrator must explicitly confirm the mode and grant routines for each mapped group. Unmatched or high-risk claims stay in the Inbox.   |
+| Mode     | Operation                                                                                                                                             |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Disabled | Application default. The process gate or a disabled connection stops group capture and processing. Disabling or disconnecting clears routine grants.  |
+| Shadow   | Enabling the connection starts here. Extraction writes only evidence, processing metadata and drafts. A reviewer can still explicitly accept a draft. |
+| Assisted | A global administrator must explicitly confirm the mode and grant routines for each mapped group. Unmatched or high-risk claims stay in the Inbox.    |
 
 Capture persists events immediately. Processing uses fixed time boundaries every 20 minutes by default (configurable from 15 to 30). For example, at 10:07 WIB a new event is due at 10:20 with the default interval. A schedule change affects newly captured events. Configuration changes invalidate prior automatic eligibility, including messages already queued. A message captured in Shadow cannot later be published automatically. Disabling during extraction prevents publication. Account, project, group and tenant delimit the conversation.
 
 The worker orders each slice by occurrence time, receipt time and ID. Nearby previously processed messages provide read-only context for new evidence. A late message may complete an earlier fragment. Context alone produces no new proposals. Split labels and short same-speaker follow-ups can cite both messages. The local rules also recognize short statements such as `Saya sudah Demo`, `I completed Demo` and `I am working on Testing`. Context-dependent claims always need review. The pinned model receives batch-local speaker numbers, indices, message text, occurrence times and new/context flags. The deterministic policy checks the live project after extraction and cannot be bypassed by model confidence.
 
+### One organization, approved project groups
+
+Migration 0015 archives the previous team settings, disables the global connection and clears routine grants. Previously active group mappings survive only for enabled teams. The next activation starts in Shadow. Disconnect revokes all groups and forgets sender associations for the current account. Disable pauses the entire organization. The team selector limits group listings, retries, purge and evidence visibility. It does not limit the global switch.
+
+A group has one evidence division and one canonical project. An optional group name or short description suggests a visible project by customer and product. Confirm the destination before import. RADAR does not read an unapproved group to discover its project. A different customer detected in the conversation blocks automation. Check the evidence and reject unrelated updates. Multiple groups may point at the same project.
+
+Active TPS and PS memberships on existing project divisions supply contributor options. A name, short name, email or remembered sender can suggest a person. A reported subject takes precedence over the reporter. Ambiguous matches need a selection. Admins may explicitly remember a verified first-person sender during approval. These bindings persist outside message retention until disconnect. Pasted live transcripts cannot establish gateway identities. No group membership creates project access.
+
+### Cross-team local UAT
+
+1. Use the mock setup below with a synthetic project already shared between TPS and PS. Select both teams as a global admin. Use a TPS member named Local and a PS member with short name Budi.
+2. Approve one group for that project. Import distinct synthetic messages from Local with current timestamps, for example `Budi sudah instalasi agent`, `Budi akan verifikasi 2027-01-20`, `Blocker: Waiting for access` and `Funnel: commit`.
+3. After the queue runs, check that the sender is Local and the suggested performer is Budi. Approve the completed work. Verify one PS activity under the existing project, an action with a deadline awaiting review, and no automatic funnel change. Raw evidence stays in the source division. A reviewer must be allowed to edit both divisions and the performer.
+4. Use a new synthetic sender and `I completed handover`. Choose Budi and explicitly remember the sender. Import `I completed documentation` from the same sender and check the suggestion. A later `Budi dan Local sudah selesai pengujian` should produce separate drafts for each contributor. Replay the same IDs to check idempotency.
+5. For a credential-free run use the focused SQLx command below with the filter `contextual::central_cross_team_contributions`. It creates isolated fixtures and advances the queue without waiting for a scheduled interval.
+
 ### Local Shadow evaluation
 
 1. Use a disposable development database, synthetic owner with active division membership, test project and local development administrator. Use the mock environment below with the provider pin empty. No gateway, Google grant or external AI account is needed.
-2. Open **Update Inbox → WhatsApp**. Enable the test tenant. Confirm **Shadow**, choose the interval and context window and map `123@g.us` to the test project. Keep Assisted unchecked.
+2. Open **Update Inbox → WhatsApp**. Enable **TPS dan PS** once. Leave **Tinjau semua** selected and map `123@g.us` to the test project. Keep automatic routines off.
 3. Use **Isi contoh simulasi** or paste two synthetic messages from one sender in order, with distinct IDs and occurrence times. For example, use `Blocker:` followed by `Missing cable`. Approve the import. The queue counter increases immediately.
-4. After the next processing boundary, refresh **Usulan**. Inspect the Shadow badge and both chronological citations. Project activity and blocker counts must remain unchanged until a person approves a proposal. Replay the same IDs to verify idempotency.
+4. After the next processing boundary, refresh **Usulan**. Inspect the draft badge and both chronological citations. Project activity and blocker counts must remain unchanged until a person approves a proposal. Replay the same IDs to verify idempotency.
 5. For a no-wait check, the focused test command below creates synthetic users and advances only the queue schedule in isolated SQLx fixtures. Its assertions cover late arrivals, a claim crossing the slice limit, duplicate prevention and mode boundaries.
 
 ### Assisted safeguards and correction
 
-Use **Rutinitas Assisted** only with an explicitly verified sender belonging to the current project division owner. Enter one exact approved kind and subject per line, such as `activity | Demo`, `update | Testing` or `blocker | Access`. The supported kinds are `activity`, `update`, `action` and `blocker`. Select Assisted, check the consent box and save the mode. These settings are independent. Without an approved matching routine, processing stays review-only. Sender matching is literal. It does not prove a real sender's identity. Live export imports are restricted to Shadow. Never use real exports for this evaluation.
+Use **Rutinitas otomatis** only with an explicitly verified sender belonging to the current project division owner. Enter one exact approved kind and subject per line, such as `activity | Demo`, `update | Testing` or `blocker | Access`. The supported kinds are `activity`, `update`, `action` and `blocker`. After approving a Shadow draft since activation, select **Rutinitas otomatis**, check the consent box and save the mode. These settings are independent. Without an approved matching routine, processing stays review-only. Sender matching is literal. It does not prove a real sender's identity. Live export imports are restricted to Shadow. Never use real exports for this evaluation.
 
 An automatic entry requires an unchanged active membership and owner, valid admin grants, the current policy revision, independent deterministic parsing and an exact approved routine. Only a single self-contained, initial message from the current Jakarta day, at most one hour old and no later than receipt, can qualify. The automatic actor has only self-scoped project rights. Routine activities inherit the existing default activity type. No automatic changes to commercial fields, ownership, existing commitments, closed projects or resolved work are permitted. Contradictory context, uncertain authors, revisions and ambiguous duplicates are exceptions. Exact repeats of an unchanged automatically recorded routine from the same grant, sender, group and day may attach evidence without another business row.
 
@@ -42,13 +60,30 @@ An automatic entry requires an unchanged active membership and owner, valid admi
 
 **Ringkasan hari ini** in Project Updates is a live Jakarta-day projection over scoped committed records, resolution history and pending reviews. It counts newly recorded activities and progress, new and resolved blockers, current outstanding actions and up to five nearest open deadlines through the next seven days. No report copies are generated. Edits to existing progress do not count as new progress.
 
+## Temporary AI trial with synthetic chats
+
+From the repository root in PowerShell with Docker running, use [the trial script](../scripts/test-intelligence-ai.ps1). It runs an explicitly selected, normally ignored Rust test. It does not start RADAR, open PostgreSQL, change the provider chain, connect WAHA or use your application environment file.
+
+```powershell
+# Local transport simulation, all six conversations, no provider key
+.\scripts\test-intelligence-ai.ps1 -Group 0
+
+# One external request using the exact base URL and model ID from your provider
+.\scripts\test-intelligence-ai.ps1 -BaseUrl "https://openrouter.ai/api/v1" -Model "YOUR_MODEL_ID" -Group 6
+```
+
+Use a Chat Completions model supporting strict JSON Schema. The script appends `/chat/completions`. Check the destination printed on screen before entering a temporary API key at the masked prompt. The key is passed via standard input and used in memory for this run only. The provider receives the extraction prompt, schema, local speaker numbers, synthetic message bodies (including names in the text), timestamps and message indices. Provider billing and retention policies apply. There is no fallback to another provider.
+
+The default group is 6. Groups 1–6 cover access issues, corrected contributors, scheduling and VPN, casual conversation, similar topics, and retractions. Group 0 runs all six separately, up to six billable requests. The [48 synthetic messages](../backend/src/intelligence/dummy_chats.json) are compiled into the test binary. Output shows grounded suggestions and additional evidence. Successful transport does not certify the model's accuracy. Compare the results against the [original UAT](whatsapp-natural-uat.md). In group 6 the retracted report and cancelled upload should be omitted or flagged for review, while the dashboard check should remain valid.
+
+The trial exercises the same model request, prompt, validation and contributor splitting as the application. It does not apply records or evaluate database authorization. Live RADAR still requires an approved provider revision. Local rules remain available with an empty pin. Relative deadlines resolve unambiguous “besok” and “tomorrow” to the next Jakarta date. Other informal dates need review. Retractions received later can flag automatic records for reconciliation while their original messages remain in the bounded conversation context.
+
 ## Local run
 
 Use Node 24 and Docker Compose. Use an isolated development database. SQLx applies migrations automatically when the API starts. Keep the secrets in untracked local configuration or inject them from a secret manager.
 
 ```powershell
 npm ci
-$env:RADAR_PROJECT_INTELLIGENCE = "on"
 $env:RADAR_WHATSAPP = "mock"
 $env:RADAR_INTELLIGENCE_PROVIDER = ""
 docker compose up -d db api
@@ -69,7 +104,7 @@ docker compose run --rm --no-deps -e DATABASE_URL=$env:RADAR_TEST_DATABASE_URL -
 docker stop radar-pi-db
 ```
 
-For an interactive rehearsal with an authorized **development admin**, choose one tenant with a synthetic project. Open **Update Inbox → WhatsApp**, enable it, map `123@g.us` to the project, choose the group in the import panel and click **Isi contoh simulasi**. Review the JSON, check permission and submit. After the queue drains, refresh **Usulan**. Review the cited messages, edit a deadline, accept a blocker, then open the project's operational tab. Exercise conflicts by drafting a stage, changing the deal's funnel in another tab and then approving the old proposal. Review the new state and rebase explicitly before approving again. Mock events write real drafts in the selected development database.
+For an interactive rehearsal with an authorized **development admin**, select the teams with a synthetic project. Open **Update Inbox → WhatsApp**, enable the connection, map `123@g.us` to the project, choose the group in the import panel and click **Isi contoh simulasi**. Review the JSON, check permission and submit. After the queue drains, refresh **Usulan**. Review the cited messages, edit a deadline, accept a blocker, then open the project's operational tab. Exercise conflicts by drafting a stage, changing the deal's funnel in another tab and then approving the old proposal. Review the new state and rebase explicitly before approving again. Mock events write real drafts in the selected development database.
 
 An export can contain 1–100 approved messages. Paste only a permitted excerpt. Convert one-line day-first 24-hour WIB text locally, then remove personal or unrelated rows before submitting. The JSON alternative requires a stable id, sender, body and occurred_at in epoch milliseconds.
 
@@ -102,14 +137,14 @@ The focused tests use synthetic PostgreSQL fixtures and local rules. Before wide
 - With an empty provider pin, local processing recognizes explicit labels such as `Done:`, `Action:`, `Blocker:`, `Resolved:`, `Decision:`, `Update:`, `Stage: poc` and `Funnel: commit`. Questions and some uncertain or historical statements are skipped. This is a conservative development path. For structured context extraction set `RADAR_INTELLIGENCE_PROVIDER` to the exact approved custom `id@updated_at` from the admin provider list, with a working `AI_PROVIDER_SECRET` and the provider active in the RADAR chain. A changed configuration requires a new pin. The extractor offers no mutation tools, sends only text, index, batch-local speaker numbers, time and context flags, and never tries chat fallbacks. It requires a verbatim quote and source index. Assignees and ISO deadlines must occur in the quote. Internal IDs cannot be chosen by the model. Only explicitly authorized routine group claims can pass the separate Assisted policy.
 - Scope checks require the selected source tenant and a visible project division. Approval also requires edit authority. A project lock serializes acceptance. Triggers track changes to funnel status and the technical stage set, including date changes and changes subsequently reversed. Inline, Kanban, bulk and assistant actions invalidate outstanding proposals through these same counters. Existing chat stage approvals carry a server-side baseline. A repeated value is a no-op. A stale target requires review. Accepted mutations, source attribution and audit entries commit together. Assisted changes to ownership, deal amount, closing month and deletion are deliberately unavailable. Those remain existing manual operations under RADAR permissions.
 - Deduplication checks source identities, current and prior wording and scoped business records. Similar wording can trigger a review even after an owner or deadline changes. Reviewers can edit open work, resolve or reopen it and select an existing item for a proposed resolution. Action owners are descriptive text, never a personnel grant. A manually approved activity is attributed to the reviewer and uses the selected type or the meeting default. Records and project activities drive operational health separately from commercial status. A deliberate division split carries that team's records to its own copy, revokes group mappings and flags pending work.
-- The hourly cleanup redacts event text, senders, additional Google excerpts, extraction snapshots and unaccepted draft content after 30 days in batches of 2,000. Admin purge applies immediately to WhatsApp within one tenant. Accepted business records, audit history, deduplication identifiers, approval metadata and existing Google import history have independent lifetimes. Restrict database and backup access accordingly. Disabling pauses ingestion and processing. Disconnect also revokes group approvals. Neither operation logs the device out of the external gateway.
+- The hourly cleanup redacts event text, senders, additional Google excerpts, extraction snapshots and unaccepted draft content after 30 days in batches of 2,000. Admin purge applies immediately to WhatsApp within the selected teams. Accepted business records, audit history, deduplication identifiers, approval metadata and existing Google import history have independent lifetimes. Restrict database and backup access accordingly. Disabling pauses ingestion and processing. Disconnect also revokes group approvals. Neither operation logs the device out of the external gateway.
 
 ## Pilot boundary
 
 [Meta's official Groups API](https://developers.facebook.com/documentation/business-messaging/whatsapp/groups) describes Official Business Account eligibility, invite-based groups and an eight-participant limit at review time. Check eligibility and group fit before selecting it. [WAHA Core](https://github.com/devlikeapro/waha) is an unofficial WhatsApp Web gateway, with an Apache-2.0 repository license. Treat its terms, account restriction risk, protocol changes, session compromise, missing events and third-party dependencies as pilot risks. No gateway code or image is bundled.
 
 1. Obtain company, privacy and security approval for the account, group list, members' consent, storage period and any AI data transfer. Use a dedicated company-controlled integration account restricted to the approved groups. Never pair an employee's personal device. Vet and pin the selected WAHA build and engine. Isolate its network, management API and persistent session storage. Disable unnecessary media and logs.
-2. For a separately approved pilot only, inject `RADAR_PROJECT_INTELLIGENCE=on`, `RADAR_WHATSAPP=waha`, `RADAR_WAHA_ACCOUNT` matching the signed envelope's `me.id`, `RADAR_WAHA_SESSION`, and an independent random `RADAR_WAHA_HMAC` secret of at least 32 bytes. Configure the same secret in [WAHA webhooks](https://waha.devlike.pro/docs/how-to/events/). Recreate the API container. Enable the tenant and explicitly approve every group again. Mappings are bound to the account and session. Multiple groups may share a project. One group cannot route to multiple deals.
+2. For a separately approved pilot only, inject `RADAR_WHATSAPP=waha`, `RADAR_WAHA_ACCOUNT` matching the signed envelope's `me.id`, `RADAR_WAHA_SESSION`, and an independent random `RADAR_WAHA_HMAC` secret of at least 32 bytes. Configure the same secret in [WAHA webhooks](https://waha.devlike.pro/docs/how-to/events/). Recreate the API container. Enable the organization connection and explicitly approve every group again. Mappings are bound to the account and session. Multiple groups may share a project. One group cannot route to multiple deals.
 3. Route only signed POSTs to `/api/webhooks/waha` over private TLS. Subscribe to `message`, `message.edited`, `message.revoked` and `session.status`. Preserve raw bytes and SHA-512 HMAC headers. Enforce a gateway allowlist and edge limits. RADAR limits bodies to 128 KiB and the process to 300 requests per minute. Synchronize clocks for the five-minute envelope window. Validate the engine's serialized group IDs, account ID, timestamps, edit/revoke keys and retry behavior before connecting any real group.
 4. Monitor last reported gateway state, queue, errors and coverage gaps. Missing notifications cannot prove continuity. Reconcile gaps manually against approved exports. If withdrawing access, disconnect in RADAR, remove the webhook and revoke the linked session in the gateway. Purge evidence separately if required.
 
@@ -125,3 +160,21 @@ Before a pilot or release, schedule a separate review. Context is bounded, so lo
 - Exercise real Google consent and approved provider outputs. Benchmark Indonesian and English ambiguity, quotes, cross-project references, repeated requests and source-grounded deadlines. Equivalent paraphrases can form separate proposals. Identical text exports within a second can collapse. AI review remains mandatory.
 - Run full regression and parity tests, browser and accessibility smoke, shared-deal splits, tenancy and authorization review, concurrent changes, queue crash recovery, retention and restore exercises, load tests and security audit. Measure the cost of returning all open resolution targets and verify distributed rate limits before larger use.
 - Decide whether operations need a configurable approval matrix, richer thread grouping or additional adapters. Preserve explicit human approval for sensitive changes.
+
+### WhatsApp sender matching
+
+After migration 0016 an administrator can set one optional WhatsApp number in the existing personnel dialog. Indonesian mobile formats beginning with 08, 628 and +628 resolve to the same unique number. Clear the previous profile before transferring a number. Use the international country code for other countries.
+
+Verified phone senders (including @c.us and @s.whatsapp.net) are matched locally. An opaque @lid uses the optional lookup below or a confirmed binding. A disagreement between the captured identity, confirmed binding and directory requires review. Active project divisions and the reviewer's permissions still constrain suggestions. A sender reporting a colleague does not automatically receive credit.
+
+The AI request uses a batch-local speaker index. Message bodies remain verbatim and may contain contact information typed by participants. The private directory is separate from expiring evidence. Clearing a number does not delete a separately confirmed sender binding.
+
+### Optional LID resolution and deadlines
+
+Migration 0017 adds a private account-scoped LID cache and nullable WIB deadline times. To enable read-only lookup, set `RADAR_WAHA_URL` to the trusted WAHA origin and inject `RADAR_WAHA_API_KEY` through the deployment secret store. Use TLS or an isolated private service network. Never reuse the webhook HMAC secret. No extra configuration is needed for phone-based senders.
+
+After the approved group queue leases a verified event, RADAR calls the [WAHA LIDs endpoint](https://waha.devlike.pro/docs/how-to/contacts/) for an unknown LID. Only an exact returned LID with a phone matching an active personnel record can create a derived link. A missing mapping, mismatched LID, network failure or unavailable credentials leaves attribution for review. A changed phone or disconnect invalidates derived links. Confirmed bindings remain independent of derived links.
+
+Explicit clock values on dated action items and blockers are stored as HH:MM in Asia/Jakarta. A date without a precise time remains date-only. Reviewers can set, change or clear the time. Ambiguous times and unsupported time zones require review. An explicit reschedule request with one weekday and a clock is proposed for the next occurrence of that weekday. Same-day and ambiguous requests require review.
+
+For local regression testing, run the Rust tests with a disposable PostgreSQL database and RADAR_WHATSAPP=mock. The whatsapp_lid_and_deadline test uses a loopback stub and checks lookup, review, manual edits, daily deadlines and phone replacement. Live AI extraction is a separate optional trial.

@@ -103,6 +103,7 @@ export const personnelCreateSchema = z
   .object({
     full_name: fullNameSchema,
     short_name: shortNameSchema,
+    whatsapp_number: z.string().trim().max(32).nullable().optional(),
     title: titleSchema,
     email: bercaEmailSchema,
     role: roleSchema,
@@ -132,6 +133,7 @@ export const personnelUpdateSchema = z
   .object({
     full_name: fullNameSchema.optional(),
     short_name: shortNameSchema.optional(),
+    whatsapp_number: z.string().trim().max(32).nullable().optional(),
     title: titleSchema,
     email: bercaEmailSchema.optional(),
     role: roleSchema.optional(),

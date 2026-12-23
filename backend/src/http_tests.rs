@@ -491,3 +491,4 @@ mod notifications;
 mod review_integrity;
 mod suggestions;
 mod targets;
+mod telemetry;

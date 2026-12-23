@@ -143,9 +143,7 @@ function ProjectDrawerBody({
       <Tabs defaultValue="detail" className="gap-4 px-4 pb-6">
         <TabsList className="w-full justify-start overflow-x-auto [&>button]:px-2">
           <TabsTrigger value="detail">Detail</TabsTrigger>
-          {me.permissions.projectIntelligence && (
-            <TabsTrigger value="updates">Update</TabsTrigger>
-          )}
+          <TabsTrigger value="updates">Update</TabsTrigger>
           <TabsTrigger value="history">Riwayat</TabsTrigger>
           <TabsTrigger value="comments">Komentar</TabsTrigger>
           <TabsTrigger value="attachments">Lampiran</TabsTrigger>
@@ -160,11 +158,9 @@ function ProjectDrawerBody({
           <ProjectDivisions project={project} onLeft={onOpen} />
           <ProjectTimeline project={project} />
         </TabsContent>
-        {me.permissions.projectIntelligence && (
-          <TabsContent value="updates" className="min-w-0">
-            <ProjectUpdates projectId={project.id} />
-          </TabsContent>
-        )}
+        <TabsContent value="updates" className="min-w-0">
+          <ProjectUpdates projectId={project.id} />
+        </TabsContent>
         <TabsContent value="history">
           <ProjectHistory
             projectId={project.id}

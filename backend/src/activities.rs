@@ -30,20 +30,23 @@ async fn views(
     key: Option<&str>,
     q: &Params,
 ) -> Result<Vec<Value>, Error> {
-    Ok(sqlx::query_scalar(VIEW)
-        .bind(&a.selected)
-        .bind(a.scope(None))
-        .bind(a.admin)
-        .bind(&a.id)
-        .bind(&a.subs)
-        .bind(key)
-        .bind(q.get("tps"))
-        .bind(q.get("type"))
-        .bind(q.get("from"))
-        .bind(q.get("to"))
-        .bind(q.get("project_id"))
-        .fetch_all(db)
-        .await?)
+    Ok(observability::database(
+        "SELECT activities",
+        sqlx::query_scalar(VIEW)
+            .bind(&a.selected)
+            .bind(a.scope(None))
+            .bind(a.admin)
+            .bind(&a.id)
+            .bind(&a.subs)
+            .bind(key)
+            .bind(q.get("tps"))
+            .bind(q.get("type"))
+            .bind(q.get("from"))
+            .bind(q.get("to"))
+            .bind(q.get("project_id"))
+            .fetch_all(db),
+    )
+    .await?)
 }
 pub fn date(s: &str) -> Result<chrono::NaiveDate, Error> {
     chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d")
@@ -68,7 +71,13 @@ pub(crate) async fn list(
             "Tanggal akhir harus sama atau sesudah tanggal awal.",
         ));
     }
-    let items = views(&mut *db.acquire().await?, &a, None, &q).await?;
+    let items = views(
+        &mut *observability::operation("db.connection.acquire", db.acquire()).await?,
+        &a,
+        None,
+        &q,
+    )
+    .await?;
     Ok(Json(json!({"items":items})))
 }
 async fn validate(tx: &mut sqlx::PgConnection, v: &mut Value, create: bool) -> Result<(), Error> {
@@ -106,18 +115,18 @@ async fn project(tx: &mut sqlx::PgConnection, a: &Actor, t: &str, v: &Value) -> 
     Ok(())
 }
 async fn create(
-    Extension(feature): Extension<ProjectIntelligence>,
     State(db): State<PgPool>,
     Extension(a): Extension<Actor>,
     Json(v): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), Error> {
-    if !feature.0 && v.get("project_id").is_some() {
-        return Err(Error::field("project_id", "Fitur project belum aktif."));
-    }
     nonempty(&v)?;
-    let mut tx = db.begin().await?;
-    let item = insert(&mut tx, &a, v).await?;
-    tx.commit().await?;
+    let item = observability::activity(async {
+        let mut tx = observability::database("BEGIN", db.begin()).await?;
+        let item = insert(&mut tx, &a, v).await?;
+        observability::database("COMMIT", tx.commit()).await?;
+        Ok::<_, Error>(item)
+    })
+    .await?;
     Ok((StatusCode::CREATED, Json(item)))
 }
 pub(crate) enum Outcome {
@@ -262,15 +271,11 @@ async fn lock(tx: &mut sqlx::PgConnection, a: &Actor, key: &str) -> Result<Strin
     Ok(t)
 }
 async fn update(
-    Extension(feature): Extension<ProjectIntelligence>,
     State(db): State<PgPool>,
     Extension(a): Extension<Actor>,
     Path(key): Path<String>,
     Json(mut v): Json<Value>,
 ) -> Reply {
-    if !feature.0 && v.get("project_id").is_some() {
-        return Err(Error::field("project_id", "Fitur project belum aktif."));
-    }
     nonempty(&v)?;
     let mut tx = db.begin().await?;
     let t = lock(&mut tx, &a, &key).await?;

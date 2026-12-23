@@ -280,8 +280,7 @@ async fn scan_day(
     if !items.is_empty() {
         let input = json!({"from":day.to_string(),"to":day.to_string(),"sources":kinds});
         let mut batch = tx.begin().await?;
-        let feature = ProjectIntelligence::configured();
-        let (key, count) = scan::insert(&mut batch, a, &input, &items, &proposals, feature).await?;
+        let (key, count) = scan::insert(&mut batch, a, &input, &items, &proposals).await?;
         if count > 0 {
             batch.commit().await?;
             night.batches += 1;

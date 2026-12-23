@@ -45,6 +45,10 @@ const recordFields = z.object({
   summary: z.string().trim().min(1).max(2000),
   assignee: z.string().trim().max(120).nullable(),
   deadline: isoDateSchema.nullable(),
+  deadline_time: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+    .nullish(),
 });
 export const draftFields = recordFields.extend({
   kind: z.enum(Object.keys(updateKinds) as (keyof typeof updateKinds)[]),
@@ -71,6 +75,9 @@ export const reviewUpdate = draftFields.partial().extend({
   related_id: id.optional(),
   related_version: z.number().int().optional(),
   type_id: id.optional(),
+  personnel_id: id.optional(),
+  contribution_team: id.optional(),
+  remember_sender: z.boolean().optional(),
 });
 export const editRecord = recordFields.extend({
   status: z.enum(["open", "resolved", "accepted"]),
@@ -139,6 +146,9 @@ export type DraftFields = z.infer<typeof draftFields>;
 export type ReviewUpdate = z.infer<typeof reviewUpdate>;
 export type WhatsAppAction = z.infer<typeof whatsappAction>;
 export type ProjectOption = {
+  origin?: boolean;
+  customer?: string;
+  products?: string[] | null;
   id: string;
   tenant_id: string;
   label: string;
@@ -158,10 +168,17 @@ type BaseUpdate = {
   source: keyof typeof updateSources;
   version: number;
 };
+type Contributor = { personnel_id: string; tenant_id: string; label: string };
 export type Proposal = BaseUpdate &
   DraftFields & {
     status: keyof typeof updateStatuses;
     created_at: number;
+    reported_contributor?: string | null;
+    speaker?: Contributor | null;
+    suggested?: Contributor | null;
+    contributors?: Contributor[];
+    remember_allowed?: boolean;
+    sender_conflict?: boolean;
     processing_mode: "shadow" | "assisted" | null;
     automatic: boolean;
     classification: string | null;
@@ -180,6 +197,7 @@ export type Proposal = BaseUpdate &
           date?: string;
           assignee?: string;
           deadline?: string;
+          deadline_time?: string | null;
         }[]
       | null;
     conflict_code: string | null;
@@ -211,7 +229,12 @@ export type IntelligenceView = {
     resolved_blockers: number;
     outstanding_actions: number;
     pending_reviews: number;
-    deadlines: { id: string; summary: string; deadline: string }[];
+    deadlines: {
+      id: string;
+      summary: string;
+      deadline: string;
+      deadline_time?: string | null;
+    }[];
   } | null;
   items: Proposal[];
   has_more?: boolean;
@@ -238,6 +261,7 @@ export type WhatsAppConnection = {
   failed: number;
   queued: number;
   groups: {
+    tenant_id?: string;
     group_id: string;
     project_id: string;
     enabled: boolean;

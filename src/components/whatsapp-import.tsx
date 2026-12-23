@@ -20,7 +20,12 @@ import {
 import { Textarea } from "./ui/textarea";
 import { UpdateSelect } from "./update-editor";
 
-type Destination = { id: string; projectId: string; label: string };
+type Destination = {
+  tenantId?: string;
+  id: string;
+  projectId: string;
+  label: string;
+};
 type Messages = ReturnType<typeof whatsappMessages.parse>;
 type ImportProps = {
   tenant: string;
@@ -88,6 +93,7 @@ function ImportForm({
     !!target &&
     consent?.id === target.id &&
     consent.projectId === target.projectId &&
+    consent.tenantId === target.tenantId &&
     consent.label === target.label;
   const reviewing = messages.length > 0;
   const upload = useMutation({
@@ -97,7 +103,7 @@ function ImportForm({
       return unwrap(
         api.api.intelligence.whatsapp.import({
           json: {
-            tenant_id: tenant,
+            tenant_id: target.tenantId ?? tenant,
             group_id: group,
             approved: true,
             messages: messages.filter((_, i) => selected.has(i)),

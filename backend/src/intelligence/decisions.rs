@@ -100,7 +100,7 @@ pub(crate) fn choice(
 
 pub(super) async fn work_matches(tx: &mut PgConnection, row: &Value) -> Result<Vec<Value>, Error> {
     Ok(sqlx::query_scalar("select jsonb_build_object('id',r.id,'version',r.version,'summary',r.summary,
-         'assignee',r.assignee,'deadline',r.deadline,'status',r.status)
+         'assignee',r.assignee,'deadline',r.deadline,'deadline_time',r.deadline_time,'status',r.status)
       from project_records r where r.project_id=$1 and r.tenant_id=$2 and r.kind=$3 and (
       radar_similar(r.summary,$4) or exists(select from work_aliases w where w.record_id=r.id and radar_similar(w.summary,$4))
       or exists(select from change_proposals old where old.result_id=r.id and old.status in ('applied','noop')

@@ -84,9 +84,20 @@ pub(super) async fn configure(
                 "Periksa interval, jendela konteks dan konfirmasi Assisted.",
             ));
         }
-        sqlx::query("update integration_connections set processing_mode=$2,interval_minutes=$3,window_minutes=$4,configured_by=$5
-            where tenant_id=$1 and provider='whatsapp'")
-            .bind(t).bind(schedule.mode).bind(schedule.interval_minutes).bind(schedule.window_minutes).bind(&a.id).execute(tx).await?;
+        if schedule.mode == "assisted" && !sqlx::query_scalar::<_,bool>(
+            "select exists(select from change_proposals p join proposal_evidence pe on pe.proposal_id=p.id
+             join source_events e on e.id=pe.event_id join project_sources s on s.group_id=e.conversation
+             and s.tenant_id=e.tenant_id and s.project_id=e.project_id and s.provider=e.source
+             join integration_connections c on c.provider=s.provider
+             where p.source='whatsapp' and p.processing_mode='shadow' and p.status in ('applied','noop')
+             and not p.reconciliation and e.state='processed' and e.sender_verifiable and e.ingested_at>=c.activated_at
+             and e.account_scope=$1 and s.account_scope=$1 and s.enabled and s.tenant_id=any($2))")
+             .bind(whatsapp::account_scope()).bind(&a.selected).fetch_one(&mut *tx).await? {
+            return Err(conflict("Validasi dan setujui satu draf WhatsApp sejak aktivasi terakhir terlebih dahulu."));
+        }
+        sqlx::query("update integration_connections set processing_mode=$1,interval_minutes=$2,window_minutes=$3,configured_by=$4
+            where provider='whatsapp'")
+            .bind(schedule.mode).bind(schedule.interval_minutes).bind(schedule.window_minutes).bind(&a.id).execute(tx).await?;
         return Ok(());
     }
     let g = required(v, "group_id", 100)?;
@@ -133,10 +144,12 @@ pub(super) async fn load(
 ) -> Result<Option<Value>, Error> {
     Ok(sqlx::query_scalar("select jsonb_build_object('tenant',s.tenant_id,'project',s.project_id,'group',s.group_id,
       'mode',c.processing_mode,'revision',c.policy_revision,'sender',s.routine_sender,'owner',s.routine_owner,
+      'identity',radar_wa_identity(s.account_scope,s.routine_sender),
       'routines',s.routines,'configured_by',c.configured_by,'approved_by',s.approved_by)
-      from project_sources s join integration_connections c using(tenant_id,provider)
+      from project_sources s join integration_connections c using(provider)
       where s.tenant_id=$1 and s.project_id=$2 and s.group_id=$3 and s.provider='whatsapp'
-      and s.account_scope=$4 and s.enabled and c.status='enabled' for share of s,c")
+      and s.account_scope=$4 and s.enabled and c.status='enabled'
+      and exists(select from tenants t where t.id=s.tenant_id and t.status='active' and t.division in ('tps','ps')) for share of s,c")
       .bind(t).bind(p).bind(g).bind(whatsapp::account_scope()).fetch_optional(tx).await?)
 }
 
@@ -149,7 +162,7 @@ async fn authorized(tx: &mut PgConnection, c: &Value) -> Result<Option<Actor>, E
       join tenants t on t.id=m.tenant_id join project_divisions d on d.owner_id=u.id and d.tenant_id=m.tenant_id
       join personnel a on a.id=$4 join personnel b on b.id=$5
       where d.project_id=$2 and u.id=$3 and u.active and m.active and t.status='active'
-      and a.active and a.role='admin' and b.active and b.role='admin' for share of m,d,t,a,b for update of u")
+      and t.division in ('tps','ps') and a.active and a.role='admin' and b.active and b.role='admin' for share of m,d,t,a,b for update of u")
       .bind(t).bind(c["project"].as_str()).bind(c["owner"].as_str()).bind(c["configured_by"].as_str())
       .bind(c["approved_by"].as_str()).fetch_optional(tx).await?;
     let Some(person) = actor else { return Ok(None) };
@@ -350,6 +363,225 @@ async fn recurring(
     Ok(true)
 }
 
+fn normalized_words(text: &str) -> String {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+fn correction(text: &str) -> bool {
+    let padded = format!(" {text} ");
+    [
+        "cancel",
+        "cancelled",
+        "canceled",
+        "batal",
+        "dibatalkan",
+        "batalkan",
+        "tidak jadi",
+        "jangan",
+        "belum",
+        "blm",
+        "ralat",
+        "ga jadi",
+        "gak jadi",
+        "ga ikut",
+        "cuma join",
+        "not done",
+        "not completed",
+        "not finished",
+        "correction",
+        "koreksi",
+        "instead",
+        "wrong project",
+        "salah grup",
+    ]
+    .iter()
+    .any(|term| padded.contains(&format!(" {term} ")))
+}
+
+fn topic(text: &str) -> Vec<&str> {
+    text.split_whitespace()
+        .filter(|w| {
+            !matches!(
+                *w,
+                "i" | "saya"
+                    | "gue"
+                    | "aku"
+                    | "sudah"
+                    | "udah"
+                    | "telah"
+                    | "selesai"
+                    | "done"
+                    | "completed"
+                    | "finished"
+                    | "activity"
+                    | "action"
+                    | "update"
+                    | "blocker"
+                    | "progress"
+                    | "cancel"
+                    | "cancelled"
+                    | "canceled"
+                    | "batal"
+                    | "dibatalkan"
+                    | "batalkan"
+                    | "tidak"
+                    | "jadi"
+                    | "jangan"
+                    | "belum"
+                    | "blm"
+                    | "ralat"
+                    | "eh"
+                    | "review"
+                    | "cek"
+                    | "test"
+                    | "not"
+                    | "correction"
+                    | "koreksi"
+                    | "instead"
+                    | "wrong"
+                    | "project"
+                    | "salah"
+                    | "grup"
+                    | "yang"
+                    | "itu"
+                    | "tadi"
+                    | "the"
+                    | "is"
+                    | "ya"
+                    | "masih"
+                    | "dan"
+                    | "and"
+                    | "untuk"
+                    | "for"
+                    | "di"
+                    | "on"
+                    | "ini"
+                    | "please"
+                    | "tolong"
+            )
+        })
+        .collect()
+}
+
+// A correction can be an untagged follow-up. Keep explicit evidence links,
+// match named work across speakers, and scope bare retractions to the preceding
+// message or the speaker's most recent message. Never taint an entire window.
+pub(super) fn correction_index(events: &[Value], claim: &Claim) -> Option<usize> {
+    let anchor = &events[claim.index];
+    let summary = claim.draft["summary"].as_str().unwrap_or("");
+    let original = anchor["body"].as_str().unwrap_or("");
+    let line = association::claim_line(original, summary);
+    let subject = association::subject(line).map(normalized_words);
+    let normalized = normalized_words(summary);
+    let work = topic(&normalized);
+    for (i, event) in events.iter().enumerate() {
+        let body = event["body"].as_str().unwrap_or("");
+        for raw in body.lines() {
+            let text = normalized_words(raw);
+            if !correction(&text) {
+                continue;
+            }
+            if claim.context.contains(&i)
+                || (i == claim.index && (line.is_empty() || line == raw.trim()))
+            {
+                return Some(i);
+            }
+            // First-person statements by different people refer to different work.
+            if association::speaker_claim(line)
+                && event["sender"] != anchor["sender"]
+                && matches!(
+                    text.split_whitespace().next(),
+                    Some("i" | "saya" | "aku" | "gue")
+                )
+            {
+                continue;
+            }
+            let terms = topic(&text);
+            let follow_up = text.starts_with("eh ralat")
+                || text.starts_with("ralat ")
+                || text.starts_with("eh blm")
+                || text.starts_with("eh bentar") && text.contains("cuma join");
+            let related = terms.is_empty()
+                || (follow_up
+                    && (event["sender"] == anchor["sender"] || text.contains("cuma join")));
+            if related
+                && (i == claim.index
+                    || i == claim.index + 1
+                    || (i > claim.index
+                        && event["sender"] == anchor["sender"]
+                        && !events[claim.index + 1..i]
+                            .iter()
+                            .any(|e| e["sender"] == anchor["sender"])))
+            {
+                return Some(i);
+            }
+            if terms.iter().any(|word| {
+                work.contains(word)
+                    && !subject
+                        .as_ref()
+                        .is_some_and(|s| s.split_whitespace().any(|w| w == *word))
+            }) {
+                return Some(i);
+            }
+        }
+    }
+    None
+}
+
+// A correction can arrive after the first processing slice. Keep committed
+// work, but surface the new evidence and invalidate stale review versions.
+pub(super) async fn late_corrections(tx: &mut PgConnection, events: &[Value]) -> Result<(), Error> {
+    if !events.iter().any(|e| {
+        e["new"] == true && correction(&normalized_words(e["body"].as_str().unwrap_or("")))
+    }) {
+        return Ok(());
+    }
+    let previous: Vec<_> = events
+        .iter()
+        .filter(|e| e["new"] == false)
+        .filter_map(|e| e["id"].as_str())
+        .collect();
+    if previous.is_empty() {
+        return Ok(());
+    }
+    let rows:Vec<(String,String,Value)>=sqlx::query_as(
+        "select c.id,e.id,c.draft from change_proposals c join proposal_evidence pe on pe.proposal_id=c.id
+        join source_events e on e.id=pe.event_id where e.id=any($1) and c.extraction->>'anchor'=e.id
+        and c.source='whatsapp' and (c.status in ('pending','conflict') or (c.automatic and c.status in ('applied','noop')))
+        order by c.id for update of c").bind(&previous).fetch_all(&mut *tx).await?;
+    for (key, anchor, draft) in rows {
+        let Some(index) = events.iter().position(|e| e["id"] == anchor) else {
+            continue;
+        };
+        let claim = Claim {
+            index,
+            draft,
+            context: vec![],
+        };
+        let Some(j) = correction_index(events, &claim) else {
+            continue;
+        };
+        if j <= index || events[j]["new"] != true {
+            continue;
+        }
+        let added=sqlx::query("insert into proposal_evidence(proposal_id,event_id) values($1,$2) on conflict do nothing")
+            .bind(&key).bind(events[j]["id"].as_str()).execute(&mut *tx).await?;
+        if added.rows_affected() == 1 {
+            sqlx::query("update change_proposals set version=version+1,updated_at=$2,classification='contradiction',
+            review_reason='contradiction',reason='Ada ralat baru. Periksa bukti dan pelaksana.',
+            extraction=extraction||jsonb_build_object('contextual',true),related=null,
+            reconciliation=reconciliation or automatic,
+            status=case when status='pending' then 'conflict' else status end where id=$1")
+            .bind(key).bind(now()).execute(&mut *tx).await?;
+        }
+    }
+    Ok(())
+}
+
 pub(super) struct Batch<'a> {
     pub id: &'a str,
     pub project: &'a Value,
@@ -377,34 +609,14 @@ pub(super) async fn publish(
             && (other.draft["summary"] == d["summary"]
                 || (other.draft["kind"] == "resolution" && other.context.contains(&claim.index)))
     });
-    if opposite {
-        category = "contradiction"
+    if opposite || d["corrected"] == true {
+        category = "contradiction";
     }
-    // A later correction may say the opposite without repeating the original
-    // subject. Never auto-commit either side of that conversation.
-    if events.iter().any(|v| {
-        v["body"].as_str().is_some_and(|b| {
-            let lower = b.to_lowercase();
-            [
-                "cancel",
-                "batal",
-                "tidak jadi",
-                "jangan",
-                "belum",
-                "not done",
-                "correction",
-                "koreksi",
-                "instead",
-                "wrong project",
-                "salah grup",
-            ]
-            .iter()
-            .any(|s| lower.contains(s))
-        })
-    }) {
-        category = "contradiction"
+    if c["project_conflict"] == true {
+        category = "project_conflict";
     }
     let mut extraction = d.clone();
+    extraction["anchor"] = json!(ids[0]);
     extraction["contextual"] = json!(!claim.context.is_empty());
     let key = propose(tx, &ids[0], ids, &extraction).await?;
     let mode = if c["mode"] == "assisted"
@@ -422,9 +634,16 @@ pub(super) async fn publish(
         "activity" | "progress" | "action" | "blocker" | "duplicate"
     ) {
         Some(category)
-    } else if c["owner"].is_null() || c["sender"] != e["sender"] {
+    } else if c["owner"].is_null()
+        || c["sender"] != e["sender"]
+        || e["sender"] == "unknown"
+        || (!e["identity"].is_null() && e["identity"] != c["owner"])
+        || (!c["identity"].is_null() && c["identity"] != c["owner"])
+    {
         Some("sender")
-    } else if !claim.context.is_empty()
+    } else if (d["kind"] == "activity"
+        && !association::speaker_claim(e["body"].as_str().unwrap_or("")))
+        || !claim.context.is_empty()
         || e["revision"] != 0
         || e["occurred_at"].as_i64() > e["ingested_at"].as_i64()
         || e["baseline"]["revision"] != current["revision"]
@@ -486,7 +705,14 @@ pub(super) async fn publish(
     // A domain validation failure is an exception for a reviewer, never a
     // partially committed batch. The approval service retains its own checks.
     let mut save = tx.begin().await?;
-    match review::apply(&mut save, &a, &key, &json!({})).await {
+    match review::apply(
+        &mut save,
+        &a,
+        &key,
+        &json!({"personnel_id":a.id,"contribution_team":c["tenant"]}),
+    )
+    .await
+    {
         Ok(status) => {
             let applied = matches!(status, "applied" | "noop");
             sqlx::query("update change_proposals set automatic=$2,applied_by=$3,review_reason=case when $2 then null else 'work_change' end where id=$1")

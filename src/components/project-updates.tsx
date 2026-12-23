@@ -24,6 +24,15 @@ import { Button } from "./ui/button";
 import { Skeleton } from "./ui/skeleton";
 import { UpdateEditor } from "./update-editor";
 
+function isOverdue(item: ProjectRecord) {
+  if (!item.deadline) return false;
+  if (!item.deadline_time) return item.deadline < todayJakarta();
+  return (
+    Date.parse(item.deadline + "T" + item.deadline_time + ":00+07:00") <
+    Date.now()
+  );
+}
+
 export function ProjectUpdates({ projectId }: { projectId: string }) {
   const [recordOffset, setRecordOffset] = useState(0);
   const updates = useQuery(
@@ -59,7 +68,7 @@ export function ProjectUpdates({ projectId }: { projectId: string }) {
   const open =
     updates.data.open_records ?? records.filter((r) => r.status === "open");
   const blocked = open.some((r) => r.kind === "blocker");
-  const late = open.some((r) => r.deadline && r.deadline < todayJakarta());
+  const late = open.some((r) => isOverdue(r));
   const timeline = [
     ...(updates.data.timeline_records ?? records).map((record) => ({
       time: record.updated_at,
@@ -117,7 +126,9 @@ export function ProjectUpdates({ projectId }: { projectId: string }) {
             <ul className="list-inside list-disc">
               {updates.data.daily.deadlines.map((item) => (
                 <li key={item.id}>
-                  {formatTanggal(item.deadline)} · {item.summary}
+                  {formatTanggal(item.deadline)}
+                  {item.deadline_time && " " + item.deadline_time + " WIB"} ·{" "}
+                  {item.summary}
                 </li>
               ))}
             </ul>
@@ -147,8 +158,12 @@ export function ProjectUpdates({ projectId }: { projectId: string }) {
       {(["blocker", "action"] as const).map((kind) => {
         const work = open
           .filter((r) => r.kind === kind)
-          .sort((a, b) =>
-            (a.deadline ?? "9999").localeCompare(b.deadline ?? "9999"),
+          .sort(
+            (a, b) =>
+              (a.deadline ?? "9999").localeCompare(b.deadline ?? "9999") ||
+              (a.deadline_time ?? "24:00").localeCompare(
+                b.deadline_time ?? "24:00",
+              ),
           );
         return (
           <section key={kind}>
@@ -246,6 +261,7 @@ function WorkItem({
     summary: item.summary,
     assignee: item.assignee,
     deadline: item.deadline,
+    deadline_time: item.deadline_time,
   };
   const save = useMutation({
     mutationFn: ({
@@ -253,7 +269,10 @@ function WorkItem({
       data,
     }: {
       status: "open" | "resolved" | "accepted";
-      data: Pick<DraftFields, "summary" | "assignee" | "deadline">;
+      data: Pick<
+        DraftFields,
+        "summary" | "assignee" | "deadline" | "deadline_time"
+      >;
     }) =>
       unwrap(
         api.api.intelligence.record({
@@ -283,9 +302,9 @@ function WorkItem({
           pending={save.isPending}
           onCancel={() => setEditing(false)}
           initial={{ ...fields, kind: item.kind, value: null }}
-          onSave={({ summary, assignee, deadline }) =>
+          onSave={({ summary, assignee, deadline, deadline_time }) =>
             save.mutate({
-              data: { summary, assignee, deadline },
+              data: { summary, assignee, deadline, deadline_time },
               status: item.status,
             })
           }
@@ -305,9 +324,9 @@ function WorkItem({
             <p className="text-muted-foreground text-xs">
               {item.assignee ?? "Belum ditugaskan"} ·{" "}
               {item.deadline
-                ? `Tenggat ${formatTanggal(item.deadline)}`
+                ? `Tenggat ${formatTanggal(item.deadline)}${item.deadline_time ? " " + item.deadline_time + " WIB" : ""}`
                 : "Tanpa tenggat"}
-              {open && item.deadline && item.deadline < todayJakarta() && (
+              {open && isOverdue(item) && (
                 <span className="text-destructive"> · Terlambat</span>
               )}
             </p>

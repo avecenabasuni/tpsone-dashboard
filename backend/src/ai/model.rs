@@ -281,11 +281,18 @@ pub(super) async fn attempt(
     }
     for p in order {
         let req = request(p, system, messages, out.is_some(), zdr, schema)?;
-        let response = tokio::time::timeout(Duration::from_secs(30), req.send()).await;
-        if let Ok(Ok(res)) = response {
+        let response = observability::outbound_until(
+            observability::provider(&p.kind),
+            "POST",
+            req,
+            Some(Duration::from_secs(30)),
+        )
+        .await;
+        if let Ok(res) = response {
             if res.status().is_success() {
                 let mut answer = Answer::default();
-                let result = read(res, &mut answer, out).await;
+                let result =
+                    observability::operation("ai.response.read", read(res, &mut answer, out)).await;
                 if result.is_ok()
                     && answer.ended
                     && (!answer.text.is_empty() || !answer.calls.is_empty())

@@ -36,6 +36,8 @@ import { Skeleton } from "./ui/skeleton";
 import { displayValue, UpdateEditor, UpdateSelect } from "./update-editor";
 
 const reasons: Record<string, string> = {
+  project_conflict:
+    "Percakapan menyebut customer lain. Pastikan project sesuai sebelum menyetujui.",
   sender: "Pengirim belum terverifikasi untuk pemilik project ini.",
   unverified: "Bukti belum cocok dengan rutinitas yang disetujui.",
   contradiction: "Informasi bertentangan atau project telah berubah.",
@@ -344,6 +346,16 @@ function ProposalRow({
     (item.status === "pending" || item.status === "conflict");
   const critical = item.kind === "funnel_status" || item.kind === "stage";
   const isActivity = item.kind === "activity";
+  const whatsappActivity = isActivity && item.source === "whatsapp";
+  const [selectedPerson, setSelectedPerson] = useState<string>();
+  const [remember, setRemember] = useState(false);
+  const personKey = (u: NonNullable<Proposal["suggested"]>) =>
+    JSON.stringify([u.tenant_id, u.personnel_id]);
+  const selection =
+    selectedPerson ?? (item.suggested ? personKey(item.suggested) : "none");
+  const contributor = item.contributors?.find(
+    (u) => personKey(u) === selection,
+  );
   const types = useQuery({
     ...activityTypesQueryOptions,
     enabled: Boolean(editable && isActivity),
@@ -353,7 +365,17 @@ function ProposalRow({
       unwrap(
         api.api.intelligence.review({
           param: { id: item.id },
-          json: { ...input, version: item.version },
+          json: {
+            ...input,
+            version: item.version,
+            ...(whatsappActivity && input.action === "approve"
+              ? {
+                  personnel_id: contributor?.personnel_id,
+                  contribution_team: contributor?.tenant_id,
+                  remember_sender: remember && item.remember_allowed,
+                }
+              : {}),
+          },
         }),
       ),
     onSuccess: ({ status }, input) => {
@@ -413,8 +435,8 @@ function ProposalRow({
                     {item.automatic
                       ? "Otomatis"
                       : item.processing_mode === "shadow"
-                        ? "Shadow"
-                        : "Assisted"}
+                        ? "Draf"
+                        : "Perlu tinjauan"}
                   </Badge>
                 )}
               </div>
@@ -447,7 +469,10 @@ function ProposalRow({
                   Penanggung jawab {item.assignee ?? "belum ditentukan"} ·
                   Tenggat{" "}
                   {item.deadline
-                    ? formatTanggal(item.deadline)
+                    ? formatTanggal(item.deadline) +
+                      (item.deadline_time
+                        ? " " + item.deadline_time + " WIB"
+                        : "")
                     : "belum ditentukan"}
                 </p>
               )}
@@ -455,7 +480,7 @@ function ProposalRow({
                 <p>
                   Item terkait ·{" "}
                   {linked
-                    ? `${linked.summary} · ${linked.assignee ?? "Belum ditugaskan"} · ${linked.deadline ?? "Tanpa tenggat"} · ${linked.status === "open" ? "Terbuka" : "Selesai"}`
+                    ? `${linked.summary} · ${linked.assignee ?? "Belum ditugaskan"} · ${linked.deadline ?? "Tanpa tenggat"}${linked.deadline_time ? " " + linked.deadline_time + " WIB" : ""} · ${linked.status === "open" ? "Terbuka" : "Selesai"}`
                     : "Pilih item terbuka melalui Ubah"}
                 </p>
               )}
@@ -478,9 +503,7 @@ function ProposalRow({
                 </div>
               )}
               {item.processing_mode === "shadow" && editable && (
-                <p className="text-muted-foreground">
-                  Draf Shadow · belum diterapkan
-                </p>
+                <p className="text-muted-foreground">Belum diterapkan</p>
               )}
               {editable &&
                 item.review_reason === "shadow" &&
@@ -540,11 +563,68 @@ function ProposalRow({
               {item.reason && (
                 <p className="text-muted-foreground">{item.reason}</p>
               )}
+              {editable && item.sender_conflict && (
+                <p className="text-destructive">
+                  Identitas pengirim berubah atau bertentangan dengan data
+                  personnel. Periksa bukti sebelum memilih pelaksana.
+                </p>
+              )}
+              {editable && item.speaker && (
+                <p>Pengirim · {item.speaker.label}</p>
+              )}
+              {editable && !isActivity && item.suggested && (
+                <p>Personel terkait · {item.suggested.label}</p>
+              )}
+              {editable && whatsappActivity && (
+                <div className="grid gap-2">
+                  <span>
+                    Pelaksana aktivitas
+                    {item.reported_contributor
+                      ? " · " + item.reported_contributor
+                      : ""}
+                  </span>
+                  <UpdateSelect
+                    label="Pelaksana aktivitas"
+                    options={{
+                      none: "Pilih pelaksana",
+                      ...Object.fromEntries(
+                        (item.contributors ?? []).map((u) => [
+                          personKey(u),
+                          u.label,
+                        ]),
+                      ),
+                    }}
+                    value={selection}
+                    onChange={(v) => {
+                      setSelectedPerson(v);
+                      setRemember(false);
+                    }}
+                  />
+                  {item.remember_allowed && contributor && (
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={remember}
+                        onChange={(e) => setRemember(e.target.checked)}
+                      />
+                      Ingat pengirim sebagai {contributor.label}
+                    </label>
+                  )}
+                  {!contributor && (
+                    <p>
+                      Pilih pelaksana yang terverifikasi. Untuk tim lain, minta
+                      peninjau yang memiliki akses ke kedua tim.
+                    </p>
+                  )}
+                </div>
+              )}
               {isActivity && (
                 <div className="flex flex-wrap items-center gap-2">
                   <span>
                     Aktivitas · {activityDate}
-                    {editable ? " · Dicatat atas nama Anda" : ""}
+                    {editable && !whatsappActivity
+                      ? " · Dicatat atas nama Anda"
+                      : ""}
                   </span>
                   {editable && (
                     <div className="w-56">
@@ -604,6 +684,8 @@ function ProposalRow({
                             target.date,
                             target.assignee,
                             target.deadline,
+                            target.deadline_time &&
+                              target.deadline_time + " WIB",
                             target.status === "resolved" ? "Selesai" : null,
                           ]
                             .filter(Boolean)
@@ -701,6 +783,7 @@ function ProposalRow({
                     size="sm"
                     disabled={
                       pending ||
+                      (whatsappActivity && !contributor) ||
                       (item.kind === "resolution" && linked?.status !== "open")
                     }
                     onClick={() =>

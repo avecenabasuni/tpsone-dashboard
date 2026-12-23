@@ -76,7 +76,7 @@ pub fn cookie<'a>(h: &'a HeaderMap, k: &str) -> Option<&'a str> {
 }
 pub async fn load(db: &PgPool, h: &HeaderMap, ignore: bool) -> Result<Actor, Error> {
     let token = cookie(h, "radar_session").ok_or(Error::login())?;
-    let p:Value=sqlx::query_scalar("select to_jsonb(p) from session s join personnel p on p.user_id=s.user_id where s.token=$1 and s.expires_at>$2").bind(token).bind(now()).fetch_optional(db).await?.ok_or(Error::login())?;
+    let p:Value=observability::database("SELECT session", sqlx::query_scalar("select to_jsonb(p) from session s join personnel p on p.user_id=s.user_id where s.token=$1 and s.expires_at>$2").bind(token).bind(now()).fetch_optional(db)).await?.ok_or(Error::login())?;
     if p["active"] != true {
         return Err(Error::login().fix("Akun Anda dinonaktifkan."));
     }
@@ -121,12 +121,12 @@ async fn identify(db: &PgPool, p: Value) -> Result<Actor, Error> {
     let admin = p["role"] == "admin";
     let gm = p["role"] == "gm";
     let id = p["id"].as_str().unwrap().to_owned();
-    let access=sqlx::query_scalar::<_,Value>("select jsonb_build_object('id',t.id,'name',t.name,'division',t.division,'role',case when m.is_tenant_admin then 'tenant_admin' when m.active then 'member' else 'none' end,'manage_records',can_manage,'manage_products',can_manage,'add_products',$2 or m.active is true,'can_create',true)
+    let access=observability::database("SELECT tenant_members", sqlx::query_scalar::<_,Value>("select jsonb_build_object('id',t.id,'name',t.name,'division',t.division,'role',case when m.is_tenant_admin then 'tenant_admin' when m.active then 'member' else 'none' end,'manage_records',can_manage,'manage_products',can_manage,'add_products',$2 or m.active is true,'can_create',true)
  from tenants t left join tenant_members m on m.tenant_id=t.id and m.active and m.personnel_id=$1
  cross join lateral (select $2 or m.is_tenant_admin is true or ($3 and m.active is true) as can_manage) rights
  where t.status='active' and ($4 or m.active) order by lower(t.name),t.id")
- .bind(&id).bind(admin).bind(gm||p["role"]=="manager").bind(admin||gm).fetch_all(db).await?;
-    let subs:Vec<String>=sqlx::query_scalar("with recursive tree(id) as (select id from personnel where supervisor_id=$1 union select p.id from personnel p join tree t on p.supervisor_id=t.id) select id from tree where id<>$1").bind(&id).fetch_all(db).await?;
+ .bind(&id).bind(admin).bind(gm||p["role"]=="manager").bind(admin||gm).fetch_all(db)).await?;
+    let subs:Vec<String>=observability::database("SELECT personnel", sqlx::query_scalar("with recursive tree(id) as (select id from personnel where supervisor_id=$1 union select p.id from personnel p join tree t on p.supervisor_id=t.id) select id from tree where id<>$1").bind(&id).fetch_all(db)).await?;
     let reach = if admin || gm {
         // Resolve organization-wide membership inside each scoped database query.
         vec![]
@@ -181,22 +181,16 @@ pub async fn authorize(
     req.extensions_mut().insert(a);
     Ok(next.run(req).await)
 }
-async fn me(
-    Extension(a): Extension<Actor>,
-    Extension(feature): Extension<ProjectIntelligence>,
-) -> Json<Value> {
+async fn me(Extension(a): Extension<Actor>) -> Json<Value> {
     let p = &a.person;
     let admin = a.admin;
     let products = a
         .access
         .iter()
         .any(|v| v["manage_products"] == true && a.selected.iter().any(|s| v["id"] == *s));
-    let mut response = json!({"actor":{"personnelId":a.id,"email":p["email"],"fullName":p["full_name"],"shortName":p["short_name"],"role":p["role"],"isAdmin":admin},
+    let response = json!({"actor":{"personnelId":a.id,"email":p["email"],"fullName":p["full_name"],"shortName":p["short_name"],"role":p["role"],"isAdmin":admin},
  "permissions":{"manageUsers":admin,"manageSettings":admin,"manageProducts":products,"manageDivisions":admin,"manageTeamRecords":admin||!a.subs.is_empty(),"mergeMasterData":admin,"manageSuggestions":admin,"manageAiProviders":admin,"manageTenants":admin,"manageActivityTypes":admin},
  "tenants":{"access":a.access,"selected":a.selected},"org":{"subordinate_ids":a.subs}});
-    if feature.0 {
-        response["permissions"]["projectIntelligence"] = json!(true);
-    }
     Json(response)
 }
 #[derive(serde::Deserialize)]

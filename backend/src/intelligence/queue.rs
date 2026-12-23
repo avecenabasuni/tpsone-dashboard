@@ -8,15 +8,15 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
     let live = whatsapp::enabled();
     let first: Option<(String, String, String, String, i64,i32)> = sqlx::query_as(
         "select e.tenant_id,e.project_id,e.source,e.conversation,e.occurred_at,
-       coalesce((select window_minutes from integration_connections c where c.tenant_id=e.tenant_id and c.provider=e.source),15) from source_events e
+       coalesce((select window_minutes from integration_connections c where c.provider=e.source),15) from source_events e
        join projects p on p.id=e.project_id and p.deleted_at is null
        join project_divisions d on d.project_id=p.id and d.tenant_id=e.tenant_id
        join tenants t on t.id=d.tenant_id and t.status='active'
        where e.state in ('queued','processing') and e.available_at<=$1 and e.body is not null
        and not exists(select from source_events busy where busy.state='processing' and busy.available_at>$1
          and (busy.tenant_id,busy.project_id,busy.source,busy.conversation)=(e.tenant_id,e.project_id,e.source,e.conversation))
-       and (e.source<>'whatsapp' or ($2 and exists(
-         select from project_sources s join integration_connections c using(tenant_id,provider)
+       and (e.source<>'whatsapp' or ($2 and t.division in ('tps','ps') and exists(
+         select from project_sources s join integration_connections c using(provider)
          where s.tenant_id=e.tenant_id and s.project_id=e.project_id and s.group_id=e.conversation
          and s.provider=e.source and s.account_scope=$3 and e.account_scope=$3 and s.enabled and c.status='enabled')))
        order by e.available_at,e.occurred_at,e.id limit 1 for update of e skip locked",
@@ -61,18 +61,58 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
       and occurred_at between $7::bigint-$8::bigint and $7+$8
       order by available_at,occurred_at,id limit 12 for update skip locked) returning id")
       .bind(&token).bind(start).bind(&t).bind(&p).bind(&source).bind(&conversation).bind(stamp).bind(window).bind(whatsapp::account_scope()).fetch_all(&mut *tx).await?;
-    let events:Vec<Value>=sqlx::query_scalar("select jsonb_build_object('id',id,'body',body,'sender',sender,'occurred_at',occurred_at,'source',source,'new',id=any($1),
+    let events:Vec<Value>=sqlx::query_scalar("select jsonb_build_object('id',id,'body',body,'sender',sender,'identity',identity,'verifiable',sender_verifiable,'occurred_at',occurred_at,'source',source,'new',id=any($1),
       'captured_mode',captured_mode,'policy_revision',policy_revision,'revision',revision,'baseline',baseline,'ingested_at',ingested_at)
-      from (select * from source_events where tenant_id=$2 and project_id=$3 and source=$4 and conversation=$5
+      from (select *,radar_event_identity(se) as identity from source_events se where tenant_id=$2 and project_id=$3 and source=$4 and conversation=$5
         and (source<>'whatsapp' or account_scope=$8)
         and (id=any($1) or (state='processed' and occurred_at between $6::bigint-$7::bigint and $6+$7))
         and body is not null order by (id=any($1)) desc,abs(occurred_at-$6),occurred_at,id limit 24) x order by occurred_at,ingested_at,id")
       .bind(&ids).bind(&t).bind(&p).bind(&source).bind(&conversation).bind(stamp).bind(window).bind(whatsapp::account_scope()).fetch_all(&mut *tx).await?;
     tx.commit().await?;
-    let outcome = extract::run(db, &events, window).await;
+    // Trace leased work only. Empty polls should not generate traces.
+    let batch = LeasedBatch {
+        tenant: t,
+        project: p,
+        source,
+        conversation,
+        window,
+        token,
+        ids,
+        events,
+    };
+    observability::operation("intelligence.process_job", process_batch(db, batch)).await
+}
+
+struct LeasedBatch {
+    tenant: String,
+    project: String,
+    source: String,
+    conversation: String,
+    window: i64,
+    token: String,
+    ids: Vec<String>,
+    events: Vec<Value>,
+}
+
+async fn process_batch(db: &PgPool, batch: LeasedBatch) -> Result<bool, Error> {
+    let LeasedBatch {
+        tenant: t,
+        project: p,
+        source,
+        conversation,
+        window,
+        token,
+        ids,
+        mut events,
+    } = batch;
+    if source == "whatsapp" {
+        whatsapp::resolve_lids(db, &mut events, &token).await?;
+    }
+    let outcome =
+        observability::operation("intelligence.extract", extract::run(db, &events, window)).await;
     let mut tx = db.begin().await?;
     let config = if source == "whatsapp" {
-        let Some(config) = policy::load(&mut tx, &t, &p, &conversation).await? else {
+        let Some(mut config) = policy::load(&mut tx, &t, &p, &conversation).await? else {
             sqlx::query(
                 "update source_events set state='queued',lease=null,available_at=$2 where lease=$1",
             )
@@ -83,6 +123,19 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
             tx.commit().await?;
             return Ok(true);
         };
+        // A group approval never authorizes a switch to a different customer.
+        // Consider the bounded conversation, without sending the directory to AI.
+        let context = events
+            .iter()
+            .filter_map(|e| e["body"].as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let conflict:bool=sqlx::query_scalar("select exists(select from customers c
+            join projects other on other.customer_id=c.id and other.deleted_at is null
+            join projects mapped on mapped.id=$1 and mapped.customer_id<>c.id
+            where length(trim(c.name))>=3 and strpos(' '||radar_text($2)||' ',' '||radar_text(c.name)||' ')>0)")
+            .bind(&p).bind(context).fetch_one(&mut *tx).await?;
+        config["project_conflict"] = json!(conflict);
         Some(config)
     } else {
         None
@@ -106,7 +159,21 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
     if claimed.len() != ids.len() || valid_context.len() != context_ids.len() {
         sqlx::query("update source_events set state='queued',lease=null,available_at=$2 where lease=$1 and state='processing'").bind(&token).bind(now()).execute(&mut *tx).await?;
     } else if let Ok(claims) = outcome {
-        let current = baseline(&mut tx, &p, &t).await?;
+        let current =
+            observability::operation("intelligence.load_baseline", baseline(&mut tx, &p, &t))
+                .await?;
+        let claims = if source == "whatsapp" {
+            policy::late_corrections(&mut tx, &events).await?;
+            let people = association::directory(&mut tx, &p).await?;
+            for event in &mut events {
+                if let Some(person) = people.iter().find(|u| u["id"] == event["identity"]) {
+                    event["speaker_name"] = person["short"].clone();
+                }
+            }
+            association::split_reports(claims, &events)
+        } else {
+            claims
+        };
         for claim in &claims {
             let event = &events[claim.index];
             let key = required(event, "id", 64)?;
@@ -141,6 +208,7 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
         .execute(&mut *tx)
         .await?;
     } else {
+        observability::job_failed();
         sqlx::query(
             "update source_events set state=case when attempts>=3 then 'failed' else 'queued' end,
           available_at=$2::bigint+attempts*30000,lease=null where lease=$1 and id=any($3)",
@@ -151,7 +219,7 @@ pub(crate) async fn process(db: &PgPool) -> Result<bool, Error> {
         .execute(&mut *tx)
         .await?;
         if source == "whatsapp" {
-            sqlx::query("update integration_connections set last_error='Ekstraksi gagal. Periksa provider dan coba lagi.' where tenant_id=$1 and provider='whatsapp'").bind(&t).execute(&mut *tx).await?;
+            sqlx::query("update integration_connections set last_error='Ekstraksi gagal. Periksa provider dan coba lagi.' where provider='whatsapp'").execute(&mut *tx).await?;
         }
     }
     tx.commit().await?;
@@ -191,7 +259,7 @@ pub(super) async fn redact(
       status=case when status in ('pending','conflict') then 'dismissed' else status end
       where id in(select proposal_id from proposal_evidence where event_id=any($1))")
       .bind(ids).bind(reason).bind(now()).bind(matches!(cause,Redaction::Revised)).execute(&mut *tx).await?;
-    sqlx::query("update source_events set sender=null,body=null,lease=null,state=case when state in ('superseded','deleted') then state else 'expired' end where id=any($1)").bind(ids).execute(tx).await?;
+    sqlx::query("update source_events set sender=null,captured_sender_id=null,body=null,lease=null,state=case when state in ('superseded','deleted') then state else 'expired' end where id=any($1)").bind(ids).execute(tx).await?;
     Ok(())
 }
 async fn expire(db: &PgPool) -> Result<(), Error> {
@@ -210,7 +278,10 @@ pub async fn worker(db: PgPool) {
     let mut next = 0;
     loop {
         if now() >= next {
-            if expire(&db).await.is_err() {
+            if observability::operation("intelligence.expire", expire(&db))
+                .await
+                .is_err()
+            {
                 eprintln!("Intelligence retention failed")
             }
             next = now() + 3600000;

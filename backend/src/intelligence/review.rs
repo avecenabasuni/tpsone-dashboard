@@ -15,6 +15,23 @@ pub(super) fn validate(v: &Value) -> Result<Value, Error> {
     if let Some(s) = deadline {
         activities::date(s)?;
     }
+    let time = optional("deadline_time", 5)?;
+    if let Some(t) = time
+        && (deadline.is_none()
+            || t.len() != 5
+            || t.as_bytes()[2] != b':'
+            || !t
+                .bytes()
+                .enumerate()
+                .all(|(i, c)| i == 2 || c.is_ascii_digit())
+            || &t[..2] > "23"
+            || &t[3..] > "59")
+    {
+        return Err(Error::field(
+            "deadline_time",
+            "Isi tanggal dan jam WIB dalam format HH:MM.",
+        ));
+    }
     let value = match kind {
         "activity" => {
             let day = required(v, "value", 10)?;
@@ -39,7 +56,11 @@ pub(super) fn validate(v: &Value) -> Result<Value, Error> {
         "action" | "blocker" | "update" | "decision" | "dependency" | "milestone" => None,
         _ => return Err(Error::bad("Jenis atau nilai usulan tidak valid.")),
     };
-    Ok(json!({"kind":kind,"summary":summary,"assignee":assignee,"deadline":deadline,"value":value}))
+    let mut draft = json!({"kind":kind,"summary":summary,"assignee":assignee,"deadline":deadline,"value":value});
+    if let Some(time) = time {
+        draft["deadline_time"] = json!(time);
+    }
+    Ok(draft)
 }
 
 // Callers hold the canonical project lock. Multiple messages can support a single draft.
@@ -54,12 +75,13 @@ pub(crate) async fn propose(
       where c.project_id=e.project_id and c.tenant_id=e.tenant_id and c.owner_id is not distinct from e.owner_id
       and (e.source not in ('gmail','calendar') or exists(select from proposal_evidence x where x.proposal_id=c.id and x.event_id=e.id))
       and c.source=e.source and c.status='pending'
+      and (c.extraction->>'reported_subject') is not distinct from $3
       and (e.source<>'whatsapp' or c.policy_revision is not distinct from e.policy_revision) and c.draft-'summary'=$2::jsonb-'summary'
       and radar_text(c.draft->>'summary')=radar_text($2->>'summary')
       and c.baseline->'funnel_revision'=e.baseline->'funnel_revision'
       and exists(select from proposal_evidence pe join source_events s on s.id=pe.event_id
         where pe.proposal_id=c.id and s.sender is not distinct from e.sender and s.conversation=e.conversation and abs(s.occurred_at-e.occurred_at)<86400000)
-      limit 1").bind(event).bind(&draft).fetch_optional(&mut *tx).await?;
+      limit 1").bind(event).bind(&draft).bind(raw["reported_subject"].as_str()).fetch_optional(&mut *tx).await?;
     let key = if let Some(k) = existing {
         // A reviewer must see any newly attached evidence before confirming.
         sqlx::query("update change_proposals set version=version+1,updated_at=$2 where id=$1 and exists(select from unnest($3::text[]) e where not exists(select from proposal_evidence pe where pe.event_id=e and pe.proposal_id=$1))")
@@ -138,7 +160,14 @@ pub(super) async fn review(
         "edit" | "reject" | "dismiss" | "rebase" => {
             let mut draft = row["draft"].clone();
             if action == "edit" {
-                for k in ["kind", "summary", "assignee", "deadline", "value"] {
+                for k in [
+                    "kind",
+                    "summary",
+                    "assignee",
+                    "deadline",
+                    "deadline_time",
+                    "value",
+                ] {
                     if let Some(x) = v.get(k) {
                         draft[k] = x.clone()
                     }
@@ -265,8 +294,23 @@ async fn apply_locked(
             if matches!(source, "gmail" | "calendar") && v["evidence_links"].is_array() {
                 input["evidence_links"] = v["evidence_links"].clone();
             }
-            input["personnel_id"] = json!(a.id);
-            input["tenant_id"] = json!(t);
+            let (person, team) = if source == "whatsapp" {
+                let person = required(v, "personnel_id", 64)?;
+                let team = required(v, "contribution_team", 64)?;
+                if !a.can_edit(person) {
+                    return Err(Error::forbidden());
+                }
+                scope(tx, a, team, p, true).await?;
+                sqlx::query_scalar::<_,String>("select u.id from personnel u join tenant_members m on m.personnel_id=u.id
+                    join tenants t on t.id=m.tenant_id where u.id=$1 and t.id=$2 and t.division in ('tps','ps')
+                    and t.status='active' and u.active and m.active for share of m,t for update of u")
+                    .bind(person).bind(team).fetch_one(&mut *tx).await?;
+                (person, team)
+            } else {
+                (a.id.as_str(), t)
+            };
+            input["personnel_id"] = json!(person);
+            input["tenant_id"] = json!(team);
             input["project_id"] = json!(p);
             let mut request = v.clone();
             request["batch"] = json!(batch);
@@ -279,6 +323,9 @@ async fn apply_locked(
                     status = "noop"
                 }
                 activities::Outcome::Review(options) => related = Some(options),
+            }
+            if source == "whatsapp" && related.is_none() && v["remember_sender"] == true {
+                association::remember(tx, a, key, person).await?;
             }
         }
         "resolution" => {
@@ -324,9 +371,9 @@ async fn apply_locked(
                 status="noop";result=existing;
             } else {
                 result = id();
-                sqlx::query("insert into project_records(id,tenant_id,project_id,kind,summary,assignee,deadline,source,status,created_at,updated_at) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10)")
+                sqlx::query("insert into project_records(id,tenant_id,project_id,kind,summary,assignee,deadline,source,status,created_at,updated_at,deadline_time) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11)")
                  .bind(&result).bind(t).bind(p).bind(kind).bind(summary).bind(d["assignee"].as_str()).bind(d["deadline"].as_str())
-                 .bind(source).bind(if open{"open"}else{"accepted"}).bind(now()).execute(&mut *tx).await?;
+                 .bind(source).bind(if open{"open"}else{"accepted"}).bind(now()).bind(d["deadline_time"].as_str()).execute(&mut *tx).await?;
             }
         }
     }
@@ -342,7 +389,7 @@ async fn apply_locked(
     sqlx::query("update change_proposals set status=$2,result_id=$3,reason=$4,updated_at=$5,version=version+1,
        conflict_code=$6,related=$7,related_owner=$8,approved_at=case when $2<>'conflict' then $5 end where id=$1")
        .bind(key).bind(status).bind(if status=="conflict"{None}else{Some(&result)}).bind(reason).bind(now()).bind(code).bind(related.map(Value::from)).bind((kind=="activity").then_some(&a.id)).execute(&mut *tx).await?;
-    audit(tx,a,Some(t),"proposal",key,status,json!({"project_id":p,"kind":kind,"decision":v["decision"],"result_id":if status=="conflict"{Value::Null}else{json!(result)},"version":row["version"],"baseline":base["funnel_revision"]})).await?;
+    audit(tx,a,Some(t),"proposal",key,status,json!({"project_id":p,"kind":kind,"personnel_id":v["personnel_id"],"contribution_team":v["contribution_team"],"decision":v["decision"],"result_id":if status=="conflict"{Value::Null}else{json!(result)},"version":row["version"],"baseline":base["funnel_revision"]})).await?;
     Ok(status)
 }
 pub(crate) async fn activity_type(
@@ -376,7 +423,7 @@ pub(super) async fn record(
             .await?;
     version(&old, &v)?;
     let mut data = old.clone();
-    for k in ["summary", "assignee", "deadline", "status"] {
+    for k in ["summary", "assignee", "deadline", "deadline_time", "status"] {
         if let Some(x) = v.get(k) {
             data[k] = x.clone()
         }
@@ -390,8 +437,8 @@ pub(super) async fn record(
         return Err(Error::bad("Status tidak valid."));
     }
     let d = validate(&data)?;
-    sqlx::query("update project_records set summary=$2,assignee=$3,deadline=$4,status=$5,version=version+1,updated_at=$6 where id=$1")
-      .bind(&key).bind(d["summary"].as_str()).bind(d["assignee"].as_str()).bind(d["deadline"].as_str()).bind(status).bind(now()).execute(&mut *tx).await?;
+    sqlx::query("update project_records set summary=$2,assignee=$3,deadline=$4,status=$5,deadline_time=$7,version=version+1,updated_at=$6 where id=$1")
+      .bind(&key).bind(d["summary"].as_str()).bind(d["assignee"].as_str()).bind(d["deadline"].as_str()).bind(status).bind(now()).bind(d["deadline_time"].as_str()).execute(&mut *tx).await?;
     audit(
         &mut tx,
         &a,

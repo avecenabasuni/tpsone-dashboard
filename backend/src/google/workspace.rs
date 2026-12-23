@@ -96,12 +96,12 @@ pub(super) async fn connect(db: &PgPool, user: &str, viewer: &str) -> Result<Wor
 
 impl Workspace {
     async fn get(&self, url: Url) -> Result<Value, Error> {
-        let response = self
+        let req = self
             .client
             .get(url)
             .bearer_auth(&self.access)
-            .timeout(std::time::Duration::from_secs(20))
-            .send()
+            .timeout(std::time::Duration::from_secs(20));
+        let response = crate::observability::outbound("google", "GET", req)
             .await
             .map_err(|_| UPSTREAM)?;
         if response.status() == StatusCode::UNAUTHORIZED {

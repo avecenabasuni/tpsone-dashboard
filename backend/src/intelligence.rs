@@ -1,6 +1,7 @@
 //! Shared review API. Assisted processing uses the same locked approval service.
 use crate::*;
 use sqlx::PgConnection;
+mod association;
 pub(crate) mod decisions;
 mod extract;
 mod inbox;
@@ -11,6 +12,8 @@ mod review;
 mod whatsapp;
 pub use queue::worker;
 pub(crate) use review::{apply, propose};
+#[cfg(test)]
+pub(crate) use whatsapp::resolve_batch;
 pub use whatsapp::webhook;
 
 pub fn routes() -> Router<PgPool> {

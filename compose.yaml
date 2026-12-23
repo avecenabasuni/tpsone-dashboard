@@ -1,4 +1,21 @@
 services:
+  datadog-agent:
+    image: datadog/agent:7.87.0@sha256:209c46fefbac4d297df8aebeb35ffe81a45a98e83a19a822d6f78b583dace2be
+    restart: unless-stopped
+    secrets:
+      - datadog_api_key
+    environment:
+      DD_SECRET_BACKEND_TYPE: docker.secrets
+      DD_API_KEY: "ENC[datadog_api_key]"
+      DD_SITE: ${DD_SITE:-datadoghq.com}
+      DD_HOSTNAME: ${DD_HOSTNAME:-${COMPOSE_PROJECT_NAME}-host}
+      DD_APM_ENABLED: "true"
+      DD_OTLP_CONFIG_RECEIVER_PROTOCOLS_HTTP_ENDPOINT: "0.0.0.0:4318"
+      HOST_PROC: /proc
+      DD_LOGS_ENABLED: "false"
+      DD_PROCESS_CONFIG_PROCESS_COLLECTION_ENABLED: "false"
+      DD_CONTAINER_EXCLUDE: "name:.*"
+    stop_grace_period: 30s
   db:
     image: postgres:17-alpine
     environment:
@@ -20,6 +37,9 @@ services:
     command: cargo run --locked
     environment:
       DATABASE_URL: postgres://radar:radar_local@db/radar
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-radar-backend}
+      OTEL_RESOURCE_ATTRIBUTES: ${OTEL_RESOURCE_ATTRIBUTES:-deployment.environment.name=development,service.version=local}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://datadog-agent:4318
       RADAR_ORIGIN: ${RADAR_ORIGIN:-http://localhost:5173}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
@@ -27,11 +47,12 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       RADAR_JOBS: ${RADAR_JOBS:-on}
-      RADAR_PROJECT_INTELLIGENCE: ${RADAR_PROJECT_INTELLIGENCE:-off}
-      RADAR_WHATSAPP: ${RADAR_WHATSAPP:-off}
+      RADAR_WHATSAPP: ${RADAR_WHATSAPP-manual}
       RADAR_WAHA_SESSION: ${RADAR_WAHA_SESSION:-}
       RADAR_WAHA_ACCOUNT: ${RADAR_WAHA_ACCOUNT:-}
       RADAR_WAHA_HMAC: ${RADAR_WAHA_HMAC:-}
+      RADAR_WAHA_URL: ${RADAR_WAHA_URL:-}
+      RADAR_WAHA_API_KEY: ${RADAR_WAHA_API_KEY:-}
       RADAR_INTELLIGENCE_PROVIDER: ${RADAR_INTELLIGENCE_PROVIDER:-}
       # Office email. An empty host keeps it off.
       RADAR_SMTP_HOST: ${RADAR_SMTP_HOST:-}
@@ -42,6 +63,8 @@ services:
       RADAR_MAIL_FROM: ${RADAR_MAIL_FROM:-}
       CARGO_PROFILE_DEV_DEBUG: "0"
     depends_on:
+      datadog-agent:
+        condition: service_started
       db:
         condition: service_healthy
     ports:
@@ -74,6 +97,9 @@ services:
       - ./backend/backup:/opt/radar:ro
       # Without RADAR_BACKUP_DIR nothing is mounted and the script refuses to run.
       - ${RADAR_BACKUP_DIR:-/dev/null}:/backups
+secrets:
+  datadog_api_key:
+    file: ${DD_API_KEY_FILE:-${USERPROFILE:-${HOME}}/.config/radar/secrets/datadog-api-key}
 volumes:
   cargo:
   target:

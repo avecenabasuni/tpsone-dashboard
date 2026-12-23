@@ -32,12 +32,12 @@ const statusNames = {
 const sensitive = {
   disconnect: {
     title: "Putuskan koneksi",
-    description: "Pemrosesan berhenti dan semua izin grup tim ini dicabut.",
+    description: "Pemrosesan berhenti dan semua izin grup TPS dan PS dicabut.",
   },
   purge: {
     title: "Hapus bukti WhatsApp",
     description:
-      "Isi pesan, pengirim, hasil ekstraksi, dan usulan yang belum diterapkan untuk tim ini dihapus. Data operasional yang disetujui dan ID pesan tetap tersimpan.",
+      "Isi pesan, pengirim, hasil ekstraksi, dan usulan yang belum diterapkan untuk semua tim terpilih dihapus. Data operasional yang disetujui dan ID pesan tetap tersimpan.",
   },
 };
 export function WhatsAppSettings({ tenants }: { tenants: TenantRef[] }) {
@@ -74,7 +74,7 @@ export function WhatsAppSettings({ tenants }: { tenants: TenantRef[] }) {
   return (
     <div className="motion-enter grid min-w-0 gap-4 text-sm">
       <InboxToolbar
-        title="Tim WhatsApp"
+        title="WhatsApp organisasi"
         count={connections.length}
         description={
           !available
@@ -95,16 +95,55 @@ export function WhatsAppSettings({ tenants }: { tenants: TenantRef[] }) {
           key={c.tenant_id}
           connection={c}
           initiallyOpen={index === 0}
-          name={tenants.find((t) => t.id === c.tenant_id)?.name ?? c.tenant_id}
+          name={
+            connections.length === 1
+              ? "TPS dan PS"
+              : (tenants.find((t) => t.id === c.tenant_id)?.name ?? c.tenant_id)
+          }
           available={available}
           live={live}
-          projects={projects.data.projects.filter(
-            (p) => p.tenant_id === c.tenant_id,
+          projects={canonicalProjects(
+            projects.data.projects,
+            connections.length === 1 ? undefined : c.tenant_id,
           )}
         />
       ))}
     </div>
   );
+}
+
+// One option per canonical project. Prefer its origin when visible.
+function canonicalProjects(rows: ProjectOption[], tenant?: string) {
+  const unique = new Map<string, ProjectOption>();
+  for (const row of rows) {
+    if (tenant && row.tenant_id !== tenant) continue;
+    const prev = unique.get(row.id);
+    const preferred = !prev || row.origin ? row : prev;
+    unique.set(row.id, {
+      ...preferred,
+      products: [...(prev?.products ?? []), ...(row.products ?? [])],
+    });
+  }
+  return [...unique.values()];
+}
+
+function suggestProject(projects: ProjectOption[], title: string) {
+  const words = (v: string) =>
+    " " +
+    v
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim() +
+    " ";
+  const text = words(title);
+  const mentions = (v: string) =>
+    words(v).trim().length > 1 && text.includes(words(v));
+  const customers = projects.filter((p) => p.customer && mentions(p.customer));
+  const matches =
+    customers.length > 1
+      ? customers.filter((p) => p.products?.some(mentions))
+      : customers;
+  return matches.length === 1 ? (matches[0]?.id ?? "") : "";
 }
 
 function Connection({
@@ -127,13 +166,20 @@ function Connection({
   const groupField = useRef<HTMLInputElement>(null);
   const [group, setGroup] = useState("");
   const [project, setProject] = useState("");
+  const [title, setTitle] = useState("");
   const [confirm, setConfirm] = useState<keyof typeof sensitive | null>(null);
   const enabled = c.status === "enabled";
   const action = useMutation({
     mutationFn: (input: Omit<WhatsAppAction, "tenant_id">) =>
       unwrap(
         api.api.intelligence.whatsapp.$post({
-          json: { ...input, tenant_id: c.tenant_id },
+          json: {
+            ...input,
+            tenant_id:
+              c.groups.find((g) => g.group_id === input.group_id)?.tenant_id ??
+              projects.find((p) => p.id === input.project_id)?.tenant_id ??
+              c.tenant_id,
+          },
         }),
       ),
     onSuccess: async (_, input) => {
@@ -141,6 +187,7 @@ function Connection({
       if (input.action === "map") {
         setGroup("");
         setProject("");
+        setTitle("");
         setAdding(false);
       }
       await client.invalidateQueries({ queryKey: queryKeys.intelligence.all });
@@ -159,6 +206,7 @@ function Connection({
     .filter((g) => g.enabled)
     .map((g) => ({
       id: g.group_id,
+      tenantId: g.tenant_id,
       projectId: g.project_id,
       label: labels.get(g.project_id) ?? "Project tidak tersedia",
     }));
@@ -188,8 +236,8 @@ function Connection({
                 <span className="text-muted-foreground text-xs">
                   {active
                     ? (c.mode === "assisted"
-                        ? "Assisted"
-                        : "Mode draf (Shadow)") + " · "
+                        ? "Rutinitas otomatis"
+                        : "Tinjau semua") + " · "
                     : ""}
                   Pesan terakhir {updateTime(c.last_event_at)}
                 </span>
@@ -320,6 +368,7 @@ function Connection({
                 setAdding(!adding);
                 setGroup("");
                 setProject("");
+                setTitle("");
               }}
             >
               {adding ? (
@@ -356,6 +405,22 @@ function Connection({
                 Hubungkan hanya grup yang telah menyetujui pemrosesan pesan
                 untuk project ini.
               </p>
+              <label
+                htmlFor={`${groupId}-title`}
+                className="grid min-w-0 gap-1 lg:col-span-3"
+              >
+                Nama grup atau konteks project (opsional)
+                <Input
+                  id={`${groupId}-title`}
+                  value={title}
+                  maxLength={250}
+                  placeholder="Nama customer dan produk"
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    setProject(suggestProject(projects, e.target.value));
+                  }}
+                />
+              </label>
               <label htmlFor={groupId} className="grid min-w-0 gap-1">
                 ID grup WhatsApp
                 <Input
@@ -529,7 +594,7 @@ function ProcessingSettings({
           Mode pemrosesan
           <UpdateSelect
             label="Mode pemrosesan"
-            options={{ shadow: "Shadow", assisted: "Assisted" }}
+            options={{ shadow: "Tinjau semua", assisted: "Rutinitas otomatis" }}
             value={mode}
             onChange={(value) => {
               setMode(value);
@@ -563,9 +628,10 @@ function ProcessingSettings({
         </label>
       </div>
       <p>
-        Shadow hanya membuat draf. Assisted mencatat rutinitas yang disetujui
-        untuk pengirim dan pemilik project yang cocok. Perubahan komitmen dan
-        funnel selalu ditinjau.
+        Setujui satu draf sejak aktivasi terakhir sebelum mengaktifkan
+        pencatatan otomatis. Hanya rutinitas yang disetujui dicatat untuk
+        pengirim dan pemilik project yang cocok. Perubahan komitmen dan funnel
+        selalu ditinjau.
       </p>
       {mode === "assisted" && (
         <label htmlFor={`${prefix}-consent`} className="flex gap-2">
@@ -602,7 +668,7 @@ function RoutineSettings({
   return (
     <details className="w-full">
       <summary className="cursor-pointer text-primary">
-        Rutinitas Assisted ({g.routines.length})
+        Rutinitas otomatis ({g.routines.length})
       </summary>
       <form
         className="mt-3 grid gap-2"

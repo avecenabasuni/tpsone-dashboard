@@ -321,7 +321,13 @@ pub(super) async fn test(
     };
     let req = p.credentials(client()?.get(format!("{}{path}", p.base())))?;
     let fail = |message: String| Ok(Json(json!({"ok":false,"models":[],"message":message})));
-    let Ok(response) = req.timeout(Duration::from_secs(10)).send().await else {
+    let Ok(response) = observability::outbound(
+        observability::provider(&p.kind),
+        "GET",
+        req.timeout(Duration::from_secs(10)),
+    )
+    .await
+    else {
         return fail("Provider tidak bisa dihubungi. Periksa base URL dan koneksi.".into());
     };
     let code = response.status();

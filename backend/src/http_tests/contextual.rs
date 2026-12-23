@@ -13,7 +13,7 @@ pub(super) async fn advance(db: &PgPool) {
 async fn configure(r: &Router, v: Value) {
     call(r, "admin", "POST", WA, TEAM, v, 200).await;
 }
-async fn start(db: &PgPool) -> Router {
+pub(super) async fn start(db: &PgPool) -> Router {
     assert!(
         std::env::var("RADAR_INTELLIGENCE_PROVIDER")
             .unwrap_or_default()
@@ -28,15 +28,39 @@ async fn start(db: &PgPool) -> Router {
     .await;
     r
 }
-async fn assisted(r: &Router) {
+async fn assisted(r: &Router, db: &PgPool) {
+    call(r,"admin","POST",WA,TEAM,json!({"action":"configure","mode":"assisted","confirmed":true,"interval_minutes":15,"window_minutes":30}),409).await;
+    send(
+        r,
+        json!([message("validation", "Dependency: Sample", now())]),
+    )
+    .await;
+    drain(db).await;
+    let data = inbox(r).await;
+    let sample = data["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["kind"] == "dependency")
+        .unwrap();
+    call(
+        r,
+        "staff",
+        "POST",
+        &format!("/intelligence/{}/review", sample["id"].as_str().unwrap()),
+        TEAM,
+        json!({"action":"approve","version":sample["version"]}),
+        200,
+    )
+    .await;
     configure(r,json!({"action":"routines","project_id":"p","group_id":"123@g.us","sender":"Local","owner_id":"staff",
         "routines":[{"kind":"activity","summary":"Demo"},{"kind":"blocker","summary":"Access"},{"kind":"update","summary":"Testing"}]})).await;
     configure(r,json!({"action":"configure","mode":"assisted","confirmed":true,"interval_minutes":15,"window_minutes":30})).await;
 }
-fn message(id: &str, body: &str, at: i64) -> Value {
+pub(super) fn message(id: &str, body: &str, at: i64) -> Value {
     json!({"id":id,"body":body,"sender":"Local","occurred_at":at})
 }
-async fn send(r: &Router, messages: Value) -> Value {
+pub(super) async fn send(r: &Router, messages: Value) -> Value {
     call(
         r,
         "admin",
@@ -123,7 +147,7 @@ async fn assisted_allowlist_and_duplicates(db: PgPool) {
         return;
     }
     let r = start(&db).await;
-    assisted(&r).await;
+    assisted(&r, &db).await;
     let t = now();
     let mut unknown = message("4", "Update: Testing", t);
     unknown["sender"] = json!("Other");
@@ -144,7 +168,7 @@ async fn assisted_allowlist_and_duplicates(db: PgPool) {
     let first = inbox(&r).await;
     assert_eq!(first["daily"]["activities"], 1, "{first}");
     assert_eq!(first["daily"]["new_blockers"], 1, "{first}");
-    assert_eq!(first["daily"]["progress"], 1, "{first}");
+    assert_eq!(first["daily"]["progress"], 2, "{first}");
     assert_eq!(first["daily"]["pending_reviews"], 4, "{first}");
     assert_eq!(
         first["items"]
@@ -165,7 +189,7 @@ async fn assisted_allowlist_and_duplicates(db: PgPool) {
     send(
         &r,
         json!([
-            message("8", "Done: Demo", t),
+            message("8", "I completed Demo", t),
             message("9", "Blocker: Access", t)
         ]),
     )
@@ -206,7 +230,7 @@ async fn disabled_pauses_and_shadow_backlog_cannot_auto_apply(db: PgPool) {
         400,
     )
     .await;
-    assisted(&r).await;
+    assisted(&r, &db).await;
     drain(&db).await;
     let data = inbox(&r).await;
     assert_eq!(data["items"][0]["processing_mode"], "shadow");
@@ -257,4 +281,497 @@ async fn slice_boundary_preserves_context_and_pending_rows(db: PgPool) {
         .unwrap(),
         2
     );
+}
+
+#[sqlx::test]
+async fn central_cross_team_contributions(db: PgPool) {
+    if std::env::var("RADAR_WHATSAPP").as_deref() != Ok("mock") {
+        return;
+    }
+    let r = start(&db).await;
+    sqlx::raw_sql("update tenants set division='ps' where id='private';
+        insert into personnel(id,email,full_name,short_name,role) values('engineer','ps@example.invalid','Budi Test','Budi','staff');
+        insert into tenant_members(tenant_id,personnel_id,created_at,updated_at) values('private','engineer',0,0);
+        insert into project_divisions(project_id,tenant_id,owner_id,joined_at) values('p','private','engineer',0);")
+        .execute(&db).await.unwrap();
+    let both = "tnt_tps1,private";
+    let health = call(&r, "admin", "GET", WA, both, Value::Null, 200).await;
+    assert_eq!(health["connections"].as_array().unwrap().len(), 1);
+    assert_eq!(health["connections"][0]["mode"], "shadow");
+    call(&r,"admin","POST",POST_EVENTS,TEAM,json!({"group_id":"other@g.us","approved":true,"messages":[message("no","Done: No",now())]}),403).await;
+    send(
+        &r,
+        json!([message("report","Budi sudah instalasi agent",now()),
+        message("plan","Budi akan verifikasi 2027-01-20",now()),
+        {"id":"self","sender":"opaque","body":"I completed handover","occurred_at":now()}]),
+    )
+    .await;
+    drain(&db).await;
+    let data = call(&r, "admin", "GET", "/intelligence", both, Value::Null, 200).await;
+    let find = |id: &str| {
+        data["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["summary"].as_str().unwrap().contains(id))
+            .unwrap()
+    };
+    let report = find("instalasi");
+    assert_eq!(report["suggested"]["personnel_id"], "engineer", "{data}");
+    assert_eq!(report["speaker"]["personnel_id"], "staff");
+    assert_eq!(report["remember_allowed"], false);
+    assert_eq!(find("verifikasi")["kind"], "action");
+    assert_eq!(find("verifikasi")["deadline"], "2027-01-20");
+    let path = |i: &Value| format!("/intelligence/{}/review", i["id"].as_str().unwrap());
+    let approve = json!({"action":"approve","version":1,"contribution_team":"private","personnel_id":"engineer"});
+    call(
+        &r,
+        "staff",
+        "POST",
+        &path(report),
+        TEAM,
+        approve.clone(),
+        403,
+    )
+    .await;
+    call(
+        &r,
+        "admin",
+        "POST",
+        &path(report),
+        both,
+        approve.clone(),
+        200,
+    )
+    .await;
+    let mut remember = approve.clone();
+    remember["remember_sender"] = json!(true);
+    call(
+        &r,
+        "admin",
+        "POST",
+        &path(find("handover")),
+        both,
+        remember,
+        200,
+    )
+    .await;
+    assert_eq!(sqlx::query_scalar::<_,i64>("select count(*) from activities where personnel_id='engineer' and tenant_id='private' and project_id='p'").fetch_one(&db).await.unwrap(),2);
+    send(&r,json!([{"id":"next","sender":"opaque","body":"I completed documentation","occurred_at":now()}])).await;
+    drain(&db).await;
+    let next = call(
+        &r,
+        "admin",
+        "GET",
+        "/intelligence?kind=activity&status=active",
+        both,
+        Value::Null,
+        200,
+    )
+    .await;
+    assert_eq!(next["items"][0]["suggested"]["personnel_id"], "engineer");
+    send(
+        &r,
+        json!([
+            message("joint", "Budi dan Local sudah selesai pengujian", now()),
+            message("ambiguous", "Done: belum selesai instalasi", now())
+        ]),
+    )
+    .await;
+    drain(&db).await;
+    let data = call(
+        &r,
+        "admin",
+        "GET",
+        "/intelligence?kind=activity&status=active",
+        both,
+        Value::Null,
+        200,
+    )
+    .await;
+    let mut people = data["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["summary"].as_str().unwrap().contains("pengujian"))
+        .map(|i| i["suggested"]["personnel_id"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    people.sort_unstable();
+    assert_eq!(people, ["engineer", "staff"]);
+    assert_eq!(data["items"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("select count(*) from projects")
+            .fetch_one(&db)
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("select count(*) from project_divisions")
+            .fetch_one(&db)
+            .await
+            .unwrap(),
+        2
+    );
+}
+
+#[sqlx::test]
+async fn correction_only_holds_related_work(db: PgPool) {
+    if std::env::var("RADAR_WHATSAPP").as_deref() != Ok("mock") {
+        return;
+    }
+    let r = start(&db).await;
+    assisted(&r, &db).await;
+    let t = now() - 10000;
+    send(
+        &r,
+        json!([
+            message("a", "I completed Demo", t),
+            message("b", "Blocker: Access", t + 1),
+            message("c", "Done: belum selesai dokumentasi", t + 2),
+            message("d", "Update: Testing", t + 3),
+            message("e", "Koreksi: demo belum selesai", t + 4),
+            message("f", "Budi sudah instalasi agent", t + 5),
+            message("g", "Budi belum selesai dokumentasi", t + 6)
+        ]),
+    )
+    .await;
+    drain(&db).await;
+    let result = inbox(&r).await;
+    let find = |summary: &str| {
+        result["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["summary"] == summary)
+            .unwrap()
+    };
+    assert_eq!(find("Demo")["classification"], "contradiction");
+    assert_eq!(find("Demo")["status"], "pending");
+    assert_eq!(find("Access")["automatic"], true);
+    assert_eq!(find("Testing")["automatic"], true);
+    assert_eq!(
+        find("Done: belum selesai dokumentasi")["classification"],
+        "contradiction"
+    );
+    assert_ne!(
+        find("Budi sudah instalasi agent")["classification"],
+        "contradiction"
+    );
+    assert_eq!(result["daily"]["activities"], 0);
+}
+
+#[sqlx::test]
+async fn informal_retractions_guard_routines_and_preserve_history(db: PgPool) {
+    if std::env::var("RADAR_WHATSAPP").as_deref() != Ok("mock") {
+        return;
+    }
+    let r = start(&db).await;
+    assisted(&r, &db).await;
+    let t = now() - 10000;
+    send(
+        &r,
+        json!([
+            message("1", "Gue udah Demo", t),
+            message("2", "eh ralat, blm selesai ternyata", t + 1),
+            message("3", "Update: Testing", t + 2)
+        ]),
+    )
+    .await;
+    drain(&db).await;
+    let data = inbox(&r).await;
+    let demo = data["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["summary"] == "Demo")
+        .unwrap();
+    assert_eq!(demo["status"], "pending");
+    assert_eq!(demo["evidence"].as_array().unwrap().len(), 2);
+    assert_eq!(data["daily"]["activities"], 0);
+    send(
+        &r,
+        json!([message("4", "eh ralat, blm bener hasilnya", t + 3)]),
+    )
+    .await;
+    drain(&db).await;
+    let result = inbox(&r).await;
+    let old = result["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["summary"] == "Testing")
+        .unwrap();
+    assert_eq!(old["status"], "applied");
+    assert_eq!(old["reconciliation"], true);
+    assert_eq!(old["evidence"].as_array().unwrap().len(), 2);
+}
+
+#[sqlx::test]
+async fn whatsapp_phone_directory(db: PgPool) {
+    if std::env::var("RADAR_WHATSAPP").as_deref() != Ok("mock") {
+        return;
+    }
+    let r = start(&db).await;
+    sqlx::raw_sql("update personnel set short_name='Andi' where id='staff';
+        update tenants set division='ps' where id='private';
+        insert into personnel(id,email,full_name,short_name,role) values
+            ('bud','bud@example.invalid','Budi Test','Budi','staff'),
+            ('cit','cit@example.invalid','Citra Test','Citra','staff');
+        insert into tenant_members(tenant_id,personnel_id,created_at,updated_at) values
+            ('private','bud',0,0),('private','cit',0,0);
+        insert into project_divisions(project_id,tenant_id,owner_id,joined_at) values('p','private','bud',0);")
+        .execute(&db).await.unwrap();
+    let both = "tnt_tps1,private";
+    for (id, number, expected) in [
+        ("staff", "0800-0000-0001", "+6280000000001"),
+        ("bud", "6280000000002", "+6280000000002"),
+        ("cit", "+62 800 0000 0003", "+6280000000003"),
+    ] {
+        let res = call(
+            &r,
+            "admin",
+            "PATCH",
+            &format!("/personnel/{id}"),
+            both,
+            json!({"whatsapp_number":number}),
+            200,
+        )
+        .await;
+        assert_eq!(res["whatsapp_number"], expected);
+    }
+    for invalid in ["+6280000000001", "6280000000001@lid", "123"] {
+        call(
+            &r,
+            "admin",
+            "PATCH",
+            "/personnel/bud",
+            both,
+            json!({"whatsapp_number":invalid}),
+            400,
+        )
+        .await;
+    }
+    call(
+        &r,
+        "staff",
+        "PATCH",
+        "/personnel/staff",
+        TEAM,
+        json!({"whatsapp_number":null}),
+        403,
+    )
+    .await;
+    let list = call(&r, "staff", "GET", "/personnel", TEAM, Value::Null, 200).await;
+    assert!(!list.to_string().contains("whatsapp_number"));
+    let chats = [
+        (
+            "6280000000001@c.us",
+            "titip update ya, Budi udah deploy collector ke staging",
+        ),
+        (
+            "6280000000003@c.us",
+            "Budi dan Dani sudah selesai smoke test",
+        ),
+        (
+            "6280000000002:7@s.whatsapp.net",
+            "eh bentar, yg ngetes tadi gue sama Citra, Dani cuma join call",
+        ),
+        (
+            "6280000000002@s.whatsapp.net",
+            "Gue udah pasang agent di app01 sama app02",
+        ),
+        ("6280000000002@lid", "Gue udah kirim dokumen"),
+        ("6280000000099@c.us", "Gue udah kirim quotation"),
+    ];
+    let stamp = now() - 60000;
+    let messages: Vec<_> = chats.iter().enumerate().map(|(i,(from,body))|
+        json!({"id":format!("phone{i}"),"sender":from,"body":body,"occurred_at":stamp+i as i64*1000})
+    ).collect();
+    send(&r, json!(messages)).await;
+    drain(&db).await;
+    let data = call(&r, "admin", "GET", "/intelligence", both, Value::Null, 200).await;
+    let items = data["items"].as_array().unwrap();
+    for i in items {
+        println!(
+            "{} | speaker {} | contributor {} | assignee {}",
+            i["summary"],
+            i["speaker"]["personnel_id"],
+            i["suggested"]["personnel_id"],
+            i["assignee"]
+        );
+    }
+    let find = |term: &str| {
+        items
+            .iter()
+            .find(|i| i["summary"].as_str().unwrap().contains(term))
+            .unwrap()
+    };
+    assert_eq!(find("staging")["speaker"]["personnel_id"], "staff");
+    assert_eq!(find("staging")["suggested"]["personnel_id"], "bud");
+    assert_eq!(find("app01")["suggested"]["tenant_id"], "private");
+    assert_eq!(find("app01")["remember_allowed"], false);
+    for term in ["dokumen", "quotation"] {
+        assert!(find(term)["suggested"].is_null());
+    }
+    let mut contributors: Vec<_> = items
+        .iter()
+        .filter(|i| i["summary"].as_str().unwrap().contains("smoke test"))
+        .map(|i| i["suggested"]["personnel_id"].as_str().unwrap())
+        .collect();
+    contributors.sort();
+    assert_eq!(contributors, ["bud", "cit"]);
+    assert!(!inbox(&r).await.to_string().contains("6280000000"));
+    call(
+        &r,
+        "admin",
+        "PATCH",
+        "/personnel/bud",
+        both,
+        json!({"whatsapp_number":""}),
+        200,
+    )
+    .await;
+    call(
+        &r,
+        "admin",
+        "PATCH",
+        "/personnel/cit",
+        both,
+        json!({"whatsapp_number":"080000000002"}),
+        200,
+    )
+    .await;
+    let again = call(&r, "admin", "GET", "/intelligence", both, Value::Null, 200).await;
+    let old = again["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["summary"].as_str().unwrap().contains("app01"))
+        .unwrap();
+    assert!(old["suggested"].is_null());
+    assert_eq!(old["sender_conflict"], true);
+    assert_eq!(old["remember_allowed"], false);
+}
+
+#[sqlx::test]
+async fn whatsapp_lid_and_deadline(db: PgPool) {
+    if std::env::var("RADAR_WHATSAPP").as_deref() != Ok("mock") {
+        return;
+    }
+    let r = start(&db).await;
+    call(
+        &r,
+        "admin",
+        "PATCH",
+        "/personnel/staff",
+        TEAM,
+        json!({"whatsapp_number":"080000000001"}),
+        200,
+    )
+    .await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let stub = Router::new()
+        .route(
+            "/api/trial/lids/42",
+            axum::routing::get(|h: HeaderMap| async move {
+                assert_eq!(h["x-api-key"], "dummy");
+                Json(json!({"lid":"42@lid","pn":"6280000000001@c.us"}))
+            }),
+        )
+        .route(
+            "/api/trial/lids/43",
+            axum::routing::get(|| async {
+                Json(json!({"lid":"999@lid","pn":"6280000000001@c.us"}))
+            }),
+        );
+    let server = tokio::spawn(async move { axum::serve(listener, stub).await.unwrap() });
+    send(&r,json!([
+        {"id":"a","sender":"42@lid","body":"Gue udah cek dashboard","occurred_at":now()-3000},
+        {"id":"b","sender":"43@lid","body":"Gue udah kirim laporan","occurred_at":now()-2000},
+        {"id":"c","sender":"42@lid","body":"@Citra tolong bukain port 443 paling lambat besok jam 10","occurred_at":now()-1000}
+    ])).await;
+    let mut events:Vec<Value>=sqlx::query_scalar("update source_events set lease='trial',state='processing'
+        where source='whatsapp' returning jsonb_build_object('id',id,'sender',sender,'new',true,'verifiable',sender_verifiable)")
+        .fetch_all(&db).await.unwrap();
+    intelligence::resolve_batch(&db, &mut events, "trial", &base, "trial", "dummy")
+        .await
+        .unwrap();
+    server.abort();
+    for e in events {
+        if e["sender"] == "42@lid" {
+            assert_eq!(e["identity"], "staff");
+        } else {
+            assert!(e["identity"].is_null());
+        }
+    }
+    sqlx::query("update source_events set state='queued',lease=null where lease='trial'")
+        .execute(&db)
+        .await
+        .unwrap();
+    drain(&db).await;
+    let data = inbox(&r).await;
+    let list = data["items"].as_array().unwrap();
+    let item = list.iter().find(|i| i["kind"] == "action").unwrap();
+    assert_eq!(item["deadline_time"], "10:00", "{item}");
+    assert_eq!(item["speaker"]["personnel_id"], "staff");
+    let path = format!("/intelligence/{}/review", item["id"].as_str().unwrap());
+    call(
+        &r,
+        "admin",
+        "POST",
+        &path,
+        TEAM,
+        json!({"action":"approve","version":1}),
+        200,
+    )
+    .await;
+    let record: Value =
+        sqlx::query_scalar("select to_jsonb(r) from project_records r where kind='action'")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(record["deadline_time"], "10:00");
+    let path = format!("/intelligence/records/{}", record["id"].as_str().unwrap());
+    call(
+        &r,
+        "admin",
+        "POST",
+        &path,
+        TEAM,
+        json!({"deadline_time":"25:00","version":record["version"]}),
+        400,
+    )
+    .await;
+    call(
+        &r,
+        "admin",
+        "POST",
+        &path,
+        TEAM,
+        json!({"deadline_time":"14:30","version":record["version"]}),
+        200,
+    )
+    .await;
+    let updated = inbox(&r).await;
+    assert_eq!(
+        updated["daily"]["deadlines"][0]["deadline_time"], "14:30",
+        "{updated}"
+    );
+    call(
+        &r,
+        "admin",
+        "PATCH",
+        "/personnel/staff",
+        TEAM,
+        json!({"whatsapp_number":"080000000002"}),
+        200,
+    )
+    .await;
+    let count: i64 = sqlx::query_scalar("select count(*) from whatsapp_lid_links")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
 }

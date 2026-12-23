@@ -204,15 +204,18 @@ async fn start(db: PgPool, v: Value, user: Option<String>) -> Result<Response, E
         .into_response())
 }
 pub async fn google_json(req: reqwest::RequestBuilder) -> Result<Value, Error> {
-    req.timeout(std::time::Duration::from_secs(20))
-        .send()
-        .await
-        .map_err(|_| UPSTREAM)?
-        .error_for_status()
-        .map_err(|_| UPSTREAM)?
-        .json()
-        .await
-        .map_err(|_| UPSTREAM)
+    observability::outbound(
+        "google",
+        "GET",
+        req.timeout(std::time::Duration::from_secs(20)),
+    )
+    .await
+    .map_err(|_| UPSTREAM)?
+    .error_for_status()
+    .map_err(|_| UPSTREAM)?
+    .json()
+    .await
+    .map_err(|_| UPSTREAM)
 }
 pub async fn exchange(params: &[(&str, &str)]) -> Result<Value, Error> {
     let client = config("GOOGLE_CLIENT_ID")?;
@@ -222,11 +225,11 @@ pub async fn exchange(params: &[(&str, &str)]) -> Result<Value, Error> {
         ("client_id", client.as_str()),
         ("client_secret", secret.as_str()),
     ]);
-    let response = reqwest::Client::new()
+    let req = reqwest::Client::new()
         .post(endpoint("https://oauth2.googleapis.com/token"))
         .form(&fields)
-        .timeout(std::time::Duration::from_secs(20))
-        .send()
+        .timeout(std::time::Duration::from_secs(20));
+    let response = observability::outbound("google", "POST", req)
         .await
         .map_err(|_| UPSTREAM)?;
     let success = response.status().is_success();

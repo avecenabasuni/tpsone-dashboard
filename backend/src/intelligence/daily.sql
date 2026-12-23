@@ -24,5 +24,5 @@ SELECT jsonb_build_object(
  'resolved_blockers', (SELECT count(*) FROM resolved),
  'outstanding_actions', (SELECT count(*) FROM records r WHERE r.kind='action' AND r.status='open'),
  'pending_reviews', (SELECT count(DISTINCT c.id) FROM change_proposals c JOIN visible v ON v.tenant_id=c.tenant_id WHERE c.project_id=$3 AND (c.owner_id IS NULL OR c.owner_id=$4) AND (c.status IN ('pending','conflict') OR (c.automatic AND c.reconciliation))),
- 'deadlines', (SELECT coalesce(jsonb_agg(jsonb_build_object('id',x.id,'summary',x.summary,'deadline',x.deadline) ORDER BY x.deadline,x.id),'[]'::jsonb) FROM (SELECT r.id,r.summary,r.deadline FROM records r WHERE r.status='open' AND r.kind IN ('action','blocker') AND r.deadline>=b.today::text AND r.deadline<=(b.today+7)::text ORDER BY r.deadline,r.id LIMIT 5) x)
+ 'deadlines', (SELECT coalesce(jsonb_agg(jsonb_build_object('id',x.id,'summary',x.summary,'deadline',x.deadline,'deadline_time',x.deadline_time) ORDER BY x.deadline,x.deadline_time,x.id),'[]'::jsonb) FROM (SELECT r.id,r.summary,r.deadline,r.deadline_time FROM records r WHERE r.status='open' AND r.kind IN ('action','blocker') AND r.deadline>=b.today::text AND r.deadline<=(b.today+7)::text ORDER BY r.deadline,r.deadline_time,r.id LIMIT 5) x)
 ) FROM bounds b

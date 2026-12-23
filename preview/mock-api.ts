@@ -192,7 +192,6 @@ const me: MeResponse = {
     isAdmin: true,
   },
   permissions: {
-    projectIntelligence: true,
     manageUsers: true,
     manageSettings: true,
     manageProducts: true,
@@ -770,32 +769,33 @@ globalThis.fetch = async (input, init) => {
     return Response.json({
       available: true,
       live: false,
-      connections: ids.map((tenant_id) => {
-        const project = projects.find(
-          (x) => x.tenant.id === tenant_id && !x.is_closed,
-        );
-        return {
-          tenant_id,
-          status: "enabled",
-          mode: "shadow",
-          interval_minutes: 15,
-          window_minutes: 30,
-          queued: 0,
-          failed: 0,
-          last_event_at: now.getTime() - 3600000,
-          groups: project
+      connections: ids.slice(0, 1).map((tenant_id) => ({
+        tenant_id,
+        status: "enabled",
+        mode: "shadow",
+        interval_minutes: 20,
+        window_minutes: 30,
+        queued: 0,
+        failed: 0,
+        last_event_at: now.getTime() - 3600000,
+        groups: ids.flatMap((team) => {
+          const project = projects.find(
+            (x) => x.tenant.id === team && !x.is_closed,
+          );
+          return project
             ? [
                 {
-                  group_id: "demo-" + tenant_id + "@g.us",
+                  tenant_id: team,
+                  group_id: "demo-" + team + "@g.us",
                   project_id: project.id,
                   enabled: true,
                   owner_id: project.owner.id,
                   routines: [],
                 },
               ]
-            : [],
-        };
-      }),
+            : [];
+        }),
+      })),
     });
   if (p === "/api/intelligence") {
     const examples = [

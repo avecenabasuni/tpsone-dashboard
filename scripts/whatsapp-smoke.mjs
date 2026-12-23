@@ -3,7 +3,7 @@ import { chromium } from "playwright";
 import { preview } from "vite";
 
 // Run after npm run build. All API traffic is intercepted, including destructive actions.
-const team = { id: "team", name: "Enterprise Sales" };
+const team = { id: "team", name: "TPS 1" };
 const projects = [
   "Migrasi Cloud",
   "Implementasi CRM",
@@ -40,16 +40,17 @@ const me = {
     role: "admin",
   },
   tenants: { access: [team], selected: [team.id] },
-  permissions: { projectIntelligence: true },
+  permissions: {},
 };
+const port = Number(process.env.WA_PREVIEW_PORT ?? 5198);
 const server = await preview({
-  preview: { host: "127.0.0.1", port: 5198, strictPort: true },
+  preview: { host: "127.0.0.1", port, strictPort: true },
 });
 let browser;
 try {
   browser = await chromium.launch();
   const page = await browser.newPage({
-    baseURL: "http://127.0.0.1:5198",
+    baseURL: `http://127.0.0.1:${port}`,
     viewport: { width: 1200, height: 840 },
   });
   const errors = [],
@@ -136,7 +137,7 @@ try {
   await click("Proses ulang");
   await click("Pengaturan");
   await page.getByRole("combobox", { name: "Mode pemrosesan" }).click();
-  await page.getByRole("option", { name: "Assisted" }).click();
+  await page.getByRole("option", { name: "Rutinitas otomatis" }).click();
   assert.equal(await btn("Simpan mode").isDisabled(), true);
   await page
     .getByRole("checkbox", { name: /Izinkan pencatatan otomatis/ })
@@ -155,7 +156,8 @@ try {
   await btn("Tambah grup").waitFor();
   await btn("Kelola").first().click();
   await page
-    .getByText(/Rutinitas Assisted/)
+    .locator("summary")
+    .filter({ hasText: "Rutinitas otomatis" })
     .first()
     .click();
   await page.getByPlaceholder("Identitas persis pengirim").first().fill("Dina");

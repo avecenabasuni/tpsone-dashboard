@@ -129,6 +129,62 @@ fn email_taken(e: sqlx::Error) -> Error {
     e.into()
 }
 
+async fn save_whatsapp(
+    db: &mut PgConnection,
+    a: &Actor,
+    pid: &str,
+    v: &Value,
+) -> Result<(), Error> {
+    let Some(raw) = v.get("whatsapp_number") else {
+        return Ok(());
+    };
+    let invalid = || {
+        Error::field(
+            "whatsapp_number",
+            "Gunakan nomor HP seperti 081234567890 atau +6281234567890.",
+        )
+    };
+    let value = if raw.is_null() {
+        ""
+    } else {
+        raw.as_str().ok_or_else(invalid)?.trim()
+    };
+    let changed = if value.is_empty() {
+        sqlx::query("delete from personnel_whatsapp where personnel_id=$1")
+            .bind(pid)
+            .execute(&mut *db)
+            .await?
+    } else {
+        if value.len() > 32 || value.contains('@') {
+            return Err(invalid());
+        }
+        let phone: Option<String> = sqlx::query_scalar("select radar_wa_phone($1)")
+            .bind(value)
+            .fetch_one(&mut *db)
+            .await?;
+        sqlx::query("insert into personnel_whatsapp(personnel_id,phone) values($1,$2)
+            on conflict(personnel_id) do update set phone=excluded.phone where personnel_whatsapp.phone<>excluded.phone")
+            .bind(pid).bind(phone.ok_or_else(invalid)?).execute(&mut *db).await.map_err(|e| {
+                if e.as_database_error().is_some_and(|d| d.is_unique_violation()) {
+                    Error::field("whatsapp_number", "Nomor WhatsApp sudah terdaftar pada personnel lain.")
+                } else { e.into() }
+            })?
+    };
+    if changed.rows_affected() > 0 {
+        audit(
+            db,
+            a,
+            None,
+            "personnel",
+            pid,
+            "update",
+            json!({"whatsapp_number_changed":true}),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
 pub(super) async fn create(
     State(db): State<PgPool>,
     Extension(a): Extension<Actor>,
@@ -167,6 +223,7 @@ pub(super) async fn create(
         json!({"after":next}),
     )
     .await?;
+    save_whatsapp(&mut tx, &a, &pid, &v).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, catalog::person(&db, &a, &pid).await?))
 }
@@ -218,8 +275,10 @@ pub(super) async fn update(
             .fetch_one(&mut *tx)
             .await?;
     let mut next = old.clone();
-    for (k, value) in validate(&v, false)?.as_object().unwrap() {
-        next[k] = value.clone()
+    if !(v.get("whatsapp_number").is_some() && v.as_object().is_some_and(|o| o.len() == 1)) {
+        for (k, value) in validate(&v, false)?.as_object().unwrap() {
+            next[k] = value.clone()
+        }
     }
     if next["role"] == "admin" {
         next["supervisor_id"] = Value::Null;
@@ -274,6 +333,7 @@ pub(super) async fn update(
             resign(&mut tx, &a, &pid).await?
         }
     }
+    save_whatsapp(&mut tx, &a, &pid, &v).await?;
     tx.commit().await?;
     catalog::person(&db, &a, &pid).await
 }

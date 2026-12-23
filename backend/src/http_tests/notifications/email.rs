@@ -93,7 +93,7 @@ async fn office(db: &PgPool, port: u16) -> Router {
     let _ = seed(db).await;
     sql(db, "update personnel set email=id||'@berca.co.id';").await;
     let mail = Mail::new(Some(settings(port)));
-    app_with_features(db.clone(), Default::default(), mail)
+    app_with_mail(db.clone(), mail)
 }
 
 async fn queue(db: &PgPool, day: &str) -> i64 {
