@@ -512,6 +512,20 @@ try {
     assert(code >= 200 && code < 300, k);
     assert.equal(rs, code, k);
     let note = "matched";
+    if (
+      [
+        "POST /personnel",
+        "PATCH /personnel/:id",
+        "PUT /personnel/:id/products",
+      ].includes(k)
+    ) {
+      // Only the Rust admin response includes the optional WhatsApp number.
+      // Neither fixture supplies one. A populated number must fail parity.
+      assert.equal(actor, "a");
+      assert.equal(r.whatsapp_number, null, k);
+      delete r.whatsapp_number;
+      note = "matched with null admin WhatsApp number";
+    }
     if (k === "GET /tenants/:id/delete-preview") {
       assert.match(v.retention_note, /D1 Time Travel/);
       assert.equal(
@@ -715,13 +729,13 @@ try {
     pg(
       "select string_agg(version::text,',' order by version) from _sqlx_migrations where success",
     ),
-    "1,2,4,5,6,7,8,9,10,11,12,13,14",
+    "1,2,4,5,6,7,8,9,10,11,12,13,14,15,16,17",
   );
   const d1Schema = await DB.prepare(
     "select m.name as t,p.name as c from sqlite_master m join pragma_table_info(m.name) p where m.type='table' and m.name not like 'sqlite_%' and m.name not like '_cf_%'",
   ).all();
   const columns = pg(
-    "select table_name||'.'||column_name from information_schema.columns where table_schema='public' and table_name not in ('project_attachment_bytes','_sqlx_migrations','integration_connections','project_sources','source_events','change_proposals','proposal_evidence','project_records','activity_aliases','activity_evidence','work_aliases','target_rates','job_runs','notifications','reminders','notification_preferences','suggestion_dismissals','google_autoscan','email_outbox','backup_runs') and (table_name,column_name) not in (('projects','decision_at'),('activities','review_revision'),('import_candidates','association_revision'),('import_candidates','conflict_code'),('import_candidates','reviewed_revision'),('projects','revision'),('projects','funnel_revision'),('import_candidates','baseline'),('import_candidates','source_excerpt'),('import_candidates','review_version'),('product_targets','months'),('product_targets','actuals'),('product_targets','tier'),('product_targets','fy_start'),('product_targets','principal_ytd'),('product_targets','previous_actual'),('product_targets','aliases'),('product_targets','usd_idr_rate'),('product_targets','brand_keys'),('projects','license_end'),('projects','renewed_from'))",
+    "select table_name||'.'||column_name from information_schema.columns where table_schema='public' and table_name not in ('project_attachment_bytes','_sqlx_migrations','integration_connections','project_sources','source_events','change_proposals','proposal_evidence','project_records','activity_aliases','activity_evidence','work_aliases','target_rates','job_runs','notifications','reminders','notification_preferences','suggestion_dismissals','google_autoscan','email_outbox','backup_runs','legacy_team_connections','whatsapp_identities','personnel_whatsapp','whatsapp_lid_links') and (table_name,column_name) not in (('projects','decision_at'),('activities','review_revision'),('import_candidates','association_revision'),('import_candidates','conflict_code'),('import_candidates','reviewed_revision'),('projects','revision'),('projects','funnel_revision'),('import_candidates','baseline'),('import_candidates','source_excerpt'),('import_candidates','review_version'),('product_targets','months'),('product_targets','actuals'),('product_targets','tier'),('product_targets','fy_start'),('product_targets','principal_ytd'),('product_targets','previous_actual'),('product_targets','aliases'),('product_targets','usd_idr_rate'),('product_targets','brand_keys'),('projects','license_end'),('projects','renewed_from'))",
   ).split("\n");
   assert.deepEqual(
     d1Schema.results.map((x) => `${x.t}.${x.c}`).sort(),
