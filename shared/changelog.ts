@@ -74,6 +74,26 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.9.0",
+    date: "2026-12-23",
+    sections: [
+      {
+        title: "Import Google",
+        items: [
+          "Agenda dan email bisa dipindai otomatis tiap malam. Aktifkan sendiri di halaman Import Google; secara bawaan nonaktif.",
+          "Anda mendapat notifikasi saat ada usulan. Tidak ada yang tersimpan sebelum Anda menyetujuinya.",
+          "Bila izin Google berakhir, Anda diminta menghubungkan ulang.",
+        ],
+      },
+      {
+        title: "Untuk admin",
+        items: [
+          "Batas biaya AI per hari untuk pindai otomatis bisa diatur di Settings, tab Otomasi.",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.8.0",
     date: "2026-12-23",
     sections: [

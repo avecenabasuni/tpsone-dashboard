@@ -225,11 +225,13 @@ async fn select(
     tx.commit().await?;
     Ok(Json(json!({"selected":selected})))
 }
+/// `connected`, `reconnect_required` or `not_connected`.
+pub(crate) async fn google_status(db: &PgPool, user: &str) -> Result<String, Error> {
+    let status:Option<String>=sqlx::query_scalar(r"select case when not coalesce(regexp_split_to_array(scope,'[,\s]+') @> array['https://www.googleapis.com/auth/calendar.readonly','https://www.googleapis.com/auth/gmail.readonly'],false) then 'not_connected' when coalesce(refresh_token,'')='' then 'reconnect_required' else 'connected' end from account where user_id=$1 and provider_id='google' limit 1").bind(user).fetch_optional(db).await?;
+    Ok(status.unwrap_or_else(|| "not_connected".into()))
+}
 async fn status(State(db): State<PgPool>, Extension(a): Extension<Actor>) -> Reply {
-    let status:Option<String>=sqlx::query_scalar(r"select case when not coalesce(regexp_split_to_array(scope,'[,\s]+') @> array['https://www.googleapis.com/auth/calendar.readonly','https://www.googleapis.com/auth/gmail.readonly'],false) then 'not_connected' when coalesce(refresh_token,'')='' then 'reconnect_required' else 'connected' end from account where user_id=$1 and provider_id='google' limit 1").bind(&a.user).fetch_optional(&db).await?;
-    Ok(Json(
-        json!({"status":status.as_deref().unwrap_or("not_connected")}),
-    ))
+    Ok(Json(json!({"status":google_status(&db, &a.user).await?})))
 }
 pub fn routes() -> Router<PgPool> {
     Router::new()

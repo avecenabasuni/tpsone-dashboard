@@ -1,6 +1,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { formatNumber } from "@shared/format";
 import {
+  AUTOMATION_JOBS,
+  AUTOSCAN_USD_MAX,
   type AutomationJob,
   type AutomationUpdateInput,
   automationUpdateSchema,
@@ -21,7 +23,8 @@ import { jobResultText, lastRunText } from "@/lib/notification-text";
 import { automationQueryOptions } from "@/lib/notifications";
 import { queryKeys } from "@/lib/query-keys";
 
-const JOB_INFO: Record<AutomationJob, { title: string; schedule: string }> = {
+type JobName = AutomationView["jobs"][number]["name"];
+const JOB_INFO: Record<JobName, { title: string; schedule: string }> = {
   reminders: {
     title: "Pengingat harian",
     schedule:
@@ -30,6 +33,11 @@ const JOB_INFO: Record<AutomationJob, { title: string; schedule: string }> = {
   digest: {
     title: "Ringkasan mingguan",
     schedule: "Setiap Senin pukul 07.30 WIB. Satu ringkasan per orang.",
+  },
+  scan: {
+    title: "Pindai Google",
+    schedule:
+      "Setiap malam pukul 02.00 sampai 06.30 WIB, hanya untuk user yang mengaktifkannya di halaman Import Google.",
   },
 };
 
@@ -47,7 +55,23 @@ export function AutomationSettings() {
   }
   return (
     <div className="flex max-w-xl flex-col gap-6">
-      <EscalationForm days={query.data.escalate_days} />
+      <LimitForm
+        name="escalate_days"
+        label="Teruskan ke atasan setelah (hari)"
+        hint="Pengingat yang tidak ditindak selama ini diteruskan ke atasan langsung, satu kali."
+        value={query.data.escalate_days}
+        min={1}
+        max={ESCALATE_DAYS_MAX}
+      />
+      <LimitForm
+        name="autoscan_daily_usd"
+        label="Batas biaya AI pindai Google (USD per hari)"
+        hint="Untuk semua user bersama. Pindai malam berhenti begitu batas ini tercapai dan dilanjutkan malam berikutnya. Isi 0 untuk menghentikannya."
+        value={query.data.autoscan_daily_usd}
+        min={0}
+        max={AUTOSCAN_USD_MAX}
+        step={0.5}
+      />
       <section aria-labelledby="schedules" className="flex flex-col gap-3">
         <h2 id="schedules" className="font-medium">
           Jadwal
@@ -68,7 +92,18 @@ export function AutomationSettings() {
   );
 }
 
-function EscalationForm({ days }: { days: number }) {
+type LimitProps = {
+  name: keyof AutomationUpdateInput;
+  label: string;
+  hint: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+};
+
+/** Satu angka yang disimpan sendiri, tanpa mengirim angka lainnya. */
+function LimitForm({ name, label, hint, value, min, max, step }: LimitProps) {
   const queryClient = useQueryClient();
   const {
     register,
@@ -76,18 +111,18 @@ function EscalationForm({ days }: { days: number }) {
     formState: { errors, isDirty },
   } = useForm<AutomationUpdateInput>({
     resolver: zodResolver(automationUpdateSchema),
-    values: { escalate_days: days },
+    values: { [name]: value },
   });
   const mutation = useMutation({
     mutationFn: (values: AutomationUpdateInput) =>
       unwrap(api.api.automation.$patch({ json: values })),
     onSuccess: (saved: AutomationView) => {
       queryClient.setQueryData(queryKeys.automation, saved);
-      toast.success("Ambang eskalasi disimpan.");
+      toast.success("Pengaturan disimpan.");
     },
     onError: toastApiError,
   });
-  const error = errors.escalate_days?.message;
+  const error = errors[name]?.message;
 
   return (
     <form
@@ -95,49 +130,43 @@ function EscalationForm({ days }: { days: number }) {
       noValidate
       onSubmit={handleSubmit((values) => mutation.mutate(values))}
     >
-      <label className="font-medium text-sm" htmlFor="escalate-days">
-        Teruskan ke atasan setelah (hari)
+      <label className="font-medium text-sm" htmlFor={name}>
+        {label}
       </label>
       <div className="flex items-center gap-2">
         <Input
-          id="escalate-days"
+          id={name}
           type="number"
-          inputMode="numeric"
-          min={1}
-          max={ESCALATE_DAYS_MAX}
+          inputMode={step ? "decimal" : "numeric"}
+          min={min}
+          max={max}
+          step={step}
           className="w-32"
           aria-invalid={Boolean(error)}
-          aria-describedby="escalate-days-hint"
-          {...register("escalate_days", { valueAsNumber: true })}
+          aria-describedby={`${name}-hint`}
+          {...register(name, { valueAsNumber: true })}
         />
         <Button type="submit" disabled={!isDirty || mutation.isPending}>
           Simpan
         </Button>
       </div>
-      {error ? <p className="text-destructive text-xs">{error}</p> : null}
-      <p id="escalate-days-hint" className="text-muted-foreground text-sm">
-        Pengingat yang tidak ditindak selama ini diteruskan ke atasan langsung,
-        satu kali.
+      {error ? (
+        <p role="alert" className="text-destructive text-xs">
+          {error}
+        </p>
+      ) : null}
+      <p id={`${name}-hint`} className="text-muted-foreground text-sm">
+        {hint}
       </p>
     </form>
   );
 }
 
+const isRunnable = (name: JobName): name is AutomationJob =>
+  AUTOMATION_JOBS.some((job) => job === name);
+
 function Schedule({ job }: { job: AutomationView["jobs"][number] }) {
-  const queryClient = useQueryClient();
   const { title, schedule } = JOB_INFO[job.name];
-  const run = useMutation({
-    mutationFn: () =>
-      unwrap(api.api.automation.run.$post({ json: { job: job.name } })),
-    onSuccess: async ({ created }) => {
-      toast.success(jobResultText(job.name, formatNumber(created)));
-      await queryClient.invalidateQueries({
-        queryKey: queryKeys.notifications.all,
-      });
-      await queryClient.invalidateQueries({ queryKey: queryKeys.automation });
-    },
-    onError: toastApiError,
-  });
 
   return (
     <li className="flex flex-col gap-2 rounded-xl bg-raised p-4">
@@ -146,17 +175,38 @@ function Schedule({ job }: { job: AutomationView["jobs"][number] }) {
         <p className="text-muted-foreground text-sm">{schedule}</p>
       </div>
       <p className="text-sm">{lastRunText(job.last)}</p>
-      <Button
-        variant="outline"
-        size="sm"
-        className="self-start border-border"
-        aria-label={`Jalankan sekarang: ${title}`}
-        disabled={run.isPending}
-        onClick={() => run.mutate()}
-      >
-        <Play />
-        {run.isPending ? "Menjalankan..." : "Jalankan sekarang"}
-      </Button>
+      {isRunnable(job.name) ? <RunButton job={job.name} /> : null}
     </li>
+  );
+}
+
+function RunButton({ job }: { job: AutomationJob }) {
+  const queryClient = useQueryClient();
+  const run = useMutation({
+    mutationFn: () => unwrap(api.api.automation.run.$post({ json: { job } })),
+    onSuccess: async ({ created }) => {
+      toast.success(jobResultText(job, formatNumber(created)));
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.notifications.all,
+        }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.automation }),
+      ]);
+    },
+    onError: toastApiError,
+  });
+
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      className="self-start border-border"
+      aria-label={`Jalankan sekarang: ${JOB_INFO[job].title}`}
+      disabled={run.isPending}
+      onClick={() => run.mutate()}
+    >
+      <Play />
+      {run.isPending ? "Menjalankan..." : "Jalankan sekarang"}
+    </Button>
   );
 }

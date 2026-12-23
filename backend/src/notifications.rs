@@ -28,6 +28,7 @@ const KINDS: &[&str] = &[
     "mention",
     "escalation",
     "digest",
+    "google",
 ];
 const PAGE: i64 = 30;
 const HOUR: i64 = 3_600_000;
@@ -245,6 +246,17 @@ pub(crate) async fn tell(
     if person == a.id {
         return Ok(());
     }
+    add(conn, person, kind, subject, Some(&a.id)).await
+}
+
+/// Puts an event into the person's panel, unless the person muted the kind.
+pub(crate) async fn add(
+    conn: &mut sqlx::PgConnection,
+    person: &str,
+    kind: &str,
+    subject: &str,
+    actor: Option<&str>,
+) -> Result<(), Error> {
     let Some(target) = open(conn, person, kind).await? else {
         return Ok(());
     };
@@ -258,7 +270,7 @@ pub(crate) async fn tell(
     .bind(person)
     .bind(kind)
     .bind(subject)
-    .bind(&a.id)
+    .bind(actor)
     .bind(target)
     .bind(now())
     .execute(conn)

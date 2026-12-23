@@ -11,9 +11,11 @@ import {
 } from "../../src/lib/notification-cache";
 import { digestRows, teamsToOpen } from "../../src/lib/notification-links";
 import {
+  autoScanText,
   badgeLabel,
   bellLabel,
   gapText,
+  itemName,
   itemState,
   notificationTitle,
   relativeTime,
@@ -42,7 +44,9 @@ describe("judul notifikasi", () => {
     ["mention", 1, "Anda disebut di 1 komentar"],
     ["escalation", 4, "4 hal di tim Anda belum ditindak"],
   ] as const)("%s dengan %i item", (kind, total, title) => {
-    expect(notificationTitle({ kind, total, digest: null })).toBe(title);
+    expect(notificationTitle({ kind, total, digest: null, items: [] })).toBe(
+      title,
+    );
   });
 
   it("memakai jumlah seluruhnya, bukan jumlah item yang dikirim", () => {
@@ -54,6 +58,48 @@ describe("judul notifikasi", () => {
   it("menamai ringkasan dengan rentang minggunya", () => {
     expect(weekRange("2026-12-21")).toBe("21–27 Des");
     expect(weekRange("2026-12-28")).toBe("28 Des – 3 Jan");
+  });
+});
+
+describe("pindai Google otomatis", () => {
+  const batch = item({
+    kind: "google",
+    project: null,
+    due: "2026-12-21",
+    count: 3,
+    batch_id: "b",
+  });
+  const reconnect = item({
+    kind: "google",
+    project: null,
+    due: null,
+    state: "reconnect",
+  });
+
+  it("membedakan usulan dari izin yang berakhir", () => {
+    const title = (items: NotificationItem[]) =>
+      notificationTitle(view({ kind: "google", items }));
+    expect(title([batch, reconnect])).toBe("Usulan dari Google siap ditinjau");
+    expect(title([reconnect])).toBe("Izin Google perlu dihubungkan ulang");
+    expect([itemName(batch), itemState(batch, TODAY)]).toEqual([
+      "Agenda dan email 21 Des",
+      "3 usulan menunggu tinjauan",
+    ]);
+    expect(itemName(reconnect)).toBe("Koneksi Google");
+  });
+
+  it("menjelaskan hasil pindai terakhir", () => {
+    const at = Date.parse("2026-12-21T19:10:00Z");
+    const text = (
+      last_state: Parameters<typeof autoScanText>[0]["last_state"],
+    ) => autoScanText({ last_run_at: at, last_state });
+    expect(text("ok")).toContain("22 Des 2026");
+    expect(text("failed")).toContain("Dicoba lagi");
+    expect(text("budget")).toContain("Batas biaya AI habis");
+    expect(text("reconnect")).toContain("Hubungkan ulang");
+    expect(autoScanText({ last_run_at: null, last_state: null })).toBe(
+      "Pindai pertama berjalan malam ini.",
+    );
   });
 });
 

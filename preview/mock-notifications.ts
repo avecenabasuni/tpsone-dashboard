@@ -2,6 +2,7 @@
 import type { NotificationTab } from "../shared/schemas/notification";
 import {
   type AutomationView,
+  type GoogleAutoScan,
   NOTIFICATION_KINDS,
   type NotificationItem,
   type NotificationList,
@@ -34,6 +35,8 @@ function deal(
     certification: null,
     person: null,
     excerpt: null,
+    count: null,
+    batch_id: null,
     ...extra,
   };
 }
@@ -96,6 +99,9 @@ const items: NotificationView[] = [
   view("next_stage", 4 * HOUR, [
     deal("next_stage", 0, { state: "tech_proposal", due: date(-2) }),
   ]),
+  view("google", 5 * HOUR, [
+    { ...deal("google", 0, { due: date(-1), count: 3 }), project: null },
+  ]),
   view("dq", 5 * HOUR, [
     { ...deal("dq", 0, { due: date(-30).slice(0, 7) }), project: null },
   ]),
@@ -136,6 +142,7 @@ function list(tab: NotificationTab): NotificationList {
 const automation: AutomationView = {
   enabled: true,
   escalate_days: 7,
+  autoscan_daily_usd: 1,
   jobs: [
     {
       name: "reminders",
@@ -148,6 +155,7 @@ const automation: AutomationView = {
       },
     },
     { name: "digest", last: null },
+    { name: "scan", last: null },
   ],
 };
 
@@ -162,6 +170,13 @@ export function notificationFixture(path: string, query: URLSearchParams) {
       return {
         muted: NOTIFICATION_KINDS.filter((kind) => kind === "deal_reg"),
       };
+    case "/api/google-import/auto":
+      return {
+        enabled: true,
+        connected: true,
+        last_run_at: now - 5 * HOUR,
+        last_state: "ok",
+      } satisfies GoogleAutoScan;
     case "/api/automation":
       return automation;
     default:

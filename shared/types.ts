@@ -1095,6 +1095,7 @@ export const NOTIFICATION_KINDS = [
   "mention",
   "escalation",
   "digest",
+  "google",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -1106,10 +1107,19 @@ export type NotificationItem = {
   /**
    * `license`, `renewal`, dan `certification`: "past" | "30" | "60" | "90".
    * `next_stage`: stage yang disarankan ("poc" | "tech_proposal").
-   * `poc`: "soon" | "overdue" | "long" | "unresolved". Selain itu null.
+   * `poc`: "soon" | "overdue" | "long" | "unresolved". `google`: "reconnect" bila izin
+   * Google perlu dihubungkan ulang. Selain itu null.
    */
   state: string | null;
-  /** Tanggal yang relevan (`YYYY-MM-DD`), atau bulan (`YYYY-MM`) untuk `overdue` dan `dq`. */
+  /**
+   * `google`: jumlah usulan yang belum ditinjau di satu batch. Null untuk jenis lain dan
+   * untuk `state: "reconnect"`.
+   */
+  count: number | null;
+  /** `google`: batch yang dibuka. Null bersama `count`. */
+  batch_id: string | null;
+  /** Tanggal yang relevan (`YYYY-MM-DD`), atau bulan (`YYYY-MM`) untuk `overdue` dan `dq`.
+   * `google`: hari yang dipindai. */
   due: string | null;
   project: {
     id: string;
@@ -1182,8 +1192,11 @@ export type AutomationView = {
   enabled: boolean;
   /** Berapa hari sampai pengingat yang tidak ditindak diteruskan ke atasan. */
   escalate_days: number;
+  /** Batas biaya AI pindai Google otomatis per hari, dalam USD (0 sampai 100). */
+  autoscan_daily_usd: number;
   jobs: {
-    name: "reminders" | "digest";
+    /** `scan` berjalan malam hari dan tidak bisa dijalankan manual. */
+    name: "reminders" | "digest" | "scan";
     last: {
       /** Tanggal jadwalnya, atau "manual" bila dijalankan admin. */
       run_key: string;
@@ -1232,4 +1245,14 @@ export type RenewalLink = {
   id: string;
   funnel_status: FunnelStatus;
   license_end: string | null;
+};
+
+/** Pindai Google otomatis milik sendiri (`GET`/`PUT /api/google-import/auto`). */
+export type GoogleAutoScan = {
+  enabled: boolean;
+  connected: boolean;
+  /** Epoch ms; null sebelum pindai pertama. */
+  last_run_at: number | null;
+  /** `budget`: batas biaya harian habis, dilanjutkan malam berikutnya. */
+  last_state: "ok" | "reconnect" | "failed" | "budget" | null;
 };

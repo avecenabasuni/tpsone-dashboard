@@ -10,6 +10,11 @@ fn jobs_start_on_time_and_catch_up() {
     assert_eq!(reminders("2026-12-22 06:59"), None);
     assert_eq!(reminders("2026-12-22 07:00").as_deref(), Some("2026-12-22"));
     assert_eq!(reminders("2026-12-22 23:59").as_deref(), Some("2026-12-22"));
+    let scan = |s| Job::Scan.due(at(s));
+    assert_eq!(scan("2026-12-22 01:59"), None);
+    assert_eq!(scan("2026-12-22 02:00").as_deref(), Some("2026-12-22"));
+    assert_eq!(scan("2026-12-22 06:29").as_deref(), Some("2026-12-22"));
+    assert_eq!(scan("2026-12-22 06:30"), None);
     let digest = |s| Job::Digest.due(at(s));
     assert_eq!(digest("2026-12-21 07:29"), None);
     assert_eq!(digest("2026-12-21 07:30").as_deref(), Some("2026-12-21"));

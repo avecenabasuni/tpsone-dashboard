@@ -51,6 +51,9 @@ export const importScanSchema = z
   );
 export type ImportScanInput = z.output<typeof importScanSchema>;
 
+/** Body `PUT /api/google-import/auto`: hanya untuk akun sendiri. */
+export const importAutoSchema = z.strictObject({ enabled: z.boolean() });
+
 /** Isian usulan per tujuan. Semua opsional; disempurnakan user sebelum simpan. */
 export const importFieldsSchema = z.object({
   summary: z.string().trim().max(2000).default(""),
