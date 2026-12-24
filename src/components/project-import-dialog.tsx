@@ -279,7 +279,11 @@ export function ProjectImportDialog({
                         variant="outline"
                         size="sm"
                         className="border-border"
-                        onClick={() => downloadCsvTemplate(division)}
+                        onClick={() =>
+                          void downloadCsvTemplate(division).catch(() =>
+                            toast.error("Template gagal dibuat."),
+                          )
+                        }
                       >
                         CSV
                       </Button>

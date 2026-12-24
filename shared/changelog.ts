@@ -74,6 +74,20 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.12.1",
+    date: "2026-12-24",
+    sections: [
+      {
+        title: "Lebih ringan",
+        items: [
+          "Halaman yang sedang terbuka jauh lebih hemat CPU dan baterai. Animasi dan tampilannya tetap sama.",
+          "Mengetik di pencarian, mencentang baris, dan menggulir di Funnel lebih responsif.",
+          "Dashboard, Funnel, dan Hoshin Plan lebih cepat terbuka, terutama di laptop lama.",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.12.0",
     date: "2026-12-24",
     sections: [

@@ -5,7 +5,7 @@ import { FUNNEL_STATUS_LABELS, type FunnelStatus } from "@shared/funnel-status";
 import type { DealCurrency } from "@shared/schemas/project";
 import type { FunnelSummary } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { BarList } from "@/components/charts/bar-list";
 import {
   CurrencyToggle,
@@ -39,7 +39,7 @@ function topProducts(summary: FunnelSummary, currency: DealCurrency) {
     );
 }
 
-export function FunnelCharts({
+export const FunnelCharts = memo(function FunnelCharts({
   filters,
   onFilterChange,
 }: {
@@ -148,4 +148,4 @@ export function FunnelCharts({
       </Card>
     </section>
   );
-}
+});

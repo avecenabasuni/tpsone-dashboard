@@ -65,6 +65,7 @@ export function EditableCell<T>({
   const [mode, setMode] = useState<Mode>("idle");
   const [draft, setDraft] = useState<T>(value);
   const [announcement, setAnnouncement] = useState("");
+  const [touched, setTouched] = useState(false);
   const draftRef = useRef<T>(value);
   const buttonRef = useRef<HTMLButtonElement>(null);
   // Satu commit/cancel per sesi edit, walau Enter dan blur jatuh di tick sama.
@@ -90,6 +91,7 @@ export function EditableCell<T>({
     draftRef.current = value;
     setDraft(value);
     settled.current = false;
+    setTouched(true);
     setAnnouncement("");
     setMode("editing");
   };
@@ -129,8 +131,10 @@ export function EditableCell<T>({
   // Live region tetap di posisi yang sama di semua mode supaya pengumuman
   // "Menyimpan" / "tersimpan" terbaca pembaca layar. Pakai fixed, bukan
   // sr-only (absolute): di sel tabel yang tidak sticky, elemen absolute
-  // menempel ke luar container scroll dan melebarkan halaman.
-  const status = (
+  // menempel ke luar container scroll dan melebarkan halaman. Baru dipasang saat
+  // sel mulai diedit (sebelum ada yang diumumkan): ratusan elemen fixed di tabel
+  // membuat setiap perubahan halaman berat digambar.
+  const status = touched && (
     <span
       role="status"
       className="pointer-events-none fixed top-0 left-0 size-px overflow-hidden whitespace-nowrap [clip-path:inset(50%)]"

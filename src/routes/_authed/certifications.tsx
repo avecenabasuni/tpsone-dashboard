@@ -51,6 +51,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useMultiTenant } from "@/hooks/use-multi-tenant";
+import { useWideScreen } from "@/hooks/use-wide-screen";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import {
@@ -111,6 +112,7 @@ export const Route = createFileRoute("/_authed/certifications")({
 function CertificationsPage() {
   const { me } = Route.useRouteContext();
   const multiTenant = useMultiTenant();
+  const wide = useWideScreen();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
@@ -225,7 +227,7 @@ function CertificationsPage() {
         <QueryError error={list.error} onRetry={() => void list.refetch()} />
       ) : null}
 
-      {list.data ? (
+      {list.data && !wide ? (
         <ul className="motion-enter flex flex-col gap-2 lg:hidden">
           {list.data.items.map((cert) => (
             <li key={cert.id} className="rounded-2xl bg-card p-4">
@@ -296,7 +298,7 @@ function CertificationsPage() {
         </ul>
       ) : null}
 
-      {list.data ? (
+      {list.data && wide ? (
         <div className="motion-enter hidden rounded-xl bg-card px-2 pb-2 lg:block">
           <Table>
             <TableHeader>

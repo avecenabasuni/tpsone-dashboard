@@ -5,7 +5,6 @@ import { todayJakarta } from "@shared/dates";
 import { EXPORT_HEADERS, exportRows, toCsv } from "@shared/project-export";
 import { PROJECT_PAGE_SIZE_MAX } from "@shared/schemas/project";
 import type { ProjectView } from "@shared/types";
-import writeXlsxFile from "write-excel-file/browser";
 import { api } from "./api";
 import { unwrap } from "./api-error";
 import { downloadBlob } from "./chart-export";
@@ -64,6 +63,7 @@ export async function exportFunnel(
     );
   } else {
     const rows = exportRows(items);
+    const { default: writeXlsxFile } = await import("write-excel-file/browser");
     await writeXlsxFile(
       [
         {

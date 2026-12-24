@@ -36,6 +36,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useWideScreen } from "@/hooks/use-wide-screen";
 import { toastApiError } from "@/lib/api-error";
 import {
   formatCompactMoney,
@@ -116,6 +117,7 @@ function HoshinPage() {
   const sort = search.sort ?? "tier";
   const canEdit = me.permissions.manageSettings;
 
+  const List = useWideScreen() ? HoshinTable : HoshinCards;
   const [filter, setFilter] = useState("");
   const [importing, setImporting] = useState(false);
   const [editor, setEditor] = useState<{ item: TargetView | null } | null>(
@@ -359,10 +361,7 @@ function HoshinPage() {
               }
             />
           ) : (
-            <>
-              <HoshinTable {...table} />
-              <HoshinCards {...table} />
-            </>
+            <List {...table} />
           )}
           {source === "won" ? (
             <p className="text-muted-foreground text-xs">

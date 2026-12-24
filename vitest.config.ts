@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
@@ -43,6 +44,12 @@ export default defineConfig({
             // Runtime Workers tidak punya `process.env`, jadi nilainya dibaca di
             // Node lalu diteruskan sebagai binding. Kosong berarti default 20.
             FC_RUNS: process.env.FC_RUNS ?? "",
+            // Vitest mengosongkan import CSS, jadi isinya dibaca di Node
+            // (`test/unit/motion-cost.test.ts`).
+            INDEX_CSS: readFileSync(
+              path.join(import.meta.dirname, "src/index.css"),
+              "utf8",
+            ),
           },
         },
       };

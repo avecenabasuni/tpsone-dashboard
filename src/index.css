@@ -608,6 +608,10 @@
   .route-progress::before {
     width: 40%;
     animation: route-progress-slide 1.1s var(--ease-enterprise) infinite;
+    animation-play-state: paused;
+  }
+  .route-progress[data-active]::before {
+    animation-play-state: running;
   }
 }
 @keyframes route-progress-slide {
@@ -671,41 +675,24 @@
 .changelog-new-badge {
   background-image: var(--brand-gradient);
   background-size: 200% 100%;
-  animation: changelog-new-shift 6s var(--ease-enterprise) infinite;
 }
 .changelog-new-dot {
   background: var(--brand-bright);
   box-shadow: 0 0 0 2px var(--sidebar);
 }
-@keyframes changelog-new-shift {
-  0%,
-  100% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .changelog-new-badge {
-    animation: none;
-  }
-}
 
 /*
  * Command bar Agentic AI (components/ai-command-bar.tsx): bingkai gradien safir.
- * - Garis warna (spectrum-1..3) berputar mengelilingi outline lewat
- *   conic-gradient dengan sudut `--ai-angle` yang dianimasikan.
- * - Pendar lembut di sekitar bar memakai gradien yang sama, diburamkan; hanya
- *   menyala penuh saat bar fokus.
- * Satu putaran 8 detik (pelan, tidak mengganggu). Tanpa animasi saat pengguna
- * memilih "kurangi gerakan": bingkai gradien tetap, statis.
+ * - Garis warna (spectrum-1..3) berputar mengelilingi outline
+ *   (`.ai-glow-ring`): bujur sangkar conic-gradient yang diputar dan dipotong
+ *   bentuk bar. Memutar elemen cukup dikerjakan GPU; menganimasikan sudut
+ *   gradiennya membuat browser menggambar ulang di setiap frame.
+ * - Pendar lembut di sekitar bar (`.ai-glow-halo`) memakai gradien yang sama,
+ *   diburamkan; hanya menyala penuh saat bar fokus.
+ * Satu putaran 8 detik (pelan, tidak mengganggu), 30 langkah per detik. Tanpa
+ * animasi saat pengguna memilih "kurangi gerakan": bingkai gradien tetap,
+ * statis.
  */
-@property --ai-angle {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
-}
 .ai-glow {
   --ai-a: var(--spectrum-1);
   --ai-b: var(--spectrum-2);
@@ -715,17 +702,6 @@
   isolation: isolate;
   border-radius: 9999px;
   padding: 1.5px;
-  background:
-    conic-gradient(
-      from var(--ai-angle),
-      transparent 0deg,
-      var(--ai-a) 60deg,
-      var(--ai-b) 130deg,
-      var(--ai-c) 190deg,
-      transparent 260deg,
-      transparent 360deg
-    ),
-    var(--border);
   transition: box-shadow 240ms var(--ease-enterprise);
 }
 .dark .ai-glow {
@@ -735,14 +711,36 @@
   --ai-glow-opacity: 0.55;
   box-shadow: 0 0 0 3px color-mix(in oklch, var(--ai-b) 22%, transparent);
 }
-.ai-glow::before {
-  content: "";
+.ai-glow-ring,
+.ai-glow-halo {
   position: absolute;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.ai-glow-ring {
+  inset: 0;
+  z-index: -2;
+  background-color: var(--border);
+}
+.ai-glow-halo {
   inset: 2px;
   z-index: -1;
-  border-radius: inherit;
+  filter: blur(14px);
+  opacity: var(--ai-glow-opacity);
+  transition: opacity 240ms var(--ease-enterprise);
+}
+/* Sedikit lebih besar dari bar supaya sudutnya tertutup di setiap putaran. */
+.ai-glow-ring::before,
+.ai-glow-halo::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(100% + 24px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
   background: conic-gradient(
-    from var(--ai-angle),
     transparent 0deg,
     var(--ai-a) 60deg,
     var(--ai-b) 130deg,
@@ -750,28 +748,24 @@
     transparent 260deg,
     transparent 360deg
   );
-  filter: blur(14px);
-  opacity: var(--ai-glow-opacity);
-  pointer-events: none;
-  transition: opacity 240ms var(--ease-enterprise);
 }
 /* Isi bar tetap solid supaya teks terbaca di atas gradien. */
 .ai-glow .ai-glow-field {
   background-color: var(--search-field);
 }
-@keyframes ai-angle-spin {
+@keyframes ai-glow-spin {
   to {
-    --ai-angle: 360deg;
+    rotate: 360deg;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ai-glow,
-  .ai-glow::before {
-    animation: ai-angle-spin 8s linear infinite;
+  .ai-glow-ring::before,
+  .ai-glow-halo::before {
+    animation: ai-glow-spin 8s steps(240) infinite;
   }
 }
 @media print {
-  .ai-glow::before {
+  .ai-glow-halo {
     display: none;
   }
 }
@@ -780,6 +774,11 @@
  * Gradien merek untuk aksi utama dan status aktif (tombol, tab, pill, menu
  * aktif). Bergeser pelan (8 detik bolak-balik), berhenti bila pengguna memilih
  * "kurangi gerakan".
+ *
+ * Pergeserannya bukan animasi background-position, karena itu menggambar ulang
+ * di setiap frame selama halaman terbuka. Posisi akhir gradien ada di ::before
+ * dan opacity-nya naik turun, yang cukup dikerjakan GPU. Sepuluh langkah per
+ * detik sudah lebih halus daripada selisih warnanya.
  */
 @utility bg-brand-gradient {
   background-color: var(--brand);
@@ -787,22 +786,52 @@
   background-size: 200% 100%;
   background-position: 0% 50%;
 }
+/* Pudar mengikuti ease-in-out; tiap ruas bergerak 10 langkah per detik. */
 @keyframes brand-flow {
   0% {
-    background-position: 0% 50%;
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.13;
+  }
+  50% {
+    opacity: 0.5;
+  }
+  75% {
+    opacity: 0.87;
   }
   100% {
+    opacity: 1;
+  }
+}
+/* Di layer base supaya kelas posisi seperti `absolute` tetap menang. */
+@layer base {
+  .bg-brand-gradient,
+  .changelog-new-badge {
+    position: relative;
+  }
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  .bg-brand-gradient,
+  .changelog-new-badge {
+    isolation: isolate;
+  }
+  .bg-brand-gradient::before,
+  .changelog-new-badge::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background-image: var(--brand-gradient);
+    background-size: 200% 100%;
     background-position: 100% 50%;
+    pointer-events: none;
+    animation: brand-flow 8s steps(20) infinite alternate;
   }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .bg-brand-gradient {
-    animation: brand-flow 8s ease-in-out infinite alternate;
-  }
-}
-@media print {
-  .bg-brand-gradient {
-    animation: none;
+  .changelog-new-badge::before {
+    animation-duration: 3s;
+    animation-timing-function: steps(8);
   }
 }
 
