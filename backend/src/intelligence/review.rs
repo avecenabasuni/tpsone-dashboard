@@ -452,3 +452,62 @@ pub(super) async fn record(
     tx.commit().await?;
     Ok(Json(json!({"ok":true})))
 }
+
+/// A follow-up that a person adds directly, outside the review of incoming updates. They are reminded
+/// of it from its deadline on.
+pub(crate) async fn follow_up(
+    tx: &mut PgConnection,
+    a: &Actor,
+    t: &str,
+    p: &str,
+    v: &Value,
+) -> Result<Value, Error> {
+    scope(tx, a, t, p, true).await?;
+    let mut input = v.clone();
+    input["kind"] = json!("action");
+    let d = validate(&input)?;
+    required(&d, "deadline", 10)?;
+    provenance(tx, "ai").await?;
+    // The lock taken by scope() keeps two people from adding the same item at once.
+    let known: bool = sqlx::query_scalar(
+        "select exists(select from project_records where tenant_id=$1 and project_id=$2 and kind='action' and status='open'
+         and radar_text(summary)=radar_text($3) and radar_text(coalesce(assignee,''))=radar_text(coalesce($4,'')) and deadline=$5)",
+    )
+    .bind(t)
+    .bind(p)
+    .bind(d["summary"].as_str())
+    .bind(d["assignee"].as_str())
+    .bind(d["deadline"].as_str())
+    .fetch_one(&mut *tx)
+    .await?;
+    if known {
+        return Err(conflict("Tindak lanjut yang sama sudah ada di deal ini."));
+    }
+    let key = id();
+    let row: Value = sqlx::query_scalar(
+        "insert into project_records as r(id,tenant_id,project_id,kind,summary,assignee,deadline,deadline_time,source,status,created_by,created_at,updated_at)
+         values($1,$2,$3,'action',$4,$5,$6,$7,'ai','open',$8,$9,$9) returning to_jsonb(r)",
+    )
+    .bind(&key)
+    .bind(t)
+    .bind(p)
+    .bind(d["summary"].as_str())
+    .bind(d["assignee"].as_str())
+    .bind(d["deadline"].as_str())
+    .bind(d["deadline_time"].as_str())
+    .bind(&a.id)
+    .bind(now())
+    .fetch_one(&mut *tx)
+    .await?;
+    audit(
+        tx,
+        a,
+        Some(t),
+        "project_record",
+        &key,
+        "create",
+        json!({"after":row}),
+    )
+    .await?;
+    Ok(row)
+}

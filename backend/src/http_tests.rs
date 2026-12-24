@@ -487,6 +487,7 @@ mod autoscan;
 mod contextual;
 mod dashboards;
 mod intelligence_flow;
+mod next_steps;
 mod notifications;
 mod review_integrity;
 mod suggestions;

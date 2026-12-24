@@ -272,7 +272,7 @@ async fn escalate(tx: &mut sqlx::PgConnection, time: i64) -> Result<(), Error> {
          join personnel p on p.id=r.personnel_id
          join personnel s on s.id=p.supervisor_id and s.active
          where r.resolved_at is null and r.escalated_at is null and r.created_at<=$1 and r.kind=any($2)
-         and r.kind not in ('next_stage','dq')
+         and r.kind not in ('next_stage','dq','follow_up')
          and (r.kind not in ('license','renewal','certification') or r.milestone !~ '^(60|90):')
          group by s.id",
     )

@@ -3,6 +3,7 @@ use sqlx::PgConnection;
 pub(crate) mod comments;
 mod files;
 mod import;
+mod next_steps;
 pub(crate) mod stages;
 mod suggestions;
 #[cfg(test)]
@@ -10,7 +11,7 @@ pub(crate) mod tests;
 pub(crate) mod write;
 
 pub fn routes() -> Router<PgPool> {
-    Router::new()
+    next_steps::routes()
         .route("/projects", get(list).post(write::create))
         .route("/projects/summary", get(summary))
         .route(

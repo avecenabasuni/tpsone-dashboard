@@ -74,6 +74,32 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.11.0",
+    date: "2026-12-24",
+    highlight: {
+      label: "Baru · Next step",
+      title: "AI menyarankan langkah berikutnya untuk deal Anda.",
+      text: 'Tekan "Buat dengan AI" di detail deal, Dashboard, atau Funnel. Anda yang memutuskan; AI tidak mengirim apa pun.',
+    },
+    sections: [
+      {
+        title: "Untuk semua pengguna",
+        items: [
+          "Saran bisa berupa meeting, pesan ke sales, customer, atau rekan, dan tugas untuk Anda sendiri, lengkap dengan alasannya.",
+          "Form Google Calendar dan draft Gmail terbuka dengan isi yang sudah siap. Pesan ke rekan dikirim sebagai komentar di deal.",
+          "Saran yang disimpan masuk ke tindak lanjut deal, dan lonceng mengingatkan Anda mulai hari tenggatnya.",
+          "Setiap permintaan saran dihitung dalam batas harian AI yang sama dengan chat.",
+        ],
+      },
+      {
+        title: "Untuk admin",
+        items: [
+          "Email sales bisa diisi di Settings, Master Data, supaya email dan undangan langsung terarah.",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.10.0",
     date: "2026-12-23",
     sections: [

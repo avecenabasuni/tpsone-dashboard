@@ -39,6 +39,7 @@ import { DashboardCard } from "./dashboard-card";
 import { DashboardSkeleton } from "./dashboard-skeleton";
 import { DealList } from "./deal-list";
 import { KpiStrip } from "./kpi-strip";
+import { NextStepsCard } from "./next-steps-card";
 import { QuarterForecast } from "./quarter-forecast";
 import {
   pocSuccessKpi,
@@ -99,6 +100,7 @@ export function ExecutiveDashboard({
           ...technicalAttention(technical.data, scope),
         ]}
       />
+      <NextStepsCard scope={scope} />
       <div className="grid gap-6 lg:grid-cols-2">
         <DashboardCard
           title={`Forecast ${scope.year}`}

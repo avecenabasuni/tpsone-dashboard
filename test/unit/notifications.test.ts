@@ -42,6 +42,7 @@ describe("judul notifikasi", () => {
     ["renewal", 2, "2 deal siap dibuatkan renewal"],
     ["next_stage", 1, "1 deal bisa lanjut stage"],
     ["dq", 1, "DQ bulan lalu belum diisi"],
+    ["follow_up", 2, "2 tindak lanjut jatuh tempo"],
     ["assigned", 2, "2 deal diberikan kepada Anda"],
     ["mention", 1, "Anda disebut di 1 komentar"],
     ["escalation", 4, "4 hal di tim Anda belum ditindak"],

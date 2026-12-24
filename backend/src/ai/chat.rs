@@ -50,10 +50,18 @@ async fn remove_thread(
 ) -> Reply {
     let mut tx = db.begin().await?;
     owned(&mut tx, &a, &key).await?;
-    sqlx::query("delete from chat_messages where thread_id=$1")
-        .bind(&key)
-        .execute(&mut *tx)
-        .await?;
+    // Deleting a thread does not give the day's allowance back.
+    sqlx::query(
+        "with gone as (delete from chat_messages where thread_id=$1 returning role,created_at)
+         insert into ai_usage(id,personnel_id,thread_id,model,input_tokens,output_tokens,cost_usd,at)
+         select gen_random_uuid()::text,$2,$3,'',0,0,0,created_at from gone where role='user' and created_at>$4",
+    )
+    .bind(&key)
+    .bind(&a.id)
+    .bind(REMOVED_CHAT)
+    .bind(now() - 86_400_000)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query("delete from chat_threads where id=$1 and personnel_id=$2")
         .bind(&key)
         .bind(&a.id)
@@ -137,7 +145,7 @@ async fn prepare(
     a: &Actor,
     key: &str,
     v: &Value,
-    limit: i64,
+    settings: &Value,
 ) -> Result<(Vec<Message>, Option<Message>), Error> {
     let mut tx = db.begin().await?;
     let approval = v.get("approvals").is_some();
@@ -147,15 +155,7 @@ async fn prepare(
             .bind(&a.id)
             .execute(&mut *tx)
             .await?;
-        let count:i64=sqlx::query_scalar("select count(*) from chat_messages m join chat_threads t on m.thread_id=t.id where t.personnel_id=$1 and m.role='user' and (to_timestamp(m.created_at/1000.0) at time zone 'Asia/Jakarta')::date=(now() at time zone 'Asia/Jakarta')::date").bind(&a.id).fetch_one(&mut *tx).await?;
-        if count >= limit {
-            return Err(Error(
-                429,
-                "rate_limited",
-                "Batas harian AI sudah tercapai. Coba lagi besok.",
-                None,
-            ));
-        }
+        check_allowance(&mut tx, &a.id, settings).await?;
         sqlx::query("insert into chat_threads(id,personnel_id,title,created_at,updated_at) values($1,$2,$3,$4,$4) on conflict(id) do nothing").bind(key).bind(&a.id).bind(if title.is_empty(){"Chat baru"}else{&title}).bind(now()).execute(&mut *tx).await?;
         owned(&mut tx, a, key).await?;
         sqlx::query("insert into chat_messages(id,thread_id,role,parts_json,created_at) select $1,$2,'user',$3,$4 where not coalesce((select role='user' and parts_json::jsonb=$3::text::jsonb from chat_messages where thread_id=$2 order by created_at desc,id desc limit 1),false)").bind(id()).bind(key).bind(json!(parts).to_string()).bind(now()).execute(&mut *tx).await?;
@@ -627,6 +627,8 @@ impl Turn {
         Ok(())
     }
     async fn save(&self, success: bool) -> Result<(), Error> {
+        // First and on its own: the cost is real even if the thread was deleted meanwhile.
+        sqlx::query("insert into ai_usage(id,personnel_id,thread_id,model,input_tokens,output_tokens,cost_usd,at) values($1,$2,$3,$4,$5,$6,$7,$8)").bind(id()).bind(&self.a.id).bind(&self.key).bind(self.usage.models.join(" > ")).bind(self.usage.input).bind(self.usage.output).bind(self.usage.cost).bind(now()).execute(&self.db).await?;
         let mut tx = self.db.begin().await?;
         owned(&mut tx, &self.a, &self.key).await?;
         // Writes that already committed must stay visible in the thread even if the turn failed.
@@ -655,7 +657,6 @@ impl Turn {
                 .execute(&mut *tx)
                 .await?;
         }
-        sqlx::query("insert into ai_usage(id,personnel_id,thread_id,model,input_tokens,output_tokens,cost_usd,at) values($1,$2,$3,$4,$5,$6,$7,$8)").bind(id()).bind(&self.a.id).bind(&self.key).bind(self.usage.models.join(" > ")).bind(self.usage.input).bind(self.usage.output).bind(self.usage.cost).bind(now()).execute(&mut *tx).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -674,14 +675,7 @@ async fn chat(
     let providers = candidates(&db, &settings).await?;
     let page = v.get("context").and_then(page_context);
     let system = prompt(&db, &a, page.as_ref()).await?;
-    let (rows, prev) = prepare(
-        &db,
-        &a,
-        &key,
-        &v,
-        settings["ai_daily_limit"].as_i64().unwrap_or(50),
-    )
-    .await?;
+    let (rows, prev) = prepare(&db, &a, &key, &v, &settings).await?;
     let mut messages = Vec::new();
     let mut untrusted_history = false;
     for (_, role, parts) in rows.into_iter().skip_while(|m| m.1 != "user") {

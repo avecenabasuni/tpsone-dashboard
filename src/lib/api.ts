@@ -34,6 +34,10 @@ import type {
 } from "@shared/schemas/google-import";
 import type * as I from "@shared/schemas/intelligence";
 import type {
+  nextStepDismissSchema,
+  nextStepSaveSchema,
+} from "@shared/schemas/next-step";
+import type {
   automationRunSchema,
   automationUpdateSchema,
   notificationListQuerySchema,
@@ -397,6 +401,10 @@ export const api = {
             >(),
           },
         },
+        "next-steps": {
+          $get: endpoint("GET", "/projects/:id/next-steps")<T.NextSteps>(),
+          $post: endpoint("POST", "/projects/:id/next-steps")<T.NextSteps>(),
+        },
         history: {
           $get: endpoint("GET", "/projects/:id/history")<
             Items<T.ProjectHistoryEntry>
@@ -447,6 +455,28 @@ export const api = {
               "/projects/:id/stages/:stageId",
             )<T.ProjectDetailView>(),
           },
+        },
+      },
+    },
+    "next-steps": {
+      $get: endpoint("GET", "/next-steps")<
+        T.NextSteps,
+        typeof projectListQuerySchema
+      >(),
+      $post: endpoint("POST", "/next-steps")<
+        T.NextSteps,
+        typeof projectListQuerySchema
+      >(),
+      ":id": {
+        $put: endpoint("PUT", "/next-steps/:id")<
+          { dismissed: boolean },
+          typeof nextStepDismissSchema
+        >(),
+        save: {
+          $post: endpoint("POST", "/next-steps/:id/save")<
+            { id: string },
+            typeof nextStepSaveSchema
+          >(),
         },
       },
     },

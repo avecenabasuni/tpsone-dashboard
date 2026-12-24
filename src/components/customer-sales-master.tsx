@@ -1,5 +1,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { customerNameSchema } from "@shared/schemas/customer";
+import {
+  type SalesPersonRenameInput,
+  salesPersonRenameSchema,
+} from "@shared/schemas/sales-person";
 import type { CustomerView, SalesPersonView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search } from "lucide-react";
@@ -43,6 +46,7 @@ type MasterRow = {
   name: string;
   divisionId?: string;
   divisionCode?: string;
+  email?: string;
 };
 
 const LABELS: Record<Kind, { noun: string; plural: string }> = {
@@ -57,6 +61,7 @@ function toRow(item: CustomerView | SalesPersonView): MasterRow {
         name: item.name,
         divisionId: item.division.id,
         divisionCode: item.division.code,
+        email: item.email,
       }
     : { id: item.id, name: item.name };
 }
@@ -72,18 +77,18 @@ function RenameDialog({
 }) {
   const queryClient = useQueryClient();
   const form = useForm({
-    resolver: zodResolver(customerNameSchema),
-    defaultValues: { name: "" },
+    resolver: zodResolver(salesPersonRenameSchema),
+    defaultValues: { name: "", email: "" },
   });
   const { register, handleSubmit, reset, setError } = form;
-  const error = form.formState.errors.name?.message;
+  const { errors } = form.formState;
 
   useEffect(() => {
-    if (row) reset({ name: row.name });
+    if (row) reset({ name: row.name, email: row.email ?? "" });
   }, [row, reset]);
 
   const mutation = useMutation({
-    mutationFn: async (name: string) => {
+    mutationFn: async ({ name, email }: SalesPersonRenameInput) => {
       if (!row) throw new Error("Data tidak dipilih.");
       if (kind === "customer") {
         await unwrap(
@@ -96,13 +101,13 @@ function RenameDialog({
         await unwrap(
           api.api["sales-people"][":id"].$patch({
             param: { id: row.id },
-            json: { name },
+            json: { name, email },
           }),
         );
       }
     },
     onSuccess: async () => {
-      toast.success("Nama diperbarui.");
+      toast.success(`Data ${LABELS[kind].noun} diperbarui.`);
       await queryClient.invalidateQueries({
         queryKey:
           kind === "customer"
@@ -113,7 +118,8 @@ function RenameDialog({
       onOpenChange(false);
     },
     // 409 (bentrok) membawa `fields.name` berisi saran merge.
-    onError: (err) => applyServerError(err, setError, ["name"] as const),
+    onError: (err) =>
+      applyServerError(err, setError, ["name", "email"] as const),
   });
 
   return (
@@ -124,7 +130,7 @@ function RenameDialog({
       pending={mutation.isPending}
     >
       <DialogHeader>
-        <DialogTitle>Rename {LABELS[kind].noun}</DialogTitle>
+        <DialogTitle>Ubah {LABELS[kind].noun}</DialogTitle>
         <DialogDescription>
           Nama baru juga dipakai untuk mencegah duplikat. Jika bentrok dengan
           entri lain, gunakan merge.
@@ -132,11 +138,26 @@ function RenameDialog({
       </DialogHeader>
       <form
         id="rename-form"
-        onSubmit={handleSubmit((values) => mutation.mutate(values.name))}
+        className="flex flex-col gap-4"
+        onSubmit={handleSubmit((values) => mutation.mutate(values))}
       >
-        <FormField id="rename-name" label="Nama" error={error}>
+        <FormField id="rename-name" label="Nama" error={errors.name?.message}>
           <Input id="rename-name" autoFocus {...register("name")} />
         </FormField>
+        {kind === "sales" ? (
+          <FormField
+            id="rename-email"
+            label="Email (opsional)"
+            error={errors.email?.message}
+          >
+            <Input
+              id="rename-email"
+              type="email"
+              autoComplete="off"
+              {...register("email")}
+            />
+          </FormField>
+        ) : null}
       </form>
       <DialogFooter>
         <DialogClose asChild>
@@ -255,7 +276,7 @@ function MergeDialog({
 }
 
 /**
- * Settings > Master Data > Customer atau Sales (admin): cari, rename, dan
+ * Settings > Master Data > Customer atau Sales (admin): cari, ubah, dan
  * merge. Daftar menampilkan maksimal 20 hasil pencarian.
  */
 export function CustomerSalesMaster({ kind }: { kind: Kind }) {
@@ -281,8 +302,8 @@ export function CustomerSalesMaster({ kind }: { kind: Kind }) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="text-muted-foreground text-sm">
-          Entri baru dibuat lewat form project. Di sini admin bisa me-rename dan
-          merge entri dobel.
+          Entri baru dibuat lewat form project. Di sini admin bisa mengubah dan
+          me-merge entri dobel.
         </p>
         <div className="relative w-full max-w-64">
           <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
@@ -310,7 +331,12 @@ export function CustomerSalesMaster({ kind }: { kind: Kind }) {
             <TableHeader>
               <TableRow>
                 <TableHead>Nama</TableHead>
-                {kind === "sales" ? <TableHead>Divisi</TableHead> : null}
+                {kind === "sales" ? (
+                  <>
+                    <TableHead>Divisi</TableHead>
+                    <TableHead>Email</TableHead>
+                  </>
+                ) : null}
                 <TableHead className="w-40" />
               </TableRow>
             </TableHeader>
@@ -319,11 +345,16 @@ export function CustomerSalesMaster({ kind }: { kind: Kind }) {
                 <TableRow key={row.id}>
                   <TableCell>{row.name}</TableCell>
                   {kind === "sales" ? (
-                    <TableCell>
-                      <Badge variant="outline" className="font-mono">
-                        {row.divisionCode}
-                      </Badge>
-                    </TableCell>
+                    <>
+                      <TableCell>
+                        <Badge variant="outline" className="font-mono">
+                          {row.divisionCode}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {row.email ?? "Belum diisi"}
+                      </TableCell>
+                    </>
                   ) : null}
                   <TableCell className="text-right">
                     <Button
@@ -331,7 +362,7 @@ export function CustomerSalesMaster({ kind }: { kind: Kind }) {
                       size="sm"
                       onClick={() => setRenaming(row)}
                     >
-                      Rename
+                      Ubah
                     </Button>
                     <Button
                       variant="ghost"

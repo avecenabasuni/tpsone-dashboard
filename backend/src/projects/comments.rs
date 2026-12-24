@@ -72,7 +72,19 @@ async fn mutate(
             return Err(Error::field("body", "Maksimal 10 mention."));
         }
         let access: Vec<&str> = a.access.iter().filter_map(|t| t["id"].as_str()).collect();
-        let valid:i64=sqlx::query_scalar("select count(distinct p.id) from personnel p join tenant_members m on p.id=m.personnel_id where p.active and m.active and p.id=any($1) and m.tenant_id=any($2) and ($3 or p.role<>'admin')").bind(&mentions).bind(access).bind(a.admin).fetch_one(&mut *tx).await?;
+        // People of the author's teams, and everyone who holds this deal: on a shared deal that
+        // includes the owner in the other division.
+        let valid: i64 = sqlx::query_scalar(
+            "select count(*) from personnel p where p.active and p.id=any($1) and (
+               exists(select from tenant_members m where m.personnel_id=p.id and m.active and m.tenant_id=any($2) and ($3 or p.role<>'admin'))
+               or exists(select from project_divisions d where d.project_id=$4 and d.owner_id=p.id))",
+        )
+        .bind(&mentions)
+        .bind(access)
+        .bind(a.admin)
+        .bind(&key)
+        .fetch_one(&mut *tx)
+        .await?;
         if valid as usize != mentions.len() {
             return Err(Error::field("body", "Orang yang disebut tidak ditemukan."));
         }

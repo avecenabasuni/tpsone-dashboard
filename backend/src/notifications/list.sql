@@ -24,13 +24,14 @@
         'person', CASE WHEN o.id IS NOT NULL THEN
             jsonb_build_object('id', o.id, 'short_name', o.short_name, 'full_name', o.full_name) END,
         -- Mentions are stored as @{id}; show the names instead.
-        'excerpt', (SELECT left(string_agg(coalesce('@' || u.short_name || substr(part, strpos(part, '}') + 1), part), '' ORDER BY i), 300)
+        'excerpt', coalesce(left(w.summary, 300), (SELECT left(string_agg(coalesce('@' || u.short_name || substr(part, strpos(part, '}') + 1), part), '' ORDER BY i), 300)
                     FROM regexp_split_to_table(l.body, '(?=@\{)') WITH ORDINALITY AS t(part, i)
-                    LEFT JOIN personnel u ON u.id = substring(part FROM '^@\{([A-Za-z0-9_-]+)\}'))
+                    LEFT JOIN personnel u ON u.id = substring(part FROM '^@\{([A-Za-z0-9_-]+)\}')))
     ) ORDER BY l.n) AS items
     FROM ranked l
     LEFT JOIN customers c ON c.id = l.customer_id
     LEFT JOIN certifications e ON e.id = l.certification_id
+    LEFT JOIN project_records w ON l.kind = 'follow_up' AND w.id = split_part(l.milestone, ':', 1)
     LEFT JOIN personnel o ON o.id = CASE WHEN l.escalation_id = l.nid THEN l.personnel_id
         WHEN l.kind = 'mention' THEN l.author_personnel_id ELSE l.actor_id END
     WHERE l.n <= 20

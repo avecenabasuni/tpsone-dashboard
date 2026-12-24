@@ -1,4 +1,5 @@
 use crate::*;
+use futures_util::future::join_all;
 use serde::{Deserialize, Serialize};
 use std::{
     sync::{LazyLock, Mutex},
@@ -53,7 +54,7 @@ async fn usage(
     Ok(Json(sqlx::query_scalar(r#"with rows as (
  select u.personnel_id,p.full_name,count(*) turns,sum(u.input_tokens) input_tokens,sum(u.output_tokens) output_tokens,sum(u.cost_usd) cost_usd
  from ai_usage u join personnel p on p.id=u.personnel_id
- where to_char(to_timestamp(u.at/1000.0) at time zone 'Asia/Jakarta','YYYY-MM')=$1 group by u.personnel_id,p.full_name)
+ where to_char(to_timestamp(u.at/1000.0) at time zone 'Asia/Jakarta','YYYY-MM')=$1 and u.thread_id<>'chat-removed' group by u.personnel_id,p.full_name)
  select jsonb_build_object('month',$1::text,'rows',coalesce(jsonb_agg(to_jsonb(rows) order by cost_usd desc,full_name),'[]'),
  'total',jsonb_build_object('turns',coalesce(sum(turns),0),'input_tokens',coalesce(sum(input_tokens),0),'output_tokens',coalesce(sum(output_tokens),0),'cost_usd',coalesce(sum(cost_usd),0))) from rows"#).bind(month).fetch_one(&db).await?))
 }
@@ -100,6 +101,93 @@ pub async fn complete(
         Some(schema),
     )
     .await
+}
+
+/// Marks in `ai_usage` for what the daily allowance counts besides the chat messages that still
+/// exist: generated suggestions, and messages of a thread that its owner deleted.
+const SUGGESTIONS: &str = "next-step";
+const REMOVED_CHAT: &str = "chat-removed";
+
+/// Chat messages and generated suggestions of one person today share one allowance. The caller holds
+/// the lock on the person, so parallel requests cannot pass the limit together.
+async fn check_allowance(
+    conn: &mut sqlx::PgConnection,
+    person: &str,
+    settings: &Value,
+) -> Result<(), Error> {
+    let used: i64 = sqlx::query_scalar(
+        "with today as (select (extract(epoch from date_trunc('day',now() at time zone 'Asia/Jakarta') at time zone 'Asia/Jakarta')*1000)::bigint as start)
+         select (select count(*) from chat_messages m join chat_threads t on m.thread_id=t.id
+                 where t.personnel_id=$1 and m.role='user' and m.created_at>=start)
+              + (select count(*) from ai_usage where personnel_id=$1 and thread_id=any($2) and at>=start) from today",
+    )
+    .bind(person)
+    .bind([SUGGESTIONS, REMOVED_CHAT])
+    .fetch_one(conn)
+    .await?;
+    if used >= settings["ai_daily_limit"].as_i64().unwrap_or(50) {
+        return Err(Error(
+            429,
+            "rate_limited",
+            "Batas harian AI sudah tercapai. Coba lagi besok.",
+            None,
+        ));
+    }
+    Ok(())
+}
+
+/// Structured answers for a person, one per input, that together count once towards their daily
+/// allowance. The use is recorded before the calls: an answer that fails or comes too late may be
+/// billed all the same.
+pub(crate) async fn limited(
+    db: &PgPool,
+    a: &Actor,
+    system: &str,
+    inputs: &[Value],
+    schema: &Value,
+) -> Result<Vec<Result<Value, Error>>, Error> {
+    let settings = preferences::load(db).await?;
+    // A missing provider is reported before anything counts.
+    let providers = candidates(db, &settings).await?;
+    let usage = id();
+    let mut tx = db.begin().await?;
+    sqlx::query("select id from personnel where id=$1 for update")
+        .bind(&a.id)
+        .execute(&mut *tx)
+        .await?;
+    check_allowance(&mut tx, &a.id, &settings).await?;
+    sqlx::query("insert into ai_usage(id,personnel_id,thread_id,model,input_tokens,output_tokens,cost_usd,at) values($1,$2,$3,'',0,0,0,$4)")
+        .bind(&usage)
+        .bind(&a.id)
+        .bind(SUGGESTIONS)
+        .bind(now())
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    let zdr = settings["ai_zdr_only"] == true;
+    let answers = join_all(inputs.iter().map(async |input| {
+        let message = [json!({"role":"user","content":input.to_string()})];
+        model::attempt(&providers, system, &message, None, zdr, Some(schema)).await
+    }))
+    .await;
+    let done = || answers.iter().flatten();
+    let sum = |key: &str| -> i64 { done().filter_map(|v| v[key].as_i64()).sum() };
+    sqlx::query(
+        "update ai_usage set model=$2,input_tokens=$3,output_tokens=$4,cost_usd=$5 where id=$1",
+    )
+    .bind(&usage)
+    .bind(done().find_map(|v| v["model"].as_str()).unwrap_or_default())
+    .bind(sum("input"))
+    .bind(sum("output"))
+    // Not `sum`: for no answers at all that is -0.
+    .bind(
+        done()
+            .filter_map(|v| v["cost"].as_f64())
+            .fold(0., |a, b| a + b),
+    )
+    .execute(db)
+    .await?;
+    Ok(answers)
 }
 
 // Extraction has a separate allow-list of exactly one provider revision. Never
