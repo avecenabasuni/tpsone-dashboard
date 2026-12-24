@@ -165,6 +165,64 @@
   {
     "type": "function",
     "function": {
+      "name": "show_steps",
+      "description": "Menampilkan langkah kerja sebagai kartu visual berurutan di chat. WAJIB dipakai untuk jawaban berupa next action, prioritas, urutan kerja, atau saran tindakan. Data deal di kartu (customer, produk, PIC, stage, target close) diisi otomatis dari project_ids, jadi jangan ditulis ulang di teks.",
+      "parameters": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Judul singkat, mis. 'Next action untuk deal yang masih berjalan'."
+          },
+          "steps": {
+            "minItems": 1,
+            "maxItems": 6,
+            "type": "array",
+            "description": "Urut dari yang paling mendesak. Deal dengan tindakan yang sama digabung dalam satu langkah.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120,
+                  "description": "Kalimat perintah singkat, mis. 'Isi hasil POC yang sudah selesai'."
+                },
+                "reason": {
+                  "type": "string",
+                  "maxLength": 240,
+                  "description": "Satu kalimat alasan dengan fakta dari hasil tool."
+                },
+                "priority": {
+                  "type": "string",
+                  "enum": ["now", "week", "later"],
+                  "description": "now = harus sekarang, week = minggu ini, later = bisa nanti."
+                },
+                "project_ids": {
+                  "maxItems": 40,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "description": "id deal yang dimaksud, dari hasil tool, yang paling penting dulu. Lima pertama tampil sebagai kartu, sisanya dihitung."
+                }
+              },
+              "required": ["action", "priority"]
+            }
+          }
+        },
+        "required": ["title", "steps"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "search_projects",
       "description": "Cari project di funnel. Filter opsional: kata kunci customer, email TPS, nama produk, stage saat ini, dan status (open, closed, all, atau needs_update = 'Perlu diupdate': project open yang Days Since Update-nya melewati ambang settings, sama dengan filter di halaman Funnel).",
       "parameters": {

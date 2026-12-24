@@ -4,13 +4,13 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import { createContext, useContext } from "react";
 
-const NavigateContext = createContext<() => void>(() => undefined);
+export const ChatNavigateContext = createContext<() => void>(() => undefined);
 
 /** Dipanggil setelah link diklik, mis. menutup panel layar penuh di mobile. */
-export const ChatNavigateProvider = NavigateContext.Provider;
+export const ChatNavigateProvider = ChatNavigateContext.Provider;
 
 export function DealLink({ projectId }: { projectId: string }) {
-  const onNavigate = useContext(NavigateContext);
+  const onNavigate = useContext(ChatNavigateContext);
   return (
     <Link
       to="/funnel"

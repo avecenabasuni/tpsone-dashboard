@@ -74,6 +74,93 @@ fn chart(v: &Value) -> Result<Value, Error> {
     Ok(json!({"ok":true,"chart":spec}))
 }
 
+/// Steps for the visual plan in the chat. The model names the deals only; everything shown about them
+/// is read here, for this person.
+async fn steps(db: &PgPool, a: &Actor, v: &Value) -> Result<Value, Error> {
+    /// Per step. The rest is only counted: refusing them costs the model whole rounds.
+    const DEALS: usize = 5;
+    let items = v["steps"]
+        .as_array()
+        .filter(|x| (1..=6).contains(&x.len()))
+        .ok_or(Error::bad("Isi 1 sampai 6 langkah."))?;
+    let mut seen: std::collections::HashMap<&str, Value> = Default::default();
+    let mut steps = vec![];
+    for item in items {
+        let priority = required(item, "priority", 10)?;
+        if !matches!(priority, "now" | "week" | "later") {
+            return Err(Error::bad("Prioritas harus now, week, atau later."));
+        }
+        let ids = match &item["project_ids"] {
+            Value::Null => &[][..],
+            ids => ids
+                .as_array()
+                .filter(|x| x.len() <= 40)
+                .ok_or(Error::bad("Maksimal 40 deal per langkah."))?,
+        };
+        let mut deals: Vec<Value> = vec![];
+        for key in ids.iter().take(DEALS) {
+            let key = key.as_str().ok_or(Error::bad("project_ids harus teks."))?;
+            if !seen.contains_key(key) {
+                let Json(p) = projects::detail(
+                    State(db.clone()),
+                    Extension(a.clone()),
+                    Path(key.to_owned()),
+                )
+                .await
+                .map_err(|e| match e.0 {
+                    404 => Error::bad("Ada deal yang tidak ditemukan. Pakai id dari hasil tool."),
+                    _ => e,
+                })?;
+                seen.insert(key, deal(&p));
+            }
+            if deals.iter().all(|d| d["id"] != key) {
+                deals.push(seen[key].clone());
+            }
+        }
+        steps.push(json!({
+            "action": required(item, "action", 120)?,
+            "reason": text(item, "reason", 240)?.filter(|s| !s.is_empty()),
+            "priority": priority,
+            "deals": deals,
+            "more": ids.len().saturating_sub(DEALS),
+        }));
+    }
+    Ok(json!({"ok":true,"plan":{"title":required(v,"title",100)?,"steps":steps}}))
+}
+fn deal(p: &Value) -> Value {
+    let products: Vec<&Value> = p["products"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|r| &r["name"])
+        .collect();
+    let mut out = json!({"id":p["id"],"customer":p["customer"]["name"],"products":products,"owner":p["owner"]["short_name"]});
+    for k in [
+        "current_stage",
+        "is_closed",
+        "deal_value",
+        "deal_currency",
+        "target_close_month",
+        "days_since_update",
+        "poc_end",
+        "poc_result",
+    ] {
+        out[k] = p[k].clone()
+    }
+    overdue(p, &mut out);
+    out
+}
+/// What is late today. Models compare dates unreliably, so the server does it.
+fn overdue(p: &Value, out: &mut Value) {
+    let today = (chrono::Utc::now() + chrono::Duration::hours(7))
+        .date_naive()
+        .to_string();
+    let open = p["is_closed"] != true;
+    let before = |key: &str, limit: &str| open && p[key].as_str().is_some_and(|d| d < limit);
+    out["target_close_overdue"] = json!(before("target_close_month", &today[..7]));
+    out["poc_overdue"] = json!(before("poc_end", &today) && p["poc_result"].is_null());
+}
+
 pub(super) fn project(p: &Value, tool: &str) -> Value {
     let mut out = json!({"id":p["id"],"customer":p["customer"]["name"],"current_stage":p["current_stage"],"funnel_status":p["funnel_status"]});
     if tool != "search_projects" {
@@ -111,6 +198,7 @@ pub(super) fn project(p: &Value, tool: &str) -> Value {
     ] {
         out[k] = p[k].clone()
     }
+    overdue(p, &mut out);
     let divisions = p["divisions"].as_array().unwrap();
     if tool == "search_projects" {
         out["origin_team"] = p["tenant"]["name"].clone();
@@ -227,6 +315,9 @@ async fn run(db: &PgPool, a: &Actor, name: &str, v: &Value) -> Result<Value, Err
     }
     if name == "show_chart" {
         return chart(v);
+    }
+    if name == "show_steps" {
+        return steps(db, a, v).await;
     }
     if name == "target_summary" {
         return super::targets::summary(db, a, v).await;
@@ -375,6 +466,88 @@ mod tests {
         assert!(chart(&spec).is_err());
         spec["type"] = json!("line");
         assert!(chart(&spec).is_ok());
+    }
+    #[sqlx::test]
+    async fn a_plan_shows_deals_from_the_database(db: PgPool) {
+        let a = projects::tests::setup(&db).await;
+        let p = projects::tests::deal(&db, &a).await;
+        let key = &p["id"];
+        let plan = async |steps: Value| {
+            execute(
+                &db,
+                &a,
+                "show_steps",
+                &json!({"title":" Next action ","steps":steps}),
+            )
+            .await
+            .unwrap()
+        };
+        let step = json!({"action":"Isi hasil POC","priority":"now","project_ids":[key,key],"customer":"Karangan AI"});
+        let out =
+            plan(json!([step, {"action":"Hubungi sales","priority":"later","reason":" "}])).await;
+        assert_eq!(out["plan"]["title"], "Next action", "{out}");
+        let steps = out["plan"]["steps"].as_array().unwrap();
+        let deals = steps[0]["deals"].as_array().unwrap();
+        assert_eq!(deals.len(), 1);
+        assert_eq!(
+            (
+                &deals[0]["id"],
+                &deals[0]["customer"],
+                &deals[0]["products"]
+            ),
+            (key, &json!("ABC"), &json!(["Demo"]))
+        );
+        assert!(!out.to_string().contains("Karangan AI"));
+        assert_eq!(
+            (&steps[1]["deals"], &steps[1]["reason"]),
+            (&json!([]), &Value::Null)
+        );
+        for bad in [
+            json!([]),
+            json!([{"action":"x","priority":"soon"}]),
+            json!([{"action":"","priority":"now"}]),
+            json!([{"action":"x","priority":"now","project_ids":["not-visible"]}]),
+        ] {
+            assert_eq!(plan(bad.clone()).await["ok"], false, "{bad}");
+        }
+        // More deals than fit are counted, not refused.
+        let out = plan(json!([{"action":"x","priority":"now","project_ids":vec![key; 7]}])).await;
+        assert_eq!(out["plan"]["steps"][0]["more"], 2, "{out}");
+    }
+    #[test]
+    fn the_server_decides_what_is_late() {
+        let late = |changes: Value| {
+            let mut p = json!({"is_closed":false,"target_close_month":null,"poc_end":null,"poc_result":null});
+            for (k, v) in changes.as_object().unwrap() {
+                p[k] = v.clone();
+            }
+            let mut out = json!({});
+            overdue(&p, &mut out);
+            (
+                out["target_close_overdue"] == true,
+                out["poc_overdue"] == true,
+            )
+        };
+        let today = (chrono::Utc::now() + chrono::Duration::hours(7)).date_naive();
+        let yesterday = today.pred_opt().unwrap().to_string();
+        let month = today.to_string()[..7].to_owned();
+        assert_eq!(late(json!({})), (false, false));
+        assert_eq!(
+            late(json!({"target_close_month":month,"poc_end":today.to_string()})),
+            (false, false)
+        );
+        assert_eq!(
+            late(json!({"target_close_month":"2020-01","poc_end":yesterday})),
+            (true, true)
+        );
+        assert_eq!(
+            late(json!({"poc_end":yesterday,"poc_result":"success"})),
+            (false, false)
+        );
+        assert_eq!(
+            late(json!({"target_close_month":"2020-01","poc_end":yesterday,"is_closed":true})),
+            (false, false)
+        );
     }
     #[sqlx::test]
     async fn scoped_tools(db: PgPool) {

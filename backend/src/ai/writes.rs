@@ -18,6 +18,7 @@ pub(super) const STRUCTURED_READS: &[&str] = &[
     "target_summary",
     "recent_changes",
     "show_chart",
+    "show_steps",
 ];
 /// Reads that are structured except for free-text fields people wrote (deal notes, activity
 /// summaries): they taint only when such a field is non-empty.
@@ -453,6 +454,7 @@ mod tests {
                 "search_email",
                 "search_projects",
                 "show_chart",
+                "show_steps",
                 "target_summary",
                 "update_project",
             ]

@@ -35,12 +35,14 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
+import type { StickToBottomContext } from "use-stick-to-bottom";
 import { AgentSteps } from "@/components/ai/agent-steps";
 import { ChatComposer } from "@/components/ai/chat-composer";
 import { ChatEmptyState } from "@/components/ai/chat-empty-state";
 import { ChatNavigateProvider } from "@/components/ai/deal-link";
 import { type PageContext, usePageContext } from "@/components/ai/page-context";
 import { ReceiptRow } from "@/components/ai/receipt-row";
+import { planOf, StepPlan } from "@/components/ai/step-plan";
 import {
   APPROVAL_TOOLS,
   AUTO_WRITE_TOOLS,
@@ -72,6 +74,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { dealIdsOf, readableAnswer } from "@/lib/ai-text";
 import { errorMessage, toastApiError } from "@/lib/api-error";
 import {
   chatErrorMessage,
@@ -367,6 +370,7 @@ function ChatSession({
 }: ChatSessionProps) {
   const [input, setInput] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const scrollRef = useRef<StickToBottomContext>(null);
   const queryClient = useQueryClient();
   const transport = useMemo(
     () =>
@@ -446,12 +450,14 @@ function ChatSession({
     },
   });
   const busy = status === "submitted" || status === "streaming";
+  const dealIds = useMemo(() => dealIdsOf(messages), [messages]);
 
   function submit(text: string) {
     const trimmed = text.trim();
     if (!trimmed || busy) return;
     void sendMessage({ text: trimmed });
     setInput("");
+    void scrollRef.current?.scrollToBottom();
   }
 
   function draft(text: string) {
@@ -479,7 +485,7 @@ function ChatSession({
 
   return (
     <>
-      <Conversation className="min-h-0">
+      <Conversation className="min-h-0" contextRef={scrollRef}>
         <ConversationContent className="gap-5">
           {messages.length === 0 ? (
             <ChatEmptyState
@@ -492,6 +498,8 @@ function ChatSession({
               <ChatMessage
                 key={message.id}
                 message={message}
+                dealIds={dealIds}
+                onDraft={draft}
                 isLastMessage={index === messages.length - 1}
                 busy={busy}
                 onRespond={(approvalId, approved) =>
@@ -570,7 +578,14 @@ function AnsweredBy({ metadata }: { metadata: unknown }) {
   );
 }
 
-type ToolKind = "chart" | "chart-pending" | "action" | "receipt" | "step";
+type ToolKind =
+  | "chart"
+  | "chart-pending"
+  | "plan"
+  | "plan-pending"
+  | "action"
+  | "receipt"
+  | "step";
 
 /**
  * Tool tulis (dan tool apa pun yang meminta persetujuan) jadi kartu aksi;
@@ -578,12 +593,12 @@ type ToolKind = "chart" | "chart-pending" | "action" | "receipt" | "step";
  */
 function classifyTool(part: ToolUIPart): ToolKind {
   const name = toolNameOf(part);
-  if (name === "show_chart") {
-    if (part.state === "output-available" && chartOf(part.output)) {
-      return "chart";
-    }
+  if (name === "show_chart" || name === "show_steps") {
+    const kind = name === "show_chart" ? "chart" : "plan";
+    const shown = kind === "chart" ? chartOf : planOf;
+    if (part.state === "output-available" && shown(part.output)) return kind;
     if (part.state === "input-streaming" || part.state === "input-available") {
-      return "chart-pending";
+      return `${kind}-pending`;
     }
     return "step";
   }
@@ -606,6 +621,10 @@ function classifyTool(part: ToolUIPart): ToolKind {
 
 type ChatMessageProps = {
   message: UIMessage;
+  /** Id deal di percakapan ini, yang tidak perlu tampil di jawaban. */
+  dealIds: ReadonlySet<string>;
+  /** Mengisi kolom pesan. */
+  onDraft: (text: string) => void;
   isLastMessage: boolean;
   busy: boolean;
   onRespond: (approvalId: string, approved: boolean) => void;
@@ -613,11 +632,14 @@ type ChatMessageProps = {
 
 function ChatMessage({
   message,
+  dealIds,
+  onDraft,
   isLastMessage,
   busy,
   onRespond,
 }: ChatMessageProps) {
   const nodes: ReactNode[] = [];
+  const tidy = (text: string) => readableAnswer(text, dealIds);
   let steps: { key: string; part: ToolUIPart }[] = [];
   const flushSteps = () => {
     const first = steps[0];
@@ -627,6 +649,7 @@ function ChatMessage({
         key={`steps-${first.key}`}
         parts={steps}
         label="Langkah AI"
+        active={isLastMessage && busy}
       />,
     );
     steps = [];
@@ -640,7 +663,7 @@ function ChatMessage({
       flushSteps();
       nodes.push(
         message.role === "assistant" ? (
-          <MessageResponse key={key}>{part.text}</MessageResponse>
+          <MessageResponse key={key}>{tidy(part.text)}</MessageResponse>
         ) : (
           <p key={key} className="whitespace-pre-wrap">
             {part.text}
@@ -659,13 +682,36 @@ function ChatMessage({
     flushSteps();
     if (kind === "chart") {
       const chart = chartOf(part.output);
-      if (chart) nodes.push(<ChatChart key={key} spec={chart} />);
-    } else if (kind === "chart-pending") {
+      if (chart) {
+        const { title, description } = chart;
+        const spec = {
+          ...chart,
+          title: tidy(title),
+          description: description && tidy(description),
+        };
+        nodes.push(<ChatChart key={key} spec={spec} />);
+      }
+    } else if (kind === "plan") {
+      const plan = planOf(part.output);
+      if (plan) {
+        const shown = {
+          title: tidy(plan.title),
+          steps: plan.steps.map((step) => ({
+            ...step,
+            action: tidy(step.action),
+            reason: step.reason && tidy(step.reason),
+          })),
+        };
+        nodes.push(<StepPlan key={key} plan={shown} onDraft={onDraft} />);
+      }
+    } else if (kind === "chart-pending" || kind === "plan-pending") {
       nodes.push(
         <Skeleton
           key={key}
           className="h-64 w-full rounded-2xl"
-          aria-label="Menyiapkan grafik"
+          aria-label={
+            kind === "plan-pending" ? "Menyusun langkah" : "Menyiapkan grafik"
+          }
         />,
       );
     } else if (kind === "receipt") {

@@ -74,6 +74,28 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.12.0",
+    date: "2026-12-24",
+    sections: [
+      {
+        title: "Asisten AI",
+        items: [
+          "Next action dan saran prioritas tampil sebagai kartu langkah berurutan, lengkap dengan deal, PIC, posisi stage, dan tenggatnya. Kartu deal bisa langsung dibuka.",
+          'Tombol "Kerjakan dengan AI" di tiap langkah menyiapkan pesan berikutnya untuk Anda.',
+          "Jawaban lebih ringkas dan tidak lagi memuat kode seperti nama kolom atau id deal, termasuk di chat lama.",
+          "Proses membaca data diringkas menjadi satu baris yang bisa dibuka.",
+        ],
+      },
+      {
+        title: "Perbaikan",
+        items: [
+          "Chat otomatis turun ke pesan yang baru dikirim.",
+          "Angka di grafik Status deal tidak lagi menimpa teks saat panel AI terbuka.",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.11.0",
     date: "2026-12-24",
     highlight: {

@@ -108,6 +108,11 @@ const TOOL_META: Record<string, ToolMeta> = {
     running: "Menyiapkan grafik…",
     done: "Grafik disiapkan",
   },
+  show_steps: {
+    icon: ListChecks,
+    running: "Menyusun langkah…",
+    done: "Langkah disusun",
+  },
   add_stage: {
     icon: PencilLine,
     running: "Menyiapkan perubahan…",
