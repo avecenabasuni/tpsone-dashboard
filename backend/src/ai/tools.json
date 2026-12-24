@@ -206,14 +206,14 @@
                   "description": "now = harus sekarang, week = minggu ini, later = bisa nanti."
                 },
                 "project_ids": {
-                  "maxItems": 8,
+                  "maxItems": 40,
                   "type": "array",
                   "items": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 64
                   },
-                  "description": "id deal yang dimaksud, dari hasil tool."
+                  "description": "id deal yang dimaksud, dari hasil tool, yang paling penting dulu. Lima pertama tampil sebagai kartu, sisanya dihitung."
                 }
               },
               "required": [

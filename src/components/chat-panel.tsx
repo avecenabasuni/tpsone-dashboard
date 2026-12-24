@@ -35,6 +35,7 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
+import type { StickToBottomContext } from "use-stick-to-bottom";
 import { AgentSteps } from "@/components/ai/agent-steps";
 import { ChatComposer } from "@/components/ai/chat-composer";
 import { ChatEmptyState } from "@/components/ai/chat-empty-state";
@@ -369,6 +370,7 @@ function ChatSession({
 }: ChatSessionProps) {
   const [input, setInput] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const scrollRef = useRef<StickToBottomContext>(null);
   const queryClient = useQueryClient();
   const transport = useMemo(
     () =>
@@ -455,6 +457,7 @@ function ChatSession({
     if (!trimmed || busy) return;
     void sendMessage({ text: trimmed });
     setInput("");
+    void scrollRef.current?.scrollToBottom();
   }
 
   function draft(text: string) {
@@ -482,7 +485,7 @@ function ChatSession({
 
   return (
     <>
-      <Conversation className="min-h-0">
+      <Conversation className="min-h-0" contextRef={scrollRef}>
         <ConversationContent className="gap-5">
           {messages.length === 0 ? (
             <ChatEmptyState

@@ -77,7 +77,8 @@ fn chart(v: &Value) -> Result<Value, Error> {
 /// Steps for the visual plan in the chat. The model names the deals only; everything shown about them
 /// is read here, for this person.
 async fn steps(db: &PgPool, a: &Actor, v: &Value) -> Result<Value, Error> {
-    const DEALS: usize = 12;
+    /// Per step. The rest is only counted: refusing them costs the model whole rounds.
+    const DEALS: usize = 5;
     let items = v["steps"]
         .as_array()
         .filter(|x| (1..=6).contains(&x.len()))
@@ -93,16 +94,13 @@ async fn steps(db: &PgPool, a: &Actor, v: &Value) -> Result<Value, Error> {
             Value::Null => &[][..],
             ids => ids
                 .as_array()
-                .filter(|x| x.len() <= 8)
-                .ok_or(Error::bad("Maksimal 8 deal per langkah."))?,
+                .filter(|x| x.len() <= 40)
+                .ok_or(Error::bad("Maksimal 40 deal per langkah."))?,
         };
         let mut deals: Vec<Value> = vec![];
-        for key in ids {
+        for key in ids.iter().take(DEALS) {
             let key = key.as_str().ok_or(Error::bad("project_ids harus teks."))?;
             if !seen.contains_key(key) {
-                if seen.len() == DEALS {
-                    return Err(Error::bad("Maksimal 12 deal dalam satu rencana."));
-                }
                 let Json(p) = projects::detail(
                     State(db.clone()),
                     Extension(a.clone()),
@@ -124,6 +122,7 @@ async fn steps(db: &PgPool, a: &Actor, v: &Value) -> Result<Value, Error> {
             "reason": text(item, "reason", 240)?.filter(|s| !s.is_empty()),
             "priority": priority,
             "deals": deals,
+            "more": ids.len().saturating_sub(DEALS),
         }));
     }
     Ok(json!({"ok":true,"plan":{"title":required(v,"title",100)?,"steps":steps}}))
@@ -143,10 +142,23 @@ fn deal(p: &Value) -> Value {
         "deal_currency",
         "target_close_month",
         "days_since_update",
+        "poc_end",
+        "poc_result",
     ] {
         out[k] = p[k].clone()
     }
+    overdue(p, &mut out);
     out
+}
+/// What is late today. Models compare dates unreliably, so the server does it.
+fn overdue(p: &Value, out: &mut Value) {
+    let today = (chrono::Utc::now() + chrono::Duration::hours(7))
+        .date_naive()
+        .to_string();
+    let open = p["is_closed"] != true;
+    let before = |key: &str, limit: &str| open && p[key].as_str().is_some_and(|d| d < limit);
+    out["target_close_overdue"] = json!(before("target_close_month", &today[..7]));
+    out["poc_overdue"] = json!(before("poc_end", &today) && p["poc_result"].is_null());
 }
 
 pub(super) fn project(p: &Value, tool: &str) -> Value {
@@ -186,6 +198,7 @@ pub(super) fn project(p: &Value, tool: &str) -> Value {
     ] {
         out[k] = p[k].clone()
     }
+    overdue(p, &mut out);
     let divisions = p["divisions"].as_array().unwrap();
     if tool == "search_projects" {
         out["origin_team"] = p["tenant"]["name"].clone();
@@ -497,6 +510,44 @@ mod tests {
         ] {
             assert_eq!(plan(bad.clone()).await["ok"], false, "{bad}");
         }
+        // More deals than fit are counted, not refused.
+        let out = plan(json!([{"action":"x","priority":"now","project_ids":vec![key; 7]}])).await;
+        assert_eq!(out["plan"]["steps"][0]["more"], 2, "{out}");
+    }
+    #[test]
+    fn the_server_decides_what_is_late() {
+        let late = |changes: Value| {
+            let mut p = json!({"is_closed":false,"target_close_month":null,"poc_end":null,"poc_result":null});
+            for (k, v) in changes.as_object().unwrap() {
+                p[k] = v.clone();
+            }
+            let mut out = json!({});
+            overdue(&p, &mut out);
+            (
+                out["target_close_overdue"] == true,
+                out["poc_overdue"] == true,
+            )
+        };
+        let today = (chrono::Utc::now() + chrono::Duration::hours(7)).date_naive();
+        let yesterday = today.pred_opt().unwrap().to_string();
+        let month = today.to_string()[..7].to_owned();
+        assert_eq!(late(json!({})), (false, false));
+        assert_eq!(
+            late(json!({"target_close_month":month,"poc_end":today.to_string()})),
+            (false, false)
+        );
+        assert_eq!(
+            late(json!({"target_close_month":"2020-01","poc_end":yesterday})),
+            (true, true)
+        );
+        assert_eq!(
+            late(json!({"poc_end":yesterday,"poc_result":"success"})),
+            (false, false)
+        );
+        assert_eq!(
+            late(json!({"target_close_month":"2020-01","poc_end":yesterday,"is_closed":true})),
+            (false, false)
+        );
     }
     #[sqlx::test]
     async fn scoped_tools(db: PgPool) {
