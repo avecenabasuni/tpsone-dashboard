@@ -41,6 +41,7 @@ import { ChatEmptyState } from "@/components/ai/chat-empty-state";
 import { ChatNavigateProvider } from "@/components/ai/deal-link";
 import { type PageContext, usePageContext } from "@/components/ai/page-context";
 import { ReceiptRow } from "@/components/ai/receipt-row";
+import { planOf, StepPlan } from "@/components/ai/step-plan";
 import {
   APPROVAL_TOOLS,
   AUTO_WRITE_TOOLS,
@@ -72,6 +73,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { dealIdsOf, readableAnswer } from "@/lib/ai-text";
 import { errorMessage, toastApiError } from "@/lib/api-error";
 import {
   chatErrorMessage,
@@ -446,6 +448,7 @@ function ChatSession({
     },
   });
   const busy = status === "submitted" || status === "streaming";
+  const dealIds = useMemo(() => dealIdsOf(messages), [messages]);
 
   function submit(text: string) {
     const trimmed = text.trim();
@@ -492,6 +495,8 @@ function ChatSession({
               <ChatMessage
                 key={message.id}
                 message={message}
+                dealIds={dealIds}
+                onDraft={draft}
                 isLastMessage={index === messages.length - 1}
                 busy={busy}
                 onRespond={(approvalId, approved) =>
@@ -570,7 +575,14 @@ function AnsweredBy({ metadata }: { metadata: unknown }) {
   );
 }
 
-type ToolKind = "chart" | "chart-pending" | "action" | "receipt" | "step";
+type ToolKind =
+  | "chart"
+  | "chart-pending"
+  | "plan"
+  | "plan-pending"
+  | "action"
+  | "receipt"
+  | "step";
 
 /**
  * Tool tulis (dan tool apa pun yang meminta persetujuan) jadi kartu aksi;
@@ -578,12 +590,12 @@ type ToolKind = "chart" | "chart-pending" | "action" | "receipt" | "step";
  */
 function classifyTool(part: ToolUIPart): ToolKind {
   const name = toolNameOf(part);
-  if (name === "show_chart") {
-    if (part.state === "output-available" && chartOf(part.output)) {
-      return "chart";
-    }
+  if (name === "show_chart" || name === "show_steps") {
+    const kind = name === "show_chart" ? "chart" : "plan";
+    const shown = kind === "chart" ? chartOf : planOf;
+    if (part.state === "output-available" && shown(part.output)) return kind;
     if (part.state === "input-streaming" || part.state === "input-available") {
-      return "chart-pending";
+      return `${kind}-pending`;
     }
     return "step";
   }
@@ -606,6 +618,10 @@ function classifyTool(part: ToolUIPart): ToolKind {
 
 type ChatMessageProps = {
   message: UIMessage;
+  /** Id deal di percakapan ini, yang tidak perlu tampil di jawaban. */
+  dealIds: ReadonlySet<string>;
+  /** Mengisi kolom pesan. */
+  onDraft: (text: string) => void;
   isLastMessage: boolean;
   busy: boolean;
   onRespond: (approvalId: string, approved: boolean) => void;
@@ -613,6 +629,8 @@ type ChatMessageProps = {
 
 function ChatMessage({
   message,
+  dealIds,
+  onDraft,
   isLastMessage,
   busy,
   onRespond,
@@ -627,6 +645,7 @@ function ChatMessage({
         key={`steps-${first.key}`}
         parts={steps}
         label="Langkah AI"
+        active={isLastMessage && busy}
       />,
     );
     steps = [];
@@ -640,7 +659,9 @@ function ChatMessage({
       flushSteps();
       nodes.push(
         message.role === "assistant" ? (
-          <MessageResponse key={key}>{part.text}</MessageResponse>
+          <MessageResponse key={key}>
+            {readableAnswer(part.text, dealIds)}
+          </MessageResponse>
         ) : (
           <p key={key} className="whitespace-pre-wrap">
             {part.text}
@@ -660,12 +681,18 @@ function ChatMessage({
     if (kind === "chart") {
       const chart = chartOf(part.output);
       if (chart) nodes.push(<ChatChart key={key} spec={chart} />);
-    } else if (kind === "chart-pending") {
+    } else if (kind === "plan") {
+      const plan = planOf(part.output);
+      if (plan)
+        nodes.push(<StepPlan key={key} plan={plan} onDraft={onDraft} />);
+    } else if (kind === "chart-pending" || kind === "plan-pending") {
       nodes.push(
         <Skeleton
           key={key}
           className="h-64 w-full rounded-2xl"
-          aria-label="Menyiapkan grafik"
+          aria-label={
+            kind === "plan-pending" ? "Menyusun langkah" : "Menyiapkan grafik"
+          }
         />,
       );
     } else if (kind === "receipt") {

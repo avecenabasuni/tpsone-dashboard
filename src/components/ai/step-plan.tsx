@@ -1,0 +1,294 @@
+// Rencana kerja dari tool `show_steps`: urutan langkah bernomor. AI hanya
+// menulis tindakan dan alasannya; data deal diisi server dari database.
+import { STAGE_KEYS, STAGES, type StageKey, stageOf } from "@shared/stages";
+import { Link } from "@tanstack/react-router";
+import {
+  ArrowUpRight,
+  CalendarClock,
+  CalendarDays,
+  Clock3,
+  ListChecks,
+  type LucideIcon,
+  Sparkles,
+  Zap,
+} from "lucide-react";
+import { useContext, useId, useState } from "react";
+import { z } from "zod";
+import { ChatNavigateContext } from "@/components/ai/deal-link";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { formatCompactMoney } from "@/lib/insights";
+import { currentMonth, monthLabel } from "@/lib/report-month";
+import { cn } from "@/lib/utils";
+
+const dealSchema = z.object({
+  id: z.string(),
+  customer: z.string(),
+  products: z.array(z.string()),
+  owner: z.string().nullish(),
+  current_stage: z.enum(STAGE_KEYS).nullish(),
+  is_closed: z.boolean().nullish(),
+  deal_value: z.number().nullish(),
+  deal_currency: z.enum(["IDR", "USD"]).nullish(),
+  target_close_month: z.string().nullish(),
+  days_since_update: z.number().nullish(),
+});
+
+const planSchema = z.object({
+  title: z.string(),
+  steps: z
+    .array(
+      z.object({
+        action: z.string(),
+        reason: z.string().nullish(),
+        priority: z.enum(["now", "week", "later"]),
+        deals: z.array(dealSchema),
+      }),
+    )
+    .min(1),
+});
+
+export type Plan = z.output<typeof planSchema>;
+type Step = Plan["steps"][number];
+type Deal = Step["deals"][number];
+
+/** Rencana dari output `show_steps`, atau null bila gagal atau tidak dikenali. */
+export function planOf(output: unknown): Plan | null {
+  const parsed = z.object({ plan: planSchema }).safeParse(output);
+  return parsed.success ? parsed.data.plan : null;
+}
+
+const PRIORITIES: Record<
+  Step["priority"],
+  { label: string; icon: LucideIcon; marker: string }
+> = {
+  now: {
+    label: "Sekarang",
+    icon: Zap,
+    marker: "bg-brand text-brand-foreground",
+  },
+  week: {
+    label: "Minggu ini",
+    icon: CalendarDays,
+    marker: "bg-brand/10 text-brand ring-1 ring-brand/30",
+  },
+  later: {
+    label: "Nanti",
+    icon: Clock3,
+    marker: "bg-muted text-muted-foreground ring-1 ring-border",
+  },
+};
+
+const FEW_DEALS = 2;
+/** Stage sebelum deal ditutup, untuk bilah kemajuan. */
+const OPEN_STAGES = STAGES.filter((stage) => stage.group !== "final");
+
+export function StepPlan({
+  plan,
+  onDraft,
+}: {
+  plan: Plan;
+  /** Mengisi kolom pesan; pengguna yang mengirim. */
+  onDraft: (text: string) => void;
+}) {
+  const id = useId();
+  return (
+    <section
+      aria-labelledby={id}
+      className="flex w-full min-w-0 flex-col gap-4 rounded-2xl border bg-card p-4"
+    >
+      <div className="flex items-start gap-2">
+        <ListChecks
+          aria-hidden="true"
+          className="mt-0.5 size-4 shrink-0 text-brand"
+        />
+        <h3 id={id} className="min-w-0 flex-1 font-medium">
+          {plan.title}
+        </h3>
+        <span className="shrink-0 text-muted-foreground text-xs leading-5">
+          {plan.steps.length} langkah
+        </span>
+      </div>
+      <ol className="flex flex-col">
+        {plan.steps.map((step, index) => (
+          <StepItem
+            // biome-ignore lint/suspicious/noArrayIndexKey: urutannya tetap setelah tampil.
+            key={`${index}-${step.action}`}
+            step={step}
+            number={index + 1}
+            onDraft={onDraft}
+          />
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function StepItem({
+  step,
+  number,
+  onDraft,
+}: {
+  step: Step;
+  number: number;
+  onDraft: (text: string) => void;
+}) {
+  const [all, setAll] = useState(false);
+  const { label, icon: Icon, marker } = PRIORITIES[step.priority];
+  const deals = all ? step.deals : step.deals.slice(0, FEW_DEALS);
+  const hidden = step.deals.length - deals.length;
+  return (
+    <li className="group/plan relative flex gap-3 pb-5 last:pb-0">
+      <span
+        aria-hidden="true"
+        className="absolute top-8 bottom-1 left-3.5 w-px bg-border group-last/plan:hidden"
+      />
+      <span
+        aria-hidden="true"
+        className={cn(
+          "grid size-7 shrink-0 place-items-center rounded-full font-medium text-xs tabular-nums",
+          marker,
+        )}
+      >
+        {number}
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-2 pt-0.5">
+        <div className="flex flex-col items-start gap-1">
+          <p className="font-medium">{step.action}</p>
+          <Badge variant="outline">
+            <Icon />
+            {label}
+          </Badge>
+          {step.reason ? (
+            <p className="text-muted-foreground text-xs leading-5">
+              {step.reason}
+            </p>
+          ) : null}
+        </div>
+        {deals.length > 0 ? (
+          <ul className="flex flex-col gap-2">
+            {deals.map((deal) => (
+              <li key={deal.id}>
+                <DealCard deal={deal} />
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <div className="flex flex-wrap gap-x-1">
+          {hidden > 0 ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="-ml-2 h-8 px-2 text-xs"
+              onClick={() => setAll(true)}
+            >
+              Lihat {hidden} deal lainnya
+            </Button>
+          ) : null}
+          <Button
+            size="sm"
+            variant="ghost"
+            className={cn("h-8 px-2 text-xs", hidden === 0 && "-ml-2")}
+            onClick={() => onDraft(draftFor(step))}
+          >
+            <Sparkles />
+            Kerjakan dengan AI
+          </Button>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function draftFor({ action, deals }: Step): string {
+  const names = deals.map(nameOf);
+  return names.length > 0
+    ? `Bantu kerjakan: ${action} (${names.join("; ")})`
+    : `Bantu kerjakan: ${action}`;
+}
+
+function nameOf(deal: Deal): string {
+  return [deal.customer, deal.products.join(" + ")].filter(Boolean).join(" / ");
+}
+
+function DealCard({ deal }: { deal: Deal }) {
+  const onNavigate = useContext(ChatNavigateContext);
+  const target = deal.target_close_month;
+  const late = Boolean(target && !deal.is_closed && target < currentMonth());
+  const facts = [
+    deal.owner ? `PIC ${deal.owner}` : null,
+    deal.deal_value && deal.deal_currency
+      ? formatCompactMoney(deal.deal_value, deal.deal_currency)
+      : null,
+    typeof deal.days_since_update === "number" && deal.days_since_update > 0
+      ? `${deal.days_since_update} hari tanpa update`
+      : null,
+  ].filter(Boolean);
+  return (
+    <Link
+      to="/funnel"
+      search={{ project: deal.id }}
+      onClick={onNavigate}
+      className="group/deal flex min-w-0 flex-col gap-2 rounded-xl border bg-raised p-3 text-xs outline-none transition-colors hover:border-brand/40 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+    >
+      <span className="flex items-start gap-2">
+        <span className="min-w-0 flex-1">
+          <span className="block font-medium text-sm">{deal.customer}</span>
+          <span className="block text-muted-foreground">
+            {deal.products.join(", ")}
+          </span>
+        </span>
+        <ArrowUpRight
+          aria-hidden="true"
+          className="mt-0.5 size-3.5 shrink-0 text-muted-foreground transition-colors group-hover/deal:text-brand"
+        />
+      </span>
+      <StageBar stage={deal.current_stage ?? null} />
+      <span className="text-muted-foreground tabular-nums">
+        {facts.join(" · ")}
+      </span>
+      {target ? (
+        <span
+          className={cn(
+            "flex items-center gap-1",
+            late ? "text-destructive" : "text-muted-foreground",
+          )}
+        >
+          <CalendarClock aria-hidden="true" className="size-3.5 shrink-0" />
+          Target close {monthLabel(target)}
+          {late ? ", sudah lewat" : ""}
+        </span>
+      ) : null}
+    </Link>
+  );
+}
+
+/** Posisi deal di funnel, dari Presentation sampai Tech Proposal. */
+function StageBar({ stage }: { stage: StageKey | null }) {
+  if (!stage) {
+    return <span className="text-muted-foreground">Belum ada stage</span>;
+  }
+  const { label, order, group } = stageOf(stage);
+  if (group === "final") return <span className="font-medium">{label}</span>;
+  return (
+    <span className="flex items-center gap-2">
+      <span aria-hidden="true" className="flex flex-1 gap-0.5">
+        {OPEN_STAGES.map((item) => (
+          <span
+            key={item.key}
+            className={cn(
+              "h-1.5 flex-1 rounded-sm",
+              item.order <= order ? "bg-brand-bright" : "bg-muted",
+            )}
+          />
+        ))}
+      </span>
+      <span className="shrink-0">
+        {label}
+        <span className="text-muted-foreground tabular-nums">
+          {` ${order}/${OPEN_STAGES.length}`}
+        </span>
+      </span>
+    </span>
+  );
+}

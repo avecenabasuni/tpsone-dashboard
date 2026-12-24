@@ -58,6 +58,8 @@ export const MessageResponse = memo(
     <Streamdown
       className={cn(
         "size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
+        // Baris kedua sebuah butir sejajar dengan teksnya, bukan dengan tandanya.
+        "[&_ol]:list-outside [&_ol]:pl-5 [&_ul]:list-outside [&_ul]:pl-4",
         className,
       )}
       disallowedElements={DISALLOWED_ELEMENTS}
