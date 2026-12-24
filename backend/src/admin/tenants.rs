@@ -215,11 +215,12 @@ pub(super) async fn preview_delete(
             'project_stages',(SELECT count(*) FROM project_stages WHERE tenant_id=$1),
             'evidence',(SELECT count(*) FROM evidence WHERE tenant_id=$1),
             'personnel_products',(SELECT count(*) FROM personnel_products WHERE tenant_id=$1),
-            'kpis',(SELECT count(*) FROM kpi_items WHERE tenant_id=$1),
             'audit_log',(SELECT count(*) FROM audit_log WHERE tenant_id=$1),
             'project_comments',(SELECT count(*) FROM project_comments c JOIN projects j ON j.id=c.project_id WHERE j.tenant_id=$1),
             'project_attachments',(SELECT count(*) FROM project_attachments f JOIN projects j ON j.id=f.project_id WHERE j.tenant_id=$1)
-        )) FROM tenants WHERE id=$1").bind(key).fetch_one(&db).await?;
+        )||CASE WHEN division='marketing' THEN jsonb_build_object('kpis',
+            (SELECT count(*) FROM kpi_items WHERE tenant_id=$1)) ELSE '{}' END
+        ) FROM tenants WHERE id=$1").bind(key).fetch_one(&db).await?;
     Ok(Json(item))
 }
 

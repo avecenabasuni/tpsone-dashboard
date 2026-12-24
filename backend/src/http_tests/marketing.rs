@@ -317,6 +317,11 @@ async fn a_team_with_data_keeps_its_kind_of_division(db: PgPool) {
     )
     .await;
     assert_eq!(preview["counts"]["kpis"], 2);
+    // Teams with deals have no plan, so the number is not reported for them.
+    let url = "/tenants/tnt_tps1/delete-preview";
+    let other = call(&r, "admin", "GET", url, "", Value::Null, 200).await;
+    assert!(other["counts"].get("kpis").is_none());
+    assert!(other["counts"]["projects"].is_number());
     let confirm = json!({"confirm_name":"Marketing"});
     call(&r, "admin", "DELETE", "/tenants/mkt", "", confirm, 200).await;
     let left: i64 = sqlx::query_scalar("select count(*) from kpi_items")

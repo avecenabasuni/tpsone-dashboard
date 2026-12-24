@@ -105,7 +105,7 @@ export type TenantDeletePreview = {
     audit_log: number;
     project_comments: number;
     project_attachments: number;
-    /** KPI Hoshin Plan Marketing, hanya dari API Rust. */
+    /** Hanya untuk tim Marketing. */
     kpis?: number;
   };
   retention_note: string;

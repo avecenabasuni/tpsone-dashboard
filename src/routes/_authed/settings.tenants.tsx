@@ -624,14 +624,17 @@ function DeleteDialog({
             <div className="rounded-xl bg-card px-2 pb-2">
               <Table>
                 <TableBody>
-                  {DELETE_COUNT_LABELS.map(({ key, label }) => (
-                    <TableRow key={key}>
-                      <TableCell>{label}</TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {numberFormat.format(preview.data.counts[key] ?? 0)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                  {DELETE_COUNT_LABELS.map(({ key, label }) => {
+                    const count = preview.data.counts[key];
+                    return count === undefined ? null : (
+                      <TableRow key={key}>
+                        <TableCell>{label}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {numberFormat.format(count)}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>
