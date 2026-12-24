@@ -12,6 +12,9 @@ import type {
   CertificationView,
   DivisionView,
   MeResponse,
+  NextStep,
+  NextStepDeal,
+  NextSteps,
   PersonnelView,
   ProductView,
   ProjectDetailView,
@@ -20,6 +23,7 @@ import type {
   ReportCertCounts,
   ReportKpi,
   ReportSummary,
+  SavedStep,
   TargetView,
   TenantAccessView,
 } from "../shared/types";
@@ -251,6 +255,132 @@ function suggestionsFor(
     },
   };
 }
+let nextSteps: NextStep[] = [];
+let savedSteps: SavedStep[] = [];
+const stepDeal = (p: ProjectDetailView): NextStepDeal => ({
+  id: p.id,
+  customer: p.customer.name,
+  products: p.products.map((product) => product.name),
+  can_edit: p.can_edit,
+});
+/** Contoh saran untuk satu deal: meeting, pesan ke rekan, dan tugas. */
+function exampleSteps(p: ProjectDetailView, limit: number): NextStep[] {
+  const base = {
+    due: todayJakarta(),
+    due_time: null,
+    contact: null,
+    subject: null,
+    message: null,
+    created_at: Date.now(),
+    outdated: false,
+    deal: stepDeal(p),
+  };
+  const sales = p.sales_person?.name ?? "sales";
+  return (
+    [
+      {
+        ...base,
+        id: `${p.id}-meeting`,
+        kind: "meeting",
+        title: `Minta ${sales} atur meeting dengan ${p.customer.name}`,
+        reason: "Deal ini belum diupdate dan belum ada keputusan customer.",
+        due_time: "10:00",
+        contact: {
+          type: "sales",
+          id: p.sales_person?.id ?? null,
+          name: sales,
+          email: "sales@example.invalid",
+        },
+        subject: `Rencana meeting dengan ${p.customer.name}`,
+        message: `Halo ${sales},\n\nBoleh dibantu atur meeting dengan customer minggu ini untuk membahas langkah berikutnya?\n\nTerima kasih.`,
+      },
+      {
+        ...base,
+        id: `${p.id}-message`,
+        kind: "message",
+        title: `Tanyakan status deal registration ke ${admin.full_name}`,
+        reason: "Deal registration masih kosong padahal deal sudah berjalan.",
+        contact: {
+          type: "colleague",
+          id: admin.id,
+          name: admin.full_name,
+          email: "rekan@example.invalid",
+        },
+        subject: "Status deal registration",
+        message:
+          "Halo, apakah deal registration untuk deal ini sudah diajukan?",
+      },
+      {
+        ...base,
+        id: `${p.id}-task`,
+        kind: "task",
+        title: "Siapkan ringkasan hasil teknis untuk proposal",
+        reason: "Tahap berikutnya butuh dokumen ini.",
+      },
+    ] satisfies NextStep[]
+  ).slice(0, limit);
+}
+/** Meniru `/next-steps` di server. Hanya data contoh di memori. */
+function nextStepsFixture(
+  path: string,
+  method: string,
+  ids: string[],
+  filters: Record<string, string>,
+  body: Record<string, unknown>,
+): Response | null {
+  const own = path.match(/^\/api\/projects\/([^/]+)\/next-steps$/)?.[1];
+  const visible = projects.filter((x) => matchProject(x, ids, filters.tps));
+  if (own || path === "/api/next-steps") {
+    const deals = own
+      ? visible.filter((x) => x.id === own)
+      : visible.filter((x) => !x.is_closed && x.is_stale).slice(0, 5);
+    if (method === "POST") {
+      const made = deals.flatMap((x) => exampleSteps(x, own ? 3 : 1));
+      nextSteps = [
+        ...nextSteps.filter((s) => !deals.some((x) => x.id === s.deal.id)),
+        ...made,
+      ];
+    }
+    const shown = <T extends { deal: NextStepDeal }>(rows: T[]) =>
+      rows
+        .filter((s) => visible.some((x) => x.id === s.deal.id))
+        .filter((s) => !own || s.deal.id === own);
+    return Response.json({
+      items: shown(nextSteps).filter((s) => !dismissedSteps.has(s.id)),
+      saved: shown(savedSteps),
+      ...(method === "POST" && !own ? { checked: deals.length } : {}),
+    } satisfies NextSteps);
+  }
+  const record = path.match(/^\/api\/intelligence\/records\/(.+)$/)?.[1];
+  if (record && savedSteps.some((s) => s.id === record)) {
+    savedSteps = savedSteps.filter((s) => s.id !== record);
+    return Response.json({ ok: true });
+  }
+  const id = path.match(/^\/api\/next-steps\/([^/]+)(\/save)?$/)?.[1];
+  const step = nextSteps.find((s) => s.id === id);
+  if (!step) return null;
+  if (method === "PUT") {
+    // Baris yang diabaikan tetap ada supaya bisa dikembalikan.
+    dismissedSteps[body.dismissed ? "add" : "delete"](step.id);
+    return Response.json({ dismissed: body.dismissed === true });
+  }
+  nextSteps = nextSteps.filter((s) => s !== step);
+  savedSteps = [
+    ...savedSteps,
+    {
+      id: `saved-${step.id}`,
+      summary: step.title,
+      assignee: admin.full_name,
+      deadline: step.due,
+      deadline_time: step.due_time,
+      version: 1,
+      can_edit: true,
+      deal: step.deal,
+    },
+  ];
+  return Response.json({ id: step.id }, { status: 201 });
+}
+const dismissedSteps = new Set<string>();
 const projects: ProjectDetailView[] = months.flatMap((month, mi) =>
   teams.flatMap((tenant, ti) =>
     Array.from({ length: 14 + ti * 2 + (mi % 3) * 2 }, (_, j) => {
@@ -755,6 +885,10 @@ globalThis.fetch = async (input, init) => {
     );
     return Response.json(suggestionsFor(item, method === "PUT"));
   }
+  const sent = typeof init?.body === "string" ? JSON.parse(init.body) : {};
+  const filters = { ...Object.fromEntries(q), ...sent };
+  const steps = nextStepsFixture(p, method, ids, filters, sent);
+  if (steps) return steps;
   if (method !== "GET")
     return Response.json(
       { error: { message: "UI preview is read-only." } },

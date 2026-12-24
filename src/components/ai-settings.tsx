@@ -155,8 +155,11 @@ export function AiSettings() {
         </div>
         <div className="flex flex-col gap-1">
           <label className="font-medium text-sm" htmlFor="ai-limit">
-            Batas pesan per orang per hari
+            Batas pemakaian AI per orang per hari
           </label>
+          <p className="text-muted-foreground text-xs">
+            Pesan chat dan saran Next step dihitung bersama.
+          </p>
           <Input
             id="ai-limit"
             type="number"

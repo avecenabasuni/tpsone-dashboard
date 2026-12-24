@@ -30,6 +30,7 @@ import { FunnelCharts } from "@/components/funnel-charts";
 import { FunnelExportButton } from "@/components/funnel-export-button";
 import { FunnelFilterBar } from "@/components/funnel-filters";
 import { FunnelKanban } from "@/components/funnel-kanban";
+import { FunnelNextSteps } from "@/components/funnel-next-steps";
 import {
   BulkEditBar,
   ColumnChooser,
@@ -278,6 +279,12 @@ function FunnelPage() {
               <ChartPie />
               {chartsVisible ? "Sembunyikan grafik" : "Tampilkan grafik"}
             </Button>
+            <FunnelNextSteps
+              filters={filters}
+              onOpenDeal={(project) =>
+                void navigate({ search: (prev) => ({ ...prev, project }) })
+              }
+            />
             <FunnelExportButton
               filters={filters}
               disabled={!data || data.total === 0}

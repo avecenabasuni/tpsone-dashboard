@@ -152,7 +152,7 @@ hanya halaman yang tampil. Nilai deal dengan beberapa produk dibagi rata.
 
 ## Pengingat dan notifikasi
 
-Aturannya ada di fungsi `radar_due` (versi terbaru di `backend/migrations/0012_suggestions.sql`). Panel membacanya
+Aturannya ada di fungsi `radar_due` (`backend/migrations/0018_next_steps.sql`, dengan aturan deal di `0012_suggestions.sql`). Panel membacanya
 langsung, jadi item hilang begitu deal diperbarui. Tanggal memakai Asia/Jakarta. Penerima pengingat
 deal adalah pemilik deal yang masih anggota aktif di tim aktif. Deal yang dihapus tidak dihitung.
 
@@ -167,6 +167,7 @@ deal adalah pemilik deal yang masih anggota aktif di tim aktif. Deal yang dihapu
 | Saran stage        | Hasil POC Success saat stage masih POC, atau POC sudah mulai tetapi stage POC belum dicatat                                                                               | TPS                |
 | DQ belum diisi     | Setelah tanggal 5, bulan lalu punya target tetapi semua angka DQ masih nol                                                                                                | Admin              |
 | Sertifikat         | Sertifikat lulus yang berakhir dari 30 hari lalu sampai 90 hari ke depan, dan belum diperpanjang                                                                          | Pemilik sertifikat |
+| Tindak lanjut      | Next step yang disimpan dan masih terbuka, mulai hari tenggatnya. Memindahkan tenggat mengingatkan lagi                                                                   | Yang menyimpan     |
 
 Bila deal tidak punya divisi yang dituju (PS atau TPS), pengingatnya pergi ke pemilik yang ada,
 kecuali "Belum ada deal reg".
@@ -175,7 +176,7 @@ kecuali "Belum ada deal reg".
   bila sempat selesai lalu terjadi lagi, atau masuk tahap baru (lisensi 90, 60, 30 hari, lewat).
 - Eskalasi: pengingat yang belum selesai selama `escalate_days` hari (default 7) diteruskan satu
   kali ke atasan langsung. Lisensi, saran renewal, dan sertifikat baru dihitung dalam 30 hari
-  terakhir. Saran stage dan DQ tidak diteruskan. Jenis yang dimatikan pemiliknya tetap diteruskan.
+  terakhir. Saran stage, DQ, dan tindak lanjut tidak diteruskan. Jenis yang dimatikan pemiliknya tetap diteruskan.
 - Renewal dianggap sudah ada bila deal lanjutannya dibuat dari saran, atau ada deal Renewal yang
   lebih baru untuk customer dan brand yang sama. Saran yang ditolak berlaku untuk semua pemilik deal
   dan muncul lagi hanya bila tanggal lisensi atau stage yang disarankan berubah.
@@ -185,6 +186,27 @@ kecuali "Belum ada deal reg".
   item baru yang belum dibaca: target close yang lewat, POC lewat tenggat, eskalasi, serta lisensi,
   saran renewal, dan sertifikat yang berakhir dalam 30 hari atau sudah lewat.
 - Notifikasi yang lebih tua dari 90 hari dihapus.
+
+## Next step
+
+Saran AI (`backend/src/projects/next_steps.rs`) dibuat hanya saat tombolnya ditekan.
+
+- Di panel deal: paling banyak 3 saran untuk deal itu. Di Dashboard dan Funnel: satu saran
+  untuk masing-masing dari paling banyak 5 deal yang cocok dengan tampilan itu. Tiap deal dikirim ke AI
+  sendiri-sendiri, jadi isi satu deal tidak bisa masuk ke saran deal lain.
+- Deal dipilih dari pengingat yang aktif: target close lewat, lisensi, renewal, dan POC berbobot 3,
+  perlu diupdate 2, lainnya 1, ditambah 2 untuk Commit dan 1 untuk In funnel. Bila sama, target close
+  terdekat dulu. Deal yang sudah punya next step tersimpan dan belum lewat tenggat dilewati.
+- Yang dikirim ke AI: customer, produk, stage dan tanggalnya, target close, deal reg, distributor,
+  lisensi, POC, catatan, komentar terakhir, serta aktivitas dan tindak lanjut yang boleh dibuka
+  peminta. Kolom nilai deal, alamat email, dan id tidak dikirim, tetapi catatan dan komentar dikirim
+  apa adanya, termasuk angka atau alamat yang ditulis orang di dalamnya.
+- Saran hanya terlihat oleh yang memintanya. Tautan, alamat, dan mention di teks AI dibuang, dan alamat email diambil dari
+  RADAR. Email sales diisi admin di Settings, Master Data.
+- Tiap permintaan dihitung satu dalam batas AI harian bersama chat, juga bila AI gagal menjawab.
+  Menghapus chat tidak mengembalikan jatah hari itu.
+- Saran yang lebih tua dari 14 hari tidak ditampilkan. Dashboard dan Funnel juga menyembunyikan saran
+  yang dibuat sebelum deal berubah. Saran yang diabaikan tidak disarankan lagi.
 
 ## Contoh perhitungan
 

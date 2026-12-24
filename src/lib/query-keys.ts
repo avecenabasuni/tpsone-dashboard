@@ -156,6 +156,12 @@ export const queryKeys = {
     detail: (id: string) => [selectionKey(), "projects", "detail", id] as const,
     suggestions: (id: string) =>
       [selectionKey(), "projects", "suggestions", id] as const,
+    /** Di bawah `all`: deal yang berubah membuat sarannya usang. */
+    get allNextSteps() {
+      return [selectionKey(), "projects", "next-steps"] as const;
+    },
+    nextSteps: (source: Record<string, string>) =>
+      [selectionKey(), "projects", "next-steps", source] as const,
     linkCandidates: (params: Record<string, string>) =>
       [selectionKey(), "projects", "link-candidates", params] as const,
   },

@@ -6,12 +6,14 @@ import { Card, CardContent } from "@/components/ui/card";
 export function DashboardCard({
   title,
   subtitle,
+  actions,
   empty,
   footer,
   children,
 }: {
   title: string;
   subtitle?: string;
+  actions?: ReactNode;
   /** Teks pengganti isi bila belum ada data. */
   empty?: string | false;
   footer?: ReactNode;
@@ -19,7 +21,7 @@ export function DashboardCard({
 }) {
   return (
     <Card className="motion-enter min-w-0 gap-4 [--enter-delay:80ms]">
-      <ReportCardHeader title={title} subtitle={subtitle} />
+      <ReportCardHeader title={title} subtitle={subtitle} actions={actions} />
       <CardContent className="flex flex-1 flex-col gap-3 px-4">
         {empty ? (
           <p className="rounded-xl bg-raised px-4 py-6 text-center text-muted-foreground text-sm">

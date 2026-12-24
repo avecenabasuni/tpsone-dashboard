@@ -27,6 +27,12 @@ impl Provider {
             .as_deref()
             .unwrap_or("https://api.anthropic.com/v1")
     }
+    pub fn is_deepseek(&self) -> bool {
+        self.base_url
+            .as_deref()
+            .and_then(|url| reqwest::Url::parse(url).ok())
+            .is_some_and(|url| url.host_str() == Some("api.deepseek.com"))
+    }
     pub fn credentials(
         &self,
         req: reqwest::RequestBuilder,

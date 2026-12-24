@@ -36,6 +36,7 @@ import type { DivisionDashboardProps } from "./commercial-dashboard";
 import { CARD_LINK, DashboardCard } from "./dashboard-card";
 import { DashboardSkeleton } from "./dashboard-skeleton";
 import { type Kpi, KpiStrip } from "./kpi-strip";
+import { NextStepsCard } from "./next-steps-card";
 import { TaskList } from "./task-list";
 
 const POC_STATE: Record<DashboardPoc["state"], string> = {
@@ -101,10 +102,14 @@ export function TechnicalDashboard({ role, scope }: DivisionDashboardProps) {
         items={role === "manager" ? managerKpis(view) : workKpis(view)}
       />
       {role === "staff" ? (
-        <StaffCards {...view} />
+        <>
+          <NextStepsCard scope={scope} />
+          <StaffCards {...view} />
+        </>
       ) : (
         <>
           <AttentionPanel items={technicalAttention(query.data, scope)} />
+          <NextStepsCard scope={scope} />
           {role === "spv" ? <SpvCards {...view} /> : <ManagerCards {...view} />}
         </>
       )}

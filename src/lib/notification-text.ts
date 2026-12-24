@@ -77,6 +77,10 @@ export const KIND_INFO: Record<
     label: "DQ bulan lalu belum diisi",
     description: "Setelah tanggal 5, bila angka DQ bulan lalu masih kosong.",
   },
+  follow_up: {
+    label: "Tindak lanjut jatuh tempo",
+    description: "Next step yang Anda simpan, mulai hari tenggatnya.",
+  },
   assigned: {
     label: "Deal diberikan kepada Anda",
     description: "Saat orang lain menjadikan Anda pemilik deal.",
@@ -141,6 +145,8 @@ export function notificationTitle({
       return `${n} deal bisa lanjut stage`;
     case "dq":
       return "DQ bulan lalu belum diisi";
+    case "follow_up":
+      return `${n} tindak lanjut jatuh tempo`;
     case "assigned":
       return `${n} deal diberikan kepada Anda`;
     case "mention":
@@ -219,6 +225,10 @@ export function itemState(item: NotificationItem, today: IsoDate): string {
         : "POC sudah mulai, stage belum dicatat";
     case "dq":
       return "Isi di Hoshin Plan supaya gap target benar";
+    case "follow_up": {
+      const late = due ? daysBetween(due, today) : 0;
+      return late > 0 ? `Lewat ${late} hari` : "Jatuh tempo hari ini";
+    }
     case "google":
       return item.state === "reconnect"
         ? "Pindai otomatis berhenti sampai dihubungkan ulang"

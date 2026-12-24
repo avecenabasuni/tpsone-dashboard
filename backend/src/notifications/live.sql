@@ -52,6 +52,12 @@ WITH mine AS MATERIALIZED (
         WHEN 'certification' THEN d.subject IS NOT NULL AND e.id IS NOT NULL
         WHEN 'mention' THEN team.tenant_id IS NOT NULL
         WHEN 'dq' THEN d.subject IS NOT NULL
+        -- Work items belong to one team of a shared deal.
+        WHEN 'follow_up' THEN d.subject IS NOT NULL AND EXISTS (
+            SELECT FROM project_records w JOIN project_divisions v
+                ON v.project_id = w.project_id AND v.tenant_id = w.tenant_id
+            WHERE w.id = split_part(m.milestone, ':', 1) AND w.project_id = p.id
+              AND v.tenant_id = ANY($2) AND v.owner_id IN (SELECT id FROM people))
         WHEN 'assigned' THEN team.tenant_id IS NOT NULL AND EXISTS (
             SELECT FROM project_divisions v WHERE v.project_id = p.id AND v.owner_id = $1)
         WHEN 'backup' THEN

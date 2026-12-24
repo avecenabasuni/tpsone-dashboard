@@ -252,6 +252,8 @@ export type SalesPersonView = {
   id: string;
   name: string;
   normalized_name: string;
+  /** Diisi admin. Tidak dikirim bila belum ada. */
+  email?: string;
   division: { id: string; code: string; name: string };
   created_at: number;
   updated_at: number;
@@ -1081,6 +1083,57 @@ export type TechnicalReport = {
 };
 
 /** Jenis notifikasi. Urutan dan nilainya sama dengan `KINDS` di backend/src/notifications.rs. */
+/** Deal di balik satu saran atau tindak lanjut. */
+export type NextStepDeal = {
+  id: string;
+  customer: string;
+  products: string[];
+  can_edit: boolean;
+};
+
+/** Langkah yang disarankan AI untuk pengguna yang login. */
+export type NextStep = {
+  id: string;
+  kind: "meeting" | "message" | "task";
+  title: string;
+  reason: string;
+  due: string;
+  /** `HH:MM`, hanya untuk meeting. */
+  due_time: string | null;
+  /** Nama dan alamat dari data RADAR, bukan dari AI. */
+  contact: {
+    type: "sales" | "customer" | "colleague";
+    id: string | null;
+    name: string;
+    email: string | null;
+  } | null;
+  subject: string | null;
+  message: string | null;
+  created_at: number;
+  /** Deal sudah berubah sejak saran ini dibuat. */
+  outdated: boolean;
+  deal: NextStepDeal;
+};
+
+/** Tindak lanjut terbuka di deal. */
+export type SavedStep = {
+  id: string;
+  summary: string;
+  assignee: string | null;
+  deadline: string | null;
+  deadline_time: string | null;
+  version: number;
+  can_edit: boolean;
+  deal: NextStepDeal;
+};
+
+export type NextSteps = {
+  items: NextStep[];
+  saved: SavedStep[];
+  /** Jumlah deal yang dibaca AI. Hanya setelah membuat saran untuk banyak deal. */
+  checked?: number;
+};
+
 export const NOTIFICATION_KINDS = [
   "overdue",
   "license",
@@ -1091,6 +1144,7 @@ export const NOTIFICATION_KINDS = [
   "renewal",
   "next_stage",
   "dq",
+  "follow_up",
   "assigned",
   "mention",
   "escalation",

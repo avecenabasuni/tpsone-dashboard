@@ -11,7 +11,7 @@ mod queue;
 mod review;
 mod whatsapp;
 pub use queue::worker;
-pub(crate) use review::{apply, propose};
+pub(crate) use review::{apply, follow_up, propose};
 #[cfg(test)]
 pub(crate) use whatsapp::resolve_batch;
 pub use whatsapp::webhook;

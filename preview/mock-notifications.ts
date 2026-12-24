@@ -100,6 +100,12 @@ const items: NotificationView[] = [
   view("next_stage", 4 * HOUR, [
     deal("next_stage", 0, { state: "tech_proposal", due: date(-2) }),
   ]),
+  view("follow_up", 4 * HOUR, [
+    deal("follow_up", 1, {
+      due: date(-1),
+      excerpt: "Minta sales mengatur meeting pembahasan hasil POC.",
+    }),
+  ]),
   view("google", 5 * HOUR, [
     { ...deal("google", 0, { due: date(-1), count: 3 }), project: null },
   ]),

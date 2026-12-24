@@ -251,7 +251,7 @@ fn master(uri: &OriginalUri) -> Master {
             table: "sales_people",
             entity: "sales_person",
             column: "sales_person_id",
-            view: "(to_jsonb(r)-'created_by'-'division_id') || jsonb_build_object('division',(select to_jsonb(d)-'active' from sales_divisions d where d.id=r.division_id))",
+            view: "(jsonb_strip_nulls(to_jsonb(r))-'created_by'-'division_id') || jsonb_build_object('division',(select to_jsonb(d)-'active' from sales_divisions d where d.id=r.division_id))",
         },
         Some("activity-types") => Master {
             table: "activity_types",
@@ -358,6 +358,31 @@ async fn find_create(
         Json(json!({"item":item,"created":created})),
     ))
 }
+/// The address that drafts to a sales person start with. An empty value removes it.
+fn email(v: &Value) -> Result<Option<String>, Error> {
+    let text = match v {
+        Value::Null => "",
+        v => v
+            .as_str()
+            .ok_or(Error::field("email", "Email tidak valid."))?,
+    }
+    .trim()
+    .to_lowercase();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let plain = |s: &str| {
+        !s.is_empty()
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._%+-".contains(&b))
+    };
+    text.split_once('@')
+        .filter(|(user, host)| {
+            text.len() <= 254 && plain(user) && host.contains('.') && host.split('.').all(plain)
+        })
+        .ok_or(Error::field("email", "Email tidak valid."))?;
+    Ok(Some(text))
+}
 async fn rename(
     State(db): State<PgPool>,
     Extension(a): Extension<Actor>,
@@ -375,6 +400,11 @@ async fn rename(
     if norm.is_empty() {
         return Err(Error::bad("Nama tidak valid."));
     }
+    let address = v
+        .get("email")
+        .filter(|_| m.entity == "sales_person")
+        .map(email)
+        .transpose()?;
     let mut tx = db.begin().await?;
     let before: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "select {} from {} r where id=$1 for update",
@@ -383,6 +413,13 @@ async fn rename(
     .bind(&key)
     .fetch_one(&mut *tx)
     .await?;
+    if let Some(address) = address {
+        sqlx::query("update sales_people set email=$2 where id=$1")
+            .bind(&key)
+            .bind(address)
+            .execute(&mut *tx)
+            .await?;
+    }
     let item: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "update {} r set name=$2,normalized_name=$3,updated_at=$4 where id=$1 returning {}",
         m.table, m.view
@@ -449,6 +486,15 @@ async fn merge(
     .execute(&mut *tx)
     .await?
     .rows_affected();
+    if m.entity == "sales_person" {
+        sqlx::query(
+            "update sales_people r set email=coalesce(r.email,s.email) from sales_people s where r.id=$2 and s.id=$1",
+        )
+        .bind(&key)
+        .bind(target)
+        .execute(&mut *tx)
+        .await?;
+    }
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "delete from {} where id=$1",
         m.table

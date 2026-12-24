@@ -17,9 +17,17 @@ export const salesPersonCreateSchema = z.object({
   division_id: masterIdSchema("Divisi sales wajib dipilih."),
 });
 
-/** Body `PATCH /api/sales-people/:id` (rename). */
+/** Body `PATCH /api/sales-people/:id`: nama, dan email untuk draft pesan. Kosong menghapusnya. */
 export const salesPersonRenameSchema = z.object({
   name: masterNameSchema,
+  email: z
+    .union([
+      z.literal(""),
+      z.email({ error: "Email tidak valid." }).max(254, {
+        error: "Email maksimal 254 karakter.",
+      }),
+    ])
+    .optional(),
 });
 
 export type SalesPersonCreateInput = z.output<typeof salesPersonCreateSchema>;

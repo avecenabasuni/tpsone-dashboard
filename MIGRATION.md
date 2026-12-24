@@ -56,6 +56,15 @@ switched the nightly Google scan on. Also Rust-only:
 Migration `0014_email_and_backups.sql` adds `email_outbox`, `backup_runs` and two email switches in
 `notification_preferences`. Also Rust-only: `POST /api/automation/test-email` (admins only).
 
+Migration `0018_next_steps.sql` adds `next_steps`, `sales_people.email` and
+`project_records.created_by`, and extends `radar_due`. Also Rust-only:
+
+- `GET` and `POST /api/projects/{id}/next-steps` (POST asks the AI for one deal)
+- `GET` and `POST /api/next-steps` (the same for deals that match the Funnel filters)
+- `PUT /api/next-steps/{id}` (`{"dismissed":true|false}`)
+- `POST /api/next-steps/{id}/save` (turns a suggestion into a follow-up on the deal)
+- `PATCH /api/sales-people/{id}` accepts `email` (admins only)
+
 The API process runs the daily check and the weekly summary itself. Each run is
 claimed in `job_runs`, so restarts and a second instance do not repeat it.
 `RADAR_JOBS=off` disables the schedule; admins can still start a job by hand.

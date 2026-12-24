@@ -48,6 +48,7 @@ import { DashboardCard } from "./dashboard-card";
 import { DashboardSkeleton } from "./dashboard-skeleton";
 import { DealList } from "./deal-list";
 import { type Kpi, KpiStrip } from "./kpi-strip";
+import { NextStepsCard } from "./next-steps-card";
 import { QuarterForecast } from "./quarter-forecast";
 
 export type DivisionDashboardProps = {
@@ -184,6 +185,7 @@ export function CommercialDashboard({ role, scope }: DivisionDashboardProps) {
         }
       />
       <AttentionPanel items={commercialAttention(data, scope)} />
+      <NextStepsCard scope={scope} />
       {role === "staff" ? <StaffCards {...view} /> : null}
       {role === "spv" ? <SpvCards {...view} /> : null}
       {role === "manager" && targets.data ? (

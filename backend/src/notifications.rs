@@ -12,6 +12,7 @@ pub(crate) const RULES: &[&str] = &[
     "renewal",
     "next_stage",
     "dq",
+    "follow_up",
 ];
 /// Everything a person can switch off.
 const KINDS: &[&str] = &[
@@ -24,6 +25,7 @@ const KINDS: &[&str] = &[
     "renewal",
     "next_stage",
     "dq",
+    "follow_up",
     "assigned",
     "mention",
     "escalation",

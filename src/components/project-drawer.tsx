@@ -15,6 +15,7 @@ import {
   FunnelStatusBadge,
   SharedDealBadge,
 } from "@/components/funnel-status-badge";
+import { NextStepsSection } from "@/components/next-steps";
 import { PocResultBadge } from "@/components/poc-result-badge";
 import { BundleBadge, ProductBadge } from "@/components/product-badge";
 import { ProjectAttachments } from "@/components/project-attachments";
@@ -154,6 +155,7 @@ function ProjectDrawerBody({
             onOpen={onOpen}
             onEditRenewal={onEditRenewal}
           />
+          <NextStepsSection projectId={project.id} />
           <ProjectSummary project={project} />
           <ProjectDivisions project={project} onLeft={onOpen} />
           <ProjectTimeline project={project} />

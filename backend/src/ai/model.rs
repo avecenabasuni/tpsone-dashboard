@@ -40,6 +40,7 @@ fn request(
     stream: bool,
     zdr: bool,
     schema: Option<&Value>,
+    json_only: bool,
 ) -> Result<reqwest::RequestBuilder, Error> {
     let (url, mut body) = if p.kind == "anthropic" {
         let mut v = json!({"system":system,"messages":anthropic(messages),"max_tokens":8192});
@@ -61,8 +62,17 @@ fn request(
             v["tools"] = TOOLS.clone();
             v["stream_options"] = json!({"include_usage":true})
         }
-        if let Some(schema) = schema {
+        if let Some(schema) = schema.filter(|_| json_only) {
+            v["messages"][0]["content"] = json!(format!(
+                "{system}\n\nReturn only one JSON object that follows this JSON Schema:\n{schema}"
+            ));
+            v["response_format"] = json!({"type":"json_object"});
+        } else if let Some(schema) = schema {
             v["response_format"] = json!({"type":"json_schema","json_schema":{"name":"classification","strict":true,"schema":schema}});
+        }
+        if p.is_deepseek() {
+            // It thinks unless told not to, and then refuses tool rounds without its reasoning.
+            v["thinking"] = json!({"type":"disabled"});
         }
         if p.kind == "builtin" {
             v["usage"] = json!({"include":true});
@@ -283,14 +293,25 @@ pub(super) async fn attempt(
         if index > 0 {
             observability::warn("ai", "retry");
         }
-        let req = request(p, system, messages, out.is_some(), zdr, schema)?;
-        let response = observability::outbound_until(
-            observability::provider(&p.kind),
-            "POST",
-            req,
-            Some(Duration::from_secs(30)),
-        )
-        .await;
+        // Some compatible providers know JSON output but no JSON schemas, and refuse the request.
+        let mut json_only = false;
+        let response = loop {
+            let req = request(p, system, messages, out.is_some(), zdr, schema, json_only)?;
+            let response = observability::outbound_until(
+                observability::provider(&p.kind),
+                "POST",
+                req,
+                Some(Duration::from_secs(30)),
+            )
+            .await;
+            let refused = response
+                .as_ref()
+                .is_ok_and(|r| matches!(r.status().as_u16(), 400 | 422));
+            if json_only || !refused || schema.is_none() || p.kind != "openai_compatible" {
+                break response;
+            }
+            json_only = true;
+        };
         if let Ok(res) = response {
             if res.status().is_success() {
                 let mut answer = Answer::default();
@@ -354,27 +375,57 @@ mod tests {
             .unwrap();
         assert!(read(res, &mut Answer::default(), None).await.is_err());
     }
+    fn provider(kind: &str, base: &str) -> Provider {
+        Provider {
+            id: "p".into(),
+            name: "p".into(),
+            kind: kind.into(),
+            model: "m".into(),
+            base_url: Some(base.into()),
+            api_key_hint: String::new(),
+            api_key_sealed: auth::seal("fixture-secret", true).unwrap(),
+            updated_at: 0,
+        }
+    }
+    fn body(p: &Provider, stream: bool, schema: Option<&Value>, json_only: bool) -> Value {
+        let req = request(p, "system", &[], stream, false, schema, json_only)
+            .unwrap()
+            .build()
+            .unwrap();
+        serde_json::from_slice(req.body().unwrap().as_bytes().unwrap()).unwrap()
+    }
+    #[test]
+    fn without_schema_support_the_schema_goes_into_the_prompt() {
+        let schema = json!({"type":"object","required":["items"]});
+        let v = body(
+            &provider("openai_compatible", "https://example.invalid"),
+            false,
+            Some(&schema),
+            true,
+        );
+        assert_eq!(v["response_format"], json!({"type":"json_object"}));
+        let prompt = v["messages"][0]["content"].as_str().unwrap();
+        assert!(prompt.starts_with("system") && prompt.contains(&schema.to_string()));
+        assert!(v.get("thinking").is_none());
+    }
+    #[test]
+    fn deepseek_answers_without_thinking() {
+        for (base, off) in [
+            ("https://api.deepseek.com", true),
+            ("https://api.deepseek.com/v1", true),
+            ("https://api.deepseek.com.example.invalid", false),
+        ] {
+            let v = body(&provider("openai_compatible", base), true, None, false);
+            assert_eq!(v["thinking"]["type"] == "disabled", off, "{base}");
+        }
+    }
     #[test]
     fn classification_request_enforces_schema_for_both_provider_types() {
         let schema =
             json!({"type":"object","properties":{"items":{"type":"array"}},"required":["items"]});
         for kind in ["openai_compatible", "anthropic"] {
-            let provider = Provider {
-                id: "p".into(),
-                name: "p".into(),
-                kind: kind.into(),
-                model: "m".into(),
-                base_url: Some("https://example.invalid".into()),
-                api_key_hint: String::new(),
-                api_key_sealed: auth::seal("fixture-secret", true).unwrap(),
-                updated_at: 0,
-            };
-            let req = request(&provider, "system", &[], false, false, Some(&schema))
-                .unwrap()
-                .build()
-                .unwrap();
-            let body: Value =
-                serde_json::from_slice(req.body().unwrap().as_bytes().unwrap()).unwrap();
+            let provider = provider(kind, "https://example.invalid");
+            let body = body(&provider, false, Some(&schema), false);
             if kind == "anthropic" {
                 assert_eq!(body["tool_choice"]["name"], "classification");
                 assert_eq!(body["tools"][0]["input_schema"], schema);
