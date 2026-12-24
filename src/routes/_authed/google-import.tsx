@@ -8,6 +8,7 @@ import {
   IMPORT_TARGET_VALUES,
   type ImportTarget,
 } from "@shared/schemas/google-import";
+import { holdsDeals } from "@shared/tenant";
 import type { ImportBatchDetail, ImportCandidateView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
@@ -97,7 +98,9 @@ function UpdateInboxPage() {
         </TabsContent>
         {me.actor.isAdmin && (
           <TabsContent className="min-w-0" value="whatsapp">
-            <WhatsAppSettings tenants={me.tenants.access} />
+            <WhatsAppSettings
+              tenants={me.tenants.access.filter((t) => holdsDeals(t.division))}
+            />
           </TabsContent>
         )}
       </Tabs>

@@ -83,7 +83,7 @@ export function ProjectImportDialog({
   me: MeResponse;
 }) {
   const queryClient = useQueryClient();
-  const tenantField = useTenantField(me, "can_create");
+  const tenantField = useTenantField(me, "deals");
   const tenantId = tenantField.tenantId ?? undefined;
   const fileInputId = useId();
   const [step, setStep] = useState<Step>("pick");

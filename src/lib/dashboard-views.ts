@@ -1,34 +1,44 @@
 // Aturan dashboard per divisi: tampilan mana yang berlaku, periode kuartal, dan
 // teks perbandingan. Murni (tanpa React) supaya bisa dites.
 import type { DealCurrency } from "../../shared/schemas/project";
-import type { TenantDivision } from "../../shared/tenant";
+import {
+  TENANT_DIVISION_LABELS,
+  type TeamDivision,
+  type TenantDivision,
+} from "../../shared/tenant";
 import type { InsightsResponse, MoneyPair } from "../../shared/types";
 import type { DashboardRole } from "./dashboard-insights";
 
 /** `all` = gabungan PS dan TPS, hanya untuk tampilan eksekutif. */
-export type DashboardDivision = TenantDivision | "all";
+export type DashboardDivision = TeamDivision | "all";
 
 export const DASHBOARD_DIVISION_LABELS: Record<DashboardDivision, string> = {
   all: "Gabungan",
-  ps: "PS",
-  tps: "TPS",
+  ...TENANT_DIVISION_LABELS,
 };
 
 /** Tampilan yang bisa dipilih untuk tim yang sedang dipilih, yang bawaan dulu. */
 export function divisionOptions(
   role: DashboardRole,
-  selected: readonly TenantDivision[],
+  selected: readonly TeamDivision[],
 ): DashboardDivision[] {
-  const available = (["ps", "tps"] as const).filter((division) =>
+  const deals = (["ps", "tps"] as const).filter((division) =>
     selected.includes(division),
   );
-  return role === "executive" ? ["all", ...available] : available;
+  const marketing = selected.includes("marketing");
+  // Gabungan berisi PS dan TPS, jadi tidak ada gunanya bila hanya Marketing.
+  const all = role === "executive" && (deals.length > 0 || !marketing);
+  return [
+    ...(all ? (["all"] as const) : []),
+    ...deals,
+    ...(marketing ? (["marketing"] as const) : []),
+  ];
 }
 
 /** Divisi mengikuti tim yang dipilih; pilihan pengguna berlaku bila tersedia. */
 export function resolveDivision(
   role: DashboardRole,
-  selected: readonly TenantDivision[],
+  selected: readonly TeamDivision[],
   requested: DashboardDivision | undefined,
 ): DashboardDivision {
   const options = divisionOptions(role, selected);

@@ -43,7 +43,7 @@ fn period(q: &Params) -> Result<(i64, i64), Error> {
 /// The selected teams, or only those of one division when the dashboard shows a single division.
 async fn teams(db: &PgPool, a: &Actor, q: &Params) -> Result<Vec<String>, Error> {
     let Some(division) = q.get("division") else {
-        return Ok(a.selected.clone());
+        return Ok(a.deal_teams());
     };
     if !matches!(division.as_str(), "ps" | "tps") {
         return Err(Error::field("division", "Divisi harus ps atau tps."));
@@ -95,7 +95,7 @@ pub(crate) async fn monthly_won(
         .filter(|v| (2020..=2100).contains(v))
         .ok_or_else(|| Error::field("year", "Tahun harus antara 2020 dan 2100."))?;
     let data = sqlx::query_scalar(include_str!("reports/monthly.sql"))
-        .bind(&a.selected)
+        .bind(a.deal_teams())
         .bind(a.scope(None))
         .bind(year)
         .fetch_one(&db)
@@ -493,7 +493,7 @@ async fn summary_on(db: PgPool, a: Actor, q: Params, today: NaiveDate) -> Reply 
            ))
          ORDER BY lower(t.name), t.id",
     )
-    .bind(&a.selected)
+    .bind(a.deal_teams())
     .bind(tps.filter(|&id| id == a.id))
     .fetch_all(&mut *tx)
     .await?;

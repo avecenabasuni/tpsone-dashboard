@@ -7,17 +7,35 @@ export const FIRST_TENANT_ID = "tnt_tps1";
 export const FIRST_TENANT_NAME = "TPS 1";
 
 /**
- * Divisi sebuah Tenant: TPS (Technical Product Specialist, sisi teknis
- * produk) atau PS (Product Specialist, lisensi dan finansial).
- * Dipakai untuk mengelompokkan tim di pemilih tim dan Management View.
+ * Divisi yang memegang deal: TPS (Technical Product Specialist, sisi teknis
+ * produk) dan PS (Product Specialist, lisensi dan finansial). Funnel, import
+ * deal, dan perbandingan tim hanya memakai dua divisi ini.
  */
 export const TENANT_DIVISIONS = ["tps", "ps"] as const;
 export type TenantDivision = (typeof TENANT_DIVISIONS)[number];
 
-export const TENANT_DIVISION_LABELS: Record<TenantDivision, string> = {
+/** Semua divisi tim. Marketing punya Hoshin Plan sendiri dan tidak memegang deal. */
+export const TEAM_DIVISIONS = [...TENANT_DIVISIONS, "marketing"] as const;
+export type TeamDivision = (typeof TEAM_DIVISIONS)[number];
+
+export const TENANT_DIVISION_LABELS: Record<TeamDivision, string> = {
   tps: "TPS",
   ps: "PS",
+  marketing: "Marketing",
 };
+
+export function holdsDeals(division: TeamDivision): division is TenantDivision {
+  return division !== "marketing";
+}
+
+/** Salah bila semua tim yang bisa diakses adalah tim Marketing. */
+export function worksWithDeals(
+  access: readonly { division: TeamDivision }[],
+): boolean {
+  return (
+    access.length === 0 || access.some((team) => holdsDeals(team.division))
+  );
+}
 
 /** Batas panjang nama Tenant (karakter). */
 export const TENANT_NAME_MIN = 1;

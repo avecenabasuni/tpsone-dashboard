@@ -53,7 +53,7 @@ export function ProjectQuickAddRow({
       )
       ?.focus();
   }, []);
-  const tenantField = useTenantField(me, "can_create");
+  const tenantField = useTenantField(me, "deals");
   const tenantId = tenantField.tenantId ?? undefined;
   const canPickOwner = me.permissions.manageTeamRecords;
   const { data: personnel = [] } = useQuery(

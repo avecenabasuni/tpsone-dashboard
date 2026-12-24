@@ -1,6 +1,7 @@
 // Settings > Profil: profil milik user sendiri dalam satu halaman. Nama,
 // nama panggilan, dan jabatan diubah sendiri; email, role, atasan, dan tim
 // tetap diatur admin/manager (server menegakkan lewat PATCH /api/me/profile).
+import { worksWithDeals } from "@shared/tenant";
 import type { MeResponse, PersonnelView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
@@ -60,7 +61,9 @@ export function ProfileSettings({ me }: { me: MeResponse }) {
   return (
     <div className="flex max-w-2xl flex-col gap-6 *:max-w-none">
       <ProfileForm profile={profile} />
-      <MyProductsCard me={me} profile={profile} />
+      {worksWithDeals(me.tenants.access) ? (
+        <MyProductsCard me={me} profile={profile} />
+      ) : null}
       <GoogleConnectionCard />
     </div>
   );

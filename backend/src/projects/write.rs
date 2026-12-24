@@ -148,7 +148,7 @@ pub(super) async fn candidates(
     Query(q): Query<Params>,
 ) -> Reply {
     let v = json!(q);
-    let t = a.tenant(&v)?;
+    let t = a.deal_tenant(&v)?;
     let pids = ids(
         &json!(
             q.get("product_ids")
@@ -319,7 +319,7 @@ pub(crate) async fn insert(
     a: &Actor,
     mut v: Value,
 ) -> Result<Value, Error> {
-    let t = a.tenant(&v)?;
+    let t = a.deal_tenant(&v)?;
     let customer = field(&v, "customer_id")?.to_owned();
     let person = if a.admin || !a.subs.is_empty() {
         field(&v, "owner_id")?.to_owned()

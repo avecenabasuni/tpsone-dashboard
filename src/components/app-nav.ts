@@ -1,4 +1,5 @@
-import type { Permissions } from "@shared/types";
+import { worksWithDeals } from "@shared/tenant";
+import type { MeResponse, Permissions } from "@shared/types";
 import {
   Activity,
   Award,
@@ -31,13 +32,15 @@ export type NavItem = {
   icon: LucideIcon;
   /** Menu hanya tampil jika fungsi ini mengembalikan true. */
   visible?: (permissions: Permissions) => boolean;
+  /** Isinya deal, jadi tidak berguna bagi orang yang hanya di tim Marketing. */
+  deals?: boolean;
 };
 
 /** Menu utama aplikasi. Dipakai sidebar dan command palette. */
 export const NAV_ITEMS: NavItem[] = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/me", label: "Dashboard Saya", icon: User },
-  { to: "/funnel", label: "Funnel", icon: Filter },
+  { to: "/me", label: "Dashboard Saya", icon: User, deals: true },
+  { to: "/funnel", label: "Funnel", icon: Filter, deals: true },
   { to: "/hoshin", label: "Hoshin Plan", icon: Target },
   { to: "/activities", label: "Aktivitas", icon: Activity },
   { to: "/certifications", label: "Sertifikasi", icon: Award },
@@ -54,6 +57,12 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/changelog", label: "Changelog", icon: ScrollText },
 ];
 
-export function visibleNavItems(permissions: Permissions): NavItem[] {
-  return NAV_ITEMS.filter((item) => item.visible?.(permissions) ?? true);
+export function visibleNavItems({
+  permissions,
+  tenants: { access },
+}: Pick<MeResponse, "permissions" | "tenants">): NavItem[] {
+  const deals = worksWithDeals(access);
+  return NAV_ITEMS.filter(
+    (item) => (item.visible?.(permissions) ?? true) && (deals || !item.deals),
+  );
 }

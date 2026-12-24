@@ -33,9 +33,11 @@ import {
   insights,
   technical,
 } from "./mock-dashboard";
+import { kpis, marketingTeam } from "./mock-kpis";
 import { notificationFixture } from "./mock-notifications";
 
-const teams: TenantAccessView[] = [
+type DealTeam = TenantAccessView & { division: TenantDivision };
+const teams: DealTeam[] = [
   "TPS 1",
   "TPS 2",
   "PS 1",
@@ -52,7 +54,9 @@ const teams: TenantAccessView[] = [
   add_products: true,
   can_create: true,
 }));
-const allIds = teams.map((team) => team.id);
+// Marketing punya KPI sendiri; data deal di bawah hanya untuk tim TPS dan PS.
+const access: TenantAccessView[] = [...teams, marketingTeam];
+const allIds = access.map((team) => team.id);
 function targets(year: number): TargetView[] {
   return ["Example Cloud", "Example Storage", "Example Network"].map(
     (product_name, i) => {
@@ -207,7 +211,7 @@ const me: MeResponse = {
     manageActivityTypes: true,
     manageAiProviders: true,
   },
-  tenants: { access: teams, selected },
+  tenants: { access, selected },
   org: { subordinate_ids: staff.map((p) => p.id) },
 };
 const teamPeople = (ids: string[]) =>
@@ -895,7 +899,7 @@ globalThis.fetch = async (input, init) => {
       { status: 403 },
     );
   if (p === "/api/me")
-    return Response.json({ ...me, tenants: { access: teams, selected } });
+    return Response.json({ ...me, tenants: { access, selected } });
   const notification = notificationFixture(p, q);
   if (notification) return Response.json(notification);
   if (p === "/api/google-import/batches") return Response.json({ items: [] });
@@ -1039,6 +1043,7 @@ globalThis.fetch = async (input, init) => {
       items: targets(Number(q.get("year"))),
       usd_idr_rate: 16_000,
     });
+  if (p === "/api/kpis") return Response.json(kpis(Number(q.get("year")), now));
   if (p === "/api/reports/monthly-won")
     return Response.json({ year: Number(q.get("year")), items: [] });
   if (p === "/api/reports/commercial")

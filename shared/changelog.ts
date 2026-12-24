@@ -74,6 +74,35 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.13.0",
+    date: "2026-12-24",
+    sections: [
+      {
+        title: "Divisi Marketing",
+        items: [
+          "Hoshin Plan punya tab Marketing untuk tim Marketing, GM, dan admin. Isinya KPI utama yang bisa dibuka ke turunannya, dengan target dan capaian per bulan.",
+          "PIC mengisi capaian KPI miliknya langsung di tabel, lengkap dengan link bukti dan catatan. Atasannya bisa mengisi untuk timnya.",
+          "Dashboard Marketing menampilkan KPI yang tercapai, sesuai jadwal, dan tertinggal, target kuartal ini, serta progres per PIC.",
+          "KPI bisa disaring menurut PIC, kategori, dan status, termasuk yang belum dilaporkan.",
+        ],
+      },
+      {
+        title: "Untuk admin",
+        items: [
+          "Tim bisa dibuat dengan divisi Marketing di Settings, tab Tim.",
+          "Hoshin Plan Marketing bisa diimpor dari Excel, dengan pratinjau perubahan dan pencocokan PIC ke akun. Import ulang tidak menimpa capaian yang sudah diisi.",
+          "KPI yang targetnya tidak sama dengan jumlah turunannya, atau satuannya berbeda, diberi tanda untuk dicek.",
+        ],
+      },
+      {
+        title: "Perubahan aturan",
+        items: [
+          "Tim Marketing tidak bisa menjadi pemilik deal, jadi tidak muncul di form deal, import deal, dan perbandingan tim.",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.12.1",
     date: "2026-12-24",
     sections: [

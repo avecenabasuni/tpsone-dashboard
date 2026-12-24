@@ -388,7 +388,7 @@ left join lateral (
   select c.name,c.active from catalog c where c.tenant_id=t.id and c.key=b.key
   order by c.active desc,lower(c.name)=lower(b.brand) desc,c.name limit 1
 ) p on true
-where t.status='active' and ($2::text[] is null or t.id=any($2))
+where t.status='active' and t.division<>'marketing' and ($2::text[] is null or t.id=any($2))
 order by t.name,t.id,lower(b.brand)";
 
 async fn sync_items(

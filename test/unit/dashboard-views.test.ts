@@ -28,6 +28,22 @@ describe("divisi dashboard", () => {
     expect(resolveDivision("manager", ["tps", "ps"], "all")).toBe("ps");
     expect(divisionOptions("executive", ["tps"])).toEqual(["all", "tps"]);
   });
+
+  it("Marketing punya dashboard sendiri dan tidak masuk gabungan", () => {
+    expect(divisionOptions("executive", ["marketing", "tps", "ps"])).toEqual([
+      "all",
+      "ps",
+      "tps",
+      "marketing",
+    ]);
+    expect(resolveDivision("staff", ["marketing"], undefined)).toBe(
+      "marketing",
+    );
+    // Hanya Marketing yang dipilih: gabungan PS dan TPS akan kosong.
+    expect(divisionOptions("executive", ["marketing"])).toEqual(["marketing"]);
+    expect(divisionOptions("executive", [])).toEqual(["all"]);
+    expect(resolveDivision("spv", ["ps", "marketing"], undefined)).toBe("ps");
+  });
 });
 
 describe("kuartal", () => {

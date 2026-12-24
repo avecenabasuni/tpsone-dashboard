@@ -237,7 +237,7 @@ function ProjectFormContent({
   const selfId = me.actor.personnelId;
   // Field_Tenant hanya di form tambah. Opsi pemilik dan produk dimuat untuk
   // Tenant yang dipilih di field itu.
-  const tenantField = useTenantField(me, "can_create");
+  const tenantField = useTenantField(me, "deals");
   const createTenantId = project
     ? undefined
     : (renewal?.tenant.id ?? tenantField.tenantId ?? undefined);

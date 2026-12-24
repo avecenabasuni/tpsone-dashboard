@@ -1,24 +1,24 @@
 // Ringkasan Pilihan_Tenant untuk pemilih tim dan judul laporan: semua tim,
-// satu divisi penuh (TPS atau PS), satu tim, atau kombinasi bebas.
+// satu divisi penuh, satu tim, atau kombinasi bebas.
 import {
+  TEAM_DIVISIONS,
   TENANT_DIVISION_LABELS,
-  TENANT_DIVISIONS,
-  type TenantDivision,
+  type TeamDivision,
 } from "../../shared/tenant";
 
-export type TeamRef = { id: string; name: string; division: TenantDivision };
+export type TeamRef = { id: string; name: string; division: TeamDivision };
 
 export type TeamScope =
   | { kind: "all" }
-  | { kind: "division"; division: TenantDivision }
+  | { kind: "division"; division: TeamDivision }
   | { kind: "single"; team: TeamRef }
   | { kind: "custom"; count: number };
 
-/** Tim di `access` per divisi, urutan divisi tetap (TPS lalu PS). Divisi kosong dibuang. */
+/** Tim di `access` per divisi, urutan divisi tetap. Divisi kosong dibuang. */
 export function groupByDivision(
   access: readonly TeamRef[],
-): { division: TenantDivision; teams: TeamRef[] }[] {
-  return TENANT_DIVISIONS.map((division) => ({
+): { division: TeamDivision; teams: TeamRef[] }[] {
+  return TEAM_DIVISIONS.map((division) => ({
     division,
     teams: access.filter((team) => team.division === division),
   })).filter((group) => group.teams.length > 0);
