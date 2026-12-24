@@ -21,7 +21,7 @@ import {
   FileUp,
   Plus,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -145,7 +145,10 @@ function FunnelPage() {
 
   // `project` hanya mengatur drawer. Tidak ikut ke query daftar.
   const { project: openProjectId, mode: modeParam, ...listSearch } = search;
-  const filters: FunnelFilters = listSearch;
+  // Objeknya tetap sama selama isinya sama, supaya grafik dan tabel tidak ikut
+  // digambar ulang setiap ketikan.
+  const listKey = JSON.stringify(listSearch);
+  const filters = useMemo<FunnelFilters>(() => JSON.parse(listKey), [listKey]);
   const mode: FunnelMode = modeParam ?? "table";
   const [hiddenColumns, setHiddenColumnsState] = useState<string[]>(() =>
     readHiddenColumns(),
@@ -161,7 +164,6 @@ function FunnelPage() {
   };
   const [selected, setSelected] = useState<Set<string>>(new Set());
   // Pilihan bulk edit hanya berlaku untuk daftar yang sedang tampil.
-  const listKey = JSON.stringify(listSearch);
   // biome-ignore lint/correctness/useExhaustiveDependencies: listKey sengaja jadi pemicu reset.
   useEffect(() => setSelected(new Set()), [listKey, mode]);
   const viewState: FunnelViewState = {
@@ -216,11 +218,11 @@ function FunnelPage() {
     setQInput((prev) => (prev.trim() === fromUrl ? prev : fromUrl));
   }, [search.q]);
 
-  function setFilter(patch: Partial<FunnelFilters>) {
-    void navigate({
+  const setFilter = useCallback((patch: Partial<FunnelFilters>) => {
+    void navigateRef.current({
       search: (prev) => ({ ...prev, ...patch, page: undefined }),
     });
-  }
+  }, []);
 
   const deleteMutation = useMutation({
     mutationFn: (project: ProjectView) =>

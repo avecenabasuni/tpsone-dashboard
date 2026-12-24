@@ -48,6 +48,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useMultiTenant } from "@/hooks/use-multi-tenant";
+import { useWideScreen } from "@/hooks/use-wide-screen";
 import {
   activitiesQueryOptions,
   activityTypesQueryOptions,
@@ -89,6 +90,7 @@ function ActivityProjectLink({ activity }: { activity: ActivityView }) {
 function ActivitiesPage() {
   const { me } = Route.useRouteContext();
   const multiTenant = useMultiTenant();
+  const wide = useWideScreen();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -212,7 +214,7 @@ function ActivitiesPage() {
         />
       ) : null}
 
-      {activities.data ? (
+      {activities.data && !wide ? (
         <ul className="motion-enter flex flex-col gap-2 lg:hidden">
           {activities.data.items.map((activity) => (
             <li key={activity.id} className="rounded-2xl bg-card p-4">
@@ -260,7 +262,7 @@ function ActivitiesPage() {
         </ul>
       ) : null}
 
-      {activities.data ? (
+      {activities.data && wide ? (
         <div className="motion-enter hidden rounded-xl bg-card px-2 pb-2 lg:block">
           <Table>
             <TableHeader>

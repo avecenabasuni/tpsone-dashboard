@@ -91,6 +91,8 @@ export function AiCommandBar({ onAsk }: { onAsk: (prompt: string) => void }) {
         <TooltipContent>RADAR AI</TooltipContent>
       </Tooltip>
       <search className="ai-glow hidden min-w-0 flex-1 sm:block lg:mx-2 lg:max-w-2xl">
+        <span aria-hidden="true" className="ai-glow-ring" />
+        <span aria-hidden="true" className="ai-glow-halo" />
         <form
           onSubmit={submit}
           className="ai-glow-field flex h-10 items-center gap-1 rounded-full pr-1.5 pl-1"

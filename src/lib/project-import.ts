@@ -9,9 +9,6 @@ import {
   MAX_IMPORT_ROWS,
 } from "@shared/project-import";
 import { TENANT_DIVISION_LABELS, type TenantDivision } from "@shared/tenant";
-import Papa from "papaparse";
-import { readSheet } from "read-excel-file/browser";
-import writeXlsxFile from "write-excel-file/browser";
 
 export type ParsedImportFile = {
   rows: ImportRawRow[];
@@ -85,13 +82,17 @@ export async function readImportFile(file: File): Promise<ParsedImportFile> {
   }
   const name = file.name.toLowerCase();
   if (name.endsWith(".csv")) {
-    const text = await file.text();
+    const [text, { default: Papa }] = await Promise.all([
+      file.text(),
+      import("papaparse"),
+    ]);
     const parsed = Papa.parse<string[]>(text.replace(/^﻿/, ""), {
       skipEmptyLines: "greedy",
     });
     return toRows(parsed.data);
   }
   if (name.endsWith(".xlsx")) {
+    const { readSheet } = await import("read-excel-file/browser");
     const data = await readSheet(file, { worker: false });
     return toRows(data as unknown[][]);
   }
@@ -133,6 +134,7 @@ export async function downloadXlsxTemplate(
       },
     ],
   ];
+  const { default: writeXlsxFile } = await import("write-excel-file/browser");
   await writeXlsxFile(
     [
       {
@@ -161,7 +163,10 @@ export async function downloadXlsxTemplate(
 }
 
 /** Template CSV: judul kolom + satu baris contoh (UTF-8 dengan BOM). */
-export function downloadCsvTemplate(division: TenantDivision): void {
+export async function downloadCsvTemplate(
+  division: TenantDivision,
+): Promise<void> {
+  const { default: Papa } = await import("papaparse");
   const csv = `﻿${Papa.unparse(templateRows(division))}\r\n`;
   const url = URL.createObjectURL(
     new Blob([csv], { type: "text/csv;charset=utf-8" }),

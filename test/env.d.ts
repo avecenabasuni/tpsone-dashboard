@@ -19,6 +19,7 @@ declare global {
       MIGRATION_TEST_DB: D1Database;
       /** Jumlah iterasi property test D1 dari `process.env.FC_RUNS`, boleh kosong. */
       FC_RUNS: string;
+      INDEX_CSS: string;
     }
   }
 }

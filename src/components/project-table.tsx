@@ -23,12 +23,15 @@ import {
 } from "@shared/schemas/project";
 import type { ProjectView } from "@shared/types";
 import {
+  type ColumnDef,
   createColumnHelper,
+  FlexRender,
+  type Row,
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
 import { MoreHorizontal } from "lucide-react";
-import { useMemo, useRef } from "react";
+import { memo, useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -50,6 +53,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useMultiTenant } from "@/hooks/use-multi-tenant";
+import { useWideScreen } from "@/hooks/use-wide-screen";
 import { cn } from "@/lib/utils";
 import { AgingCell } from "./aging-cell";
 import { FunnelStatusBadge, SharedDealBadge } from "./funnel-status-badge";
@@ -542,7 +546,7 @@ function ProjectActionsMenu({
  * Funnel di layar kecil: satu kartu per project dengan data yang paling sering
  * dicek (stage, nilai, aging). Detail lengkap ada di drawer project.
  */
-function ProjectCardList({
+const ProjectCardList = memo(function ProjectCardList({
   data,
   actions,
   showTenant,
@@ -630,7 +634,7 @@ function ProjectCardList({
       ))}
     </ul>
   );
-}
+});
 
 /** Kolom centang untuk bulk edit. Membaca seleksi lewat ref (kolom tetap stabil). */
 function selectColumn(
@@ -706,6 +710,39 @@ export const FUNNEL_COLUMN_OPTIONS: { id: string; label: string }[] = [
   { id: "funnel_status", label: "Status" },
 ];
 
+type ProjectRowProps = {
+  row: Row<typeof features, ProjectView>;
+  /** Hanya penanda: baris digambar ulang saat kolom atau centangnya berubah. */
+  columns: readonly ColumnDef<typeof features, ProjectView>[];
+  checked: boolean;
+};
+
+/**
+ * Satu baris tabel. Sebaris berisi puluhan sel yang bisa diedit, jadi baris
+ * yang datanya tidak berubah tidak ikut digambar ulang saat halaman berubah
+ * (mengetik di pencarian, mencentang baris lain, membuka deal).
+ */
+const ProjectRow = memo(
+  function ProjectRow({ row }: ProjectRowProps) {
+    return (
+      <TableRow>
+        {row.getAllCells().map((cell) => (
+          <TableCell
+            key={cell.id}
+            className={cn("border-b", cell.column.columnDef.meta?.className)}
+          >
+            <FlexRender cell={cell} />
+          </TableCell>
+        ))}
+      </TableRow>
+    );
+  },
+  (prev, next) =>
+    prev.row.original === next.row.original &&
+    prev.columns === next.columns &&
+    prev.checked === next.checked,
+);
+
 export type ProjectSelection = {
   selected: ReadonlySet<string>;
   onToggle: (id: string, checked: boolean) => void;
@@ -726,6 +763,7 @@ export function ProjectTable({
   selection?: ProjectSelection;
 }) {
   const multiTenant = useMultiTenant();
+  const wide = useWideScreen();
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
   const dataRef = useRef(data);
@@ -738,19 +776,20 @@ export function ProjectTable({
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
   const hasPatch = actions.onPatch !== undefined;
+  const stableActions = useMemo<ProjectTableActions>(
+    () => ({
+      onOpen: (project) => actionsRef.current.onOpen(project),
+      onEdit: (project) => actionsRef.current.onEdit(project),
+      onDelete: (project) => actionsRef.current.onDelete(project),
+      onPatch: hasPatch
+        ? (project, patch) =>
+            actionsRef.current.onPatch?.(project, patch) ?? Promise.resolve()
+        : undefined,
+    }),
+    [hasPatch],
+  );
   const columns = useMemo(() => {
-    const base = buildColumns(
-      {
-        onOpen: (project) => actionsRef.current.onOpen(project),
-        onEdit: (project) => actionsRef.current.onEdit(project),
-        onDelete: (project) => actionsRef.current.onDelete(project),
-        onPatch: hasPatch
-          ? (project, patch) =>
-              actionsRef.current.onPatch?.(project, patch) ?? Promise.resolve()
-          : undefined,
-      },
-      multiTenant,
-    );
+    const base = buildColumns(stableActions, multiTenant);
     const hidden = new Set(hiddenKey ? hiddenKey.split(",") : []);
     const visible = base.filter((column) => {
       const id =
@@ -760,7 +799,7 @@ export function ProjectTable({
     });
     if (!selectable) return visible;
     return [selectColumn(selectionRef, dataRef), ...visible];
-  }, [multiTenant, hasPatch, hiddenKey, selectable]);
+  }, [multiTenant, stableActions, hiddenKey, selectable]);
   const table = useTable({
     features,
     columns,
@@ -768,52 +807,51 @@ export function ProjectTable({
     getRowId: (row) => row.id,
   });
 
+  if (!wide) {
+    return (
+      <ProjectCardList
+        data={data}
+        actions={stableActions}
+        showTenant={multiTenant}
+      />
+    );
+  }
   return (
-    <>
-      <ProjectCardList data={data} actions={actions} showTenant={multiTenant} />
-      <div className="table-surface hidden min-h-0 flex-1 overflow-auto rounded-xl lg:block">
-        <table
-          data-slot="table"
-          className="w-full caption-bottom border-separate border-spacing-0 text-sm"
-        >
-          <TableHeader className="sticky top-0 z-20 bg-card-solid">
-            {table.getHeaderGroups().map((group) => (
-              <TableRow key={group.id}>
-                {group.headers.map((header) => (
-                  <TableHead
-                    key={header.id}
-                    className={cn(
-                      "whitespace-nowrap border-b",
-                      header.column.columnDef.meta?.className,
-                    )}
-                  >
-                    {header.isPlaceholder ? null : (
-                      <table.FlexRender header={header} />
-                    )}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {table.getRowModel().rows.map((row) => (
-              <TableRow key={row.id}>
-                {row.getAllCells().map((cell) => (
-                  <TableCell
-                    key={cell.id}
-                    className={cn(
-                      "border-b",
-                      cell.column.columnDef.meta?.className,
-                    )}
-                  >
-                    <table.FlexRender cell={cell} />
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </table>
-      </div>
-    </>
+    <div className="table-surface hidden min-h-0 flex-1 overflow-auto rounded-xl lg:block">
+      <table
+        data-slot="table"
+        className="w-full caption-bottom border-separate border-spacing-0 text-sm"
+      >
+        <TableHeader className="sticky top-0 z-20 bg-card-solid">
+          {table.getHeaderGroups().map((group) => (
+            <TableRow key={group.id}>
+              {group.headers.map((header) => (
+                <TableHead
+                  key={header.id}
+                  className={cn(
+                    "whitespace-nowrap border-b",
+                    header.column.columnDef.meta?.className,
+                  )}
+                >
+                  {header.isPlaceholder ? null : (
+                    <table.FlexRender header={header} />
+                  )}
+                </TableHead>
+              ))}
+            </TableRow>
+          ))}
+        </TableHeader>
+        <TableBody>
+          {table.getRowModel().rows.map((row) => (
+            <ProjectRow
+              key={row.id}
+              row={row}
+              columns={columns}
+              checked={selection?.selected.has(row.id) ?? false}
+            />
+          ))}
+        </TableBody>
+      </table>
+    </div>
   );
 }
