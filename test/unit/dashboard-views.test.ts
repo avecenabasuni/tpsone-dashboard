@@ -3,6 +3,7 @@ import type { InsightsResponse } from "../../shared/types";
 import {
   brandProgress,
   compare,
+  dashboardDivisions,
   dealSearch,
   divisionOptions,
   isFutureQuarter,
@@ -43,6 +44,17 @@ describe("divisi dashboard", () => {
     expect(divisionOptions("executive", ["marketing"])).toEqual(["marketing"]);
     expect(divisionOptions("executive", [])).toEqual(["all"]);
     expect(resolveDivision("spv", ["ps", "marketing"], undefined)).toBe("ps");
+  });
+
+  it("Marketing ditawarkan tanpa harus dicentang di pemilih tim", () => {
+    const access = [
+      { id: "p", division: "ps" as const },
+      { id: "t", division: "tps" as const },
+      { id: "m", division: "marketing" as const },
+    ];
+    expect(dashboardDivisions(access, ["p"])).toEqual(["ps", "marketing"]);
+    expect(dashboardDivisions(access, ["m"])).toEqual(["marketing"]);
+    expect(dashboardDivisions(access.slice(0, 2), ["t"])).toEqual(["tps"]);
   });
 });
 

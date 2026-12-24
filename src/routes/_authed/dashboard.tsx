@@ -1,4 +1,5 @@
 import { todayJakarta } from "@shared/dates";
+import { holdsDeals } from "@shared/tenant";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useEffect, useSyncExternalStore } from "react";
 import { z } from "zod";
@@ -21,6 +22,7 @@ import {
   DASHBOARD_DIVISION_LABELS,
   type DashboardDivision,
   type DashboardScope,
+  dashboardDivisions,
   divisionOptions,
   parseQuarter,
   quarterKey,
@@ -135,19 +137,16 @@ function DashboardPage() {
     getSelected,
   );
   const access = me.tenants.access;
-  const eyebrow =
-    access.length > 1
-      ? `Dashboard · ${teamScopeLabel(teamScope(access, selected))}`
-      : "Dashboard";
-
-  const selectedDivisions = access
-    .filter((team) => selected.includes(team.id))
-    .map((team) => team.division);
+  const selectedDivisions = dashboardDivisions(access, selected);
   const divisions = divisionOptions(role, selectedDivisions);
   const division = resolveDivision(role, selectedDivisions, search.view);
   // Laporan lengkap berisi angka deal, yang tidak dimiliki Marketing.
   const marketing = division === "marketing";
   const tab: Tab = marketing ? "summary" : (search.tab ?? "summary");
+  const eyebrow =
+    access.length > 1 && !marketing
+      ? `Dashboard · ${teamScopeLabel(teamScope(access, selected))}`
+      : "Dashboard";
   const { title, description } = pageTitle(role, division);
   const scope: DashboardScope = {
     ...parseQuarter(search.quarter, todayJakarta()),
@@ -156,7 +155,7 @@ function DashboardPage() {
     division:
       division !== "all" &&
       division !== "marketing" &&
-      new Set(selectedDivisions).size > 1
+      new Set(selectedDivisions.filter(holdsDeals)).size > 1
         ? division
         : undefined,
   };

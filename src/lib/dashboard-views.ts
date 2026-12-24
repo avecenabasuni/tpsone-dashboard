@@ -2,6 +2,7 @@
 // teks perbandingan. Murni (tanpa React) supaya bisa dites.
 import type { DealCurrency } from "../../shared/schemas/project";
 import {
+  holdsDeals,
   TENANT_DIVISION_LABELS,
   type TeamDivision,
   type TenantDivision,
@@ -16,6 +17,21 @@ export const DASHBOARD_DIVISION_LABELS: Record<DashboardDivision, string> = {
   all: "Gabungan",
   ...TENANT_DIVISION_LABELS,
 };
+
+/**
+ * Divisi dari tim yang dipilih. Marketing selalu ikut bagi yang punya akses:
+ * pemilih tim menyaring deal, sedangkan Marketing tidak punya deal.
+ */
+export function dashboardDivisions(
+  access: readonly { id: string; division: TeamDivision }[],
+  selected: readonly string[],
+): TeamDivision[] {
+  return access
+    .filter(
+      ({ id, division }) => !holdsDeals(division) || selected.includes(id),
+    )
+    .map(({ division }) => division);
+}
 
 /** Tampilan yang bisa dipilih untuk tim yang sedang dipilih, yang bawaan dulu. */
 export function divisionOptions(
