@@ -1,7 +1,7 @@
 import { APP_NAME } from "@shared/brand";
 import { changelogBadgeVisible } from "@shared/changelog";
 import { todayJakarta } from "@shared/dates";
-import type { Permissions } from "@shared/types";
+import type { MeResponse } from "@shared/types";
 import { APP_VERSION } from "@shared/version";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { ChevronLeft, MessageSquarePlus, Sparkle } from "lucide-react";
@@ -28,9 +28,9 @@ import { visibleNavItems } from "./app-nav";
  * Sidebar navigasi utama. Menu Settings dan Saran mengikuti flag izin dari
  * `/api/me`. Tombol "Kirim saran" tampil untuk semua pengguna.
  */
-export function AppSidebar({ permissions }: { permissions: Permissions }) {
+export function AppSidebar({ me }: { me: MeResponse }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const items = visibleNavItems(permissions);
+  const items = visibleNavItems(me);
   const [suggestionOpen, setSuggestionOpen] = useState(false);
   const { setOpenMobile, state, openMobile } = useSidebar();
   // Dihitung ulang setiap render (termasuk saat pindah halaman), jadi badge

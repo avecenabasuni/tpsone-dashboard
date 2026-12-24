@@ -2,13 +2,13 @@
 // kembali (dengan pratinjau), dan hapus permanen dengan verifikasi berlapis.
 // Server tetap menegakkan izin dan semua aturan.
 import { zodResolver } from "@hookform/resolvers/zod";
-import { type TenantBody, tenantBodySchema } from "@shared/schemas/tenant";
+import { type TeamBody, teamBodySchema } from "@shared/schemas/tenant";
 import {
+  TEAM_DIVISIONS,
   TENANT_DIVISION_LABELS,
-  TENANT_DIVISIONS,
-  type TenantDivision,
+  type TeamDivision,
 } from "@shared/tenant";
-import type { TenantDeletePreview, TenantView } from "@shared/types";
+import type { TeamView, TenantDeletePreview } from "@shared/types";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   createFileRoute,
@@ -95,6 +95,7 @@ const DELETE_COUNT_LABELS: {
   { key: "evidence", label: "Bukti aktivitas" },
   { key: "products", label: "Produk" },
   { key: "personnel_products", label: "Penugasan produk" },
+  { key: "kpis", label: "KPI Hoshin Plan Marketing dan capaiannya" },
   { key: "memberships", label: "Keanggotaan" },
   { key: "audit_log", label: "Entri audit" },
 ];
@@ -110,14 +111,14 @@ function TenantList() {
   const refresh = useRefreshTenants();
   const [nameDialog, setNameDialog] = useState<{
     open: boolean;
-    tenant: TenantView | null;
+    tenant: TeamView | null;
   }>({ open: false, tenant: null });
-  const [archiving, setArchiving] = useState<TenantView | null>(null);
-  const [reactivating, setReactivating] = useState<TenantView | null>(null);
-  const [deleting, setDeleting] = useState<TenantView | null>(null);
+  const [archiving, setArchiving] = useState<TeamView | null>(null);
+  const [reactivating, setReactivating] = useState<TeamView | null>(null);
+  const [deleting, setDeleting] = useState<TeamView | null>(null);
 
   const archiveMutation = useMutation({
-    mutationFn: (tenant: TenantView) =>
+    mutationFn: (tenant: TeamView) =>
       unwrap(
         api.api.tenants[":id"].archive.$post({ param: { id: tenant.id } }),
       ),
@@ -301,13 +302,13 @@ function TenantNameDialog({
   onOpenChange,
 }: {
   open: boolean;
-  tenant: TenantView | null;
+  tenant: TeamView | null;
   onOpenChange: (open: boolean) => void;
 }) {
   const refresh = useRefreshTenants();
   const form = useForm({
-    resolver: zodResolver(tenantBodySchema),
-    defaultValues: { name: "", division: "tps" as TenantDivision },
+    resolver: zodResolver(teamBodySchema),
+    defaultValues: { name: "", division: "tps" as TeamDivision },
   });
   const { control, register, handleSubmit, reset, setError } = form;
   const errors = form.formState.errors;
@@ -319,7 +320,7 @@ function TenantNameDialog({
   }, [open, tenant, reset]);
 
   const mutation = useMutation({
-    mutationFn: (values: TenantBody) =>
+    mutationFn: (values: TeamBody) =>
       tenant
         ? unwrap(
             api.api.tenants[":id"].$patch({
@@ -335,7 +336,8 @@ function TenantNameDialog({
       onOpenChange(false);
       await refresh();
     },
-    onError: (error) => applyServerError(error, setError, ["name"] as const),
+    onError: (error) =>
+      applyServerError(error, setError, ["name", "division"] as const),
   });
 
   return (
@@ -348,8 +350,8 @@ function TenantNameDialog({
       <DialogHeader>
         <DialogTitle>{tenant ? "Ubah tim" : "Buat tim"}</DialogTitle>
         <DialogDescription>
-          Nama tim unik tanpa membedakan huruf besar dan kecil. Divisi dipakai
-          untuk mengelompokkan tim di pemilih tim dan Management View.
+          Nama tim unik tanpa membedakan huruf besar dan kecil. TPS dan PS
+          memegang deal, Marketing punya Hoshin Plan sendiri tanpa deal.
         </DialogDescription>
       </DialogHeader>
       <form
@@ -379,7 +381,7 @@ function TenantNameDialog({
                 onChange={field.onChange}
                 label="Divisi tim"
                 size="default"
-                options={TENANT_DIVISIONS.map((division) => ({
+                options={TEAM_DIVISIONS.map((division) => ({
                   value: division,
                   label: TENANT_DIVISION_LABELS[division],
                 }))}
@@ -414,7 +416,7 @@ function ReactivateDialog({
   tenant,
   onOpenChange,
 }: {
-  tenant: TenantView | null;
+  tenant: TeamView | null;
   onOpenChange: (open: boolean) => void;
 }) {
   const refresh = useRefreshTenants();
@@ -543,7 +545,7 @@ function DeleteDialog({
   tenant,
   onOpenChange,
 }: {
-  tenant: TenantView | null;
+  tenant: TeamView | null;
   onOpenChange: (open: boolean) => void;
 }) {
   const refresh = useRefreshTenants();
@@ -622,14 +624,17 @@ function DeleteDialog({
             <div className="rounded-xl bg-card px-2 pb-2">
               <Table>
                 <TableBody>
-                  {DELETE_COUNT_LABELS.map(({ key, label }) => (
-                    <TableRow key={key}>
-                      <TableCell>{label}</TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {numberFormat.format(preview.data.counts[key])}
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                  {DELETE_COUNT_LABELS.map(({ key, label }) => {
+                    const count = preview.data.counts[key];
+                    return count === undefined ? null : (
+                      <TableRow key={key}>
+                        <TableCell>{label}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {numberFormat.format(count)}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>

@@ -461,7 +461,7 @@ pub(super) async fn preview(
     Extension(a): Extension<Actor>,
     Json(input): Json<Value>,
 ) -> Reply {
-    let t = a.tenant(&input)?;
+    let t = a.deal_tenant(&input)?;
     let rows = input["rows"]
         .as_array()
         .filter(|x| (1..=500).contains(&x.len()))
@@ -586,7 +586,7 @@ pub(super) async fn commit(
     Extension(a): Extension<Actor>,
     Json(input): Json<Value>,
 ) -> Reply {
-    let t = a.tenant(&input)?;
+    let t = a.deal_tenant(&input)?;
     let rows = input["rows"]
         .as_array()
         .filter(|x| (1..=50).contains(&x.len()))

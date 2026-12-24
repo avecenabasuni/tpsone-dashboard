@@ -189,7 +189,7 @@ function FunnelPage() {
   const [renewal, setRenewal] = useState<RenewalDraft | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const saveInline = useProjectInlineSave();
-  const canCreate = creatableTenants(me, "can_create").length > 0;
+  const canCreate = creatableTenants(me, "deals").length > 0;
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [deleting, setDeleting] = useState<ProjectView | null>(null);
 

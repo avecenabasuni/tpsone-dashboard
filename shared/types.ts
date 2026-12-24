@@ -17,7 +17,7 @@ import type {
 } from "./schemas/project";
 import type { SuggestionStatus } from "./schemas/suggestion";
 import type { StageKey } from "./stages";
-import type { TenantDivision } from "./tenant";
+import type { TeamDivision, TenantDivision } from "./tenant";
 
 export type { Role };
 
@@ -71,6 +71,11 @@ export type TenantView = TenantRef & {
   active_member_count: number;
 };
 
+/** `TenantView` dari API Rust, yang juga mengenal divisi Marketing. */
+export type TeamView = Omit<TenantView, "division"> & {
+  division: TeamDivision;
+};
+
 /** Pratinjau aktifkan kembali Tenant diarsip (Req 16.6), read-only. */
 export type ReactivationPreview = {
   tenant: TenantRef & { status: "archived" | "active" };
@@ -100,6 +105,8 @@ export type TenantDeletePreview = {
     audit_log: number;
     project_comments: number;
     project_attachments: number;
+    /** Hanya untuk tim Marketing. */
+    kpis?: number;
   };
   retention_note: string;
 };
@@ -165,8 +172,8 @@ export type Permissions = {
 
 /** Satu Tenant di Tenant_Akses beserta peran dan flag izin actor di Tenant itu. */
 export type TenantAccessView = TenantRef & {
-  /** Divisi Tenant (TPS atau PS), untuk pengelompokan di pemilih tim dan laporan. */
-  division: TenantDivision;
+  /** Divisi Tenant, untuk pengelompokan di pemilih tim dan laporan. */
+  division: TeamDivision;
   /** Peran actor di Tenant itu. Admin_Global yang bukan Anggota: `none`. */
   role: TenantRole;
   /** `canManageTenantRecords`: kelola master data Tenant itu. */
@@ -755,6 +762,61 @@ export type TargetsResponse = {
   items: TargetView[];
   /** Kurs perencanaan tahun itu; tanpa kurs, IDR dan USD tidak dijumlahkan. */
   usd_idr_rate: number | null;
+};
+
+/** Orang di tim Marketing yang bisa menjadi PIC. */
+export type KpiPersonRef = {
+  id: string;
+  full_name: string;
+  short_name: string;
+};
+
+/** Capaian satu KPI di satu bulan. Bulan tanpa baris berarti belum dilaporkan. */
+export type KpiResult = {
+  /** 1 = Januari. */
+  month: number;
+  value: number;
+  note: string;
+  evidence: string[];
+  updated_at: number;
+  updated_by: string | null;
+};
+
+/** Satu KPI di Hoshin Plan Marketing. */
+export type KpiView = {
+  id: string;
+  tenant_id: string;
+  year: number;
+  code: string;
+  /** Kode KPI atau objective di atasnya; objective bisa tidak ada di rencana. */
+  parent_code: string | null;
+  position: number;
+  category: string;
+  objective: string;
+  goal: string;
+  title: string;
+  measurement: string;
+  unit: string;
+  /** `name` dari file; akun kosong bila belum dihubungkan. */
+  pic: {
+    name: string;
+    id: string | null;
+    full_name: string | null;
+    short_name: string | null;
+  };
+  /** Target per bulan, Januari sampai Desember. */
+  months: number[];
+  results: KpiResult[];
+  /** Pengguna ini boleh mengisi capaiannya. */
+  editable: boolean;
+};
+
+/** Respons `GET /api/kpis`. Kosong untuk orang di luar Marketing. */
+export type KpisResponse = {
+  /** Tahun yang punya rencana. */
+  years: number[];
+  teams: (TenantRef & { people: KpiPersonRef[] })[];
+  items: KpiView[];
 };
 
 /** Close Won satu brand per bulan, Januari sampai Desember. */

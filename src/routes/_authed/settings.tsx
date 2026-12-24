@@ -1,3 +1,4 @@
+import { holdsDeals } from "@shared/tenant";
 import {
   createFileRoute,
   Link,
@@ -194,7 +195,11 @@ function SettingsPage() {
           ) : null}
           {available.includes("whatsapp") ? (
             <TabsContent value="whatsapp" className="pt-2">
-              <WhatsAppSettings tenants={me.tenants.access} />
+              <WhatsAppSettings
+                tenants={me.tenants.access.filter((t) =>
+                  holdsDeals(t.division),
+                )}
+              />
             </TabsContent>
           ) : null}
           {available.includes("api") ? (

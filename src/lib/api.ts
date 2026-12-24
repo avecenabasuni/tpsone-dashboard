@@ -34,6 +34,13 @@ import type {
 } from "@shared/schemas/google-import";
 import type * as I from "@shared/schemas/intelligence";
 import type {
+  kpiImportSchema,
+  kpiListQuerySchema,
+  kpiPeopleUpdateSchema,
+  kpiResultSchema,
+  kpiUpdateSchema,
+} from "@shared/schemas/kpi";
+import type {
   nextStepDismissSchema,
   nextStepSaveSchema,
 } from "@shared/schemas/next-step";
@@ -105,7 +112,7 @@ import type {
   targetSaveSchema,
 } from "@shared/schemas/targets";
 import type {
-  tenantBodySchema,
+  teamBodySchema,
   tenantDeleteBodySchema,
   tenantMemberAddSchema,
   tenantMemberUpdateSchema,
@@ -611,6 +618,36 @@ export const api = {
         $delete: endpoint("DELETE", "/targets/:id")<Id>(),
       },
     },
+    kpis: {
+      $get: endpoint("GET", "/kpis")<
+        T.KpisResponse,
+        typeof kpiListQuerySchema
+      >(),
+      import: {
+        $post: endpoint("POST", "/kpis/import")<
+          { year: number; saved: number },
+          typeof kpiImportSchema
+        >(),
+      },
+      people: {
+        $put: endpoint("PUT", "/kpis/people")<
+          { year: number; updated: number },
+          typeof kpiPeopleUpdateSchema
+        >(),
+      },
+      ":id": {
+        $put: endpoint("PUT", "/kpis/:id")<T.KpiView, typeof kpiUpdateSchema>(),
+        $delete: endpoint("DELETE", "/kpis/:id")<Id>(),
+        results: {
+          ":month": {
+            $put: endpoint("PUT", "/kpis/:id/results/:month")<
+              T.KpiView,
+              typeof kpiResultSchema
+            >(),
+          },
+        },
+      },
+    },
     settings: {
       $get: endpoint("GET", "/settings")<
         T.SettingsView | T.PublicSettingsView
@@ -656,18 +693,15 @@ export const api = {
       },
     },
     tenants: {
-      $get: endpoint("GET", "/tenants")<T.TenantView[]>(),
-      $post: endpoint("POST", "/tenants")<
-        T.TenantView,
-        typeof tenantBodySchema
-      >(),
+      $get: endpoint("GET", "/tenants")<T.TeamView[]>(),
+      $post: endpoint("POST", "/tenants")<T.TeamView, typeof teamBodySchema>(),
       ":id": {
         $patch: endpoint("PATCH", "/tenants/:id")<
-          T.TenantView,
-          typeof tenantBodySchema
+          T.TeamView,
+          typeof teamBodySchema
         >(),
         archive: {
-          $post: endpoint("POST", "/tenants/:id/archive")<T.TenantView>(),
+          $post: endpoint("POST", "/tenants/:id/archive")<T.TeamView>(),
         },
         "reactivation-preview": {
           $get: endpoint(
@@ -676,7 +710,7 @@ export const api = {
           )<T.ReactivationPreview>(),
         },
         reactivate: {
-          $post: endpoint("POST", "/tenants/:id/reactivate")<T.TenantView>(),
+          $post: endpoint("POST", "/tenants/:id/reactivate")<T.TeamView>(),
         },
         "delete-preview": {
           $get: endpoint(

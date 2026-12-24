@@ -145,7 +145,7 @@ function money(value: unknown): number | null {
   return amount >= 0 && amount <= TARGET_AMOUNT_MAX ? amount : null;
 }
 
-function yearIn(text: string): number | null {
+export function yearIn(text: string): number | null {
   const year = Number(/(?:^|\D)(20\d{2})(?:\D|$)/.exec(text)?.[1]);
   return year >= TARGET_YEAR_MIN && year <= TARGET_YEAR_MAX ? year : null;
 }

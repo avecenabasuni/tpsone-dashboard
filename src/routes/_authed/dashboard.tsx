@@ -1,9 +1,11 @@
 import { todayJakarta } from "@shared/dates";
+import { holdsDeals } from "@shared/tenant";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useEffect, useSyncExternalStore } from "react";
 import { z } from "zod";
 import { CommercialDashboard } from "@/components/dashboard/commercial-dashboard";
 import { ExecutiveDashboard } from "@/components/dashboard/executive-dashboard";
+import { MarketingDashboard } from "@/components/dashboard/marketing-dashboard";
 import { QuarterPicker } from "@/components/dashboard/quarter-picker";
 import { TechnicalDashboard } from "@/components/dashboard/technical-dashboard";
 import { MonthPicker } from "@/components/month-picker";
@@ -20,6 +22,7 @@ import {
   DASHBOARD_DIVISION_LABELS,
   type DashboardDivision,
   type DashboardScope,
+  dashboardDivisions,
   divisionOptions,
   parseQuarter,
   quarterKey,
@@ -44,7 +47,7 @@ const searchSchema = z.object({
     .regex(/^\d{4}-Q[1-4]$/)
     .optional()
     .catch(undefined),
-  view: z.enum(["all", "ps", "tps"]).optional().catch(undefined),
+  view: z.enum(["all", "ps", "tps", "marketing"]).optional().catch(undefined),
   tab: z.enum(TABS).optional().catch(undefined),
   /** Pratinjau susunan role lain; hanya dipakai untuk GM dan Admin. */
   as: z
@@ -81,6 +84,16 @@ function pageTitle(
     };
   }
   const name = DASHBOARD_DIVISION_LABELS[division];
+  if (division === "marketing") {
+    return {
+      title:
+        role === "staff" ? "Dashboard kerja Marketing" : "Dashboard Marketing",
+      description:
+        role === "staff"
+          ? "KPI Anda, target kuartal ini, dan yang belum dilaporkan."
+          : "Capaian Hoshin Plan, target kuartal ini, dan progres per PIC.",
+    };
+  }
   const technical = division === "tps";
   if (role === "staff") {
     return {
@@ -115,7 +128,6 @@ function DashboardPage() {
 
   const role = resolveDashboardRole(me.actor.role, search.as);
   const canPreview = me.actor.role === "gm" || me.actor.role === "admin";
-  const tab: Tab = search.tab ?? "summary";
   // Dashboard Staff selalu angka pribadi, juga saat GM/Admin melihat pratinjaunya.
   const tps = role === "staff" ? me.actor.personnelId : undefined;
 
@@ -125,23 +137,25 @@ function DashboardPage() {
     getSelected,
   );
   const access = me.tenants.access;
-  const eyebrow =
-    access.length > 1
-      ? `Dashboard · ${teamScopeLabel(teamScope(access, selected))}`
-      : "Dashboard";
-
-  const selectedDivisions = access
-    .filter((team) => selected.includes(team.id))
-    .map((team) => team.division);
+  const selectedDivisions = dashboardDivisions(access, selected);
   const divisions = divisionOptions(role, selectedDivisions);
   const division = resolveDivision(role, selectedDivisions, search.view);
+  // Laporan lengkap berisi angka deal, yang tidak dimiliki Marketing.
+  const marketing = division === "marketing";
+  const tab: Tab = marketing ? "summary" : (search.tab ?? "summary");
+  const eyebrow =
+    access.length > 1 && !marketing
+      ? `Dashboard · ${teamScopeLabel(teamScope(access, selected))}`
+      : "Dashboard";
   const { title, description } = pageTitle(role, division);
   const scope: DashboardScope = {
     ...parseQuarter(search.quarter, todayJakarta()),
     owner: tps,
     // Hanya dikirim bila mempersempit tim yang dipilih.
     division:
-      division !== "all" && new Set(selectedDivisions).size > 1
+      division !== "all" &&
+      division !== "marketing" &&
+      new Set(selectedDivisions.filter(holdsDeals)).size > 1
         ? division
         : undefined,
   };
@@ -182,23 +196,25 @@ function DashboardPage() {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <SegmentedControl
-          value={tab}
-          onChange={(next) =>
-            void navigate({
-              search: (prev) => ({
-                ...prev,
-                tab: next === "summary" ? undefined : next,
-              }),
-              replace: true,
-            })
-          }
-          label="Isi dashboard"
-          options={[
-            { value: "summary", label: "Ringkasan" },
-            { value: "report", label: "Laporan lengkap" },
-          ]}
-        />
+        {marketing ? null : (
+          <SegmentedControl
+            value={tab}
+            onChange={(next) =>
+              void navigate({
+                search: (prev) => ({
+                  ...prev,
+                  tab: next === "summary" ? undefined : next,
+                }),
+                replace: true,
+              })
+            }
+            label="Isi dashboard"
+            options={[
+              { value: "summary", label: "Ringkasan" },
+              { value: "report", label: "Laporan lengkap" },
+            ]}
+          />
+        )}
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3">
           {tab === "summary" && divisions.length > 1 ? (
             <SegmentedControl
@@ -279,6 +295,9 @@ function Summary({
 }) {
   if (division === "all") {
     return <ExecutiveDashboard scope={scope} admin={admin} />;
+  }
+  if (division === "marketing") {
+    return <MarketingDashboard role={role} scope={scope} />;
   }
   const Division = division === "ps" ? CommercialDashboard : TechnicalDashboard;
   // GM dan Admin yang memilih satu divisi melihat susunan Manager divisi itu.

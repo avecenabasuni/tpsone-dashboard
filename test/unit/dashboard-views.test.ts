@@ -3,6 +3,7 @@ import type { InsightsResponse } from "../../shared/types";
 import {
   brandProgress,
   compare,
+  dashboardDivisions,
   dealSearch,
   divisionOptions,
   isFutureQuarter,
@@ -27,6 +28,33 @@ describe("divisi dashboard", () => {
     expect(resolveDivision("executive", ["tps", "ps"], "tps")).toBe("tps");
     expect(resolveDivision("manager", ["tps", "ps"], "all")).toBe("ps");
     expect(divisionOptions("executive", ["tps"])).toEqual(["all", "tps"]);
+  });
+
+  it("Marketing punya dashboard sendiri dan tidak masuk gabungan", () => {
+    expect(divisionOptions("executive", ["marketing", "tps", "ps"])).toEqual([
+      "all",
+      "ps",
+      "tps",
+      "marketing",
+    ]);
+    expect(resolveDivision("staff", ["marketing"], undefined)).toBe(
+      "marketing",
+    );
+    // Hanya Marketing yang dipilih: gabungan PS dan TPS akan kosong.
+    expect(divisionOptions("executive", ["marketing"])).toEqual(["marketing"]);
+    expect(divisionOptions("executive", [])).toEqual(["all"]);
+    expect(resolveDivision("spv", ["ps", "marketing"], undefined)).toBe("ps");
+  });
+
+  it("Marketing ditawarkan tanpa harus dicentang di pemilih tim", () => {
+    const access = [
+      { id: "p", division: "ps" as const },
+      { id: "t", division: "tps" as const },
+      { id: "m", division: "marketing" as const },
+    ];
+    expect(dashboardDivisions(access, ["p"])).toEqual(["ps", "marketing"]);
+    expect(dashboardDivisions(access, ["m"])).toEqual(["marketing"]);
+    expect(dashboardDivisions(access.slice(0, 2), ["t"])).toEqual(["tps"]);
   });
 });
 

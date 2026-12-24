@@ -1,4 +1,5 @@
 import { STAFF_PRODUCT_MESSAGE } from "@shared/schemas/personnel";
+import { holdsDeals } from "@shared/tenant";
 import type { MeResponse, PersonnelView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
@@ -48,7 +49,10 @@ export function MyProductsCard({
   profile: PersonnelView;
 }) {
   const teams = me.tenants.access.filter(
-    (t) => t.role !== "none" && me.tenants.selected.includes(t.id),
+    (t) =>
+      t.role !== "none" &&
+      holdsDeals(t.division) &&
+      me.tenants.selected.includes(t.id),
   );
   const [chosenTeam, setChosenTeam] = useState<string | null>(null);
   const teamId = teams.some((t) => t.id === chosenTeam)

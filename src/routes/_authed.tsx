@@ -84,7 +84,7 @@ function AuthedLayout() {
   return (
     <TooltipProvider delayDuration={300}>
       <SidebarProvider defaultOpen={sidebarDefaultOpen()}>
-        <AppSidebar permissions={me.permissions} />
+        <AppSidebar me={me} />
         {/* min-w-0: tanpa ini flex item ikut melebar selebar tabel lebar (Funnel),
             sehingga seluruh halaman ter-scroll, bukan hanya tabelnya. */}
         <RouteProgress />
@@ -119,7 +119,7 @@ function AuthedLayout() {
           </Suspense>
         ) : null}
         <CommandPalette
-          permissions={me.permissions}
+          me={me}
           open={paletteOpen}
           onOpenChange={setPaletteOpen}
         />

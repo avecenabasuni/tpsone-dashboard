@@ -23,6 +23,17 @@ describe("groupByDivision", () => {
       "ps",
     ]);
   });
+
+  it("Marketing paling akhir", () => {
+    const marketing: TeamRef = {
+      id: "mkt",
+      name: "Marketing",
+      division: "marketing",
+    };
+    expect(
+      groupByDivision([marketing, ...access]).map((g) => g.division),
+    ).toEqual(["tps", "ps", "marketing"]);
+  });
 });
 
 describe("teamScope", () => {

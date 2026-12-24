@@ -2,6 +2,7 @@
 // (form). Agnostik runtime: tanpa DOM dan tanpa API Workers.
 import { z } from "zod";
 import {
+  TEAM_DIVISIONS,
   TENANT_DIVISIONS,
   TENANT_HEADER_MAX_IDS,
   TENANT_HEADER_MIN_IDS,
@@ -74,6 +75,15 @@ export const tenantBodySchema = z.object({
   division: tenantDivisionSchema.optional(),
 });
 export type TenantBody = z.infer<typeof tenantBodySchema>;
+
+/** Body yang sama di API Rust, dengan divisi Marketing. */
+export const teamBodySchema = z.object({
+  name: tenantNameSchema,
+  division: z
+    .enum(TEAM_DIVISIONS, { error: "Divisi harus TPS, PS, atau Marketing." })
+    .optional(),
+});
+export type TeamBody = z.infer<typeof teamBodySchema>;
 
 /** Pesan jika `confirm_name` tidak sama persis dengan nama Tenant (Req 17.3). */
 export const TENANT_CONFIRM_NAME_MESSAGE = "Nama tim tidak sama.";

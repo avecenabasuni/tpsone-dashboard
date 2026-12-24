@@ -1,5 +1,5 @@
 import { formatRupiah, formatUsd } from "@shared/format";
-import { TENANT_DIVISION_LABELS } from "@shared/tenant";
+import { holdsDeals, TENANT_DIVISION_LABELS } from "@shared/tenant";
 import type { ReportSummary } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import { type CSSProperties, useState } from "react";
@@ -49,7 +49,9 @@ export function TeamComparison({
   const { revealProps } = useReveal<HTMLDivElement>();
 
   const divisionOf = new Map(
-    (me?.tenants.access ?? []).map((t) => [t.id, t.division]),
+    (me?.tenants.access ?? []).flatMap((t) =>
+      holdsDeals(t.division) ? [[t.id, t.division] as const] : [],
+    ),
   );
   const teams: ComparisonTeam[] = rows.map(({ tenant, kpi }) => ({
     id: tenant.id,

@@ -121,6 +121,11 @@ export const queryKeys = {
   },
   /** Target produk berlaku untuk seluruh perusahaan, tidak tergantung tim. */
   targets: (year: number) => ["targets", year] as const,
+  /** Hoshin Plan Marketing; server hanya mengirim tim yang boleh dibuka. */
+  kpis: {
+    all: ["kpis"] as const,
+    year: (year: number) => ["kpis", year] as const,
+  },
   certifications: {
     get all() {
       return [selectionKey(), "certifications"] as const;

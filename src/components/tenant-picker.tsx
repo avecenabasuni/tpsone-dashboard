@@ -1,4 +1,4 @@
-import { TENANT_DIVISION_LABELS, type TenantDivision } from "@shared/tenant";
+import { TENANT_DIVISION_LABELS, type TeamDivision } from "@shared/tenant";
 import type { MeResponse } from "@shared/types";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
@@ -210,7 +210,7 @@ function TeamGroup({
   onOnly,
   onToggle,
 }: {
-  division: TenantDivision;
+  division: TeamDivision;
   teams: { id: string; name: string }[];
   selectedSet: ReadonlySet<string>;
   singleId: string | null;

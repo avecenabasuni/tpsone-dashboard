@@ -10,6 +10,8 @@ pub struct Actor {
     pub access: Vec<Value>,
     pub person: Value,
 }
+/// The division that plans and reports KPIs instead of working on deals.
+pub(crate) const MARKETING: &str = "marketing";
 const DENIED: &str = "Anda tidak punya akses ke tim yang dipilih.";
 impl Actor {
     pub fn scope(&self, filter: Option<&str>) -> Value {
@@ -41,6 +43,30 @@ impl Actor {
         t.filter(|id| self.selected.iter().any(|x| x == id))
             .map(str::to_owned)
             .ok_or(Error::field("tenant_id", "Pilih tim."))
+    }
+    fn without_deals(&self, team: &str) -> bool {
+        self.access
+            .iter()
+            .any(|t| t["id"] == team && t["division"] == MARKETING)
+    }
+    /// The team a deal is added to. Marketing does not own deals.
+    pub fn deal_tenant(&self, v: &Value) -> Result<String, Error> {
+        let team = self.tenant(v)?;
+        if self.without_deals(&team) {
+            return Err(Error::field(
+                "tenant_id",
+                "Tim Marketing tidak memegang deal. Pilih tim TPS atau PS.",
+            ));
+        }
+        Ok(team)
+    }
+    /// The selected teams that work on deals. Reports compare only those.
+    pub fn deal_teams(&self) -> Vec<String> {
+        self.selected
+            .iter()
+            .filter(|t| !self.without_deals(t))
+            .cloned()
+            .collect()
     }
     fn validate(&self, ids: Vec<String>) -> Result<Vec<String>, Error> {
         let mut out = vec![];

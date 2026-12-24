@@ -18,6 +18,7 @@ mod certifications;
 mod google;
 mod intelligence;
 mod jobs;
+mod kpis;
 mod mail;
 mod notifications;
 mod observability;
@@ -174,6 +175,7 @@ fn app_with_mail(db: PgPool, mail: mail::Mail) -> Router {
         .merge(jobs::routes())
         .merge(mail::routes())
         .merge(targets::routes())
+        .merge(kpis::routes())
         .merge(certifications::routes())
         .merge(catalog::routes())
         .merge(activities::routes())

@@ -1,12 +1,17 @@
+import { holdsDeals } from "@shared/tenant";
 import type { MeResponse, TenantAccessView } from "@shared/types";
 import { useState } from "react";
 
-/** Flag izin per Tenant di `me.tenants.access` yang menentukan Tenant boleh dipilih. */
-export type CreateFlag = "can_create" | "manage_products";
+/**
+ * Yang akan ditambahkan: `deals` hanya di tim yang memegang deal (bukan
+ * Marketing), sisanya flag izin per Tenant di `me.tenants.access`.
+ */
+export type CreateFlag = "deals" | "can_create" | "manage_products";
 
 /**
- * Tenant terpilih tempat actor boleh menambah data: `can_create` (project,
- * aktivitas) atau `manage_products` (produk). Urutan mengikuti Tenant_Akses.
+ * Tenant terpilih tempat actor boleh menambah data: `deals` (project),
+ * `can_create` (aktivitas), atau `manage_products` (produk). Urutan mengikuti
+ * Tenant_Akses.
  */
 export function creatableTenants(
   me: MeResponse | undefined,
@@ -14,7 +19,11 @@ export function creatableTenants(
 ): TenantAccessView[] {
   if (!me) return [];
   const selected = new Set(me.tenants.selected);
-  return me.tenants.access.filter((t) => selected.has(t.id) && t[flag]);
+  return me.tenants.access.filter(
+    (t) =>
+      selected.has(t.id) &&
+      (flag === "deals" ? t.can_create && holdsDeals(t.division) : t[flag]),
+  );
 }
 
 /**

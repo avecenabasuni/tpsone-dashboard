@@ -3,11 +3,7 @@
 // Server tetap menegakkan izin dan semua aturan keanggotaan.
 import { ROLE_LABELS } from "@shared/org";
 import { STAFF_PRODUCT_MESSAGE } from "@shared/schemas/personnel";
-import type {
-  PersonnelView,
-  TenantMemberView,
-  TenantView,
-} from "@shared/types";
+import type { PersonnelView, TeamView, TenantMemberView } from "@shared/types";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import {
@@ -542,7 +538,7 @@ function AddMemberDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  tenant: TenantView;
+  tenant: TeamView;
   activeMemberIds: ReadonlySet<string>;
 }) {
   const refresh = useRefreshTenants();
@@ -675,7 +671,7 @@ function ReactivateMemberDialog({
   onOpenChange,
 }: {
   member: TenantMemberView | null;
-  tenant: TenantView;
+  tenant: TeamView;
   onOpenChange: (open: boolean) => void;
 }) {
   const refresh = useRefreshTenants();
@@ -814,8 +810,8 @@ function MoveWizard({
   onOpenChange,
 }: {
   member: TenantMemberView | null;
-  from: TenantView;
-  targets: TenantView[];
+  from: TeamView;
+  targets: TeamView[];
   onOpenChange: (open: boolean) => void;
 }) {
   const refresh = useRefreshTenants();

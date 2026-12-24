@@ -1,4 +1,4 @@
-import type { Permissions } from "@shared/types";
+import type { MeResponse } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { User } from "lucide-react";
@@ -24,11 +24,11 @@ const MIN_SEARCH_LENGTH = 2;
  * drawer Funnel, dan membuka daftar Tim untuk orang tertentu.
  */
 export function CommandPalette({
-  permissions,
+  me,
   open,
   onOpenChange,
 }: {
-  permissions: Permissions;
+  me: MeResponse;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -85,7 +85,7 @@ export function CommandPalette({
       <CommandList>
         <CommandEmpty>Tidak ada hasil.</CommandEmpty>
         <CommandGroup heading="Halaman">
-          {visibleNavItems(permissions).map((item) => (
+          {visibleNavItems(me).map((item) => (
             <CommandItem key={item.to} onSelect={() => go(item.to)}>
               <item.icon />
               {item.label}

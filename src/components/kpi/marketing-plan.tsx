@@ -1,0 +1,516 @@
+// Hoshin Plan Marketing: KPI utama dengan turunannya, target dan capaian per
+// bulan. Ringkasan hanya menghitung KPI utama supaya turunan tidak dobel.
+import { todayJakarta } from "@shared/dates";
+import { MONTH_LABELS, monthsDone } from "@shared/hoshin";
+import {
+  countStatuses,
+  flattenKpis,
+  KPI_STATUS_LABELS,
+  KPI_STATUSES,
+  type KpiNode,
+  kpiPeople,
+  kpiTree,
+  unreportedMonths,
+} from "@shared/kpi";
+import type { KpisResponse } from "@shared/types";
+import { useQuery } from "@tanstack/react-query";
+import {
+  ChevronsDownUp,
+  ChevronsUpDown,
+  FileUp,
+  SearchCheck,
+  UserRoundCheck,
+} from "lucide-react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { EmptyState } from "@/components/empty-state";
+import { StatTile } from "@/components/hoshin/stat-tile";
+import { PageHeader } from "@/components/page-header";
+import { QueryError } from "@/components/query-error";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useWideScreen } from "@/hooks/use-wide-screen";
+import { kpisQueryOptions } from "@/lib/kpi";
+import { KpiDetailDialog } from "./kpi-detail-dialog";
+import { KpiEditor } from "./kpi-editor";
+import { KpiImportDialog } from "./kpi-import-dialog";
+import { KpiPeopleDialog } from "./kpi-people-dialog";
+import { KpiResultDialog } from "./kpi-result-dialog";
+import { KpiCards, KpiTable } from "./kpi-table";
+
+/** Status, ditambah KPI yang belum dilaporkan dan yang targetnya perlu dicek. */
+export const MARKETING_FILTERS = [
+  ...KPI_STATUSES,
+  "unreported",
+  "check",
+] as const;
+type MarketingFilter = (typeof MARKETING_FILTERS)[number];
+
+const FILTER_LABELS: Record<MarketingFilter, string> = {
+  ...KPI_STATUS_LABELS,
+  unreported: "Belum dilaporkan",
+  check: "Perlu dicek",
+};
+
+export type MarketingPlanSearch = {
+  year?: number;
+  /** Akun atau `name:` diikuti nama di file. */
+  pic?: string;
+  category?: string;
+  show?: MarketingFilter;
+};
+
+const ALL = "all";
+
+type DialogState =
+  | { kind: "detail" | "edit"; id: string }
+  | { kind: "result"; id: string; month: number }
+  | { kind: "import" | "people" }
+  | null;
+
+function matches(
+  { show, category, pic }: MarketingPlanSearch,
+  text: string,
+  today: string,
+) {
+  const term = text.trim().toLowerCase();
+  return (node: KpiNode): boolean => {
+    const { item } = node;
+    if (category && item.category !== category) return false;
+    if (pic && (item.pic.id ?? `name:${item.pic.name}`) !== pic) return false;
+    if (
+      term &&
+      ![item.title, item.code, item.objective].some((value) =>
+        value.toLowerCase().includes(term),
+      )
+    ) {
+      return false;
+    }
+    if (show === "check") return node.notes.length > 0;
+    if (show === "unreported") return unreportedMonths(node, today).length > 0;
+    return show === undefined || node.status === show;
+  };
+}
+
+export function MarketingPlan({
+  search,
+  setSearch,
+  canEdit,
+  tabs,
+}: {
+  search: MarketingPlanSearch;
+  setSearch: (patch: MarketingPlanSearch) => void;
+  /** Admin: import, hubungkan PIC, dan ubah target. */
+  canEdit: boolean;
+  tabs: ReactNode;
+}) {
+  const today = todayJakarta();
+  const thisYear = Number(today.slice(0, 4));
+  const year = search.year ?? thisYear;
+  const query = useQuery(kpisQueryOptions(year));
+  const [dialog, setDialog] = useState<DialogState>(null);
+  const close = () => setDialog(null);
+  const planned = query.data?.years ?? [];
+  const years = [...new Set([thisYear, thisYear + 1, year, ...planned])].sort();
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        eyebrow="Target divisi"
+        title="Hoshin Plan"
+        description="KPI Marketing per orang, target dan capaian bulan demi bulan."
+        actions={
+          <>
+            <Select
+              value={String(year)}
+              onValueChange={(value) => setSearch({ year: Number(value) })}
+            >
+              <SelectTrigger className="w-28" aria-label="Tahun rencana">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {years.map((option) => (
+                  <SelectItem key={option} value={String(option)}>
+                    {option}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {canEdit ? (
+              <>
+                <Button
+                  variant="outline"
+                  className="border-border"
+                  disabled={!query.data?.items.length}
+                  onClick={() => setDialog({ kind: "people" })}
+                >
+                  <UserRoundCheck />
+                  Hubungkan PIC
+                </Button>
+                <Button onClick={() => setDialog({ kind: "import" })}>
+                  <FileUp />
+                  Import
+                </Button>
+              </>
+            ) : null}
+          </>
+        }
+      />
+      {tabs}
+
+      {query.isError ? (
+        <QueryError error={query.error} onRetry={() => void query.refetch()} />
+      ) : query.isPending ? (
+        <>
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            {["all", "achieved", "on_track", "behind"].map((key) => (
+              <Skeleton key={key} className="h-32 rounded-xl" />
+            ))}
+          </div>
+          <Skeleton className="h-96 rounded-xl" />
+        </>
+      ) : query.data.items.length === 0 ? (
+        <EmptyState
+          title={`Belum ada rencana Marketing ${year}`}
+          description={
+            planned.length > 0
+              ? `Rencana yang tersedia: ${planned.join(", ")}.`
+              : canEdit
+                ? "Import file Hoshin Plan Marketing untuk memulai."
+                : "Admin belum mengimpor rencana untuk tahun ini."
+          }
+          action={
+            planned.length > 0 ? (
+              <div className="flex flex-wrap justify-center gap-2">
+                {planned.map((option) => (
+                  <Button
+                    key={option}
+                    onClick={() => setSearch({ year: option })}
+                  >
+                    Buka {option}
+                  </Button>
+                ))}
+              </div>
+            ) : canEdit ? (
+              <Button onClick={() => setDialog({ kind: "import" })}>
+                <FileUp />
+                Import rencana
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <Plan
+          key={year}
+          data={query.data}
+          year={year}
+          today={today}
+          search={search}
+          setSearch={setSearch}
+          canEdit={canEdit}
+          dialog={dialog}
+          setDialog={setDialog}
+        />
+      )}
+
+      {dialog?.kind === "import" ? (
+        <KpiImportDialog
+          year={year}
+          years={years}
+          onClose={close}
+          onImported={(imported) => setSearch({ year: imported })}
+        />
+      ) : null}
+      {dialog?.kind === "people" && query.data ? (
+        <KpiPeopleDialog year={year} data={query.data} onClose={close} />
+      ) : null}
+    </div>
+  );
+}
+
+function Plan({
+  data,
+  year,
+  today,
+  search,
+  setSearch,
+  canEdit,
+  dialog,
+  setDialog,
+}: {
+  data: KpisResponse;
+  year: number;
+  today: string;
+  search: MarketingPlanSearch;
+  setSearch: (patch: MarketingPlanSearch) => void;
+  canEdit: boolean;
+  dialog: DialogState;
+  setDialog: (next: DialogState) => void;
+}) {
+  const List = useWideScreen() ? KpiTable : KpiCards;
+  const [text, setText] = useState("");
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const roots = useMemo(() => kpiTree(data.items, today), [data.items, today]);
+  const all = useMemo(() => flattenKpis(roots), [roots]);
+  const people = useMemo(() => kpiPeople(all), [all]);
+
+  const toggle = useCallback((id: string) => {
+    setExpanded((previous) => {
+      const next = new Set(previous);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }, []);
+  const open = useCallback(
+    (id: string) => setDialog({ kind: "detail", id }),
+    [setDialog],
+  );
+  const report = useCallback(
+    (id: string, month: number) => setDialog({ kind: "result", id, month }),
+    [setDialog],
+  );
+
+  const parents = all.filter((node) => node.children.length > 0);
+  const categories = [...new Set(data.items.map((item) => item.category))];
+  const check = all.filter((node) => node.notes.length > 0).length;
+  const unlinked = people.filter((person) => !person.linked);
+  const nested = !(search.pic || search.category || search.show || text.trim());
+  const nodes = nested ? roots : all.filter(matches(search, text, today));
+  const allOpen = parents.every((node) => expanded.has(node.item.id));
+  const selected =
+    dialog && "id" in dialog
+      ? all.find((node) => node.item.id === dialog.id)
+      : undefined;
+
+  return (
+    <>
+      <Summary
+        roots={roots}
+        all={all}
+        people={people.length}
+        {...{ year, today }}
+      />
+      {canEdit && unlinked.length > 0 ? (
+        <Alert>
+          <AlertDescription>
+            {unlinked.length} PIC belum terhubung ke akun, jadi belum bisa
+            mengisi capaiannya sendiri: {unlinked.map((p) => p.name).join(", ")}
+            .
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-3">
+        <Input
+          type="search"
+          placeholder="Cari KPI atau kode"
+          aria-label="Cari KPI"
+          className="w-full sm:w-56"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
+        <Filter
+          label="PIC"
+          all="Semua PIC"
+          value={search.pic}
+          onChange={(pic) => setSearch({ pic })}
+          options={people.map((person) => ({
+            value: person.key,
+            label: `${person.name} (${person.rows.length})`,
+          }))}
+        />
+        {categories.length > 1 ? (
+          <Filter
+            label="Kategori"
+            all="Semua kategori"
+            value={search.category}
+            onChange={(category) => setSearch({ category })}
+            options={categories.map((value) => ({ value, label: value }))}
+          />
+        ) : null}
+        <Filter
+          label="Status"
+          all="Semua status"
+          value={search.show}
+          onChange={(show) => setSearch({ show: show as MarketingFilter })}
+          options={MARKETING_FILTERS.map((value) => ({
+            value,
+            label: FILTER_LABELS[value],
+          }))}
+        />
+        {check > 0 && search.show !== "check" ? (
+          <Button
+            variant="outline"
+            className="border-border"
+            onClick={() => setSearch({ show: "check" })}
+          >
+            <SearchCheck />
+            {check} perlu dicek
+          </Button>
+        ) : null}
+        {nested && parents.length > 0 ? (
+          <Button
+            variant="ghost"
+            className="sm:ml-auto"
+            onClick={() =>
+              setExpanded(
+                new Set(allOpen ? [] : parents.map((node) => node.item.id)),
+              )
+            }
+          >
+            {allOpen ? <ChevronsDownUp /> : <ChevronsUpDown />}
+            {allOpen ? "Tutup turunan" : "Buka turunan"}
+          </Button>
+        ) : null}
+      </div>
+      {nodes.length === 0 ? (
+        <EmptyState
+          title="Tidak ada KPI yang cocok"
+          description="Ubah pencarian atau filternya."
+          action={
+            <Button
+              variant="outline"
+              className="border-border"
+              onClick={() => {
+                setText("");
+                setSearch({
+                  pic: undefined,
+                  category: undefined,
+                  show: undefined,
+                });
+              }}
+            >
+              Hapus filter
+            </Button>
+          }
+        />
+      ) : (
+        <List
+          nodes={nodes}
+          year={year}
+          today={today}
+          nested={nested}
+          expanded={expanded}
+          onToggle={toggle}
+          onOpen={open}
+          onReport={report}
+        />
+      )}
+
+      {selected && dialog?.kind === "detail" ? (
+        <KpiDetailDialog
+          key={selected.item.id}
+          node={selected}
+          onClose={() => setDialog(null)}
+          onReport={report}
+          onEdit={canEdit ? (id) => setDialog({ kind: "edit", id }) : null}
+          onOpen={open}
+        />
+      ) : null}
+      {selected && dialog?.kind === "result" ? (
+        <KpiResultDialog
+          key={`${selected.item.id}-${dialog.month}`}
+          row={selected}
+          month={dialog.month}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+      {selected && dialog?.kind === "edit" ? (
+        <KpiEditor
+          key={selected.item.id}
+          item={selected.item}
+          people={
+            data.teams.find((team) => team.id === selected.item.tenant_id)
+              ?.people ?? []
+          }
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function Filter({
+  label,
+  all,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  all: string;
+  value: string | undefined;
+  options: readonly { value: string; label: string }[];
+  onChange: (value: string | undefined) => void;
+}) {
+  return (
+    <Select
+      value={value ?? ALL}
+      onValueChange={(next) => onChange(next === ALL ? undefined : next)}
+    >
+      <SelectTrigger className="w-full sm:w-48" aria-label={label}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={ALL}>{all}</SelectItem>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function Summary({
+  roots,
+  all,
+  people,
+  year,
+  today,
+}: {
+  roots: readonly KpiNode[];
+  all: readonly KpiNode[];
+  people: number;
+  year: number;
+  today: string;
+}) {
+  const counts = countStatuses(roots);
+  const done = monthsDone(year, today);
+  const until =
+    done === 0
+      ? "Belum ada bulan yang selesai"
+      : `Dari target sampai ${MONTH_LABELS[done - 1]}`;
+  return (
+    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <StatTile
+        label={`KPI utama ${year}`}
+        value={String(roots.length)}
+        note={`${all.length - roots.length} turunan, ${people} PIC`}
+      />
+      <StatTile
+        label="Tercapai"
+        value={String(counts.achieved)}
+        note="Target setahun sudah terpenuhi"
+      />
+      <StatTile
+        label="Sesuai jadwal"
+        value={String(counts.on_track)}
+        note={
+          counts.upcoming > 0
+            ? `${counts.upcoming} lainnya belum jatuh tempo`
+            : until
+        }
+      />
+      <StatTile label="Tertinggal" value={String(counts.behind)} note={until} />
+    </div>
+  );
+}

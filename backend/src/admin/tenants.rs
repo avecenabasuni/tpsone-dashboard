@@ -23,8 +23,8 @@ fn division<'a>(body: &'a Value, fallback: &'a str) -> Result<&'a str, Error> {
         None => Ok(fallback),
         Some(v) => v
             .as_str()
-            .filter(|d| matches!(*d, "tps" | "ps"))
-            .ok_or_else(|| Error::field("division", "Divisi harus TPS atau PS.")),
+            .filter(|d| matches!(*d, "tps" | "ps" | session::MARKETING))
+            .ok_or_else(|| Error::field("division", "Divisi harus TPS, PS, atau Marketing.")),
     }
 }
 
@@ -76,6 +76,9 @@ pub(super) async fn rename(
     let old = view(&mut tx, &key).await?;
     let name = required(&v, "name", 60)?;
     let div = division(&v, old["division"].as_str().unwrap())?;
+    if old["division"] != div {
+        same_kind_of_work(&mut tx, &key, div).await?;
+    }
     if let Some(diff) = changes(&old, &json!({"name":name,"division":div})) {
         sqlx::query("UPDATE tenants SET name=$2,division=$3,updated_at=$4 WHERE id=$1")
             .bind(&key)
@@ -90,6 +93,30 @@ pub(super) async fn rename(
     let item = view(&mut tx, &key).await?;
     tx.commit().await?;
     Ok(Json(item))
+}
+
+/// Marketing has KPIs and no deals, TPS and PS the other way around. Changing a team that already has
+/// data would leave that data without a page to open it from.
+async fn same_kind_of_work(db: &mut PgConnection, key: &str, division: &str) -> Result<(), Error> {
+    let (deals, kpis): (bool, bool) = sqlx::query_as(
+        "SELECT EXISTS(SELECT FROM project_divisions WHERE tenant_id=$1),EXISTS(SELECT FROM kpi_items WHERE tenant_id=$1)",
+    )
+    .bind(key)
+    .fetch_one(db)
+    .await?;
+    if division == session::MARKETING && deals {
+        return Err(Error::field(
+            "division",
+            "Tim ini masih punya deal, jadi tidak bisa menjadi Marketing.",
+        ));
+    }
+    if division != session::MARKETING && kpis {
+        return Err(Error::field(
+            "division",
+            "Tim ini punya Hoshin Plan Marketing, jadi divisinya tidak bisa diganti.",
+        ));
+    }
+    Ok(())
 }
 
 async fn deactivations(db: &mut PgConnection, key: &str) -> Result<Vec<Value>, Error> {
@@ -191,7 +218,9 @@ pub(super) async fn preview_delete(
             'audit_log',(SELECT count(*) FROM audit_log WHERE tenant_id=$1),
             'project_comments',(SELECT count(*) FROM project_comments c JOIN projects j ON j.id=c.project_id WHERE j.tenant_id=$1),
             'project_attachments',(SELECT count(*) FROM project_attachments f JOIN projects j ON j.id=f.project_id WHERE j.tenant_id=$1)
-        )) FROM tenants WHERE id=$1").bind(key).fetch_one(&db).await?;
+        )||CASE WHEN division='marketing' THEN jsonb_build_object('kpis',
+            (SELECT count(*) FROM kpi_items WHERE tenant_id=$1)) ELSE '{}' END
+        ) FROM tenants WHERE id=$1").bind(key).fetch_one(&db).await?;
     Ok(Json(item))
 }
 
@@ -240,6 +269,8 @@ pub(super) async fn remove(
     .await?;
     counts["certifications_product_cleared"] = json!(cleared.rows_affected());
     for (table, statement) in [
+        // kpi_results follows kpi_items via ON DELETE CASCADE.
+        ("kpis", "DELETE FROM kpi_items WHERE tenant_id=$1"),
         ("evidence", "DELETE FROM evidence WHERE tenant_id=$1"),
         ("activities", "DELETE FROM activities WHERE tenant_id=$1"),
         (
