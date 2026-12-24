@@ -9,6 +9,7 @@ describe("readableAnswer", () => {
     ["isi `poc_result` dulu", "isi hasil POC dulu"],
     ["(Yoga, tech_proposal, Rp1)", "(Yoga, Tech Proposal, Rp1)"],
     ["Sumber: `funnel_summary`", "Sumber: ringkasan funnel"],
+    ["isi tanggal selesai POC (`poc_end`) ya", "isi tanggal selesai POC ya"],
     ["**PT A** – `deal-50` → isi catatan", "**PT A** → isi catatan"],
     ["PT A / HPE, `deal-50`, target", "PT A / HPE, target"],
     ["PT A (deal-5) dan PT B (id: `deal-50`).", "PT A dan PT B."],

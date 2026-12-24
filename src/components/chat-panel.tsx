@@ -639,6 +639,7 @@ function ChatMessage({
   onRespond,
 }: ChatMessageProps) {
   const nodes: ReactNode[] = [];
+  const tidy = (text: string) => readableAnswer(text, dealIds);
   let steps: { key: string; part: ToolUIPart }[] = [];
   const flushSteps = () => {
     const first = steps[0];
@@ -662,9 +663,7 @@ function ChatMessage({
       flushSteps();
       nodes.push(
         message.role === "assistant" ? (
-          <MessageResponse key={key}>
-            {readableAnswer(part.text, dealIds)}
-          </MessageResponse>
+          <MessageResponse key={key}>{tidy(part.text)}</MessageResponse>
         ) : (
           <p key={key} className="whitespace-pre-wrap">
             {part.text}
@@ -683,11 +682,28 @@ function ChatMessage({
     flushSteps();
     if (kind === "chart") {
       const chart = chartOf(part.output);
-      if (chart) nodes.push(<ChatChart key={key} spec={chart} />);
+      if (chart) {
+        const { title, description } = chart;
+        const spec = {
+          ...chart,
+          title: tidy(title),
+          description: description && tidy(description),
+        };
+        nodes.push(<ChatChart key={key} spec={spec} />);
+      }
     } else if (kind === "plan") {
       const plan = planOf(part.output);
-      if (plan)
-        nodes.push(<StepPlan key={key} plan={plan} onDraft={onDraft} />);
+      if (plan) {
+        const shown = {
+          title: tidy(plan.title),
+          steps: plan.steps.map((step) => ({
+            ...step,
+            action: tidy(step.action),
+            reason: step.reason && tidy(step.reason),
+          })),
+        };
+        nodes.push(<StepPlan key={key} plan={shown} onDraft={onDraft} />);
+      }
     } else if (kind === "chart-pending" || kind === "plan-pending") {
       nodes.push(
         <Skeleton

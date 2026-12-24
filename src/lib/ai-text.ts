@@ -40,6 +40,12 @@ const WORDS = Object.keys(TERMS).filter((key) => key.includes("_"));
 const CODE = /`([^`\n]+)`/g;
 const WORD = new RegExp(`\\b(?:${WORDS.join("|")})\\b`, "g");
 
+// "tanggal selesai POC (`poc_end`)" menjadi istilah yang sama dua kali.
+const REPEATED = new RegExp(
+  `(${WORDS.map((key) => TERMS[key]).join("|")}) \\(\\1\\)`,
+  "gi",
+);
+
 /** Id semua deal yang dibaca AI di percakapan ini. */
 export function dealIdsOf(messages: readonly UIMessage[]): Set<string> {
   const ids = new Set<string>();
@@ -72,5 +78,6 @@ export function readableAnswer(text: string, dealIds: ReadonlySet<string>) {
   }
   return out
     .replace(CODE, (whole, code: string) => TERMS[code.trim()] ?? whole)
-    .replace(WORD, (word) => TERMS[word] ?? word);
+    .replace(WORD, (word) => TERMS[word] ?? word)
+    .replace(REPEATED, "$1");
 }
