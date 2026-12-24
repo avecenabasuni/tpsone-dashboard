@@ -198,11 +198,7 @@
                 },
                 "priority": {
                   "type": "string",
-                  "enum": [
-                    "now",
-                    "week",
-                    "later"
-                  ],
+                  "enum": ["now", "week", "later"],
                   "description": "now = harus sekarang, week = minggu ini, later = bisa nanti."
                 },
                 "project_ids": {
@@ -216,17 +212,11 @@
                   "description": "id deal yang dimaksud, dari hasil tool, yang paling penting dulu. Lima pertama tampil sebagai kartu, sisanya dihitung."
                 }
               },
-              "required": [
-                "action",
-                "priority"
-              ]
+              "required": ["action", "priority"]
             }
           }
         },
-        "required": [
-          "title",
-          "steps"
-        ]
+        "required": ["title", "steps"]
       }
     }
   },
