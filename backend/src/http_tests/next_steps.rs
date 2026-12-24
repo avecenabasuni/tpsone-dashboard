@@ -11,6 +11,8 @@ struct Ai {
     asked: Vec<Value>,
     answer: Value,
     down: &'static str,
+    /// Refuses JSON schemas, as some compatible providers do.
+    no_schemas: bool,
 }
 type Shared = Arc<Mutex<Ai>>;
 
@@ -36,6 +38,9 @@ async fn world(db: &PgPool) -> (Router, Shared) {
         "/chat/completions",
         post(move |Json(v): Json<Value>| async move {
             let mut ai = seen.lock().unwrap();
+            if ai.no_schemas && v["response_format"]["type"] != "json_object" {
+                return Err(StatusCode::BAD_REQUEST);
+            }
             let content = v["messages"][1]["content"].as_str().unwrap();
             let asked: Value = serde_json::from_str(content).unwrap();
             let status = asked["deal"]["status"].as_str().unwrap().to_owned();
@@ -652,4 +657,13 @@ async fn only_admins_keep_the_addresses_of_sales(db: PgPool) {
     assert_eq!(find().await["email"], "sales@example.invalid");
     call(&r, "admin", "PATCH", path, "", body(json!("")), 200).await;
     assert!(find().await.get("email").is_none());
+}
+
+#[sqlx::test]
+async fn a_provider_without_json_schemas_still_answers(db: PgPool) {
+    let (r, ai) = world(&db).await;
+    answer(&ai, json!([step(json!({}))]));
+    ai.lock().unwrap().no_schemas = true;
+    let v = generate(&r, "staff", "/projects/both/next-steps", 200).await;
+    assert_eq!(titles(&v), ["Minta Sales atur meeting"]);
 }

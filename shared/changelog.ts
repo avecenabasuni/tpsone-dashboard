@@ -95,6 +95,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         title: "Untuk admin",
         items: [
           "Email sales bisa diisi di Settings, Master Data, supaya email dan undangan langsung terarah.",
+          "DeepSeek dan provider AI lain yang belum mendukung JSON schema sekarang bisa dipakai untuk chat, saran, dan scan Google.",
         ],
       },
     ],
