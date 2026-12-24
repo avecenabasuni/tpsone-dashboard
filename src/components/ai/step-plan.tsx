@@ -153,7 +153,7 @@ function StepItem({
         {number}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-2 pt-0.5">
-        <div className="flex flex-col items-start gap-1">
+        <div className="flex flex-col items-start gap-1.5">
           <p className="font-medium">{step.action}</p>
           <Badge variant="outline">
             <Icon />
@@ -174,12 +174,12 @@ function StepItem({
             ))}
           </ul>
         ) : null}
-        <div className="flex flex-wrap gap-x-1">
+        <div className="-mx-2 flex flex-wrap">
           {hidden > 0 ? (
             <Button
               size="sm"
               variant="ghost"
-              className="-ml-2 h-8 px-2 text-xs"
+              className="h-8 px-2 text-xs"
               onClick={() => setAll(true)}
             >
               Lihat {hidden} deal lainnya
@@ -188,7 +188,7 @@ function StepItem({
           <Button
             size="sm"
             variant="ghost"
-            className={cn("h-8 px-2 text-xs", hidden === 0 && "-ml-2")}
+            className="h-8 px-2 text-xs"
             onClick={() => onDraft(draftFor(step))}
           >
             <Sparkles />
