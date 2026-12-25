@@ -91,7 +91,7 @@ pub(super) async fn configure(
              join integration_connections c on c.provider=s.provider
              where p.source='whatsapp' and p.processing_mode='shadow' and p.status in ('applied','noop')
              and not p.reconciliation and e.state='processed' and e.sender_verifiable and e.ingested_at>=c.activated_at
-             and e.account_scope=$1 and s.account_scope=$1 and s.enabled and s.tenant_id=any($2))")
+             and e.account_scope=radar_wa_scope($1) and s.account_scope=radar_wa_scope($1) and s.enabled and s.tenant_id=any($2))")
              .bind(whatsapp::account_scope()).bind(&a.selected).fetch_one(&mut *tx).await? {
             return Err(conflict("Validasi dan setujui satu draf WhatsApp sejak aktivasi terakhir terlebih dahulu."));
         }
@@ -125,7 +125,7 @@ pub(super) async fn configure(
     }
     scope(tx, a, t, p, true).await?;
     let result=sqlx::query("update project_sources s set routine_sender=$4,routine_owner=$5,routines=$6,approved_by=$7,approved_at=$8
-      where s.tenant_id=$1 and s.group_id=$2 and s.project_id=$3 and s.enabled and s.account_scope=$9 and s.provider='whatsapp'
+      where s.tenant_id=$1 and s.group_id=$2 and s.project_id=$3 and s.enabled and s.account_scope=radar_wa_scope($9) and s.provider='whatsapp'
         and exists(select from project_divisions d join tenant_members m on m.personnel_id=d.owner_id and m.tenant_id=d.tenant_id
         join personnel u on u.id=d.owner_id where d.tenant_id=$1 and d.project_id=$3 and d.owner_id=$5 and m.active and u.active)")
         .bind(t).bind(g).bind(p).bind(sender).bind(owner).bind(&v["routines"]).bind(&a.id).bind(now())
@@ -148,7 +148,7 @@ pub(super) async fn load(
       'routines',s.routines,'configured_by',c.configured_by,'approved_by',s.approved_by)
       from project_sources s join integration_connections c using(provider)
       where s.tenant_id=$1 and s.project_id=$2 and s.group_id=$3 and s.provider='whatsapp'
-      and s.account_scope=$4 and s.enabled and c.status='enabled'
+      and s.account_scope=radar_wa_scope($4) and s.enabled and c.status='enabled'
       and exists(select from tenants t where t.id=s.tenant_id and t.status='active' and t.division in ('tps','ps')) for share of s,c")
       .bind(t).bind(p).bind(g).bind(whatsapp::account_scope()).fetch_optional(tx).await?)
 }

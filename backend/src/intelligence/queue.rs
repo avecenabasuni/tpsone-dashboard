@@ -33,7 +33,7 @@ async fn claim_batch(db: &PgPool) -> Result<Option<LeasedBatch>, Error> {
        and (e.source<>'whatsapp' or ($2 and t.division in ('tps','ps') and exists(
          select from project_sources s join integration_connections c using(provider)
          where s.tenant_id=e.tenant_id and s.project_id=e.project_id and s.group_id=e.conversation
-         and s.provider=e.source and s.account_scope=$3 and e.account_scope=$3 and s.enabled and c.status='enabled')))
+         and s.provider=e.source and s.account_scope=radar_wa_scope($3) and e.account_scope=radar_wa_scope($3) and s.enabled and c.status='enabled')))
        order by e.available_at,e.occurred_at,e.id limit 1 for update of e skip locked",
     )
     .bind(start)
@@ -72,14 +72,14 @@ async fn claim_batch(db: &PgPool) -> Result<Option<LeasedBatch>, Error> {
     let ids:Vec<String>=sqlx::query_scalar("update source_events set lease=$1,attempts=attempts+1,state='processing',available_at=$2+150000::bigint
       where id in(select id from source_events where tenant_id=$3 and project_id=$4 and source=$5 and conversation=$6
       and state in ('queued','processing') and available_at<=$2 and body is not null
-      and (source<>'whatsapp' or account_scope=$9)
+      and (source<>'whatsapp' or account_scope=radar_wa_scope($9))
       and occurred_at between $7::bigint-$8::bigint and $7+$8
       order by available_at,occurred_at,id limit 12 for update skip locked) returning id")
       .bind(&token).bind(start).bind(&t).bind(&p).bind(&source).bind(&conversation).bind(stamp).bind(window).bind(whatsapp::account_scope()).fetch_all(&mut *tx).await?;
     let events:Vec<Value>=sqlx::query_scalar("select jsonb_build_object('id',id,'body',body,'sender',sender,'identity',identity,'verifiable',sender_verifiable,'occurred_at',occurred_at,'source',source,'new',id=any($1),
       'captured_mode',captured_mode,'policy_revision',policy_revision,'revision',revision,'baseline',baseline,'ingested_at',ingested_at)
       from (select *,radar_event_identity(se) as identity from source_events se where tenant_id=$2 and project_id=$3 and source=$4 and conversation=$5
-        and (source<>'whatsapp' or account_scope=$8)
+        and (source<>'whatsapp' or account_scope=radar_wa_scope($8))
         and (id=any($1) or (state='processed' and occurred_at between $6::bigint-$7::bigint and $6+$7))
         and body is not null order by (id=any($1)) desc,abs(occurred_at-$6),occurred_at,id limit 24) x order by occurred_at,ingested_at,id")
       .bind(&ids).bind(&t).bind(&p).bind(&source).bind(&conversation).bind(stamp).bind(window).bind(whatsapp::account_scope()).fetch_all(&mut *tx).await?;

@@ -1,6 +1,6 @@
 # RADAR project intelligence
 
-Feature branch `feat/central-whatsapp`. PostgreSQL is authoritative. There is no outbound WhatsApp client. No real account, gateway, Google grant, or AI endpoint is needed for the synthetic workflow.
+PostgreSQL is authoritative. RADAR does not send WhatsApp messages. No real account, gateway, Google grant, or AI endpoint is needed for the synthetic workflow.
 
 ## Core processing and WhatsApp controls
 
@@ -8,7 +8,18 @@ Project Intelligence runs on every API start. The Inbox, project timeline, manua
 
 Google scans retain up to 300 characters of source text for review. Confirmed project imports create operational records with evidence and leave manual project notes intact. Existing historical notes are not replayed. Explicit extraction uses local rules unless an approved AI provider is pinned.
 
-WhatsApp defaults to `RADAR_WHATSAPP=manual` for approved imports only. The organization starts disabled. An administrator enables it once and approves each group. Manual, mock and live mappings are separate. Live inbound requires explicit `waha` configuration below. Assisted requires an explicit administrator grant.
+## Pair a dedicated bot in Settings
+
+Docker Compose runs the pinned WAHA Core image without a published port. It defaults to `RADAR_WHATSAPP=managed`. Existing deployments explicitly set to `manual` retain import-only behavior. To opt into managed setup, change that value once and run `docker compose up -d waha api` with the usual RADAR prerequisites. The backend applies migration 0020 on startup. An API running outside Compose still defaults to manual imports.
+
+1. As an administrator, open **Settings → WhatsApp → Hubungkan WhatsApp**. Scan the QR from **Perangkat tertaut → Tautkan perangkat** on the dedicated phone. Do not share the QR.
+2. Check the last four digits and select **Aktifkan WhatsApp**. First activation requires review of every proposal. Assisted still requires explicit validation and administrator approval.
+3. Add the bot to an approved pilot group. Select the group by name, verify the suggested canonical project, then click **Izinkan grup**. Refresh the list if the group was added later. Membership grants no RADAR permissions.
+4. Send a synthetic text update. After the processing interval, check Update Inbox, sender, contributor and evidence. Use **Hubungkan ulang** to recover a failed session. A different number cannot inherit the old approvals.
+
+Compose generates separate API and webhook secrets in the private `wa_keys` volume. The API mounts it read-only. Session credentials persist in `wa_sessions`. Restrict Docker and volume access. No persistent NOWEB message store is enabled. The dedicated gateway receives events for its linked account before RADAR filters them, so keep this number out of unrelated chats. For an opaque LID, a signed matching participant alternate number can link an active personnel record. Otherwise confirm the identity in review. The external gateway LID API described below applies only to externally managed sessions.
+
+**Nonaktifkan** pauses RADAR processing but keeps the device linked. **Putuskan** revokes group approvals and deletes the managed WAHA session. If the gateway is unreachable, local permissions remain revoked. Retry or remove the linked device from the phone. Existing externally managed sessions use the separate `waha` procedure below.
 
 To pause WhatsApp, disable the organization connection. This clears routine grants and pauses capture and queued WhatsApp processing. Existing proposals remain reviewable until their evidence expires. Set `RADAR_WHATSAPP=off` and restart the API to block the integration at the process level. Review saved grants and pending events before re-enabling. Back up PostgreSQL before rollout. Preserve applied migrations and approved business records.
 
@@ -141,7 +152,7 @@ The focused tests use synthetic PostgreSQL fixtures and local rules. Before wide
 
 ## Pilot boundary
 
-[Meta's official Groups API](https://developers.facebook.com/documentation/business-messaging/whatsapp/groups) describes Official Business Account eligibility, invite-based groups and an eight-participant limit at review time. Check eligibility and group fit before selecting it. [WAHA Core](https://github.com/devlikeapro/waha) is an unofficial WhatsApp Web gateway, with an Apache-2.0 repository license. Treat its terms, account restriction risk, protocol changes, session compromise, missing events and third-party dependencies as pilot risks. No gateway code or image is bundled.
+[Meta's official Groups API](https://developers.facebook.com/documentation/business-messaging/whatsapp/groups) describes Official Business Account eligibility, invite-based groups and an eight-participant limit at review time. Check eligibility and group fit before selecting it. [WAHA Core](https://github.com/devlikeapro/waha) is an unofficial WhatsApp Web gateway, with an Apache-2.0 repository license. Treat its terms, account restriction risk, protocol changes, session compromise, missing events and third-party dependencies as pilot risks. Compose pulls the image by digest. The following manual webhook instructions apply to external gateways.
 
 1. Obtain company, privacy and security approval for the account, group list, members' consent, storage period and any AI data transfer. Use a dedicated company-controlled integration account restricted to the approved groups. Never pair an employee's personal device. Vet and pin the selected WAHA build and engine. Isolate its network, management API and persistent session storage. Disable unnecessary media and logs.
 2. For a separately approved pilot only, inject `RADAR_WHATSAPP=waha`, `RADAR_WAHA_ACCOUNT` matching the signed envelope's `me.id`, `RADAR_WAHA_SESSION`, and an independent random `RADAR_WAHA_HMAC` secret of at least 32 bytes. Configure the same secret in [WAHA webhooks](https://waha.devlike.pro/docs/how-to/events/). Recreate the API container. Enable the organization connection and explicitly approve every group again. Mappings are bound to the account and session. Multiple groups may share a project. One group cannot route to multiple deals.
@@ -173,7 +184,7 @@ The AI request uses a batch-local speaker index. Message bodies remain verbatim 
 
 Migration 0017 adds a private account-scoped LID cache and nullable WIB deadline times. To enable read-only lookup, set `RADAR_WAHA_URL` to the trusted WAHA origin and inject `RADAR_WAHA_API_KEY` through the deployment secret store. Use TLS or an isolated private service network. Never reuse the webhook HMAC secret. No extra configuration is needed for phone-based senders.
 
-After the approved group queue leases a verified event, RADAR calls the [WAHA LIDs endpoint](https://waha.devlike.pro/docs/how-to/contacts/) for an unknown LID. Only an exact returned LID with a phone matching an active personnel record can create a derived link. A missing mapping, mismatched LID, network failure or unavailable credentials leaves attribution for review. A changed phone or disconnect invalidates derived links. Confirmed bindings remain independent of derived links.
+In external gateway mode, after the approved group queue leases a verified event, RADAR calls the [WAHA LIDs endpoint](https://waha.devlike.pro/docs/how-to/contacts/) for an unknown LID. Only an exact returned LID with a phone matching an active personnel record can create a derived link. A missing mapping, mismatched LID, network failure or unavailable credentials leaves attribution for review. A changed phone or disconnect invalidates derived links. Confirmed bindings remain independent of derived links.
 
 Explicit clock values on dated action items and blockers are stored as HH:MM in Asia/Jakarta. A date without a precise time remains date-only. Reviewers can set, change or clear the time. Ambiguous times and unsupported time zones require review. An explicit reschedule request with one weekday and a clock is proposed for the next occurrence of that weekday. Same-day and ambiguous requests require review.
 

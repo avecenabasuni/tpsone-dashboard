@@ -3,7 +3,7 @@ import { chromium } from "playwright";
 import { preview } from "vite";
 
 // Run after npm run build. All API traffic is intercepted, including destructive actions.
-const team = { id: "team", name: "TPS 1" };
+const team = { id: "team", name: "TPS 1", division: "tps" };
 const projects = [
   "Migrasi Cloud",
   "Implementasi CRM",
@@ -40,6 +40,7 @@ const me = {
     role: "admin",
   },
   tenants: { access: [team], selected: [team.id] },
+  org: { subordinate_ids: [] },
   permissions: {},
 };
 const port = Number(process.env.WA_PREVIEW_PORT ?? 5198);
@@ -60,10 +61,32 @@ try {
     errors.push(e.message);
     console.error(e.message);
   });
+  let managed = true;
+  let status = "ABSENT";
+  let linked = false;
   await page.route("**/api/**", (route) => {
     const path = new URL(route.request().url()).pathname;
     if (route.request().method() === "POST") {
       const data = route.request().postDataJSON();
+      if (path.endsWith("/whatsapp/gateway")) {
+        if (data.action === "connect") status = "SCAN_QR_CODE";
+        return route.fulfill({
+          json: {
+            status,
+            linked,
+            ...(status === "WORKING"
+              ? { account: "dummy", suffix: "0001" }
+              : {}),
+            ...(status === "SCAN_QR_CODE"
+              ? {
+                  qr: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+                }
+              : {}),
+            groups: [{ id: "123@g.us", name: "Proyek Demo" }],
+          },
+        });
+      }
+      if (managed && data.action === "enable") linked = true;
       posts.push(data);
       if (data.action === "disable") connection.status = "disabled";
       if (data.action === "enable") connection.status = "enabled";
@@ -86,7 +109,16 @@ try {
         "/api/intelligence/whatsapp": {
           available: true,
           live: true,
-          connections: [connection],
+          managed,
+          connections: managed
+            ? [
+                {
+                  ...connection,
+                  status: linked ? "enabled" : "disabled",
+                  groups: [],
+                },
+              ]
+            : [connection],
         },
       }[path] ?? {};
     return route.fulfill({ json });
@@ -101,6 +133,30 @@ try {
       ),
       true,
     );
+  await page.goto("/settings?tab=whatsapp");
+  await click("Hubungkan WhatsApp");
+  await page.getByAltText(/Kode QR/).waitFor();
+  await checkWidth();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await checkWidth();
+  status = "WORKING";
+  await click("Perbarui kode");
+  await click("Aktifkan WhatsApp");
+  await page.getByRole("combobox", { name: "Grup WhatsApp" }).click();
+  await page.getByRole("option", { name: "Proyek Demo" }).click();
+  await page.getByRole("combobox", { name: "Project untuk grup" }).click();
+  await page.getByRole("option").filter({ hasText: "Migrasi Cloud" }).click();
+  await checkWidth();
+  await click("Izinkan grup");
+  await btn("Tambah grup").waitFor();
+  assert.equal(posts.at(-1).group_id, "123@g.us");
+  assert.equal(posts.at(-1).project_id, "p0");
+  assert.equal(posts.at(-1).account, "dummy");
+  assert.deepEqual(errors, []);
+  console.log("Managed pairing and group selection passed");
+  managed = false;
+  posts.length = 0;
+  await page.setViewportSize({ width: 1200, height: 840 });
   await page.goto("/google-import");
   await btn("Usulan baru").waitFor();
   await checkWidth();
@@ -109,18 +165,19 @@ try {
   await checkWidth();
   await snapshot("inbox-mobile");
   assert.equal(await btn("Berikutnya").count(), 0);
-  const status = page.getByRole("combobox", { name: "Filter status" });
-  await status.click();
+  const statusFilter = page.getByRole("combobox", { name: "Filter status" });
+  await statusFilter.click();
   await page.getByRole("option", { name: "Semua status" }).click();
   await click("Reset filter");
   await page.getByText("Tidak ada usulan yang perlu ditinjau").waitFor();
-  assert.equal(await status.innerText(), "Perlu ditinjau");
+  assert.equal(await statusFilter.innerText(), "Perlu ditinjau");
   await click("Usulan baru");
   await click("Batal");
   await page.getByRole("tab", { name: "Google" }).click();
   await page.getByText("Belum ada hasil pindai").waitFor();
   await checkWidth();
   await page.setViewportSize({ width: 1200, height: 840 });
+  await page.goto("/settings?tab=whatsapp");
   await tab.click();
   await btn("Impor pesan").waitFor();
   await checkWidth();
@@ -272,7 +329,7 @@ try {
     assert.equal(posts.at(-1).action, action);
   }
   me.actor.isAdmin = false;
-  await page.reload();
+  await page.goto("/google-import");
   await page.getByRole("tab", { name: "Usulan" }).waitFor();
   assert.equal(await tab.count(), 0);
   assert.deepEqual(errors, []);

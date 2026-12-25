@@ -32,6 +32,35 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+  waha:
+    image: devlikeapro/waha@sha256:10269d02a020472ca6ed6d58a3a7c3a67cae6a551bb45ebdfe3492077121feaf
+    restart: unless-stopped
+    environment:
+      WAHA_DASHBOARD_ENABLED: "false"
+      WHATSAPP_SWAGGER_ENABLED: "false"
+      WHATSAPP_DEFAULT_ENGINE: NOWEB
+      WHATSAPP_DOWNLOAD_MEDIA: "false"
+      WHATSAPP_HOOK_URL: http://api:3100/api/webhooks/waha
+      WHATSAPP_HOOK_EVENTS: message,message.edited,message.revoked,session.status
+      WAHA_LOG_LEVEL: warn
+    # Only this container can write the two independent random credentials.
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        umask 077
+        for name in api hmac; do
+          if [ ! -s /keys/$$name ]; then
+            node -p 'require("crypto").randomBytes(32).toString("hex")' > /keys/$$name.tmp
+            mv /keys/$$name.tmp /keys/$$name
+          fi
+        done
+        export WAHA_API_KEY="$$(cat /keys/api)"
+        export WHATSAPP_HOOK_HMAC_KEY="$$(cat /keys/hmac)"
+        exec /entrypoint.sh
+    volumes:
+      - wa_keys:/keys
+      - wa_sessions:/app/.sessions
   api:
     image: rust:slim-bookworm
     working_dir: /app/backend
@@ -48,7 +77,7 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       RADAR_JOBS: ${RADAR_JOBS:-on}
-      RADAR_WHATSAPP: ${RADAR_WHATSAPP-manual}
+      RADAR_WHATSAPP: ${RADAR_WHATSAPP-managed}
       RADAR_WAHA_SESSION: ${RADAR_WAHA_SESSION:-}
       RADAR_WAHA_ACCOUNT: ${RADAR_WAHA_ACCOUNT:-}
       RADAR_WAHA_HMAC: ${RADAR_WAHA_HMAC:-}
@@ -64,6 +93,8 @@ services:
       RADAR_MAIL_FROM: ${RADAR_MAIL_FROM:-}
       CARGO_PROFILE_DEV_DEBUG: "0"
     depends_on:
+      waha:
+        condition: service_started
       datadog-agent:
         condition: service_started
       db:
@@ -71,6 +102,7 @@ services:
     ports:
       - "127.0.0.1:${RADAR_API_PORT:-3100}:3100"
     volumes:
+      - wa_keys:/run/radar-wa:ro
       - ./backend:/app/backend
       - ./shared:/app/shared:ro
       - ./package.json:/app/package.json:ro
@@ -105,3 +137,5 @@ volumes:
   cargo:
   target:
   pgdata:
+  wa_keys:
+  wa_sessions:
