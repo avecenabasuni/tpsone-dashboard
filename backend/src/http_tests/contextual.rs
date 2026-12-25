@@ -780,7 +780,10 @@ async fn whatsapp_lid_and_deadline(db: PgPool) {
 async fn managed_whatsapp_pairing(db: PgPool) {
     use hmac::{Hmac, Mac};
     use sha2::Sha512;
-    use std::sync::{Arc,atomic::{AtomicUsize,Ordering}};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
     let r = setup(&db).await;
     let stage = Arc::new(AtomicUsize::new(0));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -813,7 +816,7 @@ async fn managed_whatsapp_pairing(db: PgPool) {
             }
         }
     });
-    let server = tokio::spawn(async move { axum::serve(listener,mock).await.unwrap() });
+    let server = tokio::spawn(async move { axum::serve(listener, mock).await.unwrap() });
     intelligence::TEST_GATEWAY.scope(base,async {
         let path="/intelligence/whatsapp/gateway";
         call(&r,"staff","POST",path,TEAM,json!({"action":"connect"}),403).await;

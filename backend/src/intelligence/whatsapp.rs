@@ -15,7 +15,9 @@ fn env(k: &str) -> String {
     if let Ok(url) = TEST_GATEWAY.try_with(Clone::clone) {
         match k {
             "RADAR_WAHA_URL" => return url,
-            "RADAR_WAHA_API_KEY" | "RADAR_WAHA_HMAC" => return "synthetic-test-key-00000000000000".into(),
+            "RADAR_WAHA_API_KEY" | "RADAR_WAHA_HMAC" => {
+                return "synthetic-test-key-00000000000000".into();
+            }
             _ => {}
         }
     }
@@ -24,9 +26,15 @@ fn env(k: &str) -> String {
             "RADAR_WAHA_SESSION" => return "default".into(),
             "RADAR_WAHA_URL" => return "http://waha:3000".into(),
             "RADAR_WAHA_API_KEY" | "RADAR_WAHA_HMAC" => {
-                let name = if k == "RADAR_WAHA_API_KEY" { "api" } else { "hmac" };
+                let name = if k == "RADAR_WAHA_API_KEY" {
+                    "api"
+                } else {
+                    "hmac"
+                };
                 return std::fs::read_to_string(format!("/run/radar-wa/{name}"))
-                    .unwrap_or_default().trim().to_owned();
+                    .unwrap_or_default()
+                    .trim()
+                    .to_owned();
             }
             _ => {}
         }
@@ -35,7 +43,9 @@ fn env(k: &str) -> String {
 }
 fn managed() -> bool {
     #[cfg(test)]
-    if TEST_GATEWAY.try_with(|_| ()).is_ok() { return true; }
+    if TEST_GATEWAY.try_with(|_| ()).is_ok() {
+        return true;
+    }
     std::env::var("RADAR_WHATSAPP").as_deref() == Ok("managed")
 }
 fn manual() -> bool {
@@ -55,7 +65,9 @@ fn live() -> bool {
 }
 // Mock approvals must never become live approvals after an environment switch.
 pub(super) fn account_scope() -> String {
-    if managed() { return "managed".into(); }
+    if managed() {
+        return "managed".into();
+    }
     if live() {
         gateway::scope_key(&env("RADAR_WAHA_ACCOUNT"))
     } else if manual() {
@@ -114,7 +126,9 @@ pub(super) async fn resolve_lids(
 ) -> Result<(), Error> {
     // Bundled NOWEB runs without a persistent message store. Its LID endpoint
     // is unavailable. We use signed participant metadata at ingestion instead.
-    if managed() { return Ok(()); }
+    if managed() {
+        return Ok(());
+    }
     let base = env("RADAR_WAHA_URL");
     let key = env("RADAR_WAHA_API_KEY");
     if !live() || base.is_empty() || key.is_empty() {
@@ -234,18 +248,24 @@ pub(super) async fn settings(
     if !enabled() && !matches!(action, "disable" | "disconnect" | "purge" | "unmap") {
         return Err(Error::forbidden());
     }
-    let pairing = if managed() && matches!(action,"enable"|"map") {
+    let pairing = if managed() && matches!(action, "enable" | "map") {
         let gateway = gateway::Client::new()?;
         let key = gateway.connected().await?;
-        if v["account"] != key { return Err(conflict("Akun berubah. Muat ulang WhatsApp.")); }
+        if v["account"] != key {
+            return Err(conflict("Akun berubah. Muat ulang WhatsApp."));
+        }
         if action == "map" {
             let id = group(&v)?;
             if !gateway.groups().await?.iter().any(|item| item["id"] == id) {
-                return Err(conflict("Grup sudah tidak tersedia. Muat ulang daftar grup."));
+                return Err(conflict(
+                    "Grup sudah tidak tersedia. Muat ulang daftar grup.",
+                ));
             }
         }
         Some(key)
-    } else { None };
+    } else {
+        None
+    };
     let mut tx = db.begin().await?;
     let state: String = sqlx::query_scalar(
         "select status from integration_connections where provider='whatsapp' for update",
@@ -253,11 +273,18 @@ pub(super) async fn settings(
     .fetch_one(&mut *tx)
     .await?;
     if let Some(key) = pairing {
-        let saved = sqlx::query("update integration_connections set managed_scope=$1
-            where provider='whatsapp' and (managed_scope=$1 or (managed_scope is null and $2))")
-            .bind(key).bind(action=="enable").execute(&mut *tx).await?;
-        if saved.rows_affected()!=1 {
-            return Err(conflict("Akun berbeda. Putuskan koneksi lama sebelum mengganti akun."));
+        let saved = sqlx::query(
+            "update integration_connections set managed_scope=$1
+            where provider='whatsapp' and (managed_scope=$1 or (managed_scope is null and $2))",
+        )
+        .bind(key)
+        .bind(action == "enable")
+        .execute(&mut *tx)
+        .await?;
+        if saved.rows_affected() != 1 {
+            return Err(conflict(
+                "Akun berbeda. Putuskan koneksi lama sebelum mengganti akun.",
+            ));
         }
     }
     match action {
@@ -280,14 +307,18 @@ pub(super) async fn settings(
                   .execute(&mut *tx).await?;
             }
             if action == "disconnect" {
-                sqlx::query("delete from whatsapp_lid_links where account_scope=radar_wa_scope($1)")
-                    .bind(account_scope())
-                    .execute(&mut *tx)
-                    .await?;
-                sqlx::query("delete from whatsapp_identities where account_scope=radar_wa_scope($1)")
-                    .bind(account_scope())
-                    .execute(&mut *tx)
-                    .await?;
+                sqlx::query(
+                    "delete from whatsapp_lid_links where account_scope=radar_wa_scope($1)",
+                )
+                .bind(account_scope())
+                .execute(&mut *tx)
+                .await?;
+                sqlx::query(
+                    "delete from whatsapp_identities where account_scope=radar_wa_scope($1)",
+                )
+                .bind(account_scope())
+                .execute(&mut *tx)
+                .await?;
                 if managed() {
                     sqlx::query("update integration_connections set managed_scope=null,gateway_state=null,gateway_at=null where provider='whatsapp'")
                         .execute(&mut *tx).await?;
@@ -431,14 +462,23 @@ async fn ingest(
             withdrawn += 1
         }
         let mut alternate_id: Option<String> = None;
-        if !deleted && actor.is_none() && managed() && let Some(number) = &m.alternate {
+        if !deleted
+            && actor.is_none()
+            && managed()
+            && let Some(number) = &m.alternate
+        {
             alternate_id = sqlx::query_scalar("select w.personnel_id from personnel_whatsapp w
                 join personnel p on p.id=w.personnel_id where w.phone=$1 and p.active for share of w")
                 .bind(number).fetch_optional(&mut *tx).await?;
             if let Some(person) = &alternate_id {
-                sqlx::query("insert into whatsapp_lid_links(account_scope,sender,personnel_id)
-                    values(radar_wa_scope('managed'),$1,$2) on conflict do nothing")
-                    .bind(&m.sender).bind(person).execute(&mut *tx).await?;
+                sqlx::query(
+                    "insert into whatsapp_lid_links(account_scope,sender,personnel_id)
+                    values(radar_wa_scope('managed'),$1,$2) on conflict do nothing",
+                )
+                .bind(&m.sender)
+                .bind(person)
+                .execute(&mut *tx)
+                .await?;
             } else {
                 // Never credit a cached personnel match against a different number.
                 sqlx::query("delete from whatsapp_lid_links where account_scope=radar_wa_scope('managed') and sender=$1")
@@ -550,12 +590,19 @@ fn signature(h: &HeaderMap, body: &[u8], key: &[u8]) -> Result<(), Error> {
 fn alternate_number(m: &Value, sender: &str, group: &str) -> Option<String> {
     let key = &m["_data"]["key"];
     let lid = sender.strip_suffix("@lid")?;
-    if lid.is_empty() || !lid.bytes().all(|c|c.is_ascii_digit())
-        || key["remoteJid"]!=group || key["participant"]!=sender || key["fromMe"]!=false {
+    if lid.is_empty()
+        || !lid.bytes().all(|c| c.is_ascii_digit())
+        || key["remoteJid"] != group
+        || key["participant"] != sender
+        || key["fromMe"] != false
+    {
         return None;
     }
-    let phone = key["participantAlt"].as_str()?.strip_suffix("@s.whatsapp.net")?;
-    ((8..=15).contains(&phone.len()) && phone.bytes().all(|c|c.is_ascii_digit())).then(||phone.to_owned())
+    let phone = key["participantAlt"]
+        .as_str()?
+        .strip_suffix("@s.whatsapp.net")?;
+    ((8..=15).contains(&phone.len()) && phone.bytes().all(|c| c.is_ascii_digit()))
+        .then(|| phone.to_owned())
 }
 
 fn decode(v: &Value) -> Result<(String, Message), Error> {
@@ -631,12 +678,19 @@ async fn receive(State(db): State<PgPool>, h: HeaderMap, body: Bytes) -> Reply {
     }
     let incoming = if managed() {
         v["me"]["id"].as_str().map(gateway::scope_key)
-    } else { None };
+    } else {
+        None
+    };
     let matches_account = if managed() {
-        let pinned: Option<String> = sqlx::query_scalar("select managed_scope from integration_connections where provider='whatsapp'")
-            .fetch_one(&db).await?;
+        let pinned: Option<String> = sqlx::query_scalar(
+            "select managed_scope from integration_connections where provider='whatsapp'",
+        )
+        .fetch_one(&db)
+        .await?;
         incoming.is_some() && pinned == incoming
-    } else { v["me"]["id"] == env("RADAR_WAHA_ACCOUNT") };
+    } else {
+        v["me"]["id"] == env("RADAR_WAHA_ACCOUNT")
+    };
     if v["event"] == "session.status" {
         let stamp = v["timestamp"]
             .as_i64()
@@ -669,8 +723,11 @@ async fn receive(State(db): State<PgPool>, h: HeaderMap, body: Bytes) -> Reply {
         return Err(Error::forbidden());
     }
     let (g, msg) = decode(&v)?;
-    let result =
-        observability::operation("whatsapp.ingest", ingest(&db, None, &g, vec![msg], None, incoming.as_deref())).await;
+    let result = observability::operation(
+        "whatsapp.ingest",
+        ingest(&db, None, &g, vec![msg], None, incoming.as_deref()),
+    )
+    .await;
     if result.is_err() {
         sqlx::query("update integration_connections c set last_error='Ingest gagal.',gap_since=coalesce(gap_since,$2) where c.provider='whatsapp' and exists(select from project_sources s where s.group_id=$1 and s.provider=c.provider and s.enabled)").bind(g).bind(now()).execute(&db).await?;
     }
