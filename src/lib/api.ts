@@ -772,6 +772,10 @@ export const api = {
           { ok: true },
           typeof I.whatsappAction
         >(),
+        gateway: endpoint("POST", "/intelligence/whatsapp/gateway")<
+          I.GatewayView,
+          typeof I.gatewayAction
+        >(),
         import: endpoint("POST", "/intelligence/whatsapp/import")<
           {
             accepted: number;

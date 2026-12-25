@@ -775,3 +775,91 @@ async fn whatsapp_lid_and_deadline(db: PgPool) {
         .unwrap();
     assert_eq!(count, 0);
 }
+
+#[sqlx::test]
+async fn managed_whatsapp_pairing(db: PgPool) {
+    use hmac::{Hmac, Mac};
+    use sha2::Sha512;
+    use std::sync::{Arc,atomic::{AtomicUsize,Ordering}};
+    let r = setup(&db).await;
+    let stage = Arc::new(AtomicUsize::new(0));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let mock = Router::new().fallback({
+        let stage = stage.clone();
+        move |req: Request| async move {
+            assert_eq!(req.headers()["x-api-key"],"synthetic-test-key-00000000000000");
+            match (req.method().as_str(),req.uri().path()) {
+                ("GET","/api/sessions/default") => match stage.load(Ordering::SeqCst) {
+                    0 => StatusCode::NOT_FOUND.into_response(),
+                    1 => Json(json!({"status":"SCAN_QR_CODE"})).into_response(),
+                    n => Json(json!({"status":"WORKING","me":{"id":format!("62800000000{n}@c.us")},"config":{"key":"private"}})).into_response(),
+                },
+                ("POST","/api/sessions") => {
+                    stage.store(1,Ordering::SeqCst);
+                    StatusCode::CREATED.into_response()
+                },
+                ("GET","/api/default/auth/qr") => b"\x89PNG\r\n\x1a\nDummy".to_vec().into_response(),
+                ("GET","/api/default/groups") => {
+                    assert!(req.uri().query().unwrap().contains("exclude=participants"));
+                    Json(json!({"123@g.us":{"id":"123@g.us","subject":"Pilot","participants":["private"]},
+                        "private":{"id":"123@c.us"}})).into_response()
+                },
+                ("DELETE","/api/sessions/default") => {
+                    stage.store(0,Ordering::SeqCst);
+                    StatusCode::NO_CONTENT.into_response()
+                },
+                _ => StatusCode::BAD_REQUEST.into_response()
+            }
+        }
+    });
+    let server = tokio::spawn(async move { axum::serve(listener,mock).await.unwrap() });
+    intelligence::TEST_GATEWAY.scope(base,async {
+        let path="/intelligence/whatsapp/gateway";
+        call(&r,"staff","POST",path,TEAM,json!({"action":"connect"}),403).await;
+        let qr=call(&r,"admin","POST",path,TEAM,json!({"action":"connect"}),200).await;
+        assert!(qr["qr"].as_str().unwrap().starts_with("data:image/png;base64,"));
+        stage.store(2,Ordering::SeqCst);
+        let state=call(&r,"admin","POST",path,TEAM,json!({"action":"status"}),200).await;
+        assert!(!state.to_string().contains("private"));
+        let key = &state["account"];
+        let enable=json!({"action":"enable","account":key});
+        configure(&r,enable.clone()).await;
+        let list=call(&r,"admin","POST",path,TEAM,json!({"action":"groups","account":key}),200).await;
+        assert_eq!(list["groups"],json!([{"id":"123@g.us","name":"Pilot"}]));
+        let mut map=json!({"action":"map","account":key,"group_id":"other@g.us","project_id":"p"});
+        call(&r,"admin","POST",WA,TEAM,map.clone(),409).await;
+        map["group_id"]=json!("123@g.us");
+        configure(&r,map).await;
+        call(&r,"admin","PATCH","/personnel/staff",TEAM,json!({"whatsapp_number":"080000000001"}),200).await;
+        let webhook = |acct:&str,group:&str| {
+            let text=json!({"timestamp":now(),"event":"message","session":"default","me":{"id":acct},
+                "payload":{"id":format!("false_{group}_test_42@lid"),"body":"Gue udah cek dashboard",
+                    "_data":{"key":{"participant":"42@lid","remoteJid":group,"fromMe":false,"participantAlt":"6280000000001@s.whatsapp.net"}}}}).to_string();
+            let mut mac=Hmac::<Sha512>::new_from_slice(b"synthetic-test-key-00000000000000").unwrap();
+            mac.update(text.as_bytes());
+            let sig = format!("{:x}",mac.finalize().into_bytes());
+            r.clone().oneshot(Request::builder().method("POST").uri("/api/webhooks/waha")
+                .header("x-webhook-hmac",sig).header("x-webhook-hmac-algorithm","sha512")
+                .header("content-type","application/json").body(Body::from(text)).unwrap())
+        };
+        assert_eq!(webhook("628000000002@c.us","other@g.us").await.unwrap().status(),403);
+        assert_eq!(webhook("628000000002@c.us","123@g.us").await.unwrap().status(),200);
+        drain(&db).await;
+        let view=inbox(&r).await;
+        assert_eq!(view["items"][0]["processing_mode"],"shadow");
+        assert_eq!(view["items"][0]["speaker"]["personnel_id"],"staff");
+        assert!(!view.to_string().contains("6280000000001"));
+        assert_eq!(view["items"][0]["automatic"],false);
+        stage.store(3,Ordering::SeqCst);
+        assert_eq!(webhook("628000000003@c.us","123@g.us").await.unwrap().status(),403);
+        let other=call(&r,"admin","POST",path,TEAM,json!({"action":"status"}),200).await;
+        assert_eq!(other["mismatch"],true);
+        call(&r,"admin","POST",WA,TEAM,json!({"action":"enable","account":other["account"]}),409).await;
+        configure(&r,json!({"action":"disconnect"})).await;
+        assert_eq!(stage.load(Ordering::SeqCst),0);
+        let health=call(&r,"admin","GET",WA,TEAM,Value::Null,200).await;
+        assert_eq!(health["connections"][0]["groups"][0]["enabled"],false);
+    }).await;
+    server.abort();
+}

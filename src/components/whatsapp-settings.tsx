@@ -1,4 +1,5 @@
 import type {
+  GatewayView,
   ProjectOption,
   WhatsAppAction,
   WhatsAppConnection,
@@ -70,18 +71,20 @@ export function WhatsAppSettings({ tenants }: { tenants: TenantRef[] }) {
         onRetry={() => void projects.refetch()}
       />
     );
-  const { available, live, connections } = health.data;
+  const { available, live, managed, connections } = health.data;
   return (
     <div className="motion-enter grid min-w-0 gap-4 text-sm">
       <InboxToolbar
         title="WhatsApp organisasi"
         count={connections.length}
         description={
-          !available
-            ? "Integrasi tidak tersedia."
-            : live
-              ? "WAHA dikonfigurasi."
-              : "Impor manual. Koneksi langsung WAHA tidak aktif."
+          managed
+            ? "Satu akun untuk TPS dan PS. RADAR hanya memproses grup yang diizinkan."
+            : !available
+              ? "Integrasi tidak tersedia."
+              : live
+                ? "WAHA dikonfigurasi."
+                : "Impor manual. Koneksi langsung WAHA tidak aktif."
         }
         busy={health.isFetching || projects.isFetching}
         onRefresh={() => {
@@ -102,6 +105,7 @@ export function WhatsAppSettings({ tenants }: { tenants: TenantRef[] }) {
           }
           available={available}
           live={live}
+          managed={!!managed}
           projects={canonicalProjects(
             projects.data.projects,
             connections.length === 1 ? undefined : c.tenant_id,
@@ -152,6 +156,7 @@ function Connection({
   name,
   available,
   live,
+  managed,
   projects,
 }: {
   initiallyOpen: boolean;
@@ -159,6 +164,7 @@ function Connection({
   name: string;
   available: boolean;
   live: boolean;
+  managed: boolean;
   projects: ProjectOption[];
 }) {
   const client = useQueryClient();
@@ -169,12 +175,55 @@ function Connection({
   const [title, setTitle] = useState("");
   const [confirm, setConfirm] = useState<keyof typeof sensitive | null>(null);
   const enabled = c.status === "enabled";
+  const sessionKey = [...queryKeys.intelligence.whatsapp, "session"];
+  const session = useQuery({
+    queryKey: sessionKey,
+    enabled: managed,
+    queryFn: () =>
+      unwrap(
+        api.api.intelligence.whatsapp.gateway({ json: { action: "status" } }),
+      ),
+    gcTime: 0,
+    retry: false,
+    refetchInterval: (q) =>
+      ["STARTING", "SCAN_QR_CODE"].includes(q.state.data?.status ?? "")
+        ? 3500
+        : 20000,
+  });
+  const gateway = session.isError ? undefined : session.data;
+  const connect = useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.api.intelligence.whatsapp.gateway({ json: { action: "connect" } }),
+      ),
+    gcTime: 0,
+    onSuccess: (data) => {
+      client.setQueryData(sessionKey, data);
+    },
+    onError: toastApiError,
+  });
+  const connected = !!gateway?.account && !gateway.mismatch;
+  const ready = !managed || (connected && gateway?.linked);
+  const catalog = useQuery({
+    queryKey: [...sessionKey, "groups", gateway?.account],
+    enabled: !!(managed && ready && enabled),
+    queryFn: () =>
+      unwrap(
+        api.api.intelligence.whatsapp.gateway({
+          json: { action: "groups", account: gateway?.account },
+        }),
+      ),
+    gcTime: 0,
+    retry: false,
+  });
+  const groups = catalog.data?.groups ?? [];
   const action = useMutation({
     mutationFn: (input: Omit<WhatsAppAction, "tenant_id">) =>
       unwrap(
         api.api.intelligence.whatsapp.$post({
           json: {
             ...input,
+            account: managed ? gateway?.account : undefined,
             tenant_id:
               c.groups.find((g) => g.group_id === input.group_id)?.tenant_id ??
               projects.find((p) => p.id === input.project_id)?.tenant_id ??
@@ -184,7 +233,11 @@ function Connection({
       ),
     onSuccess: async (_, input) => {
       setConfirm(null);
-      if (input.action === "map") {
+      if (managed && input.action === "enable") {
+        setShowGroups(true);
+        setAdding(!c.groups.some((g) => g.enabled));
+      }
+      if (input.action === "map" || input.action === "disconnect") {
         setGroup("");
         setProject("");
         setTitle("");
@@ -193,14 +246,19 @@ function Connection({
       await client.invalidateQueries({ queryKey: queryKeys.intelligence.all });
       toast.success("Pengaturan WhatsApp diperbarui.");
     },
-    onError: toastApiError,
+    onError: (error) => {
+      toastApiError(error);
+      void client.invalidateQueries({
+        queryKey: queryKeys.intelligence.whatsapp,
+      });
+    },
   });
-  const busy = action.isPending;
+  const busy = action.isPending || connect.isPending;
   const [settings, setSettings] = useState(false);
   const [showGroups, setShowGroups] = useState(initiallyOpen);
   const [adding, setAdding] = useState(false);
   const [expanded, setExpanded] = useState("");
-  const active = enabled && available;
+  const active = !!(enabled && available && ready);
   const labels = new Map(projects.map((p) => [p.id, p.label]));
   const destinations = c.groups
     .filter((g) => g.enabled)
@@ -230,7 +288,11 @@ function Connection({
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="font-semibold text-base">{name}</h3>
                   <InboxStatus tone={active ? "positive" : "neutral"}>
-                    {available ? statusNames[c.status] : "Tidak tersedia"}
+                    {managed && !ready
+                      ? "Belum terhubung"
+                      : available
+                        ? statusNames[c.status]
+                        : "Tidak tersedia"}
                   </InboxStatus>
                 </div>
                 <span className="text-muted-foreground text-xs">
@@ -245,27 +307,39 @@ function Connection({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {toggleSettings}
-              {!enabled ? (
-                <Button
-                  disabled={busy || !available}
-                  onClick={() => action.mutate({ action: "enable" })}
-                >
-                  Aktifkan
-                </Button>
-              ) : (
-                active &&
-                destinations.length > 0 && (
-                  <ImportMessages
-                    tenant={c.tenant_id}
-                    name={name}
-                    live={live}
-                    destinations={destinations}
-                    disabled={busy}
-                  />
-                )
-              )}
+              {!enabled
+                ? !managed && (
+                    <Button
+                      disabled={busy || !available}
+                      onClick={() => action.mutate({ action: "enable" })}
+                    >
+                      Aktifkan
+                    </Button>
+                  )
+                : active &&
+                  destinations.length > 0 && (
+                    <ImportMessages
+                      tenant={c.tenant_id}
+                      name={name}
+                      live={live}
+                      destinations={destinations}
+                      disabled={busy}
+                    />
+                  )}
             </div>
           </div>
+          {managed && (
+            <Pairing
+              gateway={gateway}
+              busy={busy || session.isPending}
+              enabled={enabled}
+              failed={session.isError}
+              refresh={() => void session.refetch()}
+              connect={() => connect.mutate()}
+              enable={() => action.mutate({ action: "enable" })}
+              disconnect={() => setConfirm("disconnect")}
+            />
+          )}
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t pt-3 text-muted-foreground">
             <Button
               variant="link"
@@ -300,7 +374,7 @@ function Connection({
               )}
             </div>
           </div>
-          {c.gateway_state && (
+          {!managed && c.gateway_state && (
             <p className="text-muted-foreground">
               Status terakhir WAHA · {c.gateway_state} ·{" "}
               {updateTime(c.gateway_at)}
@@ -339,7 +413,7 @@ function Connection({
               <Button
                 size="sm"
                 variant="outline"
-                disabled={busy || c.status === "disconnected"}
+                disabled={busy || (!managed && c.status === "disconnected")}
                 onClick={() => setConfirm("disconnect")}
               >
                 Putuskan
@@ -384,8 +458,8 @@ function Connection({
           {!adding && !destinations.length && (
             <p className="px-4 pb-4 text-muted-foreground sm:px-5">
               {active
-                ? "Tambahkan satu grup untuk mulai mengimpor pesan."
-                : "Aktifkan integrasi untuk mengimpor pesan."}
+                ? "Tambahkan grup dan pilih project tujuan."
+                : "Aktifkan WhatsApp untuk memilih grup."}
             </p>
           )}
           {adding && active && (
@@ -405,35 +479,80 @@ function Connection({
                 Hubungkan hanya grup yang telah menyetujui pemrosesan pesan
                 untuk project ini.
               </p>
-              <label
-                htmlFor={`${groupId}-title`}
-                className="grid min-w-0 gap-1 lg:col-span-3"
-              >
-                Nama grup atau konteks project (opsional)
-                <Input
-                  id={`${groupId}-title`}
-                  value={title}
-                  maxLength={250}
-                  placeholder="Nama customer dan produk"
-                  onChange={(e) => {
-                    setTitle(e.target.value);
-                    setProject(suggestProject(projects, e.target.value));
-                  }}
-                />
-              </label>
-              <label htmlFor={groupId} className="grid min-w-0 gap-1">
-                ID grup WhatsApp
-                <Input
-                  ref={groupField}
-                  id={groupId}
-                  required
-                  maxLength={100}
-                  pattern="[a-zA-Z0-9_\-]+@g[.]us"
-                  placeholder="120363…@g.us"
-                  value={group}
-                  onChange={(e) => setGroup(e.target.value)}
-                />
-              </label>
+              {managed ? (
+                <div className="grid min-w-0 gap-1">
+                  <div className="flex items-center justify-between">
+                    Grup WhatsApp
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="sm"
+                      disabled={catalog.isFetching}
+                      onClick={() => void catalog.refetch()}
+                    >
+                      Muat ulang
+                    </Button>
+                  </div>
+                  {catalog.isError ? (
+                    <p role="alert">Daftar grup gagal dimuat.</p>
+                  ) : catalog.isPending ? (
+                    <p role="status">Memuat grup…</p>
+                  ) : !groups.length ? (
+                    <p>Masukkan akun bot ke grup lalu muat ulang.</p>
+                  ) : (
+                    <UpdateSelect
+                      label="Grup WhatsApp"
+                      value={group}
+                      placeholder="Pilih grup"
+                      options={Object.fromEntries(
+                        groups.map((g) => [g.id, g.name]),
+                      )}
+                      onChange={(id) => {
+                        setGroup(id);
+                        setProject(
+                          suggestProject(
+                            projects,
+                            groups.find((g) => g.id === id)?.name ?? "",
+                          ),
+                        );
+                      }}
+                    />
+                  )}
+                </div>
+              ) : (
+                <>
+                  {" "}
+                  <label
+                    htmlFor={`${groupId}-title`}
+                    className="grid min-w-0 gap-1 lg:col-span-3"
+                  >
+                    Nama grup atau konteks project (opsional)
+                    <Input
+                      id={`${groupId}-title`}
+                      value={title}
+                      maxLength={250}
+                      placeholder="Nama customer dan produk"
+                      onChange={(e) => {
+                        setTitle(e.target.value);
+                        setProject(suggestProject(projects, e.target.value));
+                      }}
+                    />
+                  </label>
+                  <label htmlFor={groupId} className="grid min-w-0 gap-1">
+                    ID grup WhatsApp
+                    <Input
+                      ref={groupField}
+                      id={groupId}
+                      required
+                      maxLength={100}
+                      pattern="[a-zA-Z0-9_\-]+@g[.]us"
+                      placeholder="120363…@g.us"
+                      value={group}
+                      onChange={(e) => setGroup(e.target.value)}
+                    />
+                  </label>
+                </>
+              )}
               <div className="grid min-w-0 gap-1">
                 Project tujuan
                 <ProjectSelect
@@ -445,7 +564,12 @@ function Connection({
               </div>
               <Button
                 type="submit"
-                disabled={busy || !group.trim().endsWith("@g.us") || !project}
+                disabled={
+                  busy ||
+                  !group.trim().endsWith("@g.us") ||
+                  !project ||
+                  (managed && !groups.some((g) => g.id === group))
+                }
               >
                 Izinkan grup
               </Button>
@@ -454,7 +578,7 @@ function Connection({
           {c.groups.length > 0 && (
             <div className="hidden bg-muted/40 px-5 py-2 text-xs font-semibold text-muted-foreground md:grid md:grid-cols-[1.15fr_1fr_9rem_6rem] md:gap-4">
               <span>Project tujuan</span>
-              <span>ID grup</span>
+              <span>{managed ? "Grup" : "ID grup"}</span>
               <span>Izin pemrosesan</span>
             </div>
           )}
@@ -470,7 +594,8 @@ function Connection({
                       <InboxAvatar name={label} /> {label}
                     </div>
                     <span className="col-span-2 min-w-0 text-muted-foreground md:col-span-1">
-                      {g.group_id}
+                      {groups.find((item) => item.id === g.group_id)?.name ??
+                        g.group_id}
                     </span>
                     <InboxStatus tone={g.enabled ? "positive" : "neutral"}>
                       <span className="sr-only">Izin pemrosesan </span>
@@ -544,7 +669,11 @@ function Connection({
           open
           destructive
           title={`${sensitive[confirm].title} · ${name}?`}
-          description={sensitive[confirm].description}
+          description={
+            managed && confirm === "disconnect"
+              ? "RADAR akan mencabut semua izin grup TPS dan PS dan menghapus sesi perangkat tertaut. Sambungkan ulang dengan kode QR untuk memulai lagi."
+              : sensitive[confirm].description
+          }
           confirmLabel={sensitive[confirm].title}
           onOpenChange={(open) => {
             if (!open) setConfirm(null);
@@ -732,5 +861,102 @@ function RoutineSettings({
         </Button>
       </form>
     </details>
+  );
+}
+
+function Pairing({
+  gateway,
+  busy,
+  enabled,
+  failed,
+  refresh,
+  connect,
+  enable,
+  disconnect,
+}: {
+  gateway?: GatewayView;
+  busy: boolean;
+  enabled: boolean;
+  failed: boolean;
+  refresh: () => void;
+  connect: () => void;
+  enable: () => void;
+  disconnect: () => void;
+}) {
+  const state = gateway?.status;
+  if (failed)
+    return (
+      <div role="alert">
+        Layanan WhatsApp belum siap.{" "}
+        <Button variant="outline" onClick={refresh}>
+          Coba lagi
+        </Button>
+      </div>
+    );
+  if (!state) return <p role="status">Memeriksa koneksi…</p>;
+  if (gateway?.mismatch)
+    return (
+      <div role="alert" className="grid justify-items-start gap-2">
+        Akun berbeda dari akun sebelumnya. Putuskan koneksi lama sebelum
+        mengganti akun dan menyetujui ulang grup.
+        <Button disabled={busy} variant="outline" onClick={disconnect}>
+          Putuskan koneksi
+        </Button>
+      </div>
+    );
+  if (gateway?.account)
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p role="status">
+          Perangkat terhubung
+          {gateway.suffix && " · Nomor berakhir " + gateway.suffix}
+        </p>
+        {(!enabled || !gateway.linked) && (
+          <Button disabled={busy} onClick={enable}>
+            Aktifkan WhatsApp
+          </Button>
+        )}
+      </div>
+    );
+  if (state === "SCAN_QR_CODE")
+    return (
+      <div className="flex flex-wrap items-center gap-5 border-t pt-4">
+        {gateway?.qr ? (
+          <img
+            width="240"
+            height="240"
+            className="max-w-full rounded-xl bg-white p-3"
+            src={gateway.qr}
+            alt="Kode QR untuk menghubungkan WhatsApp organisasi"
+          />
+        ) : (
+          <Skeleton className="size-60" />
+        )}
+        <div className="grid max-w-sm justify-items-start gap-2">
+          <h4 className="font-semibold">Pindai dengan ponsel bot</h4>
+          <p>
+            Buka WhatsApp, pilih Perangkat tertaut, lalu Tautkan perangkat.
+            Arahkan kamera ke kode ini.
+          </p>
+          <p className="text-muted-foreground">
+            Kode diperbarui otomatis. Jangan bagikan kode ini.
+          </p>
+          <Button variant="outline" disabled={busy} onClick={refresh}>
+            Perbarui kode
+          </Button>
+        </div>
+      </div>
+    );
+  if (state.startsWith("PASSKEY_"))
+    return <p role="status">Lanjutkan verifikasi WhatsApp di ponsel bot.</p>;
+  if (state === "STARTING" || state === "WORKING")
+    return <p role="status">Menyiapkan koneksi WhatsApp…</p>;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+      <p>Siapkan ponsel dengan akun WhatsApp khusus organisasi.</p>
+      <Button disabled={busy} onClick={connect}>
+        {state === "ABSENT" ? "Hubungkan WhatsApp" : "Hubungkan ulang"}
+      </Button>
+    </div>
   );
 }

@@ -84,7 +84,21 @@ export const editRecord = recordFields.extend({
   version: z.number().int(),
 });
 
+export const gatewayAction = z.object({
+  action: z.enum(["connect", "status", "groups"]),
+  account: z.string().optional(),
+});
+export type GatewayView = {
+  status: string;
+  qr?: string;
+  account?: string;
+  suffix?: string;
+  linked?: boolean;
+  mismatch?: boolean;
+  groups?: { id: string; name: string }[];
+};
 export const whatsappAction = z.object({
+  account: z.string().optional(),
   tenant_id: id,
   action: z.enum([
     "enable",
@@ -272,6 +286,7 @@ export type WhatsAppConnection = {
   }[];
 };
 export type WhatsAppView = {
+  managed?: boolean;
   available: boolean;
   live: boolean;
   connections: WhatsAppConnection[];

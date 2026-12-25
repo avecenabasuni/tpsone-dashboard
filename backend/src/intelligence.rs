@@ -13,7 +13,7 @@ mod whatsapp;
 pub use queue::worker;
 pub(crate) use review::{apply, follow_up, propose};
 #[cfg(test)]
-pub(crate) use whatsapp::resolve_batch;
+pub(crate) use whatsapp::{resolve_batch, TEST_GATEWAY};
 pub use whatsapp::webhook;
 
 pub fn routes() -> Router<PgPool> {
@@ -27,6 +27,7 @@ pub fn routes() -> Router<PgPool> {
             "/intelligence/whatsapp",
             get(whatsapp::health).post(whatsapp::settings),
         )
+        .route("/intelligence/whatsapp/gateway", post(whatsapp::gateway::handle))
         .route("/intelligence/whatsapp/import", post(whatsapp::import))
 }
 fn conflict(msg: &'static str) -> Error {
