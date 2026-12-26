@@ -53,7 +53,7 @@ export const NAV_ITEMS: NavItem[] = [
     visible: (p) => p.manageSuggestions,
   },
   // Semua user: minimal tab Profil. Tab lain mengikuti izin.
-  { to: "/settings", label: "Settings", icon: Settings },
+  { to: "/settings", label: "Pengaturan", icon: Settings },
   { to: "/changelog", label: "Changelog", icon: ScrollText },
 ];
 

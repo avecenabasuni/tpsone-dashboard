@@ -19,6 +19,9 @@ const searchSchema = z.object({
   currency: z.enum(["USD", "IDR"]).optional().catch(undefined),
   source: z.enum(["report", "won"]).optional().catch(undefined),
   sort: z.enum(PRODUCT_SORTS).optional().catch(undefined),
+  brand: z.string().optional().catch(undefined),
+  kpi: z.string().optional().catch(undefined),
+  columns: z.enum(["summary", "monthly"]).optional().catch(undefined),
   /** Filter Marketing. */
   pic: z.string().max(200).optional().catch(undefined),
   category: z.string().max(60).optional().catch(undefined),
@@ -45,7 +48,6 @@ function HoshinPage() {
   const tabs = marketing ? (
     <SegmentedControl
       label="Rencana"
-      className="self-start"
       value={plan}
       onChange={(next) => setSearch({ plan: next })}
       options={[

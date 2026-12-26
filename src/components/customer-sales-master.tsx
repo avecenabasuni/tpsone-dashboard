@@ -5,11 +5,12 @@ import {
 } from "@shared/schemas/sales-person";
 import type { CustomerView, SalesPersonView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search } from "lucide-react";
+import { Merge, Pencil, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { FormDialog } from "@/components/form-dialog";
+import { IconAction } from "@/components/icon-action";
 import { QueryError } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -133,7 +134,7 @@ function RenameDialog({
         <DialogTitle>Ubah {LABELS[kind].noun}</DialogTitle>
         <DialogDescription>
           Nama baru juga dipakai untuk mencegah duplikat. Jika bentrok dengan
-          entri lain, gunakan merge.
+          entri lain, gunakan Gabungkan.
         </DialogDescription>
       </DialogHeader>
       <form
@@ -228,12 +229,12 @@ function MergeDialog({
       pending={mutation.isPending}
     >
       <DialogHeader>
-        <DialogTitle>Merge {row?.name}</DialogTitle>
+        <DialogTitle>Gabungkan {row?.name}</DialogTitle>
         <DialogDescription>
           Semua project milik "{row?.name}" dipindahkan ke tujuan, lalu "
           {row?.name}" dihapus. Tindakan ini tidak dapat dibatalkan.
           {kind === "sales"
-            ? " Merge hanya untuk sales di divisi yang sama."
+            ? " Sales hanya bisa digabungkan dalam divisi yang sama."
             : ""}
         </DialogDescription>
       </DialogHeader>
@@ -268,7 +269,7 @@ function MergeDialog({
           disabled={!target || mutation.isPending}
           onClick={() => mutation.mutate()}
         >
-          {mutation.isPending ? "Memproses..." : "Merge"}
+          {mutation.isPending ? "Memproses..." : "Gabungkan"}
         </Button>
       </DialogFooter>
     </FormDialog>
@@ -303,7 +304,7 @@ export function CustomerSalesMaster({ kind }: { kind: Kind }) {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="text-muted-foreground text-sm">
           Entri baru dibuat lewat form project. Di sini admin bisa mengubah dan
-          me-merge entri dobel.
+          menggabungkan data ganda.
         </p>
         <div className="relative w-full max-w-64">
           <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
@@ -357,20 +358,20 @@ export function CustomerSalesMaster({ kind }: { kind: Kind }) {
                     </>
                   ) : null}
                   <TableCell className="text-right">
-                    <Button
+                    <IconAction
                       variant="ghost"
-                      size="sm"
+                      label="Ubah"
                       onClick={() => setRenaming(row)}
                     >
-                      Ubah
-                    </Button>
-                    <Button
+                      <Pencil />
+                    </IconAction>
+                    <IconAction
                       variant="ghost"
-                      size="sm"
+                      label="Gabungkan"
                       onClick={() => setMerging(row)}
                     >
-                      Merge
-                    </Button>
+                      <Merge />
+                    </IconAction>
                   </TableCell>
                 </TableRow>
               ))}

@@ -117,7 +117,7 @@ export function KpiEditor({
         <DialogHeader>
           <DialogTitle>Ubah KPI {item.code}</DialogTitle>
           <DialogDescription>
-            Import berikutnya mengganti isian ini dengan isi file. Capaian yang
+            Impor berikutnya mengganti isian ini dengan isi file. Capaian yang
             sudah diisi tidak berubah.
           </DialogDescription>
         </DialogHeader>

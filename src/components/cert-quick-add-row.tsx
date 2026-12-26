@@ -14,6 +14,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
+import { IconAction } from "@/components/icon-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -119,22 +120,20 @@ export function CertQuickAddRow({ me }: { me: MeResponse }) {
 
   if (!open) {
     return (
-      <Button
-        type="button"
+      <IconAction
+        label="Tambah baris pelatihan atau sertifikasi"
         variant="ghost"
-        size="sm"
         className="mt-1 self-start text-muted-foreground"
         onClick={() => setOpen(true)}
       >
         <Plus />
-        Tambah baris
-      </Button>
+      </IconAction>
     );
   }
 
   return (
     <form
-      aria-label="Tambah training atau sertifikasi cepat"
+      aria-label="Tambah pelatihan atau sertifikasi cepat"
       className="mt-2 flex flex-col gap-2 rounded-xl border border-dashed p-3"
       onSubmit={(event) => {
         event.preventDefault();
@@ -144,8 +143,8 @@ export function CertQuickAddRow({ me }: { me: MeResponse }) {
       <div className="grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] items-center gap-2">
         {canPickPersonnel ? (
           <Select value={personnelId} onValueChange={setPersonnelId}>
-            <SelectTrigger className="h-9 w-full" aria-label="Personel">
-              <SelectValue placeholder="Personel" />
+            <SelectTrigger className="h-9 w-full" aria-label="Anggota tim">
+              <SelectValue placeholder="Anggota tim" />
             </SelectTrigger>
             <SelectContent>
               {(personnel.data ?? [])
@@ -196,7 +195,7 @@ export function CertQuickAddRow({ me }: { me: MeResponse }) {
         <Input
           className="h-9"
           aria-label="Nama"
-          placeholder="Nama training/sertifikasi"
+          placeholder="Nama pelatihan atau sertifikasi"
           maxLength={NAME_MAX}
           value={name}
           onChange={(event) => setName(event.currentTarget.value)}
@@ -233,7 +232,11 @@ export function CertQuickAddRow({ me }: { me: MeResponse }) {
           Tutup
         </Button>
         <Button type="submit" size="sm" disabled={!ready || create.isPending}>
-          {create.isPending ? "Menyimpan..." : "Tambah"}
+          {create.isPending
+            ? "Menyimpan..."
+            : kind === "training"
+              ? "Simpan pelatihan"
+              : "Simpan sertifikasi"}
         </Button>
       </div>
     </form>

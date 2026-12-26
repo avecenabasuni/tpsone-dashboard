@@ -2,6 +2,7 @@
 // dan pemanggilan service. Tidak ada logika bisnis atau pengecekan role di sini.
 import { Hono } from "hono";
 import {
+  CERTIFICATION_LIST_LIMIT,
   certificationCreateSchema,
   certificationListQuerySchema,
   certificationUpdateSchema,
@@ -23,8 +24,12 @@ export const certificationRoutes = new Hono<AppEnv>()
     const items = await listCertifications(
       createServiceCtx(c),
       c.req.valid("query"),
+      CERTIFICATION_LIST_LIMIT + 1,
     );
-    return c.json({ items });
+    return c.json({
+      items: items.slice(0, CERTIFICATION_LIST_LIMIT),
+      has_more: items.length > CERTIFICATION_LIST_LIMIT,
+    });
   })
   .get("/issuers", async (c) => {
     return c.json(await listIssuers(createServiceCtx(c)));

@@ -7,25 +7,40 @@ import {
   type HoshinRow,
   hoshinRows,
   hoshinTotals,
+  MONTH_LABELS,
   monthsDone,
   sum,
 } from "@shared/hoshin";
 import type { TargetView } from "@shared/types";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { Download, FileUp, Plus, RefreshCw } from "lucide-react";
+import {
+  Download,
+  Ellipsis,
+  FileUp,
+  Loader2,
+  Plus,
+  RefreshCw,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/empty-state";
 import { HoshinCards, HoshinTable } from "@/components/hoshin/hoshin-table";
 import { ProductSyncDialog } from "@/components/hoshin/product-sync-dialog";
 import { RateEditor } from "@/components/hoshin/rate-editor";
-import { StatTile } from "@/components/hoshin/stat-tile";
+import { PlanSummary, StatTile } from "@/components/hoshin/stat-tile";
 import { TargetEditor } from "@/components/hoshin/target-editor";
 import { TargetImportDialog } from "@/components/hoshin/target-import-dialog";
+import { IconAction } from "@/components/icon-action";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
 import { SegmentedControl } from "@/components/segmented-control";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -57,6 +72,8 @@ export type ProductPlanSearch = {
   currency?: "USD" | "IDR";
   source?: "report" | "won";
   sort?: Sort;
+  brand?: string;
+  columns?: "summary" | "monthly";
 };
 
 const SORT_LABELS: Record<Sort, string> = {
@@ -103,8 +120,8 @@ export function ProductPlan({
   const source = search.source ?? "report";
   const sort = search.sort ?? "tier";
 
-  const List = useWideScreen() ? HoshinTable : HoshinCards;
-  const [filter, setFilter] = useState("");
+  const wide = useWideScreen();
+  const filter = search.brand ?? "";
   const [importing, setImporting] = useState(false);
   const [editor, setEditor] = useState<{ item: TargetView | null } | null>(
     null,
@@ -183,18 +200,17 @@ export function ProductPlan({
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       <PageHeader
-        eyebrow="Target perusahaan"
         title="Hoshin Plan"
-        description="Target dan realisasi per brand, bulan demi bulan."
-        actions={
+        controls={
           <>
+            {tabs}
             <Select
               value={String(year)}
               onValueChange={(value) => setSearch({ year: Number(value) })}
             >
-              <SelectTrigger className="w-28" aria-label="Tahun target">
+              <SelectTrigger className="ml-auto w-24" aria-label="Tahun target">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -205,47 +221,59 @@ export function ProductPlan({
                 ))}
               </SelectContent>
             </Select>
-            <Button
-              variant="outline"
-              className="border-border"
-              disabled={rows.length === 0 || loading || exporting}
-              onClick={() => void runExport()}
-            >
-              <Download />
-              {exporting ? "Menyiapkan..." : "Export Excel"}
-            </Button>
+          </>
+        }
+        actions={
+          <>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <IconAction
+                  label="Tindakan Hoshin Plan"
+                  variant="outline"
+                  className="border-border"
+                >
+                  {exporting ? (
+                    <Loader2 className="animate-spin" />
+                  ) : (
+                    <Ellipsis className="size-5" />
+                  )}
+                </IconAction>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  disabled={rows.length === 0 || loading || exporting}
+                  onSelect={() => void runExport()}
+                >
+                  <Download />{" "}
+                  {exporting ? "Menyiapkan Excel…" : "Ekspor ke Excel"}
+                </DropdownMenuItem>
+                {canEdit ? (
+                  <>
+                    <DropdownMenuItem onSelect={() => setImporting(true)}>
+                      <FileUp /> Impor target
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={items.length === 0}
+                      onSelect={() => setSyncing(true)}
+                    >
+                      <RefreshCw /> Samakan produk
+                    </DropdownMenuItem>
+                  </>
+                ) : null}
+              </DropdownMenuContent>
+            </DropdownMenu>
             {canEdit ? (
-              <>
-                <Button
-                  variant="outline"
-                  className="border-border"
-                  onClick={() => setImporting(true)}
-                >
-                  <FileUp />
-                  Import
-                </Button>
-                <Button
-                  variant="outline"
-                  className="border-border"
-                  disabled={items.length === 0}
-                  onClick={() => setSyncing(true)}
-                >
-                  <RefreshCw />
-                  Samakan produk
-                </Button>
-                <Button
-                  disabled={!current.data}
-                  onClick={() => setEditor({ item: null })}
-                >
-                  <Plus />
-                  Tambah brand
-                </Button>
-              </>
+              <IconAction
+                label="Tambah brand"
+                disabled={!current.data}
+                onClick={() => setEditor({ item: null })}
+              >
+                <Plus className="size-5" />
+              </IconAction>
             ) : null}
           </>
         }
       />
-      {tabs}
 
       {failed ? (
         <QueryError
@@ -257,11 +285,7 @@ export function ProductPlan({
         />
       ) : loading ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {["target", "actual", "running", "gap"].map((key) => (
-              <Skeleton key={key} className="h-32 rounded-xl" />
-            ))}
-          </div>
+          <Skeleton className="h-52 rounded-xl lg:h-32" />
           <Skeleton className="h-96 rounded-xl" />
         </>
       ) : items.length === 0 ? (
@@ -269,14 +293,14 @@ export function ProductPlan({
           title={`Belum ada target ${year}`}
           description={
             canEdit
-              ? "Import workbook quota atau Hoshin Plan, atau tambahkan brand satu per satu."
+              ? "Impor target dari Excel atau tambahkan brand satu per satu."
               : "Admin belum mengisi target untuk tahun ini."
           }
           action={
             canEdit ? (
-              <Button onClick={() => setImporting(true)}>
+              <Button variant="outline" onClick={() => setImporting(true)}>
                 <FileUp />
-                Import target
+                Impor target
               </Button>
             ) : undefined
           }
@@ -290,20 +314,22 @@ export function ProductPlan({
             currency={currency}
             sourceLabel={sourceLabel}
           />
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <Input
               type="search"
               placeholder="Cari brand"
               aria-label="Cari brand"
-              className="w-full sm:w-56"
+              className="min-w-0 flex-1 basis-32 lg:max-w-64"
               value={filter}
-              onChange={(event) => setFilter(event.target.value)}
+              onChange={(event) =>
+                setSearch({ brand: event.target.value || undefined })
+              }
             />
             <Select
               value={sort}
               onValueChange={(value) => setSearch({ sort: value as Sort })}
             >
-              <SelectTrigger className="w-52" aria-label="Urutkan">
+              <SelectTrigger className="w-[49%] sm:w-48" aria-label="Urutkan">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -332,9 +358,24 @@ export function ProductPlan({
                 { value: "IDR", label: "Rp" },
               ]}
             />
-            <div className="sm:ml-auto">
+            <div className="lg:ml-auto">
               <RateEditor year={year} rate={rate} editable={canEdit} />
             </div>
+            {wide ? (
+              <SegmentedControl
+                label="Kolom Hoshin Plan"
+                value={search.columns ?? "summary"}
+                onChange={(columns) =>
+                  setSearch({
+                    columns: columns === "summary" ? undefined : columns,
+                  })
+                }
+                options={[
+                  { value: "summary", label: "Ringkasan" },
+                  { value: "monthly", label: "Per bulan" },
+                ]}
+              />
+            ) : null}
           </div>
           {rows.length === 0 ? (
             <EmptyState
@@ -345,8 +386,10 @@ export function ProductPlan({
                   : `Tidak ada target dalam ${currency}. Isi kurs supaya mata uang lain ikut dihitung.`
               }
             />
+          ) : wide ? (
+            <HoshinTable {...table} monthly={search.columns === "monthly"} />
           ) : (
-            <List {...table} />
+            <HoshinCards {...table} />
           )}
           {source === "won" ? (
             <p className="text-muted-foreground text-xs">
@@ -415,19 +458,23 @@ function Summary({
       : 0;
   const rest = totals.target - totals.actualTotal;
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <PlanSummary>
       <StatTile
         label={`Target ${year}`}
         value={money(totals.target)}
-        note={`${rows.length} brand, rata-rata ${money(totals.target / 12)} per bulan`}
+        note={`${money(totals.target / 12)} per bulan`}
       />
       <StatTile
-        label={`Realisasi (${sourceLabel})`}
+        label={`Realisasi ${sourceLabel}`}
         value={money(totals.actualTotal)}
-        note={`${share}% dari target setahun`}
+        note={totals.target > 0 ? `${share}% dari target` : null}
       />
       <StatTile
-        label="Target sampai bulan lalu"
+        label={
+          done === 0
+            ? "Target berjalan"
+            : `Target sampai ${MONTH_LABELS[done - 1]}`
+        }
         value={money(running)}
         note={
           done === 0
@@ -442,10 +489,10 @@ function Summary({
         value={money(Math.abs(rest))}
         note={
           done < 12 && rest > 0
-            ? `Perlu ${money(rest / (12 - done))} per bulan untuk ${12 - done} bulan`
-            : "Dibanding target setahun"
+            ? `${money(rest / (12 - done))} per bulan`
+            : null
         }
       />
-    </div>
+    </PlanSummary>
   );
 }

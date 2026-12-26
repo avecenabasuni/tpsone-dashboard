@@ -20,6 +20,7 @@ export const PROJECT_PRODUCT_MESSAGE =
   "Project wajib memiliki minimal 1 produk.";
 export const MAX_PROJECT_PRODUCTS = 20;
 export const NOTES_MAX = 5000;
+export const PROJECT_NAME_MAX = 200;
 /** Ukuran halaman default dan maksimal untuk `GET /api/projects`. */
 export const PROJECT_PAGE_SIZE = 50;
 export const PROJECT_PAGE_SIZE_MAX = 100;
@@ -163,6 +164,7 @@ const targetCloseSchema = z
 
 /** Field yang sama untuk create dan update, tanpa default. */
 const projectFields = {
+  project_name: optionalTextSchema("Nama project", PROJECT_NAME_MAX).nullable(),
   customer_id: idSchema("Customer wajib dipilih."),
   /** Diabaikan untuk staff (pemilik = dirinya). Wajib untuk manager dan admin. */
   owner_id: idSchema("Pemilik tidak valid."),
@@ -217,6 +219,7 @@ export const projectCreateSchema = z
      * Tenant, dan harus salah satu Tenant itu (dicek di service).
      */
     tenant_id: idSchema("Tim tidak valid.").optional(),
+    project_name: projectFields.project_name.optional(),
     customer_id: projectFields.customer_id,
     owner_id: projectFields.owner_id.optional(),
     product_ids: projectFields.product_ids,
@@ -258,6 +261,7 @@ export const projectCreateSchema = z
 /** Body `PATCH /api/projects/:id`. Semua field opsional, minimal satu dikirim. */
 export const projectUpdateSchema = z
   .object({
+    project_name: projectFields.project_name.optional(),
     customer_id: projectFields.customer_id.optional(),
     owner_id: projectFields.owner_id.optional(),
     product_ids: projectFields.product_ids.optional(),

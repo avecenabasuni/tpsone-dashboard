@@ -1,11 +1,11 @@
-import { Sparkles } from "lucide-react";
+import { ListChecks } from "lucide-react";
 import { useState } from "react";
+import { IconAction } from "@/components/icon-action";
 import {
   GenerateButton,
   NextStepsBody,
   useNextSteps,
 } from "@/components/next-steps";
-import { Button } from "@/components/ui/button";
 import {
   Sheet,
   SheetContent,
@@ -28,14 +28,17 @@ export function FunnelNextSteps({
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button variant="outline" className="border-border">
-          <Sparkles />
-          Next step
-        </Button>
+        <IconAction
+          label="Saran tindak lanjut"
+          variant="outline"
+          className="border-border"
+        >
+          <ListChecks className="size-[18px]" />
+        </IconAction>
       </SheetTrigger>
       <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
         <SheetHeader>
-          <SheetTitle>Next step</SheetTitle>
+          <SheetTitle>Saran tindak lanjut</SheetTitle>
           <SheetDescription>
             Saran AI untuk deal yang cocok dengan filter Funnel saat ini.
           </SheetDescription>
@@ -63,7 +66,7 @@ function Steps({
   return (
     <div className="flex flex-col gap-4 px-4 pb-6">
       <div>
-        <GenerateButton state={state} />
+        <GenerateButton state={state} compact />
       </div>
       <NextStepsBody state={state} onOpenDeal={onOpenDeal} />
     </div>

@@ -40,7 +40,7 @@ function ProductList({
   onSelect: (id: string) => void;
 }) {
   return (
-    <Command filter={matchName}>
+    <Command label="Cari produk" filter={matchName}>
       <CommandInput placeholder="Cari produk" aria-label="Cari produk" />
       <CommandList className="max-h-56">
         <CommandEmpty>Tidak ada produk yang cocok.</CommandEmpty>
@@ -75,7 +75,7 @@ function ProductList({
   );
 }
 
-/** Pilih beberapa produk; daftar selalu terbuka (dipakai di form project). */
+/** Daftar tetap terbuka saat memilih lebih dari satu produk. */
 export function ProductMultiPicker({
   groups,
   value,
@@ -90,8 +90,31 @@ export function ProductMultiPicker({
     .flatMap((group) => group.products)
     .filter((product) => selected.has(product.id));
   return (
-    <div className="flex flex-col gap-2">
-      <div className="overflow-hidden rounded-lg border border-input">
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          id="pf-products"
+          type="button"
+          variant="outline"
+          className="h-auto min-h-10 w-full min-w-0 justify-between border-input text-left font-normal"
+        >
+          <span
+            className={cn(
+              "whitespace-normal [overflow-wrap:anywhere]",
+              !chosen.length && "text-muted-foreground",
+            )}
+          >
+            {chosen.length
+              ? chosen.map((p) => p.name).join(", ")
+              : "Pilih produk"}
+          </span>
+          <ChevronsUpDown className="opacity-50" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        className="w-[var(--radix-popover-trigger-width)] overflow-hidden p-0"
+      >
         <ProductList
           groups={groups}
           selected={selected}
@@ -103,13 +126,8 @@ export function ProductMultiPicker({
             )
           }
         />
-      </div>
-      <p className="text-muted-foreground text-xs" aria-live="polite">
-        {chosen.length === 0
-          ? "Belum ada produk dipilih."
-          : `Dipilih: ${chosen.map((product) => product.name).join(", ")}`}
-      </p>
-    </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 

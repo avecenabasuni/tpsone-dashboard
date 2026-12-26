@@ -1,4 +1,5 @@
 // Lampiran deal: unggah (klik atau seret file), unduh, dan hapus.
+
 import {
   ATTACHMENT_ACCEPT,
   ATTACHMENT_MAX_BYTES,
@@ -20,8 +21,8 @@ import {
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { IconAction } from "@/components/icon-action";
 import { QueryError } from "@/components/query-error";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage, toastApiError } from "@/lib/api-error";
 import {
@@ -97,11 +98,10 @@ function AttachmentRow({
           {activityDateFormat.format(attachment.created_at)}
         </span>
       </div>
-      <Button
+      <IconAction
         variant="ghost"
-        size="icon"
         className="size-8 shrink-0"
-        aria-label={`Unduh ${attachment.file_name}`}
+        label={`Unduh ${attachment.file_name}`}
         disabled={downloading}
         onClick={async () => {
           setDownloading(true);
@@ -115,17 +115,16 @@ function AttachmentRow({
         }}
       >
         {downloading ? <Loader2 className="animate-spin" /> : <Download />}
-      </Button>
+      </IconAction>
       {attachment.can_delete ? (
-        <Button
+        <IconAction
           variant="ghost"
-          size="icon"
           className="size-8 shrink-0 text-muted-foreground hover:text-destructive"
-          aria-label={`Hapus ${attachment.file_name}`}
+          label={`Hapus ${attachment.file_name}`}
           onClick={() => setConfirming(true)}
         >
           <Trash2 />
-        </Button>
+        </IconAction>
       ) : null}
       <ConfirmDialog
         open={confirming}

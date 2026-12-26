@@ -15,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
@@ -187,8 +188,10 @@ function TeamRow({
         <p className="break-words">Dibuat: {team.missing.join(", ")}</p>
       ) : null}
       {known.length > 0 ? (
-        <details className="text-muted-foreground">
-          <summary className="cursor-pointer">Yang sudah ada di tim</summary>
+        <Disclosure
+          label="Yang sudah ada di tim"
+          className="text-muted-foreground"
+        >
           <ul className="mt-1 flex flex-col gap-0.5">
             {known.map((item) => (
               <li key={item.brand}>
@@ -197,7 +200,7 @@ function TeamRow({
               </li>
             ))}
           </ul>
-        </details>
+        </Disclosure>
       ) : null}
     </li>
   );

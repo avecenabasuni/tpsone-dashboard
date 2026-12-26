@@ -409,6 +409,7 @@ export const projects = sqliteTable(
     targetCloseMonth: text("target_close_month"),
     distributor: text("distributor"),
     dealReg: text("deal_reg"),
+    projectName: text("project_name"),
   },
   (table) => [
     index("projects_owner_idx").on(table.ownerId),

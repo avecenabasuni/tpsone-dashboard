@@ -4,6 +4,7 @@
 import { PROJECT_SORTS, type ProjectSort } from "@shared/schemas/project";
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import { useState } from "react";
+import { IconAction } from "@/components/icon-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -181,10 +182,10 @@ export function FunnelFilterBar({
           />
           <Input
             className="pl-9"
-            placeholder="Cari customer..."
+            placeholder="Cari customer atau project"
             value={qInput}
             onChange={(event) => onQInputChange(event.target.value)}
-            aria-label="Cari customer"
+            aria-label="Cari customer atau project"
           />
         </div>
         {INLINE_FILTERS.map((def) => (
@@ -199,28 +200,34 @@ export function FunnelFilterBar({
             className="lg:w-40"
           />
         ))}
-        <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
-          <PopoverTrigger asChild>
-            <Button
-              type="button"
-              variant={popoverActive.length > 0 ? "default" : "outline"}
-              className={cn(popoverActive.length === 0 && "border-border")}
+        <div className="col-span-2 flex min-w-0 items-center gap-2 lg:contents">
+          <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
+            <PopoverTrigger asChild>
+              <IconAction
+                label="Filter lainnya"
+                variant="outline"
+                className={cn(
+                  "relative border-border",
+                  popoverActive.length > 0 && "border-primary/40 text-primary",
+                )}
+              >
+                <SlidersHorizontal />
+                {popoverActive.length > 0 ? (
+                  <span className="absolute -right-1 -top-1 rounded-full bg-brand px-1.5 text-white text-xs tabular-nums">
+                    {popoverActive.length}
+                  </span>
+                ) : null}
+              </IconAction>
+            </PopoverTrigger>
+            <PopoverContent
+              collisionPadding={16}
+              align="start"
+              className="flex max-h-[var(--radix-popover-content-available-height)] w-[min(30rem,calc(100vw-2rem))] flex-col overflow-hidden p-0"
             >
-              <SlidersHorizontal />
-              Filter lainnya
-              {popoverActive.length > 0 ? (
-                <span className="tabular-nums">· {popoverActive.length}</span>
-              ) : null}
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent
-            collisionPadding={16}
-            align="start"
-            className="w-[min(30rem,calc(100vw-2rem))] p-0"
-          >
-            <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2">
-              {POPOVER_FILTERS.filter(({ key }) => options[key].length > 0).map(
-                (def) => (
+              <div className="grid min-h-0 grid-cols-1 gap-3 overflow-y-auto overscroll-contain p-4 sm:grid-cols-2">
+                {POPOVER_FILTERS.filter(
+                  ({ key }) => options[key].length > 0,
+                ).map((def) => (
                   <div key={def.key} className="flex min-w-0 flex-col gap-1.5">
                     <span className="text-muted-foreground text-xs">
                       {def.chipLabel}
@@ -236,64 +243,65 @@ export function FunnelFilterBar({
                       options={options[def.key]}
                     />
                   </div>
-                ),
-              )}
-            </div>
-            <div className="flex items-center justify-between gap-2 border-t px-4 py-2.5">
-              <span className="text-muted-foreground text-xs">
-                {popoverActive.length > 0
-                  ? `${popoverActive.length} filter aktif`
-                  : "Belum ada filter aktif"}
-              </span>
-              <div className="flex items-center gap-1">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={popoverActive.length === 0}
-                  onClick={() =>
-                    onFilterChange(
-                      Object.fromEntries(
-                        POPOVER_FILTERS.map((def) => [def.key, undefined]),
-                      ),
-                    )
-                  }
-                >
-                  Reset
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => setPopoverOpen(false)}
-                >
-                  Selesai
-                </Button>
+                ))}
               </div>
-            </div>
-          </PopoverContent>
-        </Popover>
-        <Select
-          value={values.sort ?? "updated_desc"}
-          onValueChange={(sort) =>
-            onFilterChange({
-              sort: sort === "updated_desc" ? undefined : (sort as ProjectSort),
-            })
-          }
-        >
-          <SelectTrigger
-            className="w-full lg:ml-auto lg:w-44"
-            aria-label="Urutkan"
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-4 py-2.5">
+                <span className="text-muted-foreground text-xs">
+                  {popoverActive.length > 0
+                    ? `${popoverActive.length} filter aktif`
+                    : "Belum ada filter aktif"}
+                </span>
+                <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={popoverActive.length === 0}
+                    onClick={() =>
+                      onFilterChange(
+                        Object.fromEntries(
+                          POPOVER_FILTERS.map((def) => [def.key, undefined]),
+                        ),
+                      )
+                    }
+                  >
+                    Reset
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => setPopoverOpen(false)}
+                  >
+                    Selesai
+                  </Button>
+                </div>
+              </div>
+            </PopoverContent>
+          </Popover>
+          <Select
+            value={values.sort ?? "updated_desc"}
+            onValueChange={(sort) =>
+              onFilterChange({
+                sort:
+                  sort === "updated_desc" ? undefined : (sort as ProjectSort),
+              })
+            }
           >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {PROJECT_SORTS.map((sort) => (
-              <SelectItem key={sort} value={sort}>
-                {SORT_LABELS[sort]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+            <SelectTrigger
+              className="min-w-0 max-lg:flex-1 lg:ml-auto lg:w-44"
+              aria-label="Urutkan"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PROJECT_SORTS.map((sort) => (
+                <SelectItem key={sort} value={sort}>
+                  {SORT_LABELS[sort]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
       {chips.length > 0 || hasQuery ? (
         <fieldset
@@ -302,7 +310,7 @@ export function FunnelFilterBar({
         >
           {hasQuery ? (
             <FilterChip
-              label="Customer"
+              label="Pencarian"
               value={`"${values.q}"`}
               onRemove={clearQuery}
             />

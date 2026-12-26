@@ -34,7 +34,9 @@ export async function verifyBrowser(cookie, origin, base) {
         { name, value, url: origin, httpOnly: true, sameSite: "Lax" },
       ]);
     await page.goto("/funnel");
-    await page.getByPlaceholder("Cari customer...").waitFor();
+    await page
+      .getByRole("textbox", { name: "Cari customer atau project" })
+      .waitFor();
     await page
       .getByText("PT Audit", { exact: true })
       .filter({ visible: true })

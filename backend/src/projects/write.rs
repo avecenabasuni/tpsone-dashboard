@@ -135,7 +135,7 @@ async fn find(
     products: &[String],
     only: Option<&str>,
 ) -> Result<Vec<Value>, Error> {
-    Ok(sqlx::query_scalar("select jsonb_build_object('id',p.id,'tenant',jsonb_build_object('id',t.id,'name',t.name),'division',t.division,'owner_short_name',o.short_name,'funnel_status',p.funnel_status,'created_at',p.created_at,'products',jsonb_agg(r.name order by r.name))
+    Ok(sqlx::query_scalar("select jsonb_build_object('id',p.id,'project_name',p.project_name,'tenant',jsonb_build_object('id',t.id,'name',t.name),'division',t.division,'owner_short_name',o.short_name,'funnel_status',p.funnel_status,'created_at',p.created_at,'products',jsonb_agg(r.name order by r.name))
  from projects p join personnel o on o.id=p.owner_id join tenants t on t.id=p.tenant_id join project_products pp on pp.project_id=p.id join products r on r.id=pp.product_id
  where t.status='active' and p.deleted_at is null and not p.is_closed and p.customer_id=$2 and ($4::text is null or p.id=$4)
  and not exists(select from project_divisions d join tenants dt on dt.id=d.tenant_id where d.project_id=p.id and dt.division=(select division from tenants where id=$1))
@@ -166,6 +166,7 @@ pub(super) async fn candidates(
 }
 
 const SIMPLE: &[&str] = &[
+    "project_name",
     "customer_id",
     "owner_id",
     "sales_person_id",
@@ -234,6 +235,7 @@ async fn normalize(conn: &mut PgConnection, v: &mut Value, old: &Value) -> Resul
             _ => {
                 let max = match *k {
                     "notes" => 5000,
+                    "project_name" => 200,
                     "distributor" => 100,
                     _ => 60,
                 };
@@ -280,12 +282,12 @@ async fn save(conn: &mut PgConnection, key: &str, v: &Value) -> Result<(), Error
         "update projects p set (
             customer_id, owner_id, sales_person_id, sales_division_id, deal_value, deal_currency,
             bant_budget, bant_authority, bant_need, bant_timeline, poc_start, poc_end, poc_result,
-            notes, deal_type, target_close_month, distributor, deal_reg, license_end, updated_at
+            notes, deal_type, target_close_month, distributor, deal_reg, license_end, project_name, updated_at
          ) = (
             select r.customer_id, r.owner_id, r.sales_person_id, r.sales_division_id,
                    r.deal_value, r.deal_currency, r.bant_budget, r.bant_authority, r.bant_need,
                    r.bant_timeline, r.poc_start, r.poc_end, r.poc_result, r.notes, r.deal_type,
-                   r.target_close_month, r.distributor, r.deal_reg, r.license_end, $3::bigint
+                   r.target_close_month, r.distributor, r.deal_reg, r.license_end, r.project_name, $3::bigint
             from jsonb_populate_record(p,$2::jsonb) r
          ) where p.id=$1",
     )
@@ -644,7 +646,7 @@ pub(super) async fn leave(
     }
     products(&mut tx, &a, t, person, &pids, true).await?;
     let copy = id();
-    sqlx::query("insert into projects(id,tenant_id,owner_id,customer_id,sales_person_id,sales_division_id,deal_value,deal_currency,bant_budget,bant_authority,bant_need,bant_timeline,poc_start,poc_end,poc_result,notes,funnel_status,deal_type,target_close_month,distributor,deal_reg,license_end,created_by,created_at,updated_at) select $1,$2,$3,customer_id,sales_person_id,sales_division_id,deal_value,deal_currency,bant_budget,bant_authority,bant_need,bant_timeline,poc_start,poc_end,poc_result,notes,funnel_status,deal_type,target_close_month,distributor,deal_reg,license_end,$4,$5,$5 from projects where id=$6").bind(&copy).bind(t).bind(person).bind(&a.id).bind(now()).bind(&key).execute(&mut *tx).await?;
+    sqlx::query("insert into projects(id,tenant_id,owner_id,customer_id,sales_person_id,sales_division_id,deal_value,deal_currency,bant_budget,bant_authority,bant_need,bant_timeline,poc_start,poc_end,poc_result,notes,funnel_status,deal_type,target_close_month,distributor,deal_reg,license_end,project_name,created_by,created_at,updated_at) select $1,$2,$3,customer_id,sales_person_id,sales_division_id,deal_value,deal_currency,bant_budget,bant_authority,bant_need,bant_timeline,poc_start,poc_end,poc_result,notes,funnel_status,deal_type,target_close_month,distributor,deal_reg,license_end,project_name,$4,$5,$5 from projects where id=$6").bind(&copy).bind(t).bind(person).bind(&a.id).bind(now()).bind(&key).execute(&mut *tx).await?;
     links(&mut tx, &copy, t, &pids).await?;
     // A deliberate division split moves only that tenant's data. Never clone
     // the other team's evidence or silently activate a new project mapping.

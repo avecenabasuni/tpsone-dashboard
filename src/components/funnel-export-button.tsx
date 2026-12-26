@@ -1,12 +1,11 @@
-import { Download, Loader2 } from "lucide-react";
+import { Download, Ellipsis, FileUp, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/icon-action";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -22,9 +21,11 @@ import type { FunnelFilters } from "@/lib/projects";
 export function FunnelExportButton({
   filters,
   disabled = false,
+  onImport,
 }: {
   filters: FunnelFilters;
   disabled?: boolean;
+  onImport?: () => void;
 }) {
   const [progress, setProgress] = useState<string | null>(null);
   const busy = progress !== null;
@@ -54,26 +55,45 @@ export function FunnelExportButton({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
+        <IconAction
+          label={
+            busy
+              ? `Mengekspor ${progress}`
+              : onImport
+                ? "Impor dan ekspor"
+                : "Ekspor project"
+          }
           variant="outline"
           className="border-border"
-          disabled={disabled || busy}
+          disabled={(!onImport && disabled) || busy}
           aria-busy={busy || undefined}
         >
-          {busy ? <Loader2 className="animate-spin" /> : <Download />}
-          {busy ? `Export ${progress}` : "Export"}
-        </Button>
+          {busy ? (
+            <Loader2 className="animate-spin" />
+          ) : onImport ? (
+            <Ellipsis className="size-5" />
+          ) : (
+            <Download />
+          )}
+        </IconAction>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuLabel className="font-normal text-muted-foreground text-xs">
-          Sesuai filter yang aktif
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => void run("xlsx")}>
-          Excel (.xlsx)
+        {onImport ? (
+          <>
+            <DropdownMenuItem onSelect={onImport}>
+              <FileUp />
+              Impor project
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
+        <DropdownMenuItem disabled={disabled} onSelect={() => void run("xlsx")}>
+          <Download />
+          Ekspor ke Excel
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => void run("csv")}>
-          CSV (.csv)
+        <DropdownMenuItem disabled={disabled} onSelect={() => void run("csv")}>
+          <Download />
+          Ekspor ke CSV
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

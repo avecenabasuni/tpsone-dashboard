@@ -8,11 +8,13 @@ export function PageHeader({
   title,
   description,
   eyebrow,
+  controls,
   actions,
 }: {
   title: string;
   description?: string;
   eyebrow?: string;
+  controls?: ReactNode;
   actions?: ReactNode;
 }) {
   return (
@@ -30,6 +32,11 @@ export function PageHeader({
           <p className="text-[15px] text-muted-foreground">{description}</p>
         ) : null}
       </div>
+      {controls ? (
+        <div className="order-last flex w-full flex-wrap items-center justify-between gap-2 md:order-none md:w-auto md:flex-1 md:gap-4">
+          {controls}
+        </div>
+      ) : null}
       {actions ? (
         <div className="flex flex-wrap items-center gap-2">{actions}</div>
       ) : null}

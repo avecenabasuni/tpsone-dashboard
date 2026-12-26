@@ -19,6 +19,7 @@ import {
   inArray,
   isNull,
   lte,
+  or,
   type SQL,
   sql,
 } from "drizzle-orm";
@@ -355,6 +356,7 @@ function toView(
       id: p.tenantId,
       name: ctx.tenants.access.find((t) => t.id === p.tenantId)?.name ?? "",
     },
+    project_name: p.projectName,
     customer: { id: p.customerId, name: row.customerName },
     owner: {
       id: p.ownerId,
@@ -598,7 +600,12 @@ export async function listProjects(
             ),
         )
       : undefined,
-    term ? containsLike(customers.normalizedName, term) : undefined,
+    term && query.q
+      ? or(
+          containsLike(customers.normalizedName, term),
+          containsLike(projects.projectName, query.q.trim()),
+        )
+      : undefined,
   );
 
   const [totalRow] = await ctx.db
@@ -802,6 +809,7 @@ async function findLinkCandidates(
   const rows = await ctx.db
     .select({
       id: projects.id,
+      projectName: projects.projectName,
       tenantId: projects.tenantId,
       tenantName: tenants.name,
       division: tenants.division,
@@ -842,6 +850,7 @@ async function findLinkCandidates(
     .orderBy(asc(products.name));
   return rows.map((row) => ({
     id: row.id,
+    project_name: row.projectName,
     tenant: { id: row.tenantId, name: row.tenantName },
     division: row.division,
     owner_short_name: row.ownerShortName,
@@ -1040,6 +1049,7 @@ export async function createProject(
   const id = crypto.randomUUID();
   const row: NewProject = {
     id,
+    projectName: input.project_name ?? null,
     customerId: input.customer_id,
     ownerId,
     salesPersonId,
@@ -1075,6 +1085,7 @@ export async function createProject(
     ...stageSyncStatements(ctx, id, tenantId, [], stageKeys),
     auditStatement(ctx, tenantId, "project", id, "create", {
       after: {
+        project_name: row.projectName,
         customer_id: row.customerId,
         owner_id: row.ownerId,
         sales_person_id: row.salesPersonId,
@@ -1113,6 +1124,7 @@ export async function createProject(
 
 /** Kolom yang bisa diubah lewat PATCH (selain produk). */
 const UPDATABLE = {
+  project_name: "projectName",
   customer_id: "customerId",
   owner_id: "ownerId",
   sales_person_id: "salesPersonId",
@@ -1212,6 +1224,7 @@ export async function updateProject(
     "poc_start",
     "poc_end",
     "poc_result",
+    "project_name",
     "notes",
     "deal_type",
     "target_close_month",
@@ -1473,6 +1486,7 @@ export async function leaveSharedProject(
     target_close_month: current.targetCloseMonth,
     distributor: current.distributor,
     deal_reg: current.dealReg,
+    project_name: current.projectName,
     product_ids: copyProductIds,
   };
   const divisionStillJoined = sql`EXISTS (SELECT 1 FROM project_divisions WHERE project_id = ${id} AND tenant_id = ${leaving.tenantId})`;
@@ -1487,7 +1501,7 @@ export async function leaveSharedProject(
   const [inserted] = await ctx.db.batch([
     // Kolom mengikuti urutan definisi tabel `projects` (insert...select Drizzle).
     ctx.db.insert(projects).select(
-      sql`SELECT ${copyId}, ${copy.customer_id}, ${copy.owner_id}, ${copy.sales_person_id}, ${copy.sales_division_id}, ${copy.deal_value}, ${copy.deal_currency}, ${copy.bant_budget}, ${copy.bant_authority}, ${copy.bant_need}, ${copy.bant_timeline}, ${copy.poc_start}, ${copy.poc_end}, ${copy.poc_result}, ${copy.notes}, NULL, 0, ${copy.funnel_status}, ${ctx.actor.personnelId}, ${ctx.now}, ${ctx.now}, NULL, ${leaving.tenantId}, NULL, ${copy.deal_type}, ${copy.target_close_month}, ${copy.distributor}, ${copy.deal_reg}
+      sql`SELECT ${copyId}, ${copy.customer_id}, ${copy.owner_id}, ${copy.sales_person_id}, ${copy.sales_division_id}, ${copy.deal_value}, ${copy.deal_currency}, ${copy.bant_budget}, ${copy.bant_authority}, ${copy.bant_need}, ${copy.bant_timeline}, ${copy.poc_start}, ${copy.poc_end}, ${copy.poc_result}, ${copy.notes}, NULL, 0, ${copy.funnel_status}, ${ctx.actor.personnelId}, ${ctx.now}, ${ctx.now}, NULL, ${leaving.tenantId}, NULL, ${copy.deal_type}, ${copy.target_close_month}, ${copy.distributor}, ${copy.deal_reg}, ${copy.project_name}
         WHERE ${divisionStillJoined}`,
     ),
     ...copyProductIds.map((productId) =>

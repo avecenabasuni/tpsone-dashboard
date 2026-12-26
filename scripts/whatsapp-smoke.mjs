@@ -178,7 +178,8 @@ try {
   await checkWidth();
   await page.setViewportSize({ width: 1200, height: 840 });
   await page.goto("/settings?tab=whatsapp");
-  await tab.click();
+  await page.getByRole("link", { name: "Buka Update Inbox" }).click();
+  await page.waitForURL(/google-import\?tab=whatsapp/);
   await btn("Impor pesan").waitFor();
   await checkWidth();
   async function snapshot(name) {
@@ -192,7 +193,7 @@ try {
   }
   await snapshot("desktop");
   await click("Proses ulang");
-  await click("Pengaturan");
+  await click("Pengaturan WhatsApp");
   await page.getByRole("combobox", { name: "Mode pemrosesan" }).click();
   await page.getByRole("option", { name: "Rutinitas otomatis" }).click();
   assert.equal(await btn("Simpan mode").isDisabled(), true);
@@ -204,7 +205,7 @@ try {
   await click("Batal");
   await click("Hapus bukti WhatsApp");
   await click("Batal");
-  await click("Pengaturan");
+  await click("Pengaturan WhatsApp");
   await click("Tambah grup");
   await page.getByLabel("ID grup WhatsApp").fill("123-456@g.us");
   await page.getByRole("combobox", { name: "Project untuk grup" }).click();
@@ -298,7 +299,7 @@ try {
   await click("Impor 2 pesan untuk ditinjau");
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   assert.deepEqual(posts.at(-1).messages, edits);
-  await click("Pengaturan");
+  await click("Pengaturan WhatsApp");
   await click("Nonaktifkan");
   await click("Aktifkan");
   await btn("Impor pesan").waitFor();

@@ -2,11 +2,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { divisionCreateSchema } from "@shared/schemas/division";
 import type { DivisionView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { FormDialog } from "@/components/form-dialog";
+import { IconAction } from "@/components/icon-action";
 import { QueryError } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -159,16 +160,15 @@ export function DivisionMaster() {
         <p className="text-muted-foreground text-sm">
           Divisi nonaktif tidak muncul sebagai pilihan sales baru.
         </p>
-        <Button
-          size="sm"
+        <IconAction
+          label="Tambah divisi"
           onClick={() => {
             setEditing(null);
             setDialogOpen(true);
           }}
         >
           <Plus />
-          Tambah divisi
-        </Button>
+        </IconAction>
       </div>
       {isPending ? (
         <Skeleton className="h-40" />
@@ -203,16 +203,16 @@ export function DivisionMaster() {
                     />
                   </TableCell>
                   <TableCell>
-                    <Button
+                    <IconAction
                       variant="ghost"
-                      size="sm"
+                      label="Ubah divisi"
                       onClick={() => {
                         setEditing(division);
                         setDialogOpen(true);
                       }}
                     >
-                      Edit
-                    </Button>
+                      <Pencil />
+                    </IconAction>
                   </TableCell>
                 </TableRow>
               ))}

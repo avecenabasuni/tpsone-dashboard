@@ -239,7 +239,7 @@ export function PersonnelCreateDialog({
       className="sm:max-w-lg"
     >
       <DialogHeader>
-        <DialogTitle>Tambah personnel</DialogTitle>
+        <DialogTitle>Tambah anggota tim</DialogTitle>
         <DialogDescription>
           Hanya email @berca.co.id yang terdaftar di sini yang bisa login.
         </DialogDescription>
@@ -349,7 +349,7 @@ export function PersonnelCreateDialog({
           id="pc-tenant"
           label="Tim (opsional)"
           error={errors.tenant_id?.message}
-          hint="Tanpa tim, personnel belum bisa membuka data sampai ditambahkan ke tim di Settings > Tim."
+          hint="Anggota perlu bergabung dengan tim untuk mengakses data."
           className="sm:col-span-2"
         >
           <Controller
@@ -409,10 +409,10 @@ export function PersonnelCreateDialog({
                     search={{ tab: "products" }}
                     className="underline"
                   >
-                    Tambahkan produk di Settings &gt; Master Data
+                    Tambah produk di Pengaturan
                   </Link>
                 ) : (
-                  "Minta manager menambahkan produk di Settings > Master Data."
+                  "Minta manager menambahkan produk di Pengaturan."
                 )}
               </AlertDescription>
             </Alert>
@@ -446,7 +446,7 @@ export function PersonnelCreateDialog({
             (tenantId !== undefined && role === "staff" && noProducts)
           }
         >
-          {mutation.isPending ? "Menyimpan..." : "Simpan"}
+          {mutation.isPending ? "Menyimpan..." : "Tambah anggota"}
         </Button>
       </DialogFooter>
     </FormDialog>
@@ -527,8 +527,8 @@ export function PersonnelEditDialog({
       className="sm:max-w-lg"
     >
       <DialogHeader>
-        <DialogTitle>Edit personnel</DialogTitle>
-        <DialogDescription>
+        <DialogTitle>Ubah profil anggota</DialogTitle>
+        <DialogDescription className="sr-only">
           Penugasan produk diatur lewat aksi "Atur produk".
         </DialogDescription>
       </DialogHeader>
@@ -644,7 +644,7 @@ export function PersonnelEditDialog({
           form="personnel-edit-form"
           disabled={mutation.isPending}
         >
-          {mutation.isPending ? "Menyimpan..." : "Simpan"}
+          {mutation.isPending ? "Menyimpan..." : "Simpan profil"}
         </Button>
       </DialogFooter>
     </FormDialog>
@@ -772,7 +772,7 @@ export function PersonnelProductsDialog({
                 search={{ tab: "products" }}
                 className="underline"
               >
-                Tambahkan produk di Settings &gt; Master Data
+                Tambah produk di Pengaturan
               </Link>
             ) : null}
           </AlertDescription>
@@ -803,7 +803,7 @@ export function PersonnelProductsDialog({
           disabled={mutation.isPending || staffWithoutProduct}
           onClick={() => mutation.mutate(selected)}
         >
-          {mutation.isPending ? "Menyimpan..." : "Simpan"}
+          {mutation.isPending ? "Menyimpan..." : "Simpan produk"}
         </Button>
       </DialogFooter>
     </FormDialog>

@@ -156,6 +156,31 @@ function member(
   };
 }
 const admin = member("demo-admin", "Alex", teams, "admin");
+// Data organisasi sintetis untuk halaman Tim. Admin di luar jalur pelaporan.
+const gm = {
+  ...member("demo-gm", "Laras", teams, "gm"),
+  title: "General Manager",
+};
+const managers = (["tps", "ps"] as const).map((division) => ({
+  ...member(
+    `demo-manager-${division}`,
+    division === "tps" ? "Agus" : "Indah",
+    teams.filter((t) => t.division === division),
+    "manager",
+  ),
+  supervisor_id: gm.id,
+  title: division.toUpperCase(),
+}));
+const supervisors = teams.map((team, i) => ({
+  ...member(
+    `demo-spv-${i}`,
+    ["Dewi", "Tegar", "Ilham", "Sari", "Wira", "Rosa"][i] ?? team.name,
+    [team],
+    "spv",
+  ),
+  supervisor_id: `demo-manager-${team.division}`,
+  title: team.name,
+}));
 const names = [
   "Raka",
   "Nadia",
@@ -183,13 +208,13 @@ const names = [
   "Nara",
 ];
 const staff = teams.flatMap((team, i) =>
-  names
-    .slice(i * 4, i * 4 + 4)
-    .map((name, j) =>
-      member("demo-person-" + i + "-" + j, name, [team], "staff"),
-    ),
+  names.slice(i * 4, i * 4 + 4).map((name, j) => ({
+    ...member(`demo-person-${i}-${j}`, name, [team], "staff"),
+    supervisor_id: `demo-spv-${i}`,
+  })),
 );
 const people = [admin, ...staff];
+const directory = [admin, gm, ...managers, ...supervisors, ...staff];
 const me: MeResponse = {
   actor: {
     personnelId: admin.id,
@@ -385,9 +410,10 @@ function nextStepsFixture(
   return Response.json({ id: step.id }, { status: 201 });
 }
 const dismissedSteps = new Set<string>();
+const projectCount = (mi: number, ti: number) => 14 + ti * 2 + (mi % 3) * 2;
 const projects: ProjectDetailView[] = months.flatMap((month, mi) =>
   teams.flatMap((tenant, ti) =>
-    Array.from({ length: 14 + ti * 2 + (mi % 3) * 2 }, (_, j) => {
+    Array.from({ length: projectCount(mi, ti) }, (_, j) => {
       const id = "demo-project-" + mi + "-" + ti + "-" + j;
       const owner = j % 7 === 0 ? admin : staff[ti * 4 + (j % 4)];
       const stage = STAGES[(j * 3 + ti + mi) % STAGES.length].key;
@@ -412,6 +438,12 @@ const projects: ProjectDetailView[] = months.flatMap((month, mi) =>
       ];
       return {
         id,
+        ...(mi >= 4 && ti === 0 && j === 0
+          ? {
+              project_name:
+                mi === 5 ? "Cloud Migration" : "Security Assessment",
+            }
+          : {}),
         tenant,
         customer: {
           id: "demo-customer-" + ti + "-" + j,
@@ -502,22 +534,30 @@ const activityTypes: ActivityTypeView[] = [
   name,
   normalized_name: name.toLowerCase(),
 }));
+const projectById = new Map(projects.map((project) => [project.id, project]));
 const activities: ActivityView[] = months.flatMap((month, mi) =>
   teams.flatMap((tenant, ti) =>
     Array.from({ length: 24 + ti * 4 }, (_, j) => {
       const type = activityTypes[(j + mi) % activityTypes.length];
       const date = day(month, 1 + ((j * 3 + ti) % 28));
+      const project = projectById.get(
+        `demo-project-${mi}-${ti}-${j % projectCount(mi, ti)}`,
+      );
       return {
         id: "demo-activity-" + mi + "-" + ti + "-" + j,
+        project_id: project?.id,
+        project_name: project?.project_name ?? project?.customer.name,
         personnel: j % 8 === 0 ? admin : staff[ti * 4 + (j % 4)],
         type,
         tenant,
         date,
-        summary:
-          type.name +
-          " for synthetic " +
-          sectors[j % sectors.length] +
-          " project",
+        summary: [
+          "Menyepakati ruang lingkup dan jadwal implementasi dengan customer.",
+          "Menunjukkan alur pelaporan kepada tim operasional.",
+          "Menguji skenario integrasi di lingkungan uji customer.",
+          "Meninjau kebutuhan akses bersama tim infrastruktur.",
+          "Melatih administrator untuk menyiapkan laporan mingguan.",
+        ][(j + mi) % activityTypes.length],
         source: "manual",
         evidence: [],
         can_edit: false,
@@ -527,20 +567,31 @@ const activities: ActivityView[] = months.flatMap((month, mi) =>
     }),
   ),
 );
+const certExamples = [
+  { title: "Associate", status: "pass", month: -2 },
+  { title: "Specialist", status: "ongoing", month: 0 },
+  { title: "Professional", status: "planned", month: 1 },
+  { title: "Workshop", status: "done", month: -1 },
+  { title: "Fundamentals", status: "pass", month: -14 },
+] as const;
 const certifications: CertificationView[] = teams.flatMap((tenant, ti) =>
-  Array.from({ length: 10 + ti }, (_, j) => {
-    const date = day(months[3 + (j % 3)], 3 + j);
+  Array.from({ length: 21 }, (_, j): CertificationView => {
+    const { title, status, month } =
+      certExamples[(j === 0 ? ti : j - 1) % certExamples.length];
+    const date = day(monthOffset(currentMonth, month), 3 + j);
     const expiry =
-      j % 2 === 0 ? day(monthOffset(currentMonth, j % 3), 25) : null;
+      status === "pass"
+        ? day(monthOffset(currentMonth, month < -12 ? -2 : ti % 2 ? 8 : 2), 25)
+        : null;
     const product = products.filter((p) => p.tenant.id === tenant.id)[j % 3];
     return {
-      id: "demo-cert-" + ti + "-" + j,
-      personnel: j % 7 === 0 ? admin : staff[ti * 4 + (j % 4)],
+      id: `demo-cert-${ti}-${j}`,
+      personnel: j === 0 ? admin : staff[ti * 4 + Math.floor((j - 1) / 5)],
       issuer: "Example Academy",
       product,
-      name: product.name + (j % 2 === 0 ? " Associate" : " Workshop"),
-      kind: j % 2 === 0 ? "certification" : "training",
-      status: j % 2 === 0 ? "pass" : j % 3 === 0 ? "ongoing" : "done",
+      name: `${product.name} ${title}`,
+      kind: status === "done" ? "training" : "certification",
+      status,
       date,
       expiry,
       expiry_status: expiryStatus(expiry, today),
@@ -801,7 +852,10 @@ function filteredProjects(url: URL, ids: string[]) {
     (p) =>
       matchProject(p, ids, owner) &&
       (!q.get("q") ||
-        p.customer.name.toLowerCase().includes(q.get("q")!.toLowerCase())) &&
+        p.customer.name.toLowerCase().includes(q.get("q")!.toLowerCase()) ||
+        (p.project_name ?? "")
+          .toLowerCase()
+          .includes(q.get("q")!.toLowerCase())) &&
       (!q.get("product") || p.product_ids.includes(q.get("product")!)) &&
       (!q.get("division") || p.sales_division?.id === q.get("division")) &&
       (!q.get("stage") || p.current_stage === q.get("stage")) &&
@@ -900,6 +954,98 @@ globalThis.fetch = async (input, init) => {
     );
   if (p === "/api/me")
     return Response.json({ ...me, tenants: { access, selected } });
+  if (p === "/api/me/profile") return Response.json(admin);
+  if (p === "/api/customers") {
+    const term = (q.get("q") ?? "").toLowerCase();
+    const customers = new Map(
+      projects.map(({ customer }) => [customer.id, customer]),
+    );
+    return Response.json(
+      [...customers.values()]
+        .filter((customer) => customer.name.toLowerCase().includes(term))
+        .map((customer) => ({
+          ...customer,
+          normalized_name: customer.name.toLowerCase(),
+          created_at: 0,
+          updated_at: 0,
+        })),
+    );
+  }
+  if (p === "/api/sales-people") {
+    const term = (q.get("q") ?? "").toLowerCase();
+    return Response.json(
+      salesDivisions
+        .filter(
+          (division) =>
+            !q.get("division_id") || division.id === q.get("division_id"),
+        )
+        .map((division) => ({
+          id: `${division.id}-person`,
+          name: `Sales ${division.code}`,
+          normalized_name: `sales ${division.code.toLowerCase()}`,
+          division,
+          created_at: 0,
+          updated_at: 0,
+        }))
+        .filter((person) => person.normalized_name.includes(term)),
+    );
+  }
+  if (p === "/api/tenants")
+    return Response.json(
+      access.map((team) => ({
+        id: team.id,
+        name: team.name,
+        division: team.division,
+        status: "active",
+        archived_at: null,
+        active_member_count: directory.filter((person) =>
+          person.memberships.some((m) => m.tenant.id === team.id && m.active),
+        ).length,
+      })),
+    );
+  const tenantMembers = p.match(/^\/api\/tenants\/([^/]+)\/members$/);
+  if (tenantMembers)
+    return Response.json(
+      directory.flatMap((person) => {
+        const membership = person.memberships.find(
+          (m) => m.tenant.id === tenantMembers[1],
+        );
+        if (!membership) return [];
+        const held = person.products.filter(
+          (product) => product.tenant.id === tenantMembers[1],
+        );
+        return [
+          {
+            personnel: {
+              id: person.id,
+              email: person.email,
+              full_name: person.full_name,
+              short_name: person.short_name,
+              role: person.role,
+              active: person.active,
+            },
+            active: membership.active,
+            is_tenant_admin: membership.is_tenant_admin,
+            product_ids: held.map((product) => product.id),
+            products: held,
+            created_at: person.created_at,
+            updated_at: person.updated_at,
+          },
+        ];
+      }),
+    );
+  if (p === "/api/ai-providers")
+    return Response.json({
+      providers: [],
+      builtin: { configured: false, model: null, fallback: true },
+    });
+  if (p === "/api/settings/ai-usage")
+    return Response.json({
+      month: q.get("month") ?? currentMonth,
+      rows: [],
+      total: { turns: 0, input_tokens: 0, output_tokens: 0, cost_usd: 0 },
+    });
+  if (p === "/api/saved-views") return Response.json({ items: [] });
   const notification = notificationFixture(p, q);
   if (notification) return Response.json(notification);
   if (p === "/api/google-import/batches") return Response.json({ items: [] });
@@ -971,7 +1117,9 @@ globalThis.fetch = async (input, init) => {
           .map((x) => ({
             id: x.id,
             tenant_id: t.id,
-            label: x.customer.name,
+            label: x.project_name
+              ? x.customer.name + " (" + x.project_name + ")"
+              : x.customer.name,
             can_edit: true,
           })),
       );
@@ -1058,6 +1206,21 @@ globalThis.fetch = async (input, init) => {
     return Response.json(funnelSummary(filteredProjects(url, ids)));
   if (p === "/api/projects") return Response.json(projectList(url, ids));
   if (p === "/api/projects/link-candidates") return Response.json([]);
+  const projectCollection = p.match(
+    /^\/api\/projects\/([^/]+)\/(history|comments|attachments)$/,
+  );
+  if (projectCollection) {
+    const item = projects.find(
+      (project) =>
+        project.id === projectCollection[1] && matchProject(project, ids),
+    );
+    return item
+      ? Response.json({ items: [] })
+      : Response.json(
+          { error: { message: "Project not found." } },
+          { status: 404 },
+        );
+  }
   if (p.startsWith("/api/projects/")) {
     const item = projects.find(
       (x) => x.id === p.split("/").pop() && matchProject(x, ids),
@@ -1069,16 +1232,19 @@ globalThis.fetch = async (input, init) => {
           { status: 404 },
         );
   }
-  if (p === "/api/personnel")
+  if (p === "/api/personnel") {
+    const scope =
+      q.get("scope") === "all"
+        ? allIds
+        : q.get("tenant_id")
+          ? [q.get("tenant_id")!]
+          : ids;
     return Response.json(
-      teamPeople(
-        q.get("scope") === "all"
-          ? allIds
-          : q.get("tenant_id")
-            ? [q.get("tenant_id")!]
-            : ids,
+      directory.filter((person) =>
+        person.memberships.some((m) => scope.includes(m.tenant.id)),
       ),
     );
+  }
   if (p === "/api/products")
     return Response.json(
       products.filter((x) =>
@@ -1095,6 +1261,7 @@ globalThis.fetch = async (input, init) => {
         .filter(
           (a) =>
             ids.includes(a.tenant.id) &&
+            (!q.get("project_id") || a.project_id === q.get("project_id")) &&
             (!q.get("tps") || a.personnel.id === q.get("tps")) &&
             (!q.get("type") || a.type.id === q.get("type")) &&
             (!q.get("from") || a.date >= q.get("from")!) &&
@@ -1117,7 +1284,7 @@ globalThis.fetch = async (input, init) => {
     });
   if (p === "/api/certifications/issuers")
     return Response.json(["Example Academy"]);
-  if (p === "/api/suggestions") return Response.json({ items: [] });
+  if (p === "/api/suggestions") return Response.json([]);
   if (p === "/api/suggestions/implemented") return Response.json([]);
   if (p === "/api/settings/public" || p === "/api/settings")
     return Response.json({

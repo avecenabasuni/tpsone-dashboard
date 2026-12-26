@@ -94,7 +94,7 @@ export function KpiImportDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>Import Hoshin Plan Marketing</DialogTitle>
+          <DialogTitle>Impor Hoshin Plan Marketing</DialogTitle>
           <DialogDescription>
             Pakai file dengan kolom Nomor Strategy, Nama Strategy, PIC, dan
             target per bulan. Capaian yang sudah diisi di RADAR tidak ditimpa.

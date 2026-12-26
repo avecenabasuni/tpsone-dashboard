@@ -1,4 +1,4 @@
-import { APP_FULL_NAME, APP_NAME } from "@shared/brand";
+import { APP_NAME } from "@shared/brand";
 import { getLoginErrorMessage } from "@shared/login-errors";
 import { APP_VERSION } from "@shared/version";
 import { createFileRoute, redirect } from "@tanstack/react-router";
@@ -97,9 +97,6 @@ function LoginPage() {
         <main className="flex flex-1 items-center py-12">
           <div className="mx-auto flex w-full max-w-[400px] flex-col gap-8">
             <div className="flex flex-col gap-3">
-              <p className="font-medium text-muted-foreground text-xs uppercase tracking-[0.18em]">
-                {APP_FULL_NAME}
-              </p>
               <h1 className="font-medium text-[32px] leading-[1.1] tracking-tight">
                 Masuk ke {APP_NAME}
               </h1>

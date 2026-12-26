@@ -99,7 +99,12 @@ function AuthedLayout() {
               setPendingPrompt({ id: promptSeq.current, text: text.trim() });
             }}
           />
-          <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-4 pb-12 md:px-8">
+          <main
+            data-dashboard={
+              pathname === "/dashboard" || pathname === "/me" ? "" : undefined
+            }
+            className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-4 pb-12 md:px-8"
+          >
             {/* key: halaman dipasang ulang saat Pilihan_Tenant berubah, supaya
                 query key (yang diawali selectionKey) dihitung ulang; pathname
                 ikut di key supaya fade motion-page berjalan tiap pindah halaman. */}

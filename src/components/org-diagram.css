@@ -1,0 +1,95 @@
+.org-viewport {
+  scrollbar-width: thin;
+  scrollbar-color: var(--muted-foreground) transparent;
+}
+.org-tree {
+  --line: color-mix(in oklab, var(--primary) 48%, transparent);
+}
+.org-person > div > button {
+  margin: -5px -6px 0 0;
+  width: 32px;
+  height: 32px;
+}
+.org-tree li {
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  align-items: center;
+  padding-inline: 8px;
+}
+@media (width < 40rem) {
+  .org-tree li {
+    padding-inline: 4px;
+  }
+}
+.org-tree li:has(> ul) {
+  padding-inline: 0;
+}
+.org-tree ul {
+  display: flex;
+  position: relative;
+  padding-top: 20px;
+}
+.org-tree ul::before,
+.org-tree ul > li::before,
+.org-tree ul > li::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  height: 20px;
+  left: 50%;
+  border-left: 1.5px solid var(--line);
+}
+.org-tree ul > li {
+  padding-top: 20px;
+}
+.org-tree ul > li::after {
+  left: 0;
+  width: 100%;
+  border-left: 0;
+  border-top: 1.5px solid var(--line);
+  pointer-events: none;
+}
+.org-tree ul:not(.org-staff) > li:first-child::after {
+  left: 50%;
+  width: 50%;
+}
+.org-tree ul:not(.org-staff) > li:last-child::after {
+  width: 50%;
+}
+.org-tree ul:not(.org-staff) > li:only-child::after {
+  display: none;
+}
+.org-tree .org-staff {
+  flex-direction: column;
+  padding-left: 16px;
+}
+.org-tree .org-staff > li {
+  padding-top: 10px;
+}
+.org-tree .org-staff > li::before {
+  left: -6px;
+  height: 100%;
+}
+.org-tree .org-staff > li:last-child::before {
+  height: calc(50% + 5px);
+}
+.org-tree ul.org-staff > li::after {
+  display: block;
+  left: -6px;
+  top: calc(50% + 5px);
+  width: 14px;
+}
+@media (width < 40rem) {
+  .org-tree ul.org-staff > li::after {
+    width: 10px;
+  }
+}
+.org-tree .org-staff::after {
+  content: "";
+  position: absolute;
+  top: 20px;
+  left: 10px;
+  right: 50%;
+  border-top: 1.5px solid var(--line);
+}

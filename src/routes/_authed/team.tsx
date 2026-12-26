@@ -1,32 +1,25 @@
 import type { PersonnelView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { MoreHorizontal, Plus } from "lucide-react";
+import { List, MoreHorizontal, Network, Plus } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
+import { IconAction } from "@/components/icon-action";
+import { MemberProfile } from "@/components/member-profile";
 import { OrgChart } from "@/components/org-chart";
+import { OrgDiagram } from "@/components/org-diagram";
 import { PageHeader } from "@/components/page-header";
 import {
   PersonnelCreateDialog,
   PersonnelEditDialog,
   PersonnelProductsDialog,
 } from "@/components/personnel-dialogs";
-import { ProductBadge } from "@/components/product-badge";
 import { QueryError } from "@/components/query-error";
-import { SegmentedControl } from "@/components/segmented-control";
-import { roleLabel } from "@/components/topbar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Disclosure } from "@/components/ui/disclosure";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,30 +27,27 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
-import { useMultiTenant } from "@/hooks/use-multi-tenant";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import { personnelQueryOptions, productsQueryOptions } from "@/lib/master-data";
+import { canSeeDataOf } from "@/lib/me";
 import { queryKeys } from "@/lib/query-keys";
 import { getSelected, subscribeSelection } from "@/lib/tenant-selection";
 
-const searchSchema = z.object({
-  inactive: z.boolean().optional().catch(undefined),
-  view: z.enum(["cards", "org"]).optional().catch(undefined),
-});
-
 export const Route = createFileRoute("/_authed/team")({
-  validateSearch: searchSchema,
+  validateSearch: z.object({
+    view: z.literal("diagram").optional().catch(undefined),
+  }),
   component: TeamPage,
 });
 
 function TeamPage() {
   const { me } = Route.useRouteContext();
-  const { inactive, view = "cards" } = Route.useSearch();
+  const { view } = Route.useSearch();
   const navigate = Route.useNavigate();
+  const Structure = view === "diagram" ? OrgDiagram : OrgChart;
   const queryClient = useQueryClient();
   const selected = useSyncExternalStore(
     subscribeSelection,
@@ -67,9 +57,11 @@ function TeamPage() {
   const { permissions } = me;
   const canManageUsers = permissions.manageUsers;
   const canManageProducts = permissions.manageProducts;
-  const includeInactive = canManageUsers && inactive === true;
-
-  const personnelQuery = useQuery(personnelQueryOptions(includeInactive));
+  const personnelQuery = useQuery(personnelQueryOptions(canManageUsers));
+  const members = personnelQuery.data?.filter((person) => person.active) ?? [];
+  const archived = canManageUsers
+    ? (personnelQuery.data?.filter((person) => !person.active) ?? [])
+    : [];
   // Semua produk (termasuk nonaktif) hanya dibutuhkan untuk dialog aksi.
   const productsQuery = useQuery({
     ...productsQueryOptions(false),
@@ -107,9 +99,6 @@ function TeamPage() {
     },
   });
 
-  const hasActions = canManageUsers || canManageProducts;
-  const multiTenant = useMultiTenant();
-
   // Tenant tempat personnel Anggota aktif dan actor boleh mengatur produk.
   const manageableTenantIds = new Set(
     me.tenants.access.filter((t) => t.manage_products).map((t) => t.id),
@@ -125,182 +114,135 @@ function TeamPage() {
       .map((m) => m.tenant);
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-5">
       <PageHeader
-        eyebrow="Organisasi"
         title="Tim"
-        description="Anggota tim beserta jabatan dan produk yang dipegang."
+        controls={
+          <ToggleGroup
+            type="single"
+            aria-label="Tampilan tim"
+            variant="outline"
+            value={view ?? "list"}
+            onValueChange={(next) => {
+              if (next)
+                void navigate({
+                  search: { view: next === "diagram" ? "diagram" : undefined },
+                });
+            }}
+          >
+            <ToggleGroupItem value="list">
+              <List />
+              Daftar
+            </ToggleGroupItem>
+            <ToggleGroupItem value="diagram">
+              <Network />
+              Diagram
+            </ToggleGroupItem>
+          </ToggleGroup>
+        }
         actions={
           canManageUsers ? (
-            <>
-              <div className="flex items-center gap-2">
-                <Switch
-                  id="show-inactive"
-                  checked={includeInactive}
-                  onCheckedChange={(checked) =>
-                    void navigate({
-                      search: (prev) => ({
-                        ...prev,
-                        inactive: checked ? true : undefined,
-                      }),
-                      replace: true,
-                    })
-                  }
-                />
-                <Label htmlFor="show-inactive" className="font-normal">
-                  Tampilkan nonaktif
-                </Label>
-              </div>
-              <Button onClick={() => setCreateOpen(true)}>
-                <Plus />
-                Tambah personnel
-              </Button>
-            </>
+            <IconAction
+              label="Tambah anggota tim"
+              onClick={() => setCreateOpen(true)}
+            >
+              <Plus className="size-5" />
+            </IconAction>
           ) : null
         }
       />
 
-      <SegmentedControl
-        label="Tampilan tim"
-        value={view}
-        onChange={(next) =>
-          void navigate({
-            search: (prev) => ({
-              ...prev,
-              view: next === "cards" ? undefined : next,
-            }),
-            replace: true,
-          })
-        }
-        options={[
-          { value: "cards", label: "Kartu" },
-          { value: "org", label: "Struktur" },
-        ]}
-      />
-
       {personnelQuery.isPending ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          <Skeleton className="h-36" />
-          <Skeleton className="h-36" />
-          <Skeleton className="h-36" />
-        </div>
+        <Skeleton className="h-96 rounded-xl" />
       ) : personnelQuery.isError ? (
         <QueryError
           error={personnelQuery.error}
           onRetry={() => void personnelQuery.refetch()}
         />
-      ) : personnelQuery.data.length === 0 ? (
+      ) : members.length === 0 ? (
         <EmptyState
-          title="Belum ada personnel."
-          description="Admin bisa menambahkan personnel lewat tombol tambah di halaman ini."
+          title="Belum ada anggota tim"
+          description="Struktur tim akan muncul setelah anggota dan atasannya ditentukan."
         />
-      ) : view === "org" ? (
-        <OrgChart people={personnelQuery.data} />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {personnelQuery.data.map((person) => (
-            <Card
-              key={person.id}
-              className={person.active ? undefined : "opacity-70"}
-            >
-              <CardHeader className="flex flex-row items-start justify-between gap-2">
-                <div className="flex min-w-0 flex-col gap-1">
-                  <CardTitle className="truncate">{person.full_name}</CardTitle>
-                  <CardDescription className="truncate">
-                    {person.title ?? "—"} · {person.email}
-                  </CardDescription>
-                </div>
-                {hasActions ? (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Aksi untuk ${person.full_name}`}
-                      >
-                        <MoreHorizontal />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      {canManageUsers ? (
-                        <DropdownMenuItem onSelect={() => setEditing(person)}>
-                          Edit profil
+        <Structure
+          people={members}
+          renderActions={(person) => {
+            const canAssign =
+              canManageProducts && productTenantsOf(person).length > 0;
+            const profile = canSeeDataOf(me, person.id) ? (
+              <MemberProfile person={person} icon />
+            ) : null;
+            if (!canManageUsers && !canAssign) return profile;
+            return (
+              <div
+                className={
+                  view === "diagram"
+                    ? "-mt-1 -mr-1.5 flex shrink-0 flex-col [&>button]:size-8"
+                    : "flex shrink-0"
+                }
+              >
+                {profile}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <IconAction
+                      variant="ghost"
+                      label={`Aksi untuk ${person.full_name}`}
+                    >
+                      <MoreHorizontal />
+                    </IconAction>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {canManageUsers ? (
+                      <DropdownMenuItem onSelect={() => setEditing(person)}>
+                        Edit profil
+                      </DropdownMenuItem>
+                    ) : null}
+                    {canAssign ? (
+                      <DropdownMenuItem onSelect={() => setAssigning(person)}>
+                        Atur produk
+                      </DropdownMenuItem>
+                    ) : null}
+                    {canManageUsers ? (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onSelect={() => setToggling(person)}
+                        >
+                          Nonaktifkan
                         </DropdownMenuItem>
-                      ) : null}
-                      {canManageProducts &&
-                      productTenantsOf(person).length > 0 ? (
-                        <DropdownMenuItem onSelect={() => setAssigning(person)}>
-                          Atur produk
-                        </DropdownMenuItem>
-                      ) : null}
-                      {canManageUsers ? (
-                        <>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem
-                            variant={person.active ? "destructive" : "default"}
-                            onSelect={() => setToggling(person)}
-                          >
-                            {person.active ? "Nonaktifkan" : "Aktifkan"}
-                          </DropdownMenuItem>
-                        </>
-                      ) : null}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                ) : null}
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge variant="secondary">{roleLabel(person.role)}</Badge>
-                  {person.active ? null : (
-                    <Badge variant="outline">Nonaktif</Badge>
-                  )}
-                  {person.linked ? null : (
-                    <Badge variant="outline" className="font-normal">
-                      Belum pernah login
-                    </Badge>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {person.memberships
-                    .filter((m) => m.active)
-                    .map((m) => (
-                      <span
-                        key={m.tenant.id}
-                        className="flex items-center gap-1"
-                      >
-                        {multiTenant ? (
-                          <Badge variant="outline" className="font-normal">
-                            {m.tenant.name}
-                          </Badge>
-                        ) : null}
-                        {m.is_tenant_admin ? (
-                          <Badge variant="secondary">Admin Tim</Badge>
-                        ) : null}
-                      </span>
-                    ))}
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {person.products.length === 0 ? (
-                    <span className="text-muted-foreground text-xs">
-                      Belum memegang produk
-                    </span>
-                  ) : (
-                    person.products.map((product) => (
-                      <ProductBadge
-                        key={product.id}
-                        name={product.name}
-                        color={product.color}
-                        active={product.active}
-                      />
-                    ))
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+                      </>
+                    ) : null}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            );
+          }}
+        />
       )}
 
+      {archived.length > 0 ? (
+        <Disclosure label="Pulihkan anggota" className="text-sm">
+          <ul className="mt-2 divide-y">
+            {archived.map((person) => (
+              <li
+                key={person.id}
+                className="flex items-center justify-between gap-2 py-2"
+              >
+                <span>{person.full_name}</span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setToggling(person)}
+                >
+                  Aktifkan
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Disclosure>
+      ) : null}
       {canManageUsers ? (
         <>
           <PersonnelCreateDialog
@@ -327,8 +269,8 @@ function TeamPage() {
             }
             description={
               toggling?.active
-                ? "Personnel nonaktif tidak bisa login. Datanya tetap tersimpan."
-                : "Personnel bisa login kembali."
+                ? "Anggota tidak bisa masuk lagi. Datanya tetap tersimpan."
+                : "Anggota bisa masuk kembali."
             }
             confirmLabel={toggling?.active ? "Nonaktifkan" : "Aktifkan"}
             destructive={toggling?.active === true}

@@ -55,10 +55,13 @@ export function AppSidebar({ me }: { me: MeResponse }) {
               <SidebarMenuButton
                 size="lg"
                 asChild
+                tooltip={APP_NAME}
                 className="hover:bg-transparent group-data-[collapsible=icon]:size-12!"
               >
-                <Link to="/">
-                  <BrandMark />
+                <Link to="/" aria-label={APP_NAME}>
+                  <div className="shrink-0">
+                    <BrandMark />
+                  </div>
                   <div className="flex flex-col leading-tight group-data-[collapsible=icon]:hidden">
                     <span className="font-semibold text-base text-foreground tracking-tight">
                       {APP_NAME}
@@ -83,7 +86,7 @@ export function AppSidebar({ me }: { me: MeResponse }) {
                         isActive={pathname.startsWith(item.to)}
                         tooltip={isNew ? `${item.label} · Baru` : item.label}
                       >
-                        <Link to={item.to}>
+                        <Link to={item.to} aria-label={item.label}>
                           <item.icon />
                           <span>{item.label}</span>
                           {isNew && (
@@ -113,6 +116,7 @@ export function AppSidebar({ me }: { me: MeResponse }) {
             <SidebarMenuItem>
               <SidebarMenuButton
                 tooltip="Kirim saran"
+                aria-label="Kirim saran"
                 onClick={() => {
                   setOpenMobile(false);
                   setSuggestionOpen(true);

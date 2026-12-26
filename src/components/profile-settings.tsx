@@ -8,6 +8,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { GoogleConnectionCard } from "@/components/google-connection-card";
+import { MemberCertifications } from "@/components/member-profile";
 import { MyProductsCard } from "@/components/my-products-card";
 import { QueryError } from "@/components/query-error";
 import { roleLabel } from "@/components/topbar";
@@ -61,6 +62,16 @@ export function ProfileSettings({ me }: { me: MeResponse }) {
   return (
     <div className="flex max-w-2xl flex-col gap-6 *:max-w-none">
       <ProfileForm profile={profile} />
+      {me.tenants.access.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Sertifikasi saya</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <MemberCertifications personnelId={profile.id} />
+          </CardContent>
+        </Card>
+      ) : null}
       {worksWithDeals(me.tenants.access) ? (
         <MyProductsCard me={me} profile={profile} />
       ) : null}

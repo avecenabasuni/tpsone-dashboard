@@ -38,7 +38,7 @@ WITH config AS (
       WHEN 'no_deal_type' THEN NOT p.is_closed AND p.deal_type IS NULL
       WHEN 'no_distributor' THEN NOT p.is_closed AND coalesce(btrim(p.distributor),'')=''
       ELSE true END
-    AND ($3->>'q' IS NULL OR strpos(c.normalized_name,$3->>'q')>0)
+    AND ($3->>'q' IS NULL OR strpos(c.normalized_name,$3->>'q')>0 OR strpos(lower(coalesce(p.project_name,'')),$3->>'project_q')>0)
 ), measured AS (
   SELECT v.*, coalesce(last_activity,created_date) AS last_update,
     coalesce(closed_on,today) - coalesce(last_activity,created_date) AS days_since_update,

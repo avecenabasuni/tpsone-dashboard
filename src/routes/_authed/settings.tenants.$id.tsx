@@ -19,6 +19,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
 import { FormDialog } from "@/components/form-dialog";
 import { FormField } from "@/components/form-field";
+import { IconAction } from "@/components/icon-action";
 import { PageHeader } from "@/components/page-header";
 import { ProductBadge } from "@/components/product-badge";
 import { ProductChecklist } from "@/components/product-checklist";
@@ -188,28 +189,29 @@ function TenantMembersPage() {
         <Button asChild variant="ghost" size="sm">
           <Link to="/settings/tenants">
             <ArrowLeft />
-            Settings &gt; Tim
+            Kelola tim
           </Link>
         </Button>
       </div>
       <PageHeader
-        eyebrow="Administrasi"
         title={tenant ? `Anggota ${tenant.name}` : "Anggota tim"}
-        description="Anggota aktif dan nonaktif, peran Admin Tim, dan produk yang dipegang di tim ini."
         actions={
           archived ? null : (
-            <Button disabled={!tenant} onClick={() => setAdding(true)}>
+            <IconAction
+              label="Tambah anggota"
+              disabled={!tenant}
+              onClick={() => setAdding(true)}
+            >
               <Plus />
-              Tambah anggota
-            </Button>
+            </IconAction>
           )
         }
       />
       {archived ? (
         <Alert>
           <AlertDescription>
-            Tim ini diarsip. Aktifkan kembali tim di Settings &gt; Tim untuk
-            menambah, mengaktifkan kembali, atau memindahkan anggota.
+            Tim ini diarsip. Aktifkan kembali tim di Kelola tim untuk menambah,
+            mengaktifkan kembali, atau memindahkan anggota.
           </AlertDescription>
         </Alert>
       ) : null}
@@ -228,7 +230,7 @@ function TenantMembersPage() {
             {activeMembers.length === 0 ? (
               <EmptyState
                 title="Belum ada anggota aktif."
-                description="Tambahkan anggota lewat tombol Tambah anggota."
+                description="Tambahkan anggota untuk memberi akses ke tim ini."
               />
             ) : (
               <div className="rounded-xl bg-card px-2 pb-2">
@@ -265,13 +267,12 @@ function TenantMembersPage() {
                         <TableCell>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button
+                              <IconAction
                                 variant="ghost"
-                                size="icon"
-                                aria-label={`Aksi untuk ${member.personnel.full_name}`}
+                                label={`Aksi untuk ${member.personnel.full_name}`}
                               >
                                 <MoreHorizontal />
-                              </Button>
+                              </IconAction>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                               {archived ? null : (

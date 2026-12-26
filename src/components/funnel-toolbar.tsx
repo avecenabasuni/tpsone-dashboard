@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ActionHint, IconAction } from "@/components/icon-action";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -75,16 +76,18 @@ export function ViewModeToggle({
         if (next === "table" || next === "kanban") onChange(next);
       }}
       aria-label="Tampilan Funnel"
-      className="hidden lg:flex"
+      className="flex [&_[aria-checked=true]]:bg-brand [&_[aria-checked=true]]:text-white"
     >
-      <ToggleGroupItem value="table">
-        <Rows3 />
-        Tabel
-      </ToggleGroupItem>
-      <ToggleGroupItem value="kanban">
-        <Kanban />
-        Kanban
-      </ToggleGroupItem>
+      <ActionHint label="Tabel">
+        <ToggleGroupItem value="table" aria-label="Tabel">
+          <Rows3 />
+        </ToggleGroupItem>
+      </ActionHint>
+      <ActionHint label="Kanban">
+        <ToggleGroupItem value="kanban" aria-label="Kanban">
+          <Kanban />
+        </ToggleGroupItem>
+      </ActionHint>
     </ToggleGroup>
   );
 }
@@ -99,18 +102,13 @@ export function ColumnChooser({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
+        <IconAction
+          label="Pilih kolom"
           variant="outline"
           className="hidden border-border lg:inline-flex"
         >
           <Columns3 />
-          Kolom
-          {hidden.length > 0 ? (
-            <span className="text-muted-foreground tabular-nums">
-              −{hidden.length}
-            </span>
-          ) : null}
-        </Button>
+        </IconAction>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-h-96 overflow-y-auto">
         <DropdownMenuLabel className="font-normal text-muted-foreground text-xs">
@@ -204,15 +202,14 @@ export function SavedViewsMenu({
           {create.isPending ? <Loader2 className="animate-spin" /> : null}
           Simpan
         </Button>
-        <Button
+        <IconAction
           type="button"
           variant="ghost"
-          size="icon"
-          aria-label="Batal"
+          label="Batal"
           onClick={() => setNaming(false)}
         >
           <X />
-        </Button>
+        </IconAction>
       </form>
     );
   }
@@ -220,15 +217,13 @@ export function SavedViewsMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" className="border-border">
+        <IconAction
+          label="Tampilan tersimpan"
+          variant="outline"
+          className="border-border"
+        >
           <Bookmark />
-          Tampilan
-          {items.length > 0 ? (
-            <span className="text-muted-foreground tabular-nums">
-              {items.length}
-            </span>
-          ) : null}
-        </Button>
+        </IconAction>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
         <DropdownMenuLabel className="font-normal text-muted-foreground text-xs">
@@ -248,15 +243,14 @@ export function SavedViewsMenu({
               >
                 <span className="truncate">{view.name}</span>
               </DropdownMenuItem>
-              <Button
+              <IconAction
                 variant="ghost"
-                size="icon"
                 className="size-8 shrink-0 text-muted-foreground hover:text-destructive"
-                aria-label={`Hapus tampilan ${view.name}`}
+                label={`Hapus tampilan ${view.name}`}
                 onClick={() => remove.mutate(view)}
               >
                 <Trash2 />
-              </Button>
+              </IconAction>
             </div>
           ))
         )}

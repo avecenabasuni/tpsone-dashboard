@@ -43,12 +43,12 @@ export function writeHiddenColumns(ids: string[]): void {
 
 const CHARTS_KEY = "radar:funnel-charts";
 
-/** Grafik Funnel tampil kecuali pengguna menyembunyikannya di browser ini. */
+/** Tampilkan daftar lebih dulu, kecuali pengguna sudah memilih grafik. */
 export function readChartsVisible(): boolean {
   try {
-    return localStorage.getItem(CHARTS_KEY) !== "hidden";
+    return localStorage.getItem(CHARTS_KEY) === "visible";
   } catch {
-    return true;
+    return false;
   }
 }
 

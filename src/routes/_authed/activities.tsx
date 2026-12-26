@@ -5,7 +5,7 @@ import type { ActivityView } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { z } from "zod";
 import {
   ActivityDeleteDialog,
@@ -16,12 +16,14 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
 import { FilterField } from "@/components/filter-field";
 import { FormDialog } from "@/components/form-dialog";
+import { IconAction } from "@/components/icon-action";
 import {
   DateEditor,
   EditableCell,
   SelectEditor,
   TextEditor,
 } from "@/components/inline-edit";
+import { ListPagination } from "@/components/list-pagination";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
@@ -60,7 +62,9 @@ import { canSeeDataOf } from "@/lib/me";
 import { creatableTenants } from "@/lib/tenant-create";
 
 /** Filter di URL. Nilai kosong atau `all` berarti tanpa filter. */
+const PAGE_SIZE = 20;
 const searchSchema = z.object({
+  page: z.number().int().positive().optional().catch(undefined),
   project_id: z.string().max(64).optional(),
   tps: z.string().optional(),
   type: z.string().max(64).optional(),
@@ -74,6 +78,44 @@ export const Route = createFileRoute("/_authed/activities")({
   validateSearch: searchSchema,
   component: ActivitiesPage,
 });
+
+function ActivitySummary({ text }: { text: string }) {
+  const id = useId();
+  const paragraph = useRef<HTMLParagraphElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
+  useLayoutEffect(() => {
+    const el = paragraph.current;
+    if (!el || expanded) return;
+    const measure = () => setOverflowing(el.scrollHeight > el.clientHeight + 1);
+    const observer = new ResizeObserver(measure);
+    measure();
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [expanded]);
+  return (
+    <>
+      <p
+        ref={paragraph}
+        id={id}
+        className={`mt-2 whitespace-pre-wrap text-sm ${expanded ? "" : "line-clamp-4"}`}
+      >
+        {text}
+      </p>
+      {overflowing ? (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={id}
+          className="mt-1 min-h-8 cursor-pointer font-medium text-primary text-xs hover:underline"
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? "Ringkas" : "Baca selengkapnya"}
+        </button>
+      ) : null}
+    </>
+  );
+}
 
 function ActivityProjectLink({ activity }: { activity: ActivityView }) {
   return activity.project_id ? (
@@ -91,7 +133,7 @@ function ActivitiesPage() {
   const { me } = Route.useRouteContext();
   const multiTenant = useMultiTenant();
   const wide = useWideScreen();
-  const search = Route.useSearch();
+  const { page: requestedPage = 1, ...search } = Route.useSearch();
   const navigate = Route.useNavigate();
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddDirty, setQuickAddDirty] = useState(false);
@@ -99,6 +141,10 @@ function ActivitiesPage() {
   const [deleting, setDeleting] = useState<ActivityView | null>(null);
 
   const activities = useQuery(activitiesQueryOptions(search));
+  const items = activities.data?.items ?? [];
+  const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  const page = Math.min(requestedPage, pageCount);
+  const visible = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const personnel = useQuery(personnelQueryOptions(false));
   const types = useQuery(activityTypesQueryOptions);
   const saveInline = useActivityInlineSave();
@@ -116,38 +162,39 @@ function ActivitiesPage() {
     navigate({
       search: (prev) => ({
         ...prev,
+        page: undefined,
         [key]: value === ALL || value === "" ? undefined : value,
       }),
     });
   };
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-5">
       <PageHeader
-        eyebrow="Catatan kerja"
         title="Aktivitas"
-        description="Catat pekerjaan harian dan tautkan ke project bila relevan."
         actions={
-          creatableTenants(me, "can_create").length > 0 ? (
-            <Button onClick={() => setQuickAddOpen(true)}>
-              <Plus />
-              Catat aktivitas
-            </Button>
+          canCreate ? (
+            <IconAction
+              label="Catat aktivitas"
+              onClick={() => setQuickAddOpen(true)}
+            >
+              <Plus className="size-5" />
+            </IconAction>
           ) : null
         }
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <FilterField label="Orang">
+        <FilterField label="Anggota tim">
           <Select
             value={search.tps ?? ALL}
             onValueChange={(value) => setFilter("tps", value)}
           >
-            <SelectTrigger aria-label="Filter orang" className="w-full">
+            <SelectTrigger aria-label="Filter anggota tim" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>Semua orang</SelectItem>
+              <SelectItem value={ALL}>Semua anggota</SelectItem>
               {(personnel.data ?? [])
                 .filter((person) => canSeeDataOf(me, person.id))
                 .map((person) => (
@@ -216,46 +263,48 @@ function ActivitiesPage() {
 
       {activities.data && !wide ? (
         <ul className="motion-enter flex flex-col gap-2 lg:hidden">
-          {activities.data.items.map((activity) => (
-            <li key={activity.id} className="rounded-2xl bg-card p-4">
+          {visible.map((activity) => (
+            <li
+              key={activity.id}
+              className="rounded-2xl bg-card p-4 [overflow-wrap:anywhere]"
+            >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-medium">{activity.type.name}</p>
-                  <p className="text-muted-foreground text-xs tabular-nums">
-                    {formatTanggal(activity.date)} ·{" "}
-                    {activity.personnel.short_name}
-                    {activity.source !== "manual"
-                      ? ` · ${sourceNames[activity.source]}`
-                      : ""}
-                    {multiTenant ? ` · ${activity.tenant.name}` : ""}
+                  <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground text-xs tabular-nums">
+                    <span>{formatTanggal(activity.date)}</span>
+                    <span>{activity.personnel.short_name}</span>
+                    {activity.source !== "manual" ? (
+                      <span>{sourceNames[activity.source]}</span>
+                    ) : null}
+                    {multiTenant ? <span>{activity.tenant.name}</span> : null}
                   </p>
                 </div>
                 {activity.can_edit ? (
                   <div className="-mt-1 -mr-2 flex shrink-0 gap-1">
-                    <Button
+                    <IconAction
                       variant="ghost"
-                      size="icon"
-                      aria-label="Ubah aktivitas"
+                      label="Ubah aktivitas"
                       onClick={() => setEditing(activity)}
                     >
                       <Pencil />
-                    </Button>
-                    <Button
+                    </IconAction>
+                    <IconAction
                       variant="ghost"
-                      size="icon"
-                      aria-label="Hapus aktivitas"
+                      label="Hapus aktivitas"
                       onClick={() => setDeleting(activity)}
                     >
                       <Trash2 />
-                    </Button>
+                    </IconAction>
                   </div>
                 ) : null}
               </div>
               <ActivityProjectLink activity={activity} />
               {activity.summary ? (
-                <p className="mt-2 line-clamp-4 whitespace-pre-wrap text-sm">
-                  {activity.summary}
-                </p>
+                <ActivitySummary
+                  key={activity.summary}
+                  text={activity.summary}
+                />
               ) : null}
             </li>
           ))}
@@ -269,14 +318,14 @@ function ActivitiesPage() {
               <TableRow>
                 <TableHead>Tanggal</TableHead>
                 {multiTenant ? <TableHead>Tim</TableHead> : null}
-                <TableHead>Nama</TableHead>
+                <TableHead>Anggota tim</TableHead>
                 <TableHead>Tipe</TableHead>
                 <TableHead>Ringkasan</TableHead>
                 <TableHead className="w-24" />
               </TableRow>
             </TableHeader>
             <TableBody>
-              {activities.data.items.map((activity) => (
+              {visible.map((activity) => (
                 <TableRow key={activity.id}>
                   <TableCell className="tabular-nums">
                     <EditableCell<string | null>
@@ -348,22 +397,20 @@ function ActivitiesPage() {
                   <TableCell>
                     {activity.can_edit ? (
                       <div className="flex justify-end gap-1">
-                        <Button
+                        <IconAction
                           variant="ghost"
-                          size="icon"
-                          aria-label="Ubah aktivitas"
+                          label="Ubah aktivitas"
                           onClick={() => setEditing(activity)}
                         >
                           <Pencil />
-                        </Button>
-                        <Button
+                        </IconAction>
+                        <IconAction
                           variant="ghost"
-                          size="icon"
-                          aria-label="Hapus aktivitas"
+                          label="Hapus aktivitas"
                           onClick={() => setDeleting(activity)}
                         >
                           <Trash2 />
-                        </Button>
+                        </IconAction>
                       </div>
                     ) : null}
                   </TableCell>
@@ -397,23 +444,37 @@ function ActivitiesPage() {
                 />
               </div>
             ) : (
-              <Button
-                type="button"
+              <IconAction
+                label="Tambah baris aktivitas"
                 variant="ghost"
-                size="sm"
                 className="mt-1 text-muted-foreground"
                 onClick={() => setAddRowOpen(true)}
               >
                 <Plus />
-                Tambah baris
-              </Button>
+              </IconAction>
             )
           ) : null}
         </div>
       ) : null}
 
-      {activities.data &&
-      activities.data.items.length >= ACTIVITY_LIST_LIMIT ? (
+      {pageCount > 1 ? (
+        <ListPagination
+          page={page}
+          pageCount={pageCount}
+          total={items.length}
+          noun="aktivitas"
+          onPage={(next) =>
+            void navigate({
+              search: (prev) => ({
+                ...prev,
+                page: next === 1 ? undefined : next,
+              }),
+              resetScroll: true,
+            })
+          }
+        />
+      ) : null}
+      {page === pageCount && items.length >= ACTIVITY_LIST_LIMIT ? (
         <p className="text-muted-foreground text-sm">
           Menampilkan {ACTIVITY_LIST_LIMIT} aktivitas terbaru. Persempit filter
           tanggal untuk melihat data yang lebih lama.
@@ -422,8 +483,12 @@ function ActivitiesPage() {
 
       {activities.data && activities.data.items.length === 0 ? (
         <EmptyState
-          title="Belum ada aktivitas dengan filter ini."
-          description="Hapus filter atau catat aktivitas baru dengan tombol Catat aktivitas."
+          title="Tidak ada aktivitas yang cocok"
+          description={
+            canCreate
+              ? "Ubah filter atau catat aktivitas baru."
+              : "Ubah filter untuk melihat aktivitas lain."
+          }
         />
       ) : null}
 
@@ -435,8 +500,8 @@ function ActivitiesPage() {
       >
         <DialogHeader>
           <DialogTitle>Catat aktivitas</DialogTitle>
-          <DialogDescription>
-            Aktivitas tercatat atas nama Anda atau personnel yang Anda pilih.
+          <DialogDescription className="sr-only">
+            Catat pekerjaan dan tautkan ke project jika perlu.
           </DialogDescription>
         </DialogHeader>
         <ActivityQuickAdd

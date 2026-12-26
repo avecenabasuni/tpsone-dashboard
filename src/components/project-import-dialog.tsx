@@ -224,7 +224,7 @@ export function ProjectImportDialog({
     >
       <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-5xl">
         <DialogHeader>
-          <DialogTitle>Import project dari XLSX/CSV</DialogTitle>
+          <DialogTitle>Impor project dari XLSX/CSV</DialogTitle>
           <DialogDescription>
             Periksa pratinjau sebelum disimpan. Setiap baris memakai aturan yang
             sama dengan form Tambah project.

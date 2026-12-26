@@ -1,3 +1,4 @@
+import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import type {
   CertificationListResponse,
@@ -298,6 +299,32 @@ describe("PATCH dan DELETE /api/certifications/:id", () => {
 });
 
 describe("GET /api/certifications", () => {
+  it("memuat sisa sertifikasi tanpa duplikat saat tanggal dan nama sama", async () => {
+    const staff = await createTestActor({ role: "staff" });
+    const owner = staff.actor.personnelId;
+    await env.DB.prepare(`
+      WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n < 201)
+      INSERT INTO certifications(id, personnel_id, issuer, name, kind, status, date, created_at, updated_at)
+      SELECT ?1 || '-' || n, ?1, 'Demo', 'Cloud', 'certification', 'planned', ?2, 1, 1 FROM seq
+    `)
+      .bind(owner, jakartaToday())
+      .run();
+    const page = (offset: number) =>
+      api("GET", `/certifications?tps=${owner}&offset=${offset}`, {
+        cookie: staff.cookie,
+      });
+    const first = await readJson<CertificationListResponse>(await page(0));
+    const last = await readJson<CertificationListResponse>(await page(200));
+    expect(first.has_more).toBe(true);
+    expect(first.items).toHaveLength(200);
+    expect(last.has_more).toBe(false);
+    expect(last.items).toHaveLength(1);
+    expect(
+      new Set([...first.items, ...last.items].map((item) => item.id)).size,
+    ).toBe(201);
+    expect((await page(-1)).status).toBe(400);
+  });
+
   it("memfilter berdasarkan status expiry", async () => {
     const staff = await createTestActor({ role: "staff" });
     await createOk(staff, {

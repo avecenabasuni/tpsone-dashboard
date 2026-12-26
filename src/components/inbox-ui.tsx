@@ -1,7 +1,7 @@
 import { RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
+import { IconAction } from "./icon-action";
 import { Badge } from "./ui/badge";
-import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 
 export function InboxPanel({ children }: { children: ReactNode }) {
@@ -87,16 +87,14 @@ export function InboxToolbar({
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button
-          size="icon"
+        <IconAction
+          label="Muat ulang"
           variant="outline"
-          title="Muat ulang"
-          aria-label="Muat ulang"
           disabled={busy}
           onClick={onRefresh}
         >
           <RefreshCw className={busy ? "motion-safe:animate-spin" : ""} />
-        </Button>
+        </IconAction>
         {children}
       </div>
     </div>

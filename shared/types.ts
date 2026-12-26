@@ -269,6 +269,7 @@ export type SalesPersonView = {
 /** Project untuk tabel Funnel dan detail. Nilai turunan dihitung server. */
 export type ProjectView = {
   id: string;
+  project_name?: string | null;
   /** Tenant pemilik project (kolom Tim saat Pilihan_Tenant > 1). */
   tenant: TenantRef;
   customer: { id: string; name: string };
@@ -356,6 +357,7 @@ export type ProjectDivisionView = {
 /** Deal di divisi lain yang cocok untuk digabung saat membuat project. */
 export type ProjectLinkCandidate = {
   id: string;
+  project_name?: string | null;
   tenant: TenantRef;
   division: TenantDivision;
   owner_short_name: string;
@@ -573,6 +575,7 @@ export type CertificationView = {
 /** Respons `GET /api/certifications`. */
 export type CertificationListResponse = {
   items: CertificationView[];
+  has_more?: boolean;
 };
 
 /** Identitas personnel untuk tabel laporan. */

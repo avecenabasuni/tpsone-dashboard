@@ -3,6 +3,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Upload } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { IconAction } from "@/components/icon-action";
+import { Disclosure } from "@/components/ui/disclosure";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import { updateTime } from "@/lib/intelligence";
@@ -46,10 +48,9 @@ export function ImportMessages(props: ImportProps) {
       }}
     >
       <DialogTrigger asChild>
-        <Button disabled={props.disabled}>
+        <IconAction label="Impor pesan" disabled={props.disabled}>
           <Upload />
-          Impor pesan
-        </Button>
+        </IconAction>
       </DialogTrigger>
       <DialogContent
         className="max-h-[95dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto bg-white p-5 text-sm [overflow-wrap:anywhere] max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-full max-sm:content-start max-sm:rounded-none sm:max-w-xl dark:bg-zinc-950"
@@ -327,10 +328,7 @@ function ImportForm({
               {error}
             </p>
           )}
-          <details>
-            <summary className="cursor-pointer font-semibold text-primary">
-              Format JSON dan koreksi
-            </summary>
+          <Disclosure label="Format JSON dan koreksi">
             <div className="mt-2 grid gap-2 text-muted-foreground">
               <p>
                 Gunakan array berisi id, sender, body, dan occurred_at (epoch
@@ -349,7 +347,7 @@ function ImportForm({
                 Konversi teks ke JSON
               </Button>
             </div>
-          </details>
+          </Disclosure>
           {import.meta.env.DEV && !live && (
             <div className="grid gap-1">
               <Button

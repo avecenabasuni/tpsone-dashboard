@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 
 /**
  * Badge status expiry. Tanpa badge jika expiry kosong (status `null`).
- * "Expired" memakai warna merah, "Segera expired" kuning, dan "Berlaku" netral.
+ * Sorot hanya masa berlaku yang perlu diperhatikan.
  */
 export function ExpiryBadge({ status }: { status: ExpiryStatus | null }) {
   if (status === null) {
@@ -29,9 +29,5 @@ export function ExpiryBadge({ status }: { status: ExpiryStatus | null }) {
       </Badge>
     );
   }
-  return (
-    <Badge variant="outline" className="bg-raised">
-      {EXPIRY_LABELS.valid}
-    </Badge>
-  );
+  return <span className="sr-only">{EXPIRY_LABELS.valid}</span>;
 }

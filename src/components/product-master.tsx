@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { FormDialog } from "@/components/form-dialog";
+import { IconAction } from "@/components/icon-action";
 import { QueryError } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -250,10 +251,9 @@ export function ProductMaster() {
           di data lama.
         </p>
         {canAdd ? (
-          <Button size="sm" onClick={openCreate}>
+          <IconAction label="Tambah produk" onClick={openCreate}>
             <Plus />
-            Tambah produk
-          </Button>
+          </IconAction>
         ) : null}
       </div>
 
@@ -320,13 +320,12 @@ export function ProductMaster() {
                   <TableCell>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button
+                        <IconAction
                           variant="ghost"
-                          size="icon"
-                          aria-label={`Aksi untuk ${product.name}`}
+                          label={`Aksi untuk ${product.name}`}
                         >
                           <MoreHorizontal />
-                        </Button>
+                        </IconAction>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem

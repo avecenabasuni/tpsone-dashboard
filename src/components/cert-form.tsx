@@ -107,7 +107,7 @@ const formSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["expiry"],
-        message: "Expiry harus lebih besar dari tanggal.",
+        message: "Masa berlaku harus berakhir setelah tanggal kegiatan.",
       });
     }
   });
@@ -225,12 +225,11 @@ export function CertFormDialog({
     >
       <DialogHeader>
         <DialogTitle>
-          {certification
-            ? "Edit training atau sertifikasi"
-            : "Tambah training atau sertifikasi"}
+          {certification ? "Ubah" : "Tambah"}{" "}
+          {kind === "training" ? "pelatihan" : "sertifikasi"}
         </DialogTitle>
-        <DialogDescription>
-          Masa berlaku (expiry) boleh dikosongkan.
+        <DialogDescription className="sr-only">
+          Isi rincian pelatihan atau sertifikasi anggota tim.
         </DialogDescription>
       </DialogHeader>
       <form
@@ -247,7 +246,7 @@ export function CertFormDialog({
         ) : canPickPersonnel ? (
           <FormField
             id="cf-personnel"
-            label="Personel"
+            label="Anggota tim"
             error={errors.personnel_id?.message}
             className="sm:col-span-2"
           >
@@ -261,7 +260,7 @@ export function CertFormDialog({
                   onValueChange={field.onChange}
                 >
                   <SelectTrigger id="cf-personnel" className="w-full">
-                    <SelectValue placeholder="Pilih personnel" />
+                    <SelectValue placeholder="Pilih anggota tim" />
                   </SelectTrigger>
                   <SelectContent>
                     {(personnel.data ?? [])
@@ -403,7 +402,7 @@ export function CertFormDialog({
 
         <FormField
           id="cf-expiry"
-          label="Expiry (opsional)"
+          label="Berlaku hingga (opsional)"
           error={errors.expiry?.message}
         >
           <Input id="cf-expiry" type="date" {...register("expiry")} />
@@ -416,7 +415,13 @@ export function CertFormDialog({
           </Button>
         </DialogClose>
         <Button type="submit" form="cert-form" disabled={mutation.isPending}>
-          {mutation.isPending ? "Menyimpan..." : "Simpan"}
+          {mutation.isPending
+            ? "Menyimpan..."
+            : certification
+              ? "Simpan perubahan"
+              : kind === "training"
+                ? "Simpan pelatihan"
+                : "Simpan sertifikasi"}
         </Button>
       </DialogFooter>
     </FormDialog>

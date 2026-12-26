@@ -42,7 +42,7 @@ const JOB_INFO: Record<JobName, { title: string; schedule: string }> = {
   scan: {
     title: "Pindai Google",
     schedule:
-      "Setiap malam pukul 02.00 sampai 06.30 WIB, hanya untuk user yang mengaktifkannya di halaman Import Google.",
+      "Setiap malam pukul 02.00 sampai 06.30 WIB, hanya untuk pengguna yang mengaktifkannya di Update Inbox.",
   },
 };
 
@@ -71,7 +71,7 @@ export function AutomationSettings() {
       <LimitForm
         name="autoscan_daily_usd"
         label="Batas biaya AI pindai Google (USD per hari)"
-        hint="Untuk semua user bersama. Pindai malam berhenti begitu batas ini tercapai dan dilanjutkan malam berikutnya. Isi 0 untuk menghentikannya."
+        hint="Berlaku untuk semua pengguna. Pindai malam berhenti begitu batas ini tercapai dan dilanjutkan malam berikutnya. Isi 0 untuk menghentikannya."
         value={query.data.autoscan_daily_usd}
         min={0}
         max={AUTOSCAN_USD_MAX}
@@ -147,7 +147,7 @@ function LimitForm({ name, label, hint, value, min, max, step }: LimitProps) {
       <label className="font-medium text-sm" htmlFor={name}>
         {label}
       </label>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Input
           id={name}
           type="number"
@@ -161,7 +161,7 @@ function LimitForm({ name, label, hint, value, min, max, step }: LimitProps) {
           {...register(name, { valueAsNumber: true })}
         />
         <Button type="submit" disabled={!isDirty || mutation.isPending}>
-          Simpan
+          {name === "escalate_days" ? "Simpan tenggat" : "Simpan batas biaya"}
         </Button>
       </div>
       {error ? (

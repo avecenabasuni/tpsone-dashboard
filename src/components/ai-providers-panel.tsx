@@ -16,16 +16,21 @@ import {
   CheckCircle2,
   CircleAlert,
   KeyRound,
+  Loader2,
+  Pencil,
+  PlugZap,
   Plus,
+  Trash2,
 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AiProviderFormDialog } from "@/components/ai-provider-form";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { EmptyState } from "@/components/empty-state";
+
+import { IconAction } from "@/components/icon-action";
 import { QueryError } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -115,26 +120,25 @@ export function AiProvidersPanel() {
 
   return (
     <section className="flex flex-col gap-4" aria-labelledby="ai-providers-h">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex items-start justify-between gap-3">
         <div className="flex max-w-2xl flex-col gap-1">
           <h2 id="ai-providers-h" className="font-medium text-lg">
-            Provider AI dan failover
+            Urutan provider AI
           </h2>
           <p className="text-muted-foreground text-sm">
-            Asisten mencoba provider aktif dari atas ke bawah. Bila satu gagal
-            sebelum menjawab (error, timeout, atau key salah), provider
-            berikutnya dipakai otomatis. Berlaku untuk semua pengguna.
+            Jika satu provider gagal menjawab, asisten mencoba provider
+            berikutnya untuk semua pengguna.
           </p>
         </div>
-        <Button
+        <IconAction
+          label="Tambah provider"
           onClick={() => {
             setEditing(null);
             setFormOpen(true);
           }}
         >
           <Plus />
-          Tambah provider
-        </Button>
+        </IconAction>
       </div>
 
       {query.isPending ? (
@@ -182,14 +186,9 @@ export function AiProvidersPanel() {
               ))}
             </ol>
           ) : (
-            <Card>
-              <CardContent>
-                <EmptyState
-                  title="Belum ada provider aktif"
-                  description="Tambahkan atau aktifkan provider OpenAI-compatible atau Anthropic. Sampai saat itu Asisten memakai OpenRouter bawaan."
-                />
-              </CardContent>
-            </Card>
+            <p className="text-muted-foreground text-sm">
+              Tambahkan provider untuk mengatur urutan cadangan.
+            </p>
           )}
 
           <BuiltinCard
@@ -386,28 +385,26 @@ function ProviderCard({
           <div className="flex flex-wrap items-center gap-2">
             {onMove ? (
               <>
-                <Button
+                <IconAction
                   type="button"
                   variant="outline"
-                  size="icon"
                   className="size-8 border-border"
-                  aria-label={`Naikkan ${provider.name}`}
+                  label={`Naikkan ${provider.name}`}
                   disabled={isFirst}
                   onClick={() => onMove(-1)}
                 >
                   <ArrowUp />
-                </Button>
-                <Button
+                </IconAction>
+                <IconAction
                   type="button"
                   variant="outline"
-                  size="icon"
                   className="size-8 border-border"
-                  aria-label={`Turunkan ${provider.name}`}
+                  label={`Turunkan ${provider.name}`}
                   disabled={isLast}
                   onClick={() => onMove(1)}
                 >
                   <ArrowDown />
-                </Button>
+                </IconAction>
               </>
             ) : null}
             <div className="flex items-center gap-2 pl-1">
@@ -441,34 +438,29 @@ function ProviderCard({
           </div>
         </dl>
         <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
+          <IconAction
+            label="Tes koneksi"
             variant="outline"
-            size="sm"
-            className="border-border"
             disabled={test.isPending}
             onClick={() => test.mutate()}
           >
-            {test.isPending ? "Mengetes..." : "Tes koneksi"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="border-border"
-            onClick={onEdit}
-          >
-            Ubah
-          </Button>
-          <Button
-            type="button"
+            {test.isPending ? (
+              <Loader2 className="motion-safe:animate-spin" />
+            ) : (
+              <PlugZap />
+            )}
+          </IconAction>
+          <IconAction label="Ubah" variant="outline" onClick={onEdit}>
+            <Pencil />
+          </IconAction>
+          <IconAction
+            label="Hapus"
             variant="ghost"
-            size="sm"
             className="text-destructive hover:text-destructive"
             onClick={onDelete}
           >
-            Hapus
-          </Button>
+            <Trash2 />
+          </IconAction>
         </div>
         {result ? (
           <div

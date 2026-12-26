@@ -1,5 +1,6 @@
 // Tabel Hoshin Plan: satu baris per brand, kolom mengikuti file Hoshin Plan
 // Product Specialist, ditambah target tiap bulan di bawah realisasinya.
+
 import { formatDealValue, formatNumber } from "@shared/format";
 import {
   type HoshinRow,
@@ -11,7 +12,8 @@ import type { DealCurrency } from "@shared/schemas/project";
 import type { TargetView } from "@shared/types";
 import { Check, Pencil } from "lucide-react";
 import type { ReactNode } from "react";
-import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/icon-action";
+import { Disclosure } from "@/components/ui/disclosure";
 import {
   TableBody,
   TableCell,
@@ -49,7 +51,7 @@ function brandNote({ tier, usd_idr_rate }: TargetView): string {
     usd_idr_rate ? `Kurs Rp${formatNumber(usd_idr_rate)}` : "",
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }
 
 function percent(ratio: number | null): string {
@@ -100,7 +102,7 @@ function MonthCell({
 }) {
   const reached = done && target > 0 && actual >= target;
   return (
-    <TableCell className={NUMBER}>
+    <TableCell className="px-2 text-right tabular-nums">
       <span className="flex items-center justify-end gap-1">
         {reached ? (
           <Check className="size-3.5 text-positive" aria-label="Tercapai" />
@@ -116,13 +118,14 @@ function MonthCell({
 }
 
 export function HoshinTable({
+  monthly,
   rows,
   year,
   currency,
   sourceLabel,
   done,
   onEdit,
-}: TableProps) {
+}: TableProps & { monthly: boolean }) {
   const totals = hoshinTotals(rows);
   const cell = (value: number | null) => (
     <TableCell className={NUMBER}>
@@ -136,44 +139,57 @@ export function HoshinTable({
         className="w-full caption-bottom border-separate border-spacing-0 text-sm [&_td]:border-b [&_tr:last-child>td]:border-b-0"
       >
         <caption className="sr-only">
-          Hoshin Plan {year}: target, YTD, dan {sourceLabel} per bulan
+          Hoshin Plan {year},{" "}
+          {monthly
+            ? `${sourceLabel} per bulan`
+            : "ringkasan target dan realisasi"}
         </caption>
         <TableHeader className="sticky -top-px z-20 bg-card-solid [&_th]:border-b">
           <TableRow>
             <TableHead rowSpan={2} className={cn(STICKY, "min-w-48")}>
               Brand
             </TableHead>
-            <TableHead colSpan={2} scope="colgroup" className="text-center">
-              FY principal
-            </TableHead>
-            <TableHead rowSpan={2} className="text-right">
-              Target {year}
-            </TableHead>
-            <TableHead colSpan={3} scope="colgroup" className="text-center">
-              YTD principal
-            </TableHead>
-            <TableHead rowSpan={2} className="text-right">
-              {sourceLabel}
-              <span className="block font-normal">YTD</span>
-            </TableHead>
-            <TableHead rowSpan={2} className="text-right">
-              Realisasi {year - 1}
-            </TableHead>
-            <TableHead colSpan={12} scope="colgroup" className="pl-8">
-              {sourceLabel} per bulan, target di bawahnya
-            </TableHead>
+            {monthly ? (
+              <TableHead colSpan={12} scope="colgroup" className="pl-8">
+                {sourceLabel} per bulan, target di bawahnya
+              </TableHead>
+            ) : (
+              <>
+                <TableHead colSpan={2} scope="colgroup" className="text-center">
+                  FY principal
+                </TableHead>
+                <TableHead rowSpan={2} className="text-right">
+                  Target {year}
+                </TableHead>
+                <TableHead colSpan={3} scope="colgroup" className="text-center">
+                  YTD principal
+                </TableHead>
+                <TableHead rowSpan={2} className="text-right">
+                  {sourceLabel}
+                  <span className="block font-normal">YTD</span>
+                </TableHead>
+                <TableHead rowSpan={2} className="text-right">
+                  Realisasi {year - 1}
+                </TableHead>
+              </>
+            )}
           </TableRow>
           <TableRow>
-            <TableHead>Periode</TableHead>
-            <TableHead className="text-right">Sisa bulan</TableHead>
-            <TableHead className="text-right">Nilai</TableHead>
-            <TableHead className="text-right">%</TableHead>
-            <TableHead className="text-right">Gap</TableHead>
-            {MONTH_LABELS.map((month) => (
-              <TableHead key={month} className="min-w-24 text-right">
-                {month}
-              </TableHead>
-            ))}
+            {monthly ? (
+              MONTH_LABELS.map((month) => (
+                <TableHead key={month} className="min-w-20 px-2 text-right">
+                  {month}
+                </TableHead>
+              ))
+            ) : (
+              <>
+                <TableHead>Periode</TableHead>
+                <TableHead className="text-right">Sisa bulan</TableHead>
+                <TableHead className="text-right">Nilai</TableHead>
+                <TableHead className="text-right">%</TableHead>
+                <TableHead className="text-right">Gap</TableHead>
+              </>
+            )}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -192,70 +208,84 @@ export function HoshinTable({
                     ) : null}
                   </span>
                   {onEdit ? (
-                    <Button
+                    <IconAction
                       variant="ghost"
-                      size="icon"
                       className="size-8"
-                      aria-label={`Edit target ${row.item.product_name}`}
+                      label={`Edit target ${row.item.product_name}`}
                       onClick={() => onEdit(row)}
                     >
                       <Pencil />
-                    </Button>
+                    </IconAction>
                   ) : null}
                 </div>
               </TableCell>
-              <TableCell className="text-muted-foreground">
-                {shortMonth(row.fiscal.start)} – {shortMonth(row.fiscal.end)}
-              </TableCell>
-              <TableCell className={NUMBER}>{row.fiscal.remaining}</TableCell>
-              {cell(row.target)}
-              <TableCell className={NUMBER}>
-                <Money value={row.principalYtd} currency={currency} />
-                {row.principalEstimated && row.principalYtd > 0 ? (
-                  <span className="block text-muted-foreground text-xs">
-                    dari laporan DQ
-                  </span>
-                ) : null}
-              </TableCell>
-              <TableCell className={NUMBER}>{percent(row.ratio)}</TableCell>
-              <TableCell className={NUMBER}>
-                <Gap value={row.gap} currency={currency} />
-              </TableCell>
-              {cell(row.actualTotal)}
-              {cell(row.previousActual)}
-              {MONTH_LABELS.map((month, index) => (
-                <MonthCell
-                  key={month}
-                  actual={row.actualMonths[index] ?? 0}
-                  target={row.targetMonths[index] ?? 0}
-                  done={index < done}
-                  currency={currency}
-                />
-              ))}
+              {monthly ? (
+                MONTH_LABELS.map((month, index) => (
+                  <MonthCell
+                    key={month}
+                    actual={row.actualMonths[index] ?? 0}
+                    target={row.targetMonths[index] ?? 0}
+                    done={index < done}
+                    currency={currency}
+                  />
+                ))
+              ) : (
+                <>
+                  <TableCell className="text-muted-foreground">
+                    {shortMonth(row.fiscal.start)} –{" "}
+                    {shortMonth(row.fiscal.end)}
+                  </TableCell>
+                  <TableCell className={NUMBER}>
+                    {row.fiscal.remaining}
+                  </TableCell>
+                  {cell(row.target)}
+                  <TableCell className={NUMBER}>
+                    <Money value={row.principalYtd} currency={currency} />
+                    {row.principalEstimated && row.principalYtd > 0 ? (
+                      <span className="block text-muted-foreground text-xs">
+                        dari laporan DQ
+                      </span>
+                    ) : null}
+                  </TableCell>
+                  <TableCell className={NUMBER}>{percent(row.ratio)}</TableCell>
+                  <TableCell className={NUMBER}>
+                    <Gap value={row.gap} currency={currency} />
+                  </TableCell>
+                  {cell(row.actualTotal)}
+                  {cell(row.previousActual)}
+                </>
+              )}
             </TableRow>
           ))}
         </TableBody>
         <TableFooter className="sticky bottom-0 z-20 bg-card-solid [&_td]:border-t">
           <TableRow>
             <TableCell className={STICKY}>Total {rows.length} brand</TableCell>
-            <TableCell colSpan={2} />
-            {cell(totals.target)}
-            {cell(totals.principalYtd)}
-            <TableCell className={NUMBER}>{percent(totals.ratio)}</TableCell>
-            <TableCell className={NUMBER}>
-              <Gap value={totals.gap} currency={currency} />
-            </TableCell>
-            {cell(totals.actualTotal)}
-            {cell(totals.previousActual)}
-            {MONTH_LABELS.map((month, index) => (
-              <MonthCell
-                key={month}
-                actual={totals.actualMonths[index] ?? 0}
-                target={totals.targetMonths[index] ?? 0}
-                done={index < done}
-                currency={currency}
-              />
-            ))}
+            {monthly ? (
+              MONTH_LABELS.map((month, index) => (
+                <MonthCell
+                  key={month}
+                  actual={totals.actualMonths[index] ?? 0}
+                  target={totals.targetMonths[index] ?? 0}
+                  done={index < done}
+                  currency={currency}
+                />
+              ))
+            ) : (
+              <>
+                <TableCell colSpan={2} />
+                {cell(totals.target)}
+                {cell(totals.principalYtd)}
+                <TableCell className={NUMBER}>
+                  {percent(totals.ratio)}
+                </TableCell>
+                <TableCell className={NUMBER}>
+                  <Gap value={totals.gap} currency={currency} />
+                </TableCell>
+                {cell(totals.actualTotal)}
+                {cell(totals.previousActual)}
+              </>
+            )}
           </TableRow>
         </TableFooter>
       </table>
@@ -267,7 +297,7 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col">
       <dt className="text-muted-foreground text-xs">{label}</dt>
-      <dd className="truncate tabular-nums">{children}</dd>
+      <dd className="tabular-nums [overflow-wrap:anywhere]">{children}</dd>
     </div>
   );
 }
@@ -286,22 +316,27 @@ export function HoshinCards({
         <li key={row.item.id} className="rounded-2xl bg-card p-4">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <p className="truncate font-medium">{row.item.product_name}</p>
+              <p className="font-medium [overflow-wrap:anywhere]">
+                {row.item.product_name}
+              </p>
               <p className="text-muted-foreground text-xs">
-                {brandNote(row.item) ? `${brandNote(row.item)} · ` : ""}
-                {shortMonth(row.fiscal.start)} – {shortMonth(row.fiscal.end)} ·
-                sisa {row.fiscal.remaining} bulan
+                {brandNote(row.item) ? (
+                  <span className="block">{brandNote(row.item)}</span>
+                ) : null}
+                {shortMonth(row.fiscal.start)} – {shortMonth(row.fiscal.end)}
+                {row.fiscal.remaining > 0
+                  ? `, sisa ${row.fiscal.remaining} bulan`
+                  : null}
               </p>
             </div>
             {onEdit ? (
-              <Button
+              <IconAction
                 variant="ghost"
-                size="icon"
-                aria-label={`Edit target ${row.item.product_name}`}
+                label={`Edit target ${row.item.product_name}`}
                 onClick={() => onEdit(row)}
               >
                 <Pencil />
-              </Button>
+              </IconAction>
             ) : null}
           </div>
           <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
@@ -310,7 +345,11 @@ export function HoshinCards({
             </Stat>
             <Stat label="YTD principal">
               <Money value={row.principalYtd} currency={currency} />
-              {row.ratio === null ? "" : ` · ${percent(row.ratio)}`}
+              {row.ratio === null ? null : (
+                <span className="ml-2 text-muted-foreground">
+                  {percent(row.ratio)}
+                </span>
+              )}
             </Stat>
             <Stat label="Gap">
               <Gap value={row.gap} currency={currency} />
@@ -319,8 +358,7 @@ export function HoshinCards({
               <Money value={sum(row.actualMonths)} currency={currency} />
             </Stat>
           </dl>
-          <details className="mt-3 border-t pt-3 text-sm">
-            <summary className="cursor-pointer font-medium">Per bulan</summary>
+          <Disclosure label="Per bulan" className="mt-3 border-t text-sm">
             <table className="mt-2 w-full">
               <thead className="text-muted-foreground text-xs">
                 <tr>
@@ -355,7 +393,7 @@ export function HoshinCards({
                 })}
               </tbody>
             </table>
-          </details>
+          </Disclosure>
         </li>
       ))}
     </ul>

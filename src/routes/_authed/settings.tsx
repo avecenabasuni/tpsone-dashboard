@@ -21,6 +21,13 @@ import { ProductMaster } from "@/components/product-master";
 import { ProfileSettings } from "@/components/profile-settings";
 import { ThresholdSettings } from "@/components/threshold-settings";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WhatsAppSettings } from "@/components/whatsapp-settings";
 import { googleConnectErrorMessage } from "@/lib/google";
@@ -122,15 +129,13 @@ function SettingsPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        eyebrow="Pengaturan"
-        title="Settings"
-        description="Profil Anda, master data, dan pengaturan AI dalam satu tempat."
+        title="Pengaturan"
         actions={
           permissions.manageTenants ? (
             <Button asChild variant="outline">
               <Link to="/settings/tenants">
                 <Users />
-                Settings &gt; Tim
+                Kelola tim
               </Link>
             </Button>
           ) : null
@@ -146,8 +151,29 @@ function SettingsPage() {
             })
           }
         >
-          {/* Satu baris yang bisa digeser di layar kecil, bukan pecah ke baris baru. */}
-          <TabsList className="max-w-full justify-start overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="sm:hidden">
+            <Select
+              value={active}
+              onValueChange={(value) =>
+                void navigate({
+                  search: { tab: value as SettingsTab },
+                  replace: true,
+                })
+              }
+            >
+              <SelectTrigger aria-label="Bagian pengaturan" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {available.map((key) => (
+                  <SelectItem key={key} value={key}>
+                    {TAB_LABELS[key]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <TabsList className="hidden max-w-full justify-start overflow-x-auto sm:flex [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {available.map((key) => (
               <TabsTrigger key={key} value={key} className="flex-none">
                 {TAB_LABELS[key]}

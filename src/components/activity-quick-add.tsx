@@ -23,7 +23,7 @@ import { personnelQueryOptions } from "@/lib/master-data";
 import { canAssignTo, meQueryOptions } from "@/lib/me";
 import { queryKeys } from "@/lib/query-keys";
 import { useTenantField } from "@/lib/tenant-create";
-import { ConfirmDialog } from "./confirm-dialog";
+
 import type { EntityOption } from "./entity-combobox";
 import { ActivityTypeCombobox } from "./master-comboboxes";
 import { ActivityProjectField } from "./project-select";
@@ -125,32 +125,41 @@ export function ActivityQuickAdd({
     });
   };
 
+  if (duplicate) {
+    return (
+      <div className="flex flex-col gap-4">
+        <div role="alert">
+          <h3 className="font-medium">Aktivitas serupa sudah tercatat</h3>
+          <p className="mt-1 break-words text-sm">{duplicate.summary}</p>
+          <p className="text-muted-foreground text-xs">{duplicate.date}</p>
+        </div>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={create.isPending}
+            onClick={() => setDuplicate(null)}
+          >
+            Kembali
+          </Button>
+          <Button
+            type="button"
+            disabled={create.isPending}
+            onClick={() =>
+              create.mutate(
+                { ...duplicate, allow_duplicate: true },
+                { onSettled: () => setDuplicate(null) },
+              )
+            }
+          >
+            Catat terpisah
+          </Button>
+        </div>
+      </div>
+    );
+  }
   return (
-    <form
-      className="flex flex-col gap-3 rounded-lg bg-raised p-4"
-      onSubmit={handleSubmit(onSubmit)}
-    >
-      {duplicate && (
-        <ConfirmDialog
-          open
-          onOpenChange={(value) => {
-            if (!value) setDuplicate(null);
-          }}
-          title="Catat sebagai aktivitas berbeda?"
-          description={
-            duplicate.date +
-            " · " +
-            duplicate.summary +
-            ". Aktivitas serupa sudah tercatat. Lanjutkan hanya untuk pekerjaan terpisah."
-          }
-          pending={create.isPending}
-          confirmLabel="Catat terpisah"
-          onConfirm={() => {
-            create.mutate({ ...duplicate, allow_duplicate: true });
-            setDuplicate(null);
-          }}
-        />
-      )}
+    <form className="flex flex-col gap-3" onSubmit={handleSubmit(onSubmit)}>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {tenantField.visible ? (
           <TenantField
@@ -170,7 +179,7 @@ export function ActivityQuickAdd({
 
         {canPickPersonnel ? (
           <div className="flex flex-col gap-1 sm:col-span-2">
-            <span className="text-muted-foreground text-xs">Personnel</span>
+            <span className="text-muted-foreground text-xs">Anggota tim</span>
             <Controller
               control={control}
               name="personnel_id"
@@ -179,12 +188,12 @@ export function ActivityQuickAdd({
                   value={field.value || NONE}
                   onValueChange={field.onChange}
                 >
-                  <SelectTrigger aria-label="Personnel" className="w-full">
-                    <SelectValue placeholder="Pilih personnel" />
+                  <SelectTrigger aria-label="Anggota tim" className="w-full">
+                    <SelectValue placeholder="Pilih anggota tim" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value={NONE} disabled>
-                      Pilih personnel
+                      Pilih anggota tim
                     </SelectItem>
                     {(personnel.data ?? [])
                       .filter(

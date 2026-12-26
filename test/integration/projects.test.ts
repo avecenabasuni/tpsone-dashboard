@@ -70,6 +70,47 @@ async function createProject(actor: TestActor, body: Record<string, unknown>) {
   return api("POST", "/projects", { cookie: actor.cookie, body: payload });
 }
 
+describe("nama project", () => {
+  it("menyimpan, mencari, mengubah, dan menghapus nama dengan audit", async () => {
+    const { staff, veeam } = await staffWithProducts();
+    const customer = await createCustomer(
+      staff,
+      `Customer ${crypto.randomUUID()}`,
+    );
+    const created = await createProject(staff, {
+      customer_id: customer.id,
+      product_ids: [veeam],
+      project_name: "  Modernisasi ERP  ",
+    });
+    expect(created.status).toBe(201);
+    const project = await readJson<ProjectView>(created);
+    expect(project.project_name).toBe("Modernisasi ERP");
+    const found = await readJson<ProjectListResponse>(
+      await api("GET", "/projects?q=ERP", { cookie: staff.cookie }),
+    );
+    expect(found.items.map((item) => item.id)).toContain(project.id);
+    const changed = await api("PATCH", `/projects/${project.id}`, {
+      cookie: staff.cookie,
+      body: { project_name: "ERP baru" },
+    });
+    expect((await readJson<ProjectView>(changed)).project_name).toBe(
+      "ERP baru",
+    );
+    const update = (await auditRowsFor("project", project.id)).find(
+      (row) => row.action === "update",
+    );
+    expect(JSON.parse(update?.changesJson ?? "{}")).toMatchObject({
+      before: { project_name: "Modernisasi ERP" },
+      after: { project_name: "ERP baru" },
+    });
+    const cleared = await api("PATCH", `/projects/${project.id}`, {
+      cookie: staff.cookie,
+      body: { project_name: "  " },
+    });
+    expect((await readJson<ProjectView>(cleared)).project_name).toBeNull();
+  });
+});
+
 describe("POST /api/projects", () => {
   it("staff membuat project bundle; pemilik = dirinya walau owner_id lain dikirim", async () => {
     const { staff, veeam, trellix } = await staffWithProducts();

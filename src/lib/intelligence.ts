@@ -1,4 +1,4 @@
-import { JAKARTA_TIME_ZONE } from "@shared/dates";
+import { JAKARTA_TIME_ZONE, todayJakarta, toJakartaDate } from "@shared/dates";
 import { updateSources } from "@shared/schemas/intelligence";
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { api } from "./api";
@@ -48,3 +48,21 @@ export function updateTime(ms: number | null) {
   return ms ? `${time.format(ms)} WIB` : "Belum ada";
 }
 export const sourceNames = { ...updateSources, ai: "AI" };
+
+const clock = new Intl.DateTimeFormat("id-ID", {
+  timeZone: JAKARTA_TIME_ZONE,
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const date = new Intl.DateTimeFormat("id-ID", {
+  timeZone: JAKARTA_TIME_ZONE,
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+export function compactTime(ms: number) {
+  return toJakartaDate(ms) === todayJakarta()
+    ? clock.format(ms) + " WIB"
+    : date.format(ms);
+}

@@ -10,8 +10,8 @@ export type ExpiryStatus = (typeof EXPIRY_STATUSES)[number];
 
 export const EXPIRY_LABELS: Record<ExpiryStatus, string> = {
   valid: "Berlaku",
-  expiring: "Segera expired",
-  expired: "Expired",
+  expiring: "Segera berakhir",
+  expired: "Kedaluwarsa",
 };
 
 /**

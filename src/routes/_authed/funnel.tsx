@@ -14,13 +14,7 @@ import { TENANT_DIVISIONS } from "@shared/tenant";
 import type { ProductView, ProjectView, RenewalDraft } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import {
-  ChartPie,
-  ChevronLeft,
-  ChevronRight,
-  FileUp,
-  Plus,
-} from "lucide-react";
+import { ChartPie, Plus, Rows2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -38,14 +32,15 @@ import {
   SavedViewsMenu,
   ViewModeToggle,
 } from "@/components/funnel-toolbar";
+import { IconAction } from "@/components/icon-action";
+import { ListPagination } from "@/components/list-pagination";
 import { PageHeader } from "@/components/page-header";
 import { ProjectDrawer } from "@/components/project-drawer";
 import { ProjectFormDialog } from "@/components/project-form";
 import { ProjectImportDialog } from "@/components/project-import-dialog";
 import { ProjectQuickAddRow } from "@/components/project-quick-add-row";
-import { ProjectTable } from "@/components/project-table";
+import { ProjectTable, TableScrollButtons } from "@/components/project-table";
 import { QueryError } from "@/components/query-error";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { api } from "@/lib/api";
@@ -56,9 +51,9 @@ import {
   productsQueryOptions,
 } from "@/lib/master-data";
 import { canSeeDataOf } from "@/lib/me";
-import { pageWindow } from "@/lib/page-window";
 import {
   type FunnelFilters,
+  PROJECT_TABS,
   projectsQueryOptions,
   useProjectInlineSave,
 } from "@/lib/projects";
@@ -99,6 +94,8 @@ const searchSchema = z.object({
   sort: z.enum(PROJECT_SORTS).optional().catch(undefined),
   page: z.number().int().min(1).optional().catch(undefined),
   project: z.string().max(64).optional().catch(undefined),
+  tab: z.enum(PROJECT_TABS).optional().catch(undefined),
+  column: z.enum(FUNNEL_STATUSES).optional().catch(undefined),
   mode: z.enum(["table", "kanban"]).optional().catch(undefined),
 });
 
@@ -144,7 +141,14 @@ function FunnelPage() {
   const queryClient = useQueryClient();
 
   // `project` hanya mengatur drawer. Tidak ikut ke query daftar.
-  const { project: openProjectId, mode: modeParam, ...listSearch } = search;
+  const {
+    project: openProjectId,
+    tab,
+    mode: modeParam,
+    column,
+    ...listSearch
+  } = search;
+  const [viewport, setViewport] = useState<HTMLElement | null>(null);
   // Objeknya tetap sama selama isinya sama, supaya grafik dan tabel tidak ikut
   // digambar ulang setiap ketikan.
   const listKey = JSON.stringify(listSearch);
@@ -262,25 +266,23 @@ function FunnelPage() {
     // Tinggi minimum: di layar pendek tabel tetap kebagian ruang, halaman yang di-scroll.
     <div
       className={cn(
-        "flex flex-col gap-6 md:h-[calc(100svh-9rem)]",
-        chartsVisible ? "md:min-h-[68rem]" : "md:min-h-[48rem]",
+        "flex flex-col gap-5 lg:h-[calc(100svh-9rem)]",
+        chartsVisible ? "lg:min-h-[61rem]" : "lg:min-h-[39rem]",
       )}
     >
       <PageHeader
-        eyebrow="Pipeline"
         title="Funnel"
-        description="Project yang ditangani tim TPS dan PS."
         actions={
-          <div className="flex flex-wrap gap-2">
-            <Button
+          <>
+            <IconAction
+              label={chartsVisible ? "Sembunyikan grafik" : "Tampilkan grafik"}
               variant="outline"
-              className="border-border"
+              className="border-border aria-pressed:border-primary/40 aria-pressed:text-primary"
               aria-pressed={chartsVisible}
               onClick={toggleCharts}
             >
-              <ChartPie />
-              {chartsVisible ? "Sembunyikan grafik" : "Tampilkan grafik"}
-            </Button>
+              <ChartPie className="size-[18px]" />
+            </IconAction>
             <FunnelNextSteps
               filters={filters}
               onOpenDeal={(project) =>
@@ -290,29 +292,20 @@ function FunnelPage() {
             <FunnelExportButton
               filters={filters}
               disabled={!data || data.total === 0}
+              onImport={canCreate ? () => setImportOpen(true) : undefined}
             />
             {canCreate ? (
-              <>
-                <Button
-                  variant="outline"
-                  className="border-border"
-                  onClick={() => setImportOpen(true)}
-                >
-                  <FileUp />
-                  Import
-                </Button>
-                <Button
-                  onClick={() => {
-                    setEditing(null);
-                    setFormOpen(true);
-                  }}
-                >
-                  <Plus />
-                  Tambah project
-                </Button>
-              </>
+              <IconAction
+                label="Tambah project"
+                onClick={() => {
+                  setEditing(null);
+                  setFormOpen(true);
+                }}
+              >
+                <Plus className="size-5" />
+              </IconAction>
             ) : null}
-          </div>
+          </>
         }
       />
 
@@ -364,7 +357,7 @@ function FunnelPage() {
           }}
         />
 
-        <div className="hidden items-center justify-between gap-2 lg:flex">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <ViewModeToggle
               value={mode}
@@ -373,24 +366,29 @@ function FunnelPage() {
                   search: (prev) => ({
                     ...prev,
                     mode: next === "table" ? undefined : next,
+                    column: undefined,
                   }),
                 })
               }
             />
             {mode === "table" && canCreate ? (
-              <Button
-                type="button"
+              <IconAction
+                label={
+                  quickAddOpen ? "Tutup baris baru" : "Tambah baris project"
+                }
                 variant="outline"
-                className="border-border"
+                className="hidden border-border lg:inline-flex"
                 aria-expanded={quickAddOpen}
                 onClick={() => setQuickAddOpen((open) => !open)}
               >
-                <Plus />
-                Tambah baris
-              </Button>
+                {quickAddOpen ? <X /> : <Rows2 />}
+              </IconAction>
             ) : null}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="hidden items-center gap-2 lg:flex">
+            {mode === "table" ? (
+              <TableScrollButtons viewport={viewport} />
+            ) : null}
             {mode === "table" ? (
               <ColumnChooser
                 hidden={hiddenColumns}
@@ -434,6 +432,10 @@ function FunnelPage() {
 
       {mode === "kanban" ? (
         <FunnelKanban
+          column={column ?? search.funnel_status ?? FUNNEL_STATUSES[0]}
+          onColumnChange={(next) =>
+            void navigate({ search: (prev) => ({ ...prev, column: next }) })
+          }
           filters={filters}
           onOpen={(project) =>
             void navigate({
@@ -460,7 +462,7 @@ function FunnelPage() {
           description={
             hasFilters
               ? "Ubah atau reset filter untuk melihat project lain."
-              : "Tambahkan project pertama dengan tombol Tambah project."
+              : "Project yang ditangani tim akan muncul di sini."
           }
         />
       ) : data ? (
@@ -472,6 +474,7 @@ function FunnelPage() {
             />
           ) : null}
           <ProjectTable
+            viewportRef={setViewport}
             data={data.items}
             hiddenColumns={hiddenColumns}
             selection={{
@@ -506,90 +509,55 @@ function FunnelPage() {
               onPatch: saveInline,
             }}
           />
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-sm">
-            <span className="text-muted-foreground">
-              {pageCount <= 1
-                ? `${data.total} project`
-                : `${data.total} project · halaman ${page} dari ${pageCount}`}
-            </span>
-            {pageCount > 1 ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={page <= 1}
-                  onClick={() =>
-                    void navigate({
-                      search: (prev) => ({
-                        ...prev,
-                        page: page - 1 > 1 ? page - 1 : undefined,
-                      }),
-                    })
-                  }
-                >
-                  <ChevronLeft />
-                  Sebelumnya
-                </Button>
-                {pageWindow(page, pageCount).map((item, index) =>
-                  item === "ellipsis" ? (
-                    <span
-                      // biome-ignore lint/suspicious/noArrayIndexKey: posisi ellipsis ditentukan pageWindow dan tidak punya identitas lain.
-                      key={`ellipsis-${index}`}
-                      className="px-1 text-muted-foreground"
-                    >
-                      …
-                    </span>
-                  ) : (
-                    <Button
-                      key={`page-${item}`}
-                      size="sm"
-                      variant={item === page ? "default" : "outline"}
-                      aria-current={item === page ? "page" : undefined}
-                      onClick={() =>
-                        void navigate({
-                          search: (prev) => ({
-                            ...prev,
-                            page: item > 1 ? item : undefined,
-                          }),
-                        })
-                      }
-                    >
-                      {item}
-                    </Button>
-                  ),
-                )}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={page >= pageCount}
-                  onClick={() =>
-                    void navigate({
-                      search: (prev) => ({ ...prev, page: page + 1 }),
-                    })
-                  }
-                >
-                  Berikutnya
-                  <ChevronRight />
-                </Button>
-              </div>
-            ) : null}
-          </div>
+          <ListPagination
+            page={page}
+            pageCount={pageCount}
+            total={data.total}
+            noun="project"
+            onPage={(next) =>
+              void navigate({
+                search: (prev) => ({
+                  ...prev,
+                  page: next === 1 ? undefined : next,
+                }),
+              })
+            }
+          />
         </>
       ) : null}
 
       <ProjectDrawer
         projectId={openProjectId ?? null}
+        tab={tab ?? "detail"}
+        onTabChange={(next) =>
+          void navigate({
+            search: (prev) => ({
+              ...prev,
+              tab: next === "detail" ? undefined : next,
+            }),
+            replace: true,
+            resetScroll: false,
+          })
+        }
         onOpen={(id) =>
-          void navigate({ search: (prev) => ({ ...prev, project: id }) })
+          void navigate({
+            search: (prev) => ({ ...prev, project: id, tab: undefined }),
+          })
         }
         onEditRenewal={(draft) => {
+          void navigate({
+            search: (prev) => ({ ...prev, project: undefined, tab: undefined }),
+            replace: true,
+            resetScroll: false,
+          });
           setEditing(null);
           setRenewal(draft);
           setFormOpen(true);
         }}
         onClose={() =>
           void navigate({
-            search: (prev) => ({ ...prev, project: undefined }),
+            search: (prev) => ({ ...prev, project: undefined, tab: undefined }),
+            resetScroll: false,
             replace: true,
           })
         }
