@@ -349,6 +349,9 @@ export async function listCertifications(
   return selectVisible(
     ctx,
     and(
+      query.q
+        ? sql`instr(lower(${certifications.name} || ' ' || coalesce(${certifications.issuer}, '') || ' ' || coalesce(${products.name}, '') || ' ' || ${personnel.fullName} || ' ' || ${personnel.shortName}), lower(${query.q})) > 0`
+        : undefined,
       query.tps ? eq(certifications.personnelId, query.tps) : undefined,
       query.issuer ? eq(certifications.issuer, query.issuer) : undefined,
       query.kind ? eq(certifications.kind, query.kind) : undefined,

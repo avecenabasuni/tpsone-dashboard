@@ -50,19 +50,29 @@ export function MemberProfile({
           </button>
         )}
       </SheetTrigger>
-      <SheetContent className="w-full gap-0 overflow-y-auto bg-card-solid sm:max-w-lg">
-        <SheetHeader className="pr-12 [overflow-wrap:anywhere]">
-          <SheetTitle className="text-xl">{person.full_name}</SheetTitle>
-          <SheetDescription>
-            {"role" in person ? positionLabel(person) : "Profil anggota tim"}
-          </SheetDescription>
-        </SheetHeader>
-        <section className="border-t px-4 py-5">
-          <h2 className="mb-3 font-semibold text-lg">Sertifikasi</h2>
-          <MemberCertifications personnelId={person.id} inSheet />
-        </section>
-      </SheetContent>
+      <MemberProfileContent person={person} />
     </Sheet>
+  );
+}
+
+export function MemberProfileContent({
+  person,
+}: {
+  person: CertificationView["personnel"] | PersonnelView;
+}) {
+  return (
+    <SheetContent className="w-full gap-0 overflow-y-auto bg-card-solid sm:max-w-lg">
+      <SheetHeader className="pr-12 [overflow-wrap:anywhere]">
+        <SheetTitle className="text-xl">{person.full_name}</SheetTitle>
+        <SheetDescription>
+          {"role" in person ? positionLabel(person) : "Profil anggota tim"}
+        </SheetDescription>
+      </SheetHeader>
+      <section className="border-t px-4 py-5">
+        <h2 className="mb-3 font-semibold text-lg">Sertifikasi</h2>
+        <MemberCertifications personnelId={person.id} inSheet />
+      </section>
+    </SheetContent>
   );
 }
 

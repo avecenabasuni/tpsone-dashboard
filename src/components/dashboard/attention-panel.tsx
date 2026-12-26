@@ -24,13 +24,13 @@ export function AttentionPanel({ items }: { items: readonly AttentionItem[] }) {
           Tidak ada yang perlu ditindaklanjuti sekarang.
         </p>
       ) : (
-        <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {open.map(({ label, count, detail, icon: Icon, link }) => (
             <li key={label}>
               <Link
                 to={link.to}
                 search={link.search ?? {}}
-                className="flex h-full items-center gap-3 rounded-xl bg-raised p-3 outline-none transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                className="flex h-full items-center gap-3 rounded-md bg-raised p-3 outline-none transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
               >
                 <Icon
                   className="size-5 shrink-0 text-warning"
@@ -39,7 +39,7 @@ export function AttentionPanel({ items }: { items: readonly AttentionItem[] }) {
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm">{label}</span>
                   {detail ? (
-                    <span className="block truncate text-muted-foreground text-xs">
+                    <span className="block text-muted-foreground text-xs [overflow-wrap:anywhere]">
                       {detail}
                     </span>
                   ) : null}

@@ -6,9 +6,9 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ChevronDown,
   ChevronRight,
-  Compass,
   LogOut,
   MoonStar,
+  Search,
   SunMedium,
   User,
 } from "lucide-react";
@@ -51,7 +51,7 @@ function initials(name: string): string {
 
 export type TopbarProps = {
   me: MeResponse;
-  /** Buka palet navigasi halaman (Ctrl K). */
+  /** Buka pencarian global (Ctrl K). */
   onOpenPalette: () => void;
   /** Kirim perintah ke RADAR AI; string kosong hanya membuka panel. */
   onAsk: (prompt: string) => void;
@@ -106,29 +106,29 @@ export function Topbar({ me, onOpenPalette, onAsk }: TopbarProps) {
       </nav>
       {/* Command bar Agentic AI: bingkai safir beranimasi (.ai-glow, index.css). */}
       <AiCommandBar onAsk={onAsk} />
-      <div className="ml-auto flex shrink-0 items-center gap-2">
-        <div className="hidden items-center gap-0.5 rounded-full bg-raised p-0.5 md:flex">
+      <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-0.5 rounded-full bg-raised p-0.5">
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 variant="ghost"
                 size="icon"
                 className="size-9"
-                aria-label="Navigasi halaman (Ctrl K)"
+                aria-label="Pencarian global (Ctrl K)"
                 aria-keyshortcuts="Control+K Meta+K"
                 onClick={onOpenPalette}
               >
-                <Compass />
+                <Search />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>Navigasi (Ctrl K)</TooltipContent>
+            <TooltipContent>Pencarian global (Ctrl K)</TooltipContent>
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-9"
+                className="hidden size-9 md:inline-flex"
                 aria-label="Ganti tema"
                 onClick={() => setTheme(isDark ? "light" : "dark")}
               >
@@ -147,7 +147,7 @@ export function Topbar({ me, onOpenPalette, onAsk }: TopbarProps) {
             <Button
               variant="outline"
               aria-label={`Menu pengguna, ${actor.fullName}`}
-              className="h-10 gap-2 px-1 lg:pr-3"
+              className="h-10 gap-2 px-1 max-lg:has-[>svg]:px-1 lg:pr-3"
             >
               <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-gradient font-semibold text-white text-xs">
                 {initials(actor.fullName)}

@@ -155,7 +155,7 @@ function LoginPage() {
       </div>
 
       <div aria-hidden="true" className="hidden p-3 lg:block">
-        <div className="surface-hero relative isolate flex h-full flex-col overflow-hidden rounded-[28px] p-12 xl:p-14">
+        <div className="surface-hero relative isolate flex h-full flex-col overflow-hidden rounded-3xl p-12 xl:p-14">
           <div className="spectrum pointer-events-none absolute inset-x-[10%] bottom-[-40px] h-24 rounded-full opacity-[var(--glow-opacity)] blur-[48px]" />
           <div className="relative z-10 flex max-w-xl flex-col gap-8 xl:gap-10">
             <div className="flex flex-col gap-4">

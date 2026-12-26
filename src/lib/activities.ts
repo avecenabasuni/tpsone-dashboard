@@ -8,6 +8,8 @@ import { queryKeys } from "./query-keys";
 
 /** Filter halaman Aktivitas, disimpan di search params URL. `type` = id tipe. */
 export type ActivityFilters = {
+  q?: string;
+  limit?: string;
   project_id?: string;
   tps?: string;
   type?: string;

@@ -14,6 +14,7 @@ import { queryKeys } from "./query-keys";
 
 /** Filter halaman Sertifikasi, disimpan di search params URL. */
 export type CertificationFilters = {
+  q?: string;
   tps?: string;
   issuer?: string;
   kind?: CertificationKind;

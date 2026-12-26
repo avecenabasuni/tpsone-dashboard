@@ -21,14 +21,16 @@ import { createServiceCtx } from "../services/context";
 
 export const certificationRoutes = new Hono<AppEnv>()
   .get("/", validate("query", certificationListQuerySchema), async (c) => {
+    const query = c.req.valid("query");
+    const limit = query.limit ?? CERTIFICATION_LIST_LIMIT;
     const items = await listCertifications(
       createServiceCtx(c),
-      c.req.valid("query"),
-      CERTIFICATION_LIST_LIMIT + 1,
+      query,
+      limit + 1,
     );
     return c.json({
-      items: items.slice(0, CERTIFICATION_LIST_LIMIT),
-      has_more: items.length > CERTIFICATION_LIST_LIMIT,
+      items: items.slice(0, limit),
+      has_more: items.length > limit,
     });
   })
   .get("/issuers", async (c) => {

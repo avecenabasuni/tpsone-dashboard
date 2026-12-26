@@ -20,7 +20,7 @@ export function Deck({
       <section
         aria-label={label}
         className={cn(
-          "deck-surface relative isolate overflow-hidden rounded-[28px] p-5 pb-7 sm:p-7 sm:pb-9 lg:p-8 lg:pb-10",
+          "deck-surface relative isolate overflow-hidden rounded-3xl p-5 pb-7 sm:p-7 sm:pb-9 lg:p-8 lg:pb-10",
           className,
         )}
       >

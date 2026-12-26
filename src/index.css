@@ -15,7 +15,6 @@
  * (hijau/merah/kuning) dan palet grafik kategorikal tetap terpisah.
  */
 :root {
-  --radius: 1.5rem;
   --background: #e8edf6;
   --foreground: #0b1220;
   --card: rgb(255 255 255 / 0.56);
@@ -260,11 +259,13 @@
     "Urbanist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
     sans-serif;
   --ease-enterprise: cubic-bezier(0.22, 1, 0.36, 1);
-  --radius-sm: calc(var(--radius) - 12px);
-  --radius-md: calc(var(--radius) - 8px);
-  --radius-lg: calc(var(--radius) - 4px);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
+  /* Baris menu 8px di dalam dialog 16px dengan inset 8px. */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.125rem;
+  --radius-3xl: 1.25rem;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -315,6 +316,20 @@
   --shadow-popover: var(--shadow-popover);
 }
 
+/* Lengkungan halus untuk panel dan isinya. Tombol bulat dan avatar tetap lingkaran. */
+@supports (corner-shape: superellipse(1.35)) {
+  :where(
+    .rounded-sm,
+    .rounded-md,
+    .rounded-lg,
+    .rounded-xl,
+    .rounded-2xl,
+    .rounded-3xl
+  ) {
+    corner-shape: superellipse(1.35);
+  }
+}
+
 /* Ukuran teks untuk ruang kerja, termasuk menu dan dialog dalam portal. */
 body:not(:has(main[data-dashboard])) {
   --text-xs: 0.875rem;
@@ -322,7 +337,8 @@ body:not(:has(main[data-dashboard])) {
 }
 
 @media (width < 40rem) {
-  body:not(:has(main[data-dashboard])) [role="combobox"] {
+  body:not(:has(main[data-dashboard]))
+    [role="combobox"]:not([data-slot="command-input"]) {
     font-size: 0.875rem;
     padding-inline: 0.75rem;
     gap: 0.25rem;

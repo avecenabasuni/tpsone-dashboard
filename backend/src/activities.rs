@@ -23,13 +23,15 @@ and ($6::text is null or a.id=$6) and ($7::text is null or a.personnel_id=$7)
 and ($8::text is null or a.type=$8) and ($9::text is null or a.date>=$9)
 and ($10::text is null or a.date<=$10)
 and ($11::text is null or linked.id=$11)
-order by a.date desc,a.created_at desc limit 200"#;
+and ($12::text is null or strpos(lower(concat_ws(' ',a.summary,coalesce(k.name,a.type),p.full_name,p.short_name,linked.name)),lower($12))>0)
+order by a.date desc,a.created_at desc,a.id limit $13"#;
 async fn views(
     db: &mut sqlx::PgConnection,
     a: &Actor,
     key: Option<&str>,
     q: &Params,
 ) -> Result<Vec<Value>, Error> {
+    let (term, limit) = list_search(q)?;
     Ok(observability::database(
         "SELECT activities",
         sqlx::query_scalar(VIEW)
@@ -44,6 +46,8 @@ async fn views(
             .bind(q.get("from"))
             .bind(q.get("to"))
             .bind(q.get("project_id"))
+            .bind(term)
+            .bind(limit as i64)
             .fetch_all(db),
     )
     .await?)

@@ -11,7 +11,7 @@ import {
 import type { FunnelViewState } from "@shared/schemas/saved-views";
 import { STAGE_KEYS, STAGES } from "@shared/stages";
 import { TENANT_DIVISIONS } from "@shared/tenant";
-import type { ProductView, ProjectView, RenewalDraft } from "@shared/types";
+import type { ProjectView, RenewalDraft } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { ChartPie, Plus, Rows2, X } from "lucide-react";
@@ -46,6 +46,7 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import {
+  brandOptions,
   divisionsQueryOptions,
   personnelQueryOptions,
   productsQueryOptions,
@@ -120,19 +121,6 @@ const STATUS_LABELS: Record<ProjectStatus, string> = {
   closed: "Closed",
   needs_update: "Perlu diupdate",
 };
-
-/**
- * Satu pilihan per brand: tiap tim punya produknya sendiri, dan filter server
- * sudah mencakup semuanya. Produk yang sedang dipilih mewakili brand-nya.
- */
-function brandOptions(products: readonly ProductView[], selected?: string) {
-  const byBrand = new Map<string, ProductView>();
-  for (const product of products) {
-    const key = product.brand_key ?? product.id;
-    if (!byBrand.has(key) || product.id === selected) byBrand.set(key, product);
-  }
-  return [...byBrand.values()].map((p) => ({ value: p.id, label: p.name }));
-}
 
 function FunnelPage() {
   const { me } = Route.useRouteContext();

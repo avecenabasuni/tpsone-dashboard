@@ -65,9 +65,19 @@ export async function verifyBrowser(cookie, origin, base) {
         console.error(await page.locator("body").textContent(), failures);
         throw e;
       });
+    await page.keyboard.press("Control+k");
+    const search = page.getByRole("dialog", { name: "Pencarian global" });
+    await search.getByRole("combobox").fill(summary);
+    await search.getByText(summary, { exact: true }).waitFor();
+    await page.keyboard.press("Enter");
+    await search.waitFor({ state: "hidden" });
+    await page
+      .getByRole("dialog")
+      .getByText(summary, { exact: true })
+      .waitFor();
     assert.deepEqual(failures, []);
     console.log(
-      "Playwright passed: anonymous redirect, funnel read and persisted activity",
+      "Playwright passed: anonymous redirect, funnel read, persisted activity and global search",
     );
   } finally {
     await browser?.close();

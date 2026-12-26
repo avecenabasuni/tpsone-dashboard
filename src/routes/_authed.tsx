@@ -124,6 +124,7 @@ function AuthedLayout() {
           </Suspense>
         ) : null}
         <CommandPalette
+          key={selection}
           me={me}
           open={paletteOpen}
           onOpenChange={setPaletteOpen}

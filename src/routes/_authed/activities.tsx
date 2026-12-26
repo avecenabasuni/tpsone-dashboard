@@ -64,6 +64,7 @@ import { creatableTenants } from "@/lib/tenant-create";
 /** Filter di URL. Nilai kosong atau `all` berarti tanpa filter. */
 const PAGE_SIZE = 20;
 const searchSchema = z.object({
+  q: z.string().trim().min(1).max(200).optional().catch(undefined),
   page: z.number().int().positive().optional().catch(undefined),
   project_id: z.string().max(64).optional(),
   tps: z.string().optional(),
@@ -244,6 +245,15 @@ function ActivitiesPage() {
         </FilterField>
       </div>
 
+      {search.q && (
+        <Button
+          variant="outline"
+          className="max-w-full self-start"
+          onClick={() => setFilter("q", "")}
+        >
+          <span className="truncate">Hapus pencarian “{search.q}”</span>
+        </Button>
+      )}
       {search.project_id && (
         <Button
           className="self-start"

@@ -37,6 +37,7 @@ import { ListPagination } from "@/components/list-pagination";
 import { MemberProfile } from "@/components/member-profile";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -68,6 +69,7 @@ import { queryKeys } from "@/lib/query-keys";
 
 /** Filter di URL. Nilai kosong atau `all` berarti tanpa filter. */
 const searchSchema = z.object({
+  q: z.string().trim().min(1).max(200).optional().catch(undefined),
   tps: z.string().optional(),
   issuer: z.string().optional(),
   kind: z.enum(CERTIFICATION_KINDS).optional(),
@@ -261,6 +263,15 @@ function CertificationsPage() {
         )}
       </div>
 
+      {search.q && (
+        <Button
+          variant="outline"
+          className="max-w-full self-start"
+          onClick={() => setFilter("q", "")}
+        >
+          <span className="truncate">Hapus pencarian “{search.q}”</span>
+        </Button>
+      )}
       {list.isPending ? <Skeleton className="h-64 rounded-xl" /> : null}
       {list.isError ? (
         <QueryError error={list.error} onRetry={() => void list.refetch()} />

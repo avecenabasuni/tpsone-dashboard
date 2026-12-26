@@ -142,7 +142,7 @@ export function TenantPicker({ tenants }: { tenants: MeResponse["tenants"] }) {
               variant="outline"
               aria-label={`Pilih lingkup data tim, saat ini ${teamScopeLabel(scope)}`}
               // Layar sempit: tanpa ikon supaya deretan tombol topbar muat di 375px.
-              className="min-w-0 max-w-28 justify-between gap-2 px-3 sm:max-w-52 sm:px-3.5 lg:max-w-60"
+              className="min-w-0 max-w-28 shrink justify-between gap-2 px-2 sm:max-w-52 sm:px-3.5 lg:max-w-60"
             >
               <ScopeLabel label={teamScopeLabel(scope)} picker />
             </Button>

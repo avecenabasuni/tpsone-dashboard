@@ -96,7 +96,7 @@ export function ProductMultiPicker({
           id="pf-products"
           type="button"
           variant="outline"
-          className="h-auto min-h-10 w-full min-w-0 justify-between border-input text-left font-normal"
+          className="h-auto min-h-10 w-full min-w-0 justify-between rounded-lg border-input text-left font-normal"
         >
           <span
             className={cn(

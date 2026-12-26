@@ -572,7 +572,7 @@ function ProjectFormContent({
               id="pf-products"
               type="button"
               variant="outline"
-              className="justify-start font-normal"
+              className="justify-start rounded-lg border-input font-normal"
               disabled
             >
               Pilih pemilik dulu
