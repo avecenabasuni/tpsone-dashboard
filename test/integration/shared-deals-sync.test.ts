@@ -331,6 +331,7 @@ describe("gabung otomatis deal lintas divisi", () => {
           "id",
           "owner_short_name",
           "products",
+          "project_name",
           "tenant",
         ].sort(),
       );
