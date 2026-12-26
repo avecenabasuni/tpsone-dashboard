@@ -27,7 +27,7 @@ jsonb_build_object('personnel',jsonb_build_object('id',personnel_id,'full_name',
 from records r where ($7::text is null or id=$7) and ($8::text is null or personnel_id=$8)
 and ($9::text is null or issuer=$9) and ($10::text is null or kind=$10)
 and ($11::text is null or status=$11) and ($12::text is null or expiry_status=$12)
-order by date desc,created_at desc"#;
+order by date desc,created_at desc,id"#;
 async fn views(
     db: &mut sqlx::PgConnection,
     a: &Actor,
@@ -39,7 +39,15 @@ async fn views(
     let sql = if distinct {
         format!("select distinct item->'issuer' from ({VIEW}) s order by 1 limit 100")
     } else {
-        format!("{VIEW} limit 200")
+        let offset = match q.get("offset") {
+            None => 0,
+            Some(value) => value
+                .parse::<i32>()
+                .ok()
+                .filter(|n| *n >= 0)
+                .ok_or(Error::field("offset", "Nilai tidak valid."))?,
+        };
+        format!("{VIEW} limit 201 offset {offset}")
     };
     Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(&a.selected)
@@ -78,8 +86,10 @@ async fn list(
             }
         }
     }
-    let items = views(&mut *db.acquire().await?, &a, None, &q, false, false).await?;
-    Ok(Json(json!({"items":items})))
+    let mut items = views(&mut *db.acquire().await?, &a, None, &q, false, false).await?;
+    let has_more = items.len() > 200;
+    items.truncate(200);
+    Ok(Json(json!({"items": items, "has_more": has_more})))
 }
 async fn issuers(State(db): State<PgPool>, Extension(a): Extension<Actor>) -> Reply {
     Ok(Json(json!(

@@ -30,8 +30,15 @@ export function ConfirmDialog({
   onConfirm: () => void;
 }) {
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!pending || next) onOpenChange(next);
+      }}
+    >
+      <AlertDialogContent
+        onCancelOutside={pending ? undefined : () => onOpenChange(false)}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
@@ -40,11 +47,7 @@ export function ConfirmDialog({
           <AlertDialogCancel disabled={pending}>Batal</AlertDialogCancel>
           <AlertDialogAction
             disabled={pending}
-            className={
-              destructive
-                ? "bg-destructive text-white hover:bg-destructive/90"
-                : undefined
-            }
+            variant={destructive ? "destructive" : "default"}
             onClick={(event) => {
               // Dialog ditutup oleh pemanggil setelah mutasi selesai.
               event.preventDefault();

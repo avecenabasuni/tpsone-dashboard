@@ -9,6 +9,7 @@ import { queryOptions, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { api } from "./api";
 import { unwrap } from "./api-error";
+import { loadCertificationBatches } from "./certification-batches";
 import { queryKeys } from "./query-keys";
 
 /** Filter halaman Sertifikasi, disimpan di search params URL. */
@@ -30,7 +31,12 @@ export function certificationsQueryOptions(filters: CertificationFilters) {
   }
   return queryOptions({
     queryKey: queryKeys.certifications.list(query),
-    queryFn: () => unwrap(api.api.certifications.$get({ query })),
+    queryFn: ({ signal }) =>
+      loadCertificationBatches(
+        (offset) =>
+          unwrap(api.api.certifications.$get({ query: { ...query, offset } })),
+        signal,
+      ),
   });
 }
 

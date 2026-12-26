@@ -30,7 +30,7 @@ function ScopeLabel({ label, picker }: { label: string; picker: boolean }) {
     <>
       <Layers2 className="hidden text-primary sm:block" aria-hidden="true" />
       <span className="flex min-w-0 flex-col items-start text-left leading-tight">
-        <span className="hidden text-[10px] text-muted-foreground uppercase tracking-[0.14em] lg:block">
+        <span className="hidden text-[13px] text-muted-foreground lg:block">
           Lingkup data
         </span>
         <span className="max-w-full truncate font-medium text-sm">{label}</span>
@@ -150,7 +150,10 @@ export function TenantPicker({ tenants }: { tenants: MeResponse["tenants"] }) {
         </TooltipTrigger>
         <TooltipContent>Ganti lingkup data tim</TooltipContent>
       </Tooltip>
-      <PopoverContent className="w-72 p-2" align="end">
+      <PopoverContent
+        className="max-h-[var(--radix-popover-content-available-height)] w-72 overflow-y-auto overscroll-contain p-2"
+        align="end"
+      >
         <fieldset
           className={cn(
             "grid min-w-0 gap-1 rounded-xl bg-raised p-1",
@@ -221,7 +224,7 @@ function TeamGroup({
 }) {
   return (
     <fieldset className="min-w-0">
-      <legend className="px-2 pb-1 font-medium text-[11px] text-muted-foreground uppercase tracking-[0.14em]">
+      <legend className="px-2 pb-1 font-medium text-xs text-muted-foreground">
         {TENANT_DIVISION_LABELS[division]}
       </legend>
       <ul className="flex flex-col">

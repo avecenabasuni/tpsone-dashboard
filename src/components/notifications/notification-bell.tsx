@@ -2,7 +2,7 @@ import type { MeResponse } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/icon-action";
 import { badgeLabel, bellLabel } from "@/lib/notification-text";
 import { unreadCountQueryOptions } from "@/lib/notifications";
 import { NotificationPanel } from "./notification-panel";
@@ -14,11 +14,10 @@ export function NotificationBell({ me }: { me: MeResponse }) {
 
   return (
     <>
-      <Button
+      <IconAction
         variant="outline"
-        size="icon"
         className="relative"
-        aria-label={bellLabel(unread)}
+        label={bellLabel(unread)}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(true)}
@@ -32,7 +31,7 @@ export function NotificationBell({ me }: { me: MeResponse }) {
             {badgeLabel(unread)}
           </span>
         ) : null}
-      </Button>
+      </IconAction>
       <NotificationPanel me={me} open={open} onOpenChange={setOpen} />
     </>
   );

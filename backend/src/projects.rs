@@ -242,6 +242,7 @@ fn filters(q: &Params) -> Result<Value, Error> {
             return Err(Error::bad("Pencarian terlalu panjang."));
         }
         query["q"] = json!(crate::catalog::normalize(term));
+        query["project_q"] = json!(term.trim().to_lowercase());
     }
     Ok(query)
 }

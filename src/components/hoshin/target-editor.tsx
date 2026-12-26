@@ -1,5 +1,6 @@
 // Form satu target brand: target dan realisasi per bulan, FY principal, dan
 // nama lain brand. Hanya admin yang bisa membukanya; API tetap memeriksa izin.
+
 import { defaultFiscalStart, findByBrand, knownAliases } from "@shared/brands";
 import { formatDealValue, formatNumber } from "@shared/format";
 import { MONTH_LABELS, splitEvenly, sum } from "@shared/hoshin";
@@ -20,6 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -179,7 +181,7 @@ export function TargetEditor({
   return (
     <>
       <FormDialog
-        open={open}
+        open={open && !deleting}
         onOpenChange={onOpenChange}
         dirty={dirty}
         pending={pending}
@@ -194,7 +196,8 @@ export function TargetEditor({
           </DialogDescription>
         </DialogHeader>
         <form
-          className="flex flex-col gap-6"
+          id={listId + "-form"}
+          className="-mx-3 flex min-w-0 flex-col gap-6 overflow-y-auto px-3 py-1.5"
           onSubmit={(event) => {
             event.preventDefault();
             if (!duplicate && rateValid) save.mutate();
@@ -310,69 +313,73 @@ export function TargetEditor({
                 />
               )}
             </Field>
-            <Field
-              label="YTD versi principal"
-              hint="Kosong = dijumlahkan dari realisasi selama FY."
-            >
-              {(id) => (
-                <MoneyInput
-                  id={id}
-                  currency={draft.currency}
-                  value={draft.principal_ytd}
-                  onChange={(value) => patch({ principal_ytd: value })}
-                />
-              )}
-            </Field>
-            <Field
-              label={`Realisasi ${year - 1}`}
-              hint="Kosong = dari realisasi tahun lalu di RADAR."
-            >
-              {(id) => (
-                <MoneyInput
-                  id={id}
-                  currency={draft.currency}
-                  value={draft.previous_actual}
-                  onChange={(value) => patch({ previous_actual: value })}
-                />
-              )}
-            </Field>
-            <Field
-              label="Kurs khusus (1 USD)"
-              hint={
-                rateValid
-                  ? yearRate === null
-                    ? "Berlaku setelah kurs tahunan diisi."
-                    : `Kosong = kurs tahunan Rp${formatNumber(yearRate)}.`
-                  : `Kurs harus antara ${formatNumber(USD_IDR_MIN)} dan ${formatNumber(USD_IDR_MAX)}.`
-              }
-            >
-              {(id) => (
-                <MoneyInput
-                  id={id}
-                  value={draft.usd_idr_rate}
-                  invalid={!rateValid}
-                  onChange={(value) => patch({ usd_idr_rate: value })}
-                />
-              )}
-            </Field>
-            <Field
-              label="Nama lain"
-              hint="Pisahkan dengan koma. Dipakai mencocokkan file dan deal."
-            >
-              {(id) => (
-                <Input
-                  id={id}
-                  value={draft.aliases}
-                  onChange={(event) => patch({ aliases: event.target.value })}
-                />
-              )}
-            </Field>
           </div>
+          <Disclosure
+            label="Realisasi, kurs khusus dan nama lain"
+            open={!rateValid}
+          >
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <Field
+                label="YTD versi principal"
+                hint="Jika kosong, gunakan total tahun fiskal ini."
+              >
+                {(id) => (
+                  <MoneyInput
+                    id={id}
+                    currency={draft.currency}
+                    value={draft.principal_ytd}
+                    onChange={(value) => patch({ principal_ytd: value })}
+                  />
+                )}
+              </Field>
+              <Field
+                label={`Realisasi ${year - 1}`}
+                hint="Jika kosong, gunakan data tahun lalu."
+              >
+                {(id) => (
+                  <MoneyInput
+                    id={id}
+                    currency={draft.currency}
+                    value={draft.previous_actual}
+                    onChange={(value) => patch({ previous_actual: value })}
+                  />
+                )}
+              </Field>
+              <Field
+                label="Kurs khusus (1 USD)"
+                hint={
+                  rateValid
+                    ? yearRate === null
+                      ? "Berlaku setelah kurs tahunan diisi."
+                      : `Kurs tahunan Rp${formatNumber(yearRate)}.`
+                    : `Kurs harus antara ${formatNumber(USD_IDR_MIN)} dan ${formatNumber(USD_IDR_MAX)}.`
+                }
+              >
+                {(id) => (
+                  <MoneyInput
+                    id={id}
+                    value={draft.usd_idr_rate}
+                    invalid={!rateValid}
+                    onChange={(value) => patch({ usd_idr_rate: value })}
+                  />
+                )}
+              </Field>
+              <Field label="Nama lain" hint="Pisahkan nama dengan koma.">
+                {(id) => (
+                  <Input
+                    id={id}
+                    value={draft.aliases}
+                    onChange={(event) => patch({ aliases: event.target.value })}
+                  />
+                )}
+              </Field>
+            </div>
+          </Disclosure>
 
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-2 font-medium text-sm">Per bulan</legend>
-            <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
-              <span />
+            <div className="grid grid-cols-2 items-center gap-x-2 gap-y-2 max-sm:[&_input]:px-2 sm:grid-cols-[2.5rem_minmax(0,1fr)_minmax(0,1fr)] sm:gap-x-3">
+              <span className="hidden sm:block" />
               <span className="text-right text-muted-foreground text-xs">
                 Target
               </span>
@@ -390,43 +397,45 @@ export function TargetEditor({
                   onActual={(value) => setMonth("actuals", index, value)}
                 />
               ))}
-              <span className="font-medium text-sm">Total</span>
-              <span className="px-3 text-right font-medium text-sm tabular-nums">
+              <span className="font-medium text-sm max-sm:col-span-2">
+                Total
+              </span>
+              <span className="break-words text-right font-medium text-sm tabular-nums sm:px-3">
                 {formatDealValue(sum(draft.months), draft.currency)}
               </span>
-              <span className="px-3 text-right font-medium text-sm tabular-nums">
+              <span className="break-words text-right font-medium text-sm tabular-nums sm:px-3">
                 {formatDealValue(sum(draft.actuals), draft.currency)}
               </span>
             </div>
           </fieldset>
-
-          <DialogFooter>
-            {item ? (
-              <Button
-                type="button"
-                variant="ghost"
-                className="text-destructive hover:text-destructive sm:mr-auto"
-                disabled={pending}
-                onClick={() => setDeleting(true)}
-              >
-                <Trash2 />
-                Hapus target
-              </Button>
-            ) : null}
-            <Button
-              type="submit"
-              disabled={
-                pending ||
-                !dirty ||
-                duplicate !== undefined ||
-                !rateValid ||
-                draft.product_name.trim() === ""
-              }
-            >
-              {save.isPending ? "Menyimpan..." : "Simpan"}
-            </Button>
-          </DialogFooter>
         </form>
+        <DialogFooter className="flex-row flex-wrap justify-end max-sm:[&_button]:px-3">
+          {item ? (
+            <Button
+              type="button"
+              variant="ghost"
+              className="text-destructive hover:text-destructive sm:mr-auto"
+              disabled={pending}
+              onClick={() => setDeleting(true)}
+            >
+              <Trash2 />
+              Hapus target
+            </Button>
+          ) : null}
+          <Button
+            form={listId + "-form"}
+            type="submit"
+            disabled={
+              pending ||
+              !dirty ||
+              duplicate !== undefined ||
+              !rateValid ||
+              draft.product_name.trim() === ""
+            }
+          >
+            {save.isPending ? "Menyimpan..." : "Simpan target"}
+          </Button>
+        </DialogFooter>
       </FormDialog>
       <ConfirmDialog
         open={deleting}
@@ -464,7 +473,7 @@ function MonthInputs({
   const id = useId();
   return (
     <>
-      <span className="text-sm">{month}</span>
+      <span className="text-sm max-sm:col-span-2">{month}</span>
       <div className="min-w-0">
         <label htmlFor={`${id}-target`} className="sr-only">
           Target {month}

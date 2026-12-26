@@ -16,7 +16,7 @@ import {
 import type { CertificationView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -25,15 +25,18 @@ import { CertQuickAddRow } from "@/components/cert-quick-add-row";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
 import { ExpiryBadge } from "@/components/expiry-badge";
+import { FilterField } from "@/components/filter-field";
+import { IconAction } from "@/components/icon-action";
 import {
   DateEditor,
   EditableCell,
   SelectEditor,
   TextEditor,
 } from "@/components/inline-edit";
+import { ListPagination } from "@/components/list-pagination";
+import { MemberProfile } from "@/components/member-profile";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
-import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -70,9 +73,11 @@ const searchSchema = z.object({
   kind: z.enum(CERTIFICATION_KINDS).optional(),
   status: z.enum(CERTIFICATION_STATUSES).optional(),
   expiry: z.enum(EXPIRY_STATUSES).optional(),
+  page: z.number().int().min(1).optional().catch(undefined),
 });
 
 const ALL = "all";
+const PAGE_SIZE = 20;
 
 const NO_PRODUCT = "__none__";
 const KIND_OPTIONS = CERTIFICATION_KINDS.map((kind) => ({
@@ -113,14 +118,22 @@ function CertificationsPage() {
   const { me } = Route.useRouteContext();
   const multiTenant = useMultiTenant();
   const wide = useWideScreen();
-  const search = Route.useSearch();
+  const { page: requestedPage = 1, ...search } = Route.useSearch();
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
+  const [extraFilters, setExtraFilters] = useState(false);
+  const activeExtras = [search.kind, search.status, search.expiry].filter(
+    Boolean,
+  ).length;
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<CertificationView | null>(null);
   const [deleting, setDeleting] = useState<CertificationView | null>(null);
 
   const list = useQuery(certificationsQueryOptions(search));
+  const items = list.data?.items ?? [];
+  const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  const page = Math.min(requestedPage, pageCount);
+  const visible = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const personnel = useQuery(personnelQueryOptions(false));
   const issuers = useQuery(certificationIssuersQueryOptions);
   const products = useQuery(productsQueryOptions(true));
@@ -143,6 +156,7 @@ function CertificationsPage() {
     navigate({
       search: (prev) => ({
         ...prev,
+        page: undefined,
         [key]: value === ALL || value === "" ? undefined : value,
       }),
     });
@@ -154,25 +168,46 @@ function CertificationsPage() {
   };
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-5">
       <PageHeader
-        eyebrow="Kompetensi"
-        title="Training dan sertifikasi"
-        description="Training dan sertifikasi tim beserta masa berlakunya."
+        title="Sertifikasi"
         actions={
-          <Button onClick={openCreate}>
-            <Plus />
-            Tambah
-          </Button>
+          <>
+            {!wide && (
+              <IconAction
+                className="relative"
+                variant="outline"
+                label={`${extraFilters ? "Tutup filter" : "Filter lainnya"}${activeExtras ? ` (${activeExtras})` : ""}`}
+                aria-expanded={extraFilters}
+                onClick={() => setExtraFilters(!extraFilters)}
+              >
+                <SlidersHorizontal />
+                {activeExtras > 0 ? (
+                  <span
+                    aria-hidden
+                    className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs"
+                  >
+                    {activeExtras}
+                  </span>
+                ) : null}
+              </IconAction>
+            )}
+            <IconAction
+              label="Tambah pelatihan atau sertifikasi"
+              onClick={openCreate}
+            >
+              <Plus className="size-5" />
+            </IconAction>
+          </>
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5 max-lg:[&>*:nth-child(5)]:col-span-2">
         <FilterSelect
-          label="Orang"
+          label="Anggota tim"
           value={search.tps}
           onChange={(value) => setFilter("tps", value)}
-          allLabel="Semua orang"
+          allLabel="Semua anggota"
           options={(personnel.data ?? [])
             .filter((person) => canSeeDataOf(me, person.id))
             .map((person) => ({
@@ -190,36 +225,40 @@ function CertificationsPage() {
             label: issuer,
           }))}
         />
-        <FilterSelect
-          label="Tipe"
-          value={search.kind}
-          onChange={(value) => setFilter("kind", value)}
-          allLabel="Semua tipe"
-          options={CERTIFICATION_KINDS.map((kind) => ({
-            value: kind,
-            label: KIND_LABELS[kind],
-          }))}
-        />
-        <FilterSelect
-          label="Status"
-          value={search.status}
-          onChange={(value) => setFilter("status", value)}
-          allLabel="Semua status"
-          options={CERTIFICATION_STATUSES.map((status) => ({
-            value: status,
-            label: STATUS_LABELS[status],
-          }))}
-        />
-        <FilterSelect
-          label="Status expiry"
-          value={search.expiry}
-          onChange={(value) => setFilter("expiry", value)}
-          allLabel="Semua expiry"
-          options={EXPIRY_STATUSES.map((status) => ({
-            value: status,
-            label: EXPIRY_LABELS[status],
-          }))}
-        />
+        {(wide || extraFilters) && (
+          <>
+            <FilterSelect
+              label="Tipe"
+              value={search.kind}
+              onChange={(value) => setFilter("kind", value)}
+              allLabel="Semua tipe"
+              options={CERTIFICATION_KINDS.map((kind) => ({
+                value: kind,
+                label: KIND_LABELS[kind],
+              }))}
+            />
+            <FilterSelect
+              label="Status"
+              value={search.status}
+              onChange={(value) => setFilter("status", value)}
+              allLabel="Semua status"
+              options={CERTIFICATION_STATUSES.map((status) => ({
+                value: status,
+                label: STATUS_LABELS[status],
+              }))}
+            />
+            <FilterSelect
+              label="Masa berlaku"
+              value={search.expiry}
+              onChange={(value) => setFilter("expiry", value)}
+              allLabel="Semua masa berlaku"
+              options={EXPIRY_STATUSES.map((status) => ({
+                value: status,
+                label: EXPIRY_LABELS[status],
+              }))}
+            />
+          </>
+        )}
       </div>
 
       {list.isPending ? <Skeleton className="h-64 rounded-xl" /> : null}
@@ -229,40 +268,44 @@ function CertificationsPage() {
 
       {list.data && !wide ? (
         <ul className="motion-enter flex flex-col gap-2 lg:hidden">
-          {list.data.items.map((cert) => (
-            <li key={cert.id} className="rounded-2xl bg-card p-4">
+          {visible.map((cert) => (
+            <li
+              key={cert.id}
+              className="rounded-2xl bg-card p-4 [overflow-wrap:anywhere]"
+            >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-medium">{cert.name}</p>
-                  <p className="text-muted-foreground text-xs">
-                    {cert.personnel.short_name} · {cert.issuer} ·{" "}
-                    {KIND_LABELS[cert.kind]}
-                    {multiTenant && cert.tenants.length > 0
-                      ? ` · ${cert.tenants.map((tenant) => tenant.name).join(", ")}`
-                      : ""}
+                  <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground text-xs">
+                    <MemberProfile person={cert.personnel} />
+                    <span>{cert.issuer}</span>
+                    <span>{KIND_LABELS[cert.kind]}</span>
+                    {multiTenant && cert.tenants.length > 0 ? (
+                      <span>
+                        {cert.tenants.map((tenant) => tenant.name).join(", ")}
+                      </span>
+                    ) : null}
                   </p>
                 </div>
                 {cert.can_edit ? (
                   <div className="-mt-1 -mr-2 flex shrink-0 gap-1">
-                    <Button
+                    <IconAction
                       variant="ghost"
-                      size="icon"
-                      aria-label={`Ubah ${cert.name}`}
+                      label={`Ubah ${cert.name}`}
                       onClick={() => {
                         setEditing(cert);
                         setFormOpen(true);
                       }}
                     >
                       <Pencil />
-                    </Button>
-                    <Button
+                    </IconAction>
+                    <IconAction
                       variant="ghost"
-                      size="icon"
-                      aria-label={`Hapus ${cert.name}`}
+                      label={`Hapus ${cert.name}`}
                       onClick={() => setDeleting(cert)}
                     >
                       <Trash2 />
-                    </Button>
+                    </IconAction>
                   </div>
                 ) : null}
               </div>
@@ -275,23 +318,25 @@ function CertificationsPage() {
                   <dt className="text-muted-foreground text-xs">Tanggal</dt>
                   <dd className="tabular-nums">{formatTanggal(cert.date)}</dd>
                 </div>
-                <div>
-                  <dt className="text-muted-foreground text-xs">Produk</dt>
-                  <dd>{cert.product?.name ?? "—"}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground text-xs">Expiry</dt>
-                  <dd className="flex flex-wrap items-center gap-1.5">
-                    {cert.expiry ? (
+                {cert.product ? (
+                  <div>
+                    <dt className="text-muted-foreground text-xs">Produk</dt>
+                    <dd>{cert.product.name}</dd>
+                  </div>
+                ) : null}
+                {cert.expiry ? (
+                  <div>
+                    <dt className="text-muted-foreground text-xs">
+                      Berlaku hingga
+                    </dt>
+                    <dd className="flex flex-wrap items-center gap-1.5">
                       <span className="tabular-nums">
                         {formatTanggal(cert.expiry)}
                       </span>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                    <ExpiryBadge status={cert.expiry_status} />
-                  </dd>
-                </div>
+                      <ExpiryBadge status={cert.expiry_status} />
+                    </dd>
+                  </div>
+                ) : null}
               </dl>
             </li>
           ))}
@@ -304,19 +349,19 @@ function CertificationsPage() {
             <TableHeader>
               <TableRow>
                 {multiTenant ? <TableHead>Tim</TableHead> : null}
-                <TableHead>Nama</TableHead>
+                <TableHead>Anggota tim</TableHead>
                 <TableHead>Penerbit</TableHead>
                 <TableHead>Nama</TableHead>
                 <TableHead>Tipe</TableHead>
                 <TableHead>Produk</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Tanggal</TableHead>
-                <TableHead>Expiry</TableHead>
+                <TableHead>Berlaku hingga</TableHead>
                 <TableHead className="w-24" />
               </TableRow>
             </TableHeader>
             <TableBody>
-              {list.data.items.map((cert) => (
+              {visible.map((cert) => (
                 <TableRow key={cert.id}>
                   {multiTenant ? (
                     <TableCell>
@@ -324,7 +369,9 @@ function CertificationsPage() {
                         "—"}
                     </TableCell>
                   ) : null}
-                  <TableCell>{cert.personnel.short_name}</TableCell>
+                  <TableCell>
+                    <MemberProfile person={cert.personnel} />
+                  </TableCell>
                   <TableCell>
                     <EditableCell<string | null>
                       label="Penerbit"
@@ -363,7 +410,7 @@ function CertificationsPage() {
                     <EditableCell<string>
                       label="Tipe"
                       disabled={!cert.can_edit}
-                      className="min-w-28"
+                      className="min-w-20"
                       value={cert.kind}
                       renderDisplay={(v) => KIND_LABELS[v as CertificationKind]}
                       renderEditor={(props) => (
@@ -420,7 +467,7 @@ function CertificationsPage() {
                     <EditableCell<string>
                       label="Status"
                       disabled={!cert.can_edit}
-                      className="min-w-28"
+                      className="min-w-20"
                       value={cert.status}
                       renderDisplay={(v) =>
                         STATUS_LABELS[v as CertificationStatus]
@@ -452,9 +499,9 @@ function CertificationsPage() {
                     />
                   </TableCell>
                   <TableCell>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-col items-start gap-1">
                       <EditableCell<string | null>
-                        label="Expiry"
+                        label="Berlaku hingga"
                         disabled={!cert.can_edit}
                         className="w-auto min-w-28 shrink-0"
                         value={cert.expiry}
@@ -474,25 +521,23 @@ function CertificationsPage() {
                   <TableCell>
                     {cert.can_edit ? (
                       <div className="flex justify-end gap-1">
-                        <Button
+                        <IconAction
                           variant="ghost"
-                          size="icon"
-                          aria-label={`Ubah ${cert.name}`}
+                          label={`Ubah ${cert.name}`}
                           onClick={() => {
                             setEditing(cert);
                             setFormOpen(true);
                           }}
                         >
                           <Pencil />
-                        </Button>
-                        <Button
+                        </IconAction>
+                        <IconAction
                           variant="ghost"
-                          size="icon"
-                          aria-label={`Hapus ${cert.name}`}
+                          label={`Hapus ${cert.name}`}
                           onClick={() => setDeleting(cert)}
                         >
                           <Trash2 />
-                        </Button>
+                        </IconAction>
                       </div>
                     ) : null}
                   </TableCell>
@@ -504,7 +549,26 @@ function CertificationsPage() {
         </div>
       ) : null}
 
-      {list.data && list.data.items.length >= CERTIFICATION_LIST_LIMIT ? (
+      {pageCount > 1 ? (
+        <ListPagination
+          page={page}
+          pageCount={pageCount}
+          total={items.length}
+          noun="pelatihan dan sertifikasi"
+          onPage={(next) =>
+            void navigate({
+              search: (prev) => ({
+                ...prev,
+                page: next === 1 ? undefined : next,
+              }),
+              resetScroll: true,
+            })
+          }
+        />
+      ) : null}
+      {page === pageCount &&
+      list.data?.has_more === undefined &&
+      items.length >= CERTIFICATION_LIST_LIMIT ? (
         <p className="text-muted-foreground text-sm">
           Menampilkan {CERTIFICATION_LIST_LIMIT} data terbaru. Persempit filter
           untuk melihat data yang lebih lama.
@@ -513,8 +577,8 @@ function CertificationsPage() {
 
       {list.data && list.data.items.length === 0 ? (
         <EmptyState
-          title="Belum ada training atau sertifikasi dengan filter ini."
-          description="Hapus filter atau tambahkan training dan sertifikasi baru."
+          title="Tidak ada pelatihan atau sertifikasi yang cocok"
+          description="Ubah filter atau tambahkan data baru."
         />
       ) : null}
 
@@ -533,7 +597,7 @@ function CertificationsPage() {
           if (!open) setDeleting(null);
         }}
         title={`Hapus ${deleting?.name ?? "data"}?`}
-        description="Data training atau sertifikasi ini dihapus permanen."
+        description="Data pelatihan atau sertifikasi ini akan dihapus permanen."
         confirmLabel="Hapus"
         destructive
         pending={remove.isPending}
@@ -559,8 +623,7 @@ function FilterSelect({
   options: { value: string; label: string }[];
 }) {
   return (
-    <div className="flex flex-col gap-1">
-      <span className="text-muted-foreground text-xs">{label}</span>
+    <FilterField label={label}>
       <Select value={value ?? ALL} onValueChange={onChange}>
         <SelectTrigger aria-label={`Filter ${label}`} className="w-full">
           <SelectValue />
@@ -574,6 +637,6 @@ function FilterSelect({
           ))}
         </SelectContent>
       </Select>
-    </div>
+    </FilterField>
   );
 }

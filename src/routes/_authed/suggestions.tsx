@@ -62,11 +62,7 @@ function SuggestionsPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader
-        eyebrow="Masukan"
-        title="Saran"
-        description="Saran dari pengguna dashboard. Ubah status setelah saran ditinjau atau diterapkan."
-      />
+      <PageHeader title="Saran" />
 
       <div className="flex max-w-xs flex-col gap-1">
         <span className="text-muted-foreground text-xs">Status</span>
@@ -103,12 +99,16 @@ function SuggestionsPage() {
         <QueryError error={list.error} onRetry={() => void list.refetch()} />
       ) : list.data.length === 0 ? (
         <EmptyState
+          description={
+            search.status
+              ? "Pilih status lain untuk melihat saran."
+              : "Saran yang dikirim lewat menu Kirim saran akan muncul di sini."
+          }
           title={
             search.status
               ? "Tidak ada saran dengan status ini."
               : "Belum ada saran."
           }
-          description="Saran yang dikirim lewat tombol Kirim saran di sidebar akan muncul di sini."
         />
       ) : (
         <div className="flex flex-col gap-3">

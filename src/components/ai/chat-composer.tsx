@@ -1,8 +1,9 @@
 // Composer panel AI: textarea autosize (field-sizing-content, dibatasi
 // max-h), Enter kirim, Shift+Enter baris baru, tombol Hentikan saat streaming.
+
 import { SendHorizontal, ShieldCheck, Square } from "lucide-react";
 import type { KeyboardEvent, Ref } from "react";
-import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/icon-action";
 import { Textarea } from "@/components/ui/textarea";
 
 export const MAX_INPUT_CHARS = 4000;
@@ -57,26 +58,24 @@ export function ChatComposer({
           aria-label="Pesan untuk AI"
         />
         {busy ? (
-          <Button
+          <IconAction
             type="button"
-            size="icon"
             variant="outline"
             className="size-9 shrink-0 bg-card"
-            aria-label="Hentikan"
+            label="Hentikan"
             onClick={onStop}
           >
             <Square />
-          </Button>
+          </IconAction>
         ) : (
-          <Button
+          <IconAction
             type="submit"
-            size="icon"
             className="size-9 shrink-0"
-            aria-label="Kirim"
+            label="Kirim"
             disabled={!value.trim()}
           >
             <SendHorizontal />
-          </Button>
+          </IconAction>
         )}
       </div>
       <p className="flex items-center justify-center gap-1.5 px-1 text-center text-[11px] text-muted-foreground leading-4">

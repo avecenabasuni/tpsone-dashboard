@@ -16,6 +16,7 @@ import {
 
 const FIELD_LABELS: Record<string, string> = {
   customer_id: "Customer",
+  project_name: "Nama project",
   owner_id: "Owner",
   sales_person_id: "Sales",
   sales_division_id: "Divisi sales",

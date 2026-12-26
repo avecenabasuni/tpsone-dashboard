@@ -156,7 +156,7 @@ export function Topbar({ me, onOpenPalette, onAsk }: TopbarProps) {
                 <span className="max-w-32 truncate font-medium text-sm">
                   {actor.fullName}
                 </span>
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-[13px] text-muted-foreground">
                   {roleLabel(actor.role)}
                 </span>
               </span>
@@ -185,7 +185,7 @@ export function Topbar({ me, onOpenPalette, onAsk }: TopbarProps) {
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => void handleLogout()}>
               <LogOut />
-              Logout
+              Keluar
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

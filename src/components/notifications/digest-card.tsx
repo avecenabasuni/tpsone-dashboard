@@ -4,6 +4,7 @@ import type { NotificationDigest } from "@shared/types";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
+import { Disclosure } from "@/components/ui/disclosure";
 import { type DigestRow, digestRows } from "@/lib/notification-links";
 import { gapPeriod, gapText } from "@/lib/notification-text";
 
@@ -33,89 +34,99 @@ export function DigestCard({
         Angka minggu lalu
       </p>
 
-      {divisions && divisions.length > 0 ? (
-        <DivisionTable rows={rows} divisions={divisions} onFollow={onFollow} />
-      ) : rows.length > 0 ? (
-        <Section title="Perlu perhatian">
-          <ul>
-            {rows.map(({ key, label, count, link }) => (
-              <li key={key}>
-                <Link {...link} onClick={onFollow} className={ROW}>
-                  <span className="min-w-0 flex-1">{label}</span>
-                  <span className="font-medium tabular-nums">
-                    {formatNumber(count)}
-                  </span>
-                  <ChevronRight
-                    className="size-4 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      ) : null}
+      <Disclosure label="Lihat rincian">
+        <div className="mt-2 flex flex-col gap-3">
+          {divisions && divisions.length > 0 ? (
+            <DivisionTable
+              rows={rows}
+              divisions={divisions}
+              onFollow={onFollow}
+            />
+          ) : rows.length > 0 ? (
+            <Section title="Perlu perhatian">
+              <ul>
+                {rows.map(({ key, label, count, link }) => (
+                  <li key={key}>
+                    <Link {...link} onClick={onFollow} className={ROW}>
+                      <span className="min-w-0 flex-1">{label}</span>
+                      <span className="font-medium tabular-nums">
+                        {formatNumber(count)}
+                      </span>
+                      <ChevronRight
+                        className="size-4 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          ) : null}
 
-      {gaps.length > 0 ? (
-        <Section title={`Gap brand terbesar, ${period}`}>
-          <ul>
-            {gaps.map((gap) => (
-              <li key={gap.brand}>
-                <Link
-                  to="/hoshin"
-                  search={{ year: Number(week.slice(0, 4)) }}
-                  onClick={onFollow}
-                  className={ROW}
-                >
-                  <span className="min-w-0 flex-1 break-words">
-                    {gapText(gap)}
-                  </span>
-                  <ChevronRight
-                    className="size-4 shrink-0 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      ) : null}
+          {gaps.length > 0 ? (
+            <Section title={`Gap brand terbesar, ${period}`}>
+              <ul>
+                {gaps.map((gap) => (
+                  <li key={gap.brand}>
+                    <Link
+                      to="/hoshin"
+                      search={{ year: Number(week.slice(0, 4)) }}
+                      onClick={onFollow}
+                      className={ROW}
+                    >
+                      <span className="min-w-0 flex-1 break-words">
+                        {gapText(gap)}
+                      </span>
+                      <ChevronRight
+                        className="size-4 shrink-0 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          ) : null}
 
-      {people && people.length > 0 ? (
-        <Section title="Paling banyak menunggu">
-          <ul>
-            {people.map((person) => (
-              <li key={person.id}>
-                <Link
-                  to="/funnel"
-                  search={{ tps: person.id, status: "open" }}
-                  onClick={onFollow}
-                  className={ROW}
-                >
-                  <span className="min-w-0 flex-1 truncate">
-                    {person.short_name}
-                  </span>
-                  <span className="text-muted-foreground text-xs">
-                    {[
-                      person.stale > 0 ? `${person.stale} perlu diupdate` : "",
-                      person.overdue > 0
-                        ? `${person.overdue} lewat target`
-                        : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      ) : null}
+          {people && people.length > 0 ? (
+            <Section title="Paling banyak menunggu">
+              <ul>
+                {people.map((person) => (
+                  <li key={person.id}>
+                    <Link
+                      to="/funnel"
+                      search={{ tps: person.id, status: "open" }}
+                      onClick={onFollow}
+                      className={ROW}
+                    >
+                      <span className="min-w-0 flex-1 truncate">
+                        {person.short_name}
+                      </span>
+                      <span className="text-muted-foreground text-xs">
+                        {[
+                          person.stale > 0
+                            ? `${person.stale} perlu diupdate`
+                            : "",
+                          person.overdue > 0
+                            ? `${person.overdue} lewat target`
+                            : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          ) : null}
 
-      <p className="px-2 text-muted-foreground text-xs">
-        Angka mencakup semua tim Anda. Funnel mengikuti lingkup data yang
-        dipilih.
-      </p>
+          <p className="px-2 text-muted-foreground text-xs">
+            Angka mencakup semua tim Anda. Funnel mengikuti lingkup data yang
+            dipilih.
+          </p>
+        </div>
+      </Disclosure>
     </div>
   );
 }

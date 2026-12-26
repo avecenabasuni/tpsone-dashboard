@@ -1,14 +1,9 @@
-import { type ReactNode, useEffect, useState } from "react";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 
-/**
- * Dialog berisi form. Tidak tertutup saat klik di luar kotak. Esc, tombol ✕,
- * dan tombol Batal (DialogClose) meminta konfirmasi jika isi form sudah diubah.
- * Menutup setelah simpan berhasil dilakukan pemanggil lewat onOpenChange(false)
- * langsung, sehingga tidak melewati konfirmasi. Selama `pending` (simpan sedang
- * berjalan), permintaan tutup diabaikan.
- */
+/** Klik di luar, Escape dan Batal mengikuti aturan tutup yang sama.
+ * Pertahankan isian selama konfirmasi tanpa membuka modal kedua. */
 export function FormDialog({
   open,
   onOpenChange,
@@ -25,45 +20,84 @@ export function FormDialog({
   children: ReactNode;
 }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const titleId = useId();
+  const descriptionId = useId();
+  const resume = useRef<HTMLButtonElement>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
 
-  // Form ditutup pemanggil (misalnya setelah simpan berhasil): konfirmasi
-  // yang mungkin masih terbuka ikut ditutup.
   useEffect(() => {
-    if (!open) setConfirmOpen(false);
-  }, [open]);
+    if (!open) {
+      setConfirmOpen(false);
+      previousFocus.current = null;
+    } else if (confirmOpen) {
+      resume.current?.focus();
+    } else {
+      previousFocus.current?.focus();
+      previousFocus.current = null;
+    }
+  }, [open, confirmOpen]);
 
   return (
-    <>
-      <Dialog
-        open={open}
-        onOpenChange={(next) => {
-          if (!next && pending) return;
-          if (!next && dirty) {
-            setConfirmOpen(true);
-            return;
-          }
-          onOpenChange(next);
-        }}
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && pending) return;
+        if (!next && confirmOpen) {
+          setConfirmOpen(false);
+          return;
+        }
+        if (!next && dirty) {
+          previousFocus.current =
+            document.activeElement instanceof HTMLElement
+              ? document.activeElement
+              : null;
+          setConfirmOpen(true);
+          return;
+        }
+        onOpenChange(next);
+      }}
+    >
+      <DialogContent
+        className={confirmOpen ? "bg-card-solid sm:max-w-md" : className}
+        {...(confirmOpen
+          ? { "aria-labelledby": titleId, "aria-describedby": descriptionId }
+          : {})}
       >
-        <DialogContent
-          className={className}
-          onInteractOutside={(event) => event.preventDefault()}
+        <div
+          data-slot="form-fields"
+          className={confirmOpen ? "hidden" : "contents"}
         >
           {children}
-        </DialogContent>
-      </Dialog>
-      <ConfirmDialog
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
-        title="Buang perubahan?"
-        description="Isi form yang belum disimpan akan hilang."
-        confirmLabel="Buang"
-        destructive
-        onConfirm={() => {
-          setConfirmOpen(false);
-          onOpenChange(false);
-        }}
-      />
-    </>
+        </div>
+        {confirmOpen ? (
+          <>
+            <h2 id={titleId} className="pr-6 font-semibold text-lg">
+              Buang perubahan?
+            </h2>
+            <p id={descriptionId} className="text-muted-foreground text-sm">
+              Perubahan yang belum disimpan akan hilang.
+            </p>
+            <DialogFooter>
+              <Button
+                ref={resume}
+                type="button"
+                variant="outline"
+                onClick={() => setConfirmOpen(false)}
+              >
+                Lanjutkan mengisi
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={pending}
+                onClick={() => onOpenChange(false)}
+              >
+                Buang perubahan
+              </Button>
+            </DialogFooter>
+          </>
+        ) : null}
+      </DialogContent>
+    </Dialog>
   );
 }

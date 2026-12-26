@@ -115,7 +115,7 @@ export function ActivityEditDialog({
       <DialogHeader>
         <DialogTitle>Ubah aktivitas</DialogTitle>
         <DialogDescription>
-          Personnel aktivitas tidak bisa diubah.
+          Anggota tim yang mencatat aktivitas tidak bisa diubah.
         </DialogDescription>
       </DialogHeader>
       <form

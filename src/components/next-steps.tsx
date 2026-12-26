@@ -1,6 +1,7 @@
 // Next step: AI menyarankan langkah, pengguna yang memutuskan. Membuka form
 // Calendar atau Gmail tidak mengirim apa pun; hanya tombol Simpan dan Kirim
 // komentar yang mencatat sesuatu di RADAR.
+
 import { todayJakarta } from "@shared/dates";
 import { formatTanggal } from "@shared/format";
 import { COMMENT_MAX } from "@shared/schemas/project-comment";
@@ -15,9 +16,9 @@ import {
   type LucideIcon,
   Mail,
   MessageSquare,
-  Sparkles,
 } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
+import { IconAction } from "@/components/icon-action";
 import { QueryError } from "@/components/query-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -78,12 +79,29 @@ type State = ReturnType<typeof useNextSteps>;
 
 export function GenerateButton({
   state: { query, generate },
+  compact = false,
   size = "sm",
 }: {
   state: State;
+  compact?: boolean;
   size?: "sm" | "default";
 }) {
   const again = Boolean(query.data?.items.length);
+  if (compact)
+    return (
+      <IconAction
+        label={again ? "Buat ulang saran" : "Buat saran"}
+        variant="outline"
+        disabled={generate.isPending || query.isPending}
+        onClick={() => generate.mutate()}
+      >
+        {generate.isPending ? (
+          <Loader2 className="animate-spin" />
+        ) : (
+          <ListTodo />
+        )}
+      </IconAction>
+    );
   return (
     <Button
       size={size}
@@ -91,12 +109,12 @@ export function GenerateButton({
       disabled={generate.isPending || query.isPending}
       onClick={() => generate.mutate()}
     >
-      {generate.isPending ? <Loader2 className="animate-spin" /> : <Sparkles />}
+      {generate.isPending ? <Loader2 className="animate-spin" /> : <ListTodo />}
       {generate.isPending
         ? "AI sedang membaca…"
         : again
           ? "Buat ulang"
-          : "Buat dengan AI"}
+          : "Buat saran"}
     </Button>
   );
 }
@@ -179,15 +197,13 @@ export function NextStepsBody({
         </ul>
       ) : generate.isPending ? (
         <Skeleton className="h-32 rounded-xl" />
-      ) : dismissed ? null : (
+      ) : dismissed || ("project" in source && !generate.isSuccess) ? null : (
         <p className="rounded-xl bg-raised px-4 py-6 text-center text-muted-foreground text-sm">
           {generate.isSuccess
             ? generate.data.checked === 0
               ? "Tidak ada deal di sini yang perlu ditindak sekarang."
               : "AI tidak menemukan langkah yang mendesak."
-            : "project" in source
-              ? "Belum ada saran. AI membaca data deal ini, lalu menyarankan langkah berikutnya."
-              : "Belum ada saran. AI memilih sampai 5 deal yang paling perlu ditindak, lalu menyarankan langkahnya."}
+            : "Buat saran untuk melihat hingga 5 deal yang perlu ditindaklanjuti."}
         </p>
       )}
       <SavedList items={query.data.saved} onOpenDeal={onOpenDeal} />
@@ -203,9 +219,9 @@ export function NextStepsSection({ projectId }: { projectId: string }) {
     <section aria-labelledby={id} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id={id} className="font-medium">
-          Next step
+          Tindak lanjut
         </h3>
-        <GenerateButton state={state} />
+        <GenerateButton state={state} compact />
       </div>
       <NextStepsBody state={state} />
     </section>

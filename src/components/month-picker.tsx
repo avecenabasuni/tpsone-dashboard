@@ -1,5 +1,6 @@
 import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
+import { IconAction } from "@/components/icon-action";
 import { SegmentedControl } from "@/components/segmented-control";
 import { Button } from "@/components/ui/button";
 import {
@@ -82,16 +83,15 @@ export function MonthPicker({
       {isAll ? null : (
         // Pill gradien merek: panah di kiri-kanan, bulan aktif di pill putih.
         <div className="flex w-full min-w-0 items-center gap-1 rounded-full bg-brand-gradient p-1 text-white sm:w-auto">
-          <Button
+          <IconAction
             variant="ghost"
-            size="icon"
             className="size-8 text-white hover:bg-white/15 hover:text-white"
-            aria-label="Bulan sebelumnya"
+            label="Bulan sebelumnya"
             disabled={value <= oldest}
             onClick={() => onChange(shiftMonth(value, -1))}
           >
             <ChevronLeft />
-          </Button>
+          </IconAction>
           <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
               <Button
@@ -141,16 +141,15 @@ export function MonthPicker({
               </Button>
             </PopoverContent>
           </Popover>
-          <Button
+          <IconAction
             variant="ghost"
-            size="icon"
             className="size-8 text-white hover:bg-white/15 hover:text-white"
-            aria-label="Bulan berikutnya"
+            label="Bulan berikutnya"
             disabled={value >= current}
             onClick={() => onChange(shiftMonth(value, 1))}
           >
             <ChevronRight />
-          </Button>
+          </IconAction>
         </div>
       )}
     </div>

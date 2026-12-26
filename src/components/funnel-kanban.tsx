@@ -14,8 +14,8 @@ import type { ProjectView } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRightLeft, MoreHorizontal } from "lucide-react";
 import { useState } from "react";
+import { IconAction } from "@/components/icon-action";
 import { QueryError } from "@/components/query-error";
-import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -46,9 +46,13 @@ function sums(items: ProjectView[]) {
 
 export function FunnelKanban({
   filters,
+  column,
+  onColumnChange,
   onOpen,
 }: {
   filters: FunnelFilters;
+  column: FunnelStatus;
+  onColumnChange: (status: FunnelStatus) => void;
   onOpen: (project: ProjectView) => void;
 }) {
   // Status funnel dari filter tidak dipakai: Kanban justru menampilkan semua status.
@@ -106,6 +110,18 @@ export function FunnelKanban({
       <p role="status" className="sr-only">
         {announce}
       </p>
+      <select
+        className="h-10 w-full rounded-full border bg-card-solid px-3 text-sm lg:hidden"
+        aria-label="Kolom Kanban"
+        value={column}
+        onChange={(event) => onColumnChange(event.target.value as FunnelStatus)}
+      >
+        {FUNNEL_STATUSES.map((status) => (
+          <option key={status} value={status}>
+            {FUNNEL_STATUS_LABELS[status]} ({byStatus.get(status)?.length})
+          </option>
+        ))}
+      </select>
       <div className="scroll-fade-x flex min-h-0 flex-1 gap-4 overflow-x-auto pb-2">
         {FUNNEL_STATUSES.map((status) => {
           const cards = byStatus.get(status) ?? [];
@@ -130,12 +146,13 @@ export function FunnelKanban({
                 if (project) void move(project, status);
               }}
               className={cn(
-                "flex max-h-full min-h-0 w-72 shrink-0 flex-col gap-3 rounded-3xl bg-card p-3 transition-[box-shadow,background-color] duration-200 ease-enterprise",
+                "max-h-[65dvh] min-h-0 w-full shrink-0 flex-col lg:flex lg:max-h-full lg:w-72 gap-3 rounded-3xl bg-card p-3 transition-[box-shadow,background-color] duration-200 ease-enterprise",
+                column === status ? "flex" : "hidden",
                 over === status && "ring-2 ring-ring",
               )}
             >
               <header className="flex flex-col gap-0.5 px-1">
-                <div className="flex items-center justify-between gap-2">
+                <div className="hidden items-center justify-between gap-2 lg:flex">
                   <h3 className="font-medium text-sm">
                     {FUNNEL_STATUS_LABELS[status]}
                   </h3>
@@ -177,18 +194,22 @@ export function FunnelKanban({
                         onClick={() => onOpen(project)}
                       >
                         {project.customer.name}
+                        {project.project_name && (
+                          <span className="block text-muted-foreground text-xs">
+                            {project.project_name}
+                          </span>
+                        )}
                       </button>
                       {project.can_edit ? (
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button
+                            <IconAction
                               variant="ghost"
-                              size="icon"
                               className="size-7 shrink-0"
-                              aria-label={`Pindahkan ${project.customer.name}`}
+                              label={`Pindahkan ${project.customer.name}`}
                             >
                               <MoreHorizontal />
-                            </Button>
+                            </IconAction>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
                             <DropdownMenuLabel className="flex items-center gap-2 font-normal text-muted-foreground text-xs">

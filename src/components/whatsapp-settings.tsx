@@ -6,9 +6,12 @@ import type {
 } from "@shared/schemas/intelligence";
 import type { TenantRef } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Plus } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { Inbox, Plus, Settings2, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
+import { IconAction } from "@/components/icon-action";
+import { Disclosure, DisclosureChevron } from "@/components/ui/disclosure";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import { updateTime } from "@/lib/intelligence";
@@ -41,7 +44,13 @@ const sensitive = {
       "Isi pesan, pengirim, hasil ekstraksi, dan usulan yang belum diterapkan untuk semua tim terpilih dihapus. Data operasional yang disetujui dan ID pesan tetap tersimpan.",
   },
 };
-export function WhatsAppSettings({ tenants }: { tenants: TenantRef[] }) {
+export function WhatsAppSettings({
+  tenants,
+  inbox = false,
+}: {
+  tenants: TenantRef[];
+  inbox?: boolean;
+}) {
   const health = useQuery({
     queryKey: queryKeys.intelligence.whatsapp,
     queryFn: () => unwrap(api.api.intelligence.whatsapp.$get()),
@@ -97,6 +106,7 @@ export function WhatsAppSettings({ tenants }: { tenants: TenantRef[] }) {
         <Connection
           key={c.tenant_id}
           connection={c}
+          inbox={inbox}
           initiallyOpen={index === 0}
           name={
             connections.length === 1
@@ -151,6 +161,7 @@ function suggestProject(projects: ProjectOption[], title: string) {
 }
 
 function Connection({
+  inbox,
   initiallyOpen,
   connection: c,
   name,
@@ -159,6 +170,7 @@ function Connection({
   managed,
   projects,
 }: {
+  inbox: boolean;
   initiallyOpen: boolean;
   connection: WhatsAppConnection;
   name: string;
@@ -269,13 +281,14 @@ function Connection({
       label: labels.get(g.project_id) ?? "Project tidak tersedia",
     }));
   const toggleSettings = (
-    <Button
+    <IconAction
+      label="Pengaturan WhatsApp"
       variant="outline"
       aria-expanded={settings}
       onClick={() => setSettings(!settings)}
     >
-      Pengaturan
-    </Button>
+      <Settings2 />
+    </IconAction>
   );
   return (
     <section aria-label={name} className="min-w-0">
@@ -307,25 +320,34 @@ function Connection({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {toggleSettings}
-              {!enabled
-                ? !managed && (
-                    <Button
-                      disabled={busy || !available}
-                      onClick={() => action.mutate({ action: "enable" })}
-                    >
-                      Aktifkan
-                    </Button>
-                  )
-                : active &&
-                  destinations.length > 0 && (
-                    <ImportMessages
-                      tenant={c.tenant_id}
-                      name={name}
-                      live={live}
-                      destinations={destinations}
-                      disabled={busy}
-                    />
-                  )}
+              {!enabled ? (
+                !managed && (
+                  <Button
+                    disabled={busy || !available}
+                    onClick={() => action.mutate({ action: "enable" })}
+                  >
+                    Aktifkan
+                  </Button>
+                )
+              ) : !inbox && active && destinations.length > 0 ? (
+                <IconAction asChild variant="outline" label="Buka Update Inbox">
+                  <Link to="/google-import" search={{ tab: "whatsapp" }}>
+                    <Inbox />
+                  </Link>
+                </IconAction>
+              ) : (
+                inbox &&
+                active &&
+                destinations.length > 0 && (
+                  <ImportMessages
+                    tenant={c.tenant_id}
+                    name={name}
+                    live={live}
+                    destinations={destinations}
+                    disabled={busy}
+                  />
+                )
+              )}
             </div>
           </div>
           {managed && (
@@ -344,12 +366,12 @@ function Connection({
             <Button
               variant="link"
               size="sm"
-              className="mr-auto px-0 dark:text-blue-200"
+              className="group/disclosure mr-auto min-h-11 px-0 dark:text-blue-200"
               aria-expanded={showGroups}
               onClick={() => setShowGroups(!showGroups)}
             >
-              <ChevronRight className={showGroups ? "rotate-90" : ""} />
               Grup WhatsApp ({c.groups.length})
+              <DisclosureChevron />
             </Button>
             <p>
               Dalam antrean{" "}
@@ -433,10 +455,10 @@ function Connection({
         <div hidden={!showGroups} className="min-w-0 border-t pb-1">
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
             <h4 className="font-semibold">Grup {name}</h4>
-            <Button
+            <IconAction
               variant="outline"
-              size="sm"
               disabled={!active || busy}
+              label={adding ? "Batal" : "Tambah grup"}
               aria-expanded={adding}
               onClick={() => {
                 setAdding(!adding);
@@ -445,15 +467,8 @@ function Connection({
                 setTitle("");
               }}
             >
-              {adding ? (
-                "Batal"
-              ) : (
-                <>
-                  <Plus />
-                  Tambah grup
-                </>
-              )}
-            </Button>
+              {adding ? <X /> : <Plus />}
+            </IconAction>
           </div>
           {!adding && !destinations.length && (
             <p className="px-4 pb-4 text-muted-foreground sm:px-5">
@@ -602,13 +617,13 @@ function Connection({
                       {g.enabled ? "Aktif" : "Nonaktif"}
                     </InboxStatus>
                     <Button
-                      className="justify-self-end px-1 dark:text-violet-300"
+                      className="group/disclosure min-h-11 justify-self-end px-1 dark:text-blue-200"
                       variant="link"
                       aria-expanded={open}
                       onClick={() => setExpanded(open ? "" : g.group_id)}
                     >
-                      Kelola{" "}
-                      <ChevronRight className={open ? "rotate-90" : ""} />
+                      Kelola
+                      <DisclosureChevron />
                     </Button>
                   </div>
                   <div
@@ -795,10 +810,10 @@ function RoutineSettings({
     g.routines.map((r) => `${r.kind} | ${r.summary}`).join("\n"),
   );
   return (
-    <details className="w-full">
-      <summary className="cursor-pointer text-primary">
-        Rutinitas otomatis ({g.routines.length})
-      </summary>
+    <Disclosure
+      label={`Rutinitas otomatis (${g.routines.length})`}
+      className="w-full"
+    >
       <form
         className="mt-3 grid gap-2"
         onSubmit={(e) => {
@@ -860,7 +875,7 @@ function RoutineSettings({
           Simpan izin rutinitas
         </Button>
       </form>
-    </details>
+    </Disclosure>
   );
 }
 

@@ -10,7 +10,7 @@ import { idParamSchema, isoDateSchema } from "./common";
 export const CERTIFICATION_KINDS = ["training", "certification"] as const;
 export type CertificationKind = (typeof CERTIFICATION_KINDS)[number];
 export const KIND_LABELS: Record<CertificationKind, string> = {
-  training: "Training",
+  training: "Pelatihan",
   certification: "Sertifikasi",
 };
 
@@ -24,11 +24,11 @@ export const CERTIFICATION_STATUSES = [
 ] as const;
 export type CertificationStatus = (typeof CERTIFICATION_STATUSES)[number];
 export const STATUS_LABELS: Record<CertificationStatus, string> = {
-  planned: "Planned",
-  ongoing: "Ongoing",
-  done: "Done",
-  pass: "Pass",
-  failed: "Failed",
+  planned: "Terjadwal",
+  ongoing: "Berlangsung",
+  done: "Selesai",
+  pass: "Lulus",
+  failed: "Tidak lulus",
 };
 
 /** Status training yang diizinkan (requirements 8.2). */
@@ -142,6 +142,12 @@ export const certificationParamSchema = idParamSchema;
 
 /** Query `GET /api/certifications`. Semua filter opsional. */
 export const certificationListQuerySchema = z.object({
+  offset: z
+    .string()
+    .regex(/^\d+$/)
+    .transform(Number)
+    .pipe(z.int().max(2147483647))
+    .optional(),
   tps: z.string().trim().max(64).optional(),
   issuer: z.string().trim().max(ISSUER_MAX).optional(),
   kind: z

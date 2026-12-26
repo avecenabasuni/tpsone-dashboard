@@ -7,6 +7,7 @@
 // halaman). Riwayat disimpan dan dimuat server (design.md, Endpoint
 // `/api/chat`), jadi setiap thread punya sesi `useChat` sendiri yang
 // di-mount ulang lewat `key`.
+
 import { useChat } from "@ai-sdk/react";
 import type { ChartSpec } from "@shared/schemas/chart";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -64,6 +65,7 @@ import { ActionCard } from "@/components/approval-card";
 import { ChatChart } from "@/components/chat-chart";
 import { EmptyState } from "@/components/empty-state";
 import { EvidenceSources } from "@/components/evidence-card";
+import { IconAction } from "@/components/icon-action";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -209,7 +211,7 @@ export default function ChatPanel({
         <div className="flex items-center gap-2.5">
           <span
             aria-hidden="true"
-            className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-gradient text-white shadow-[0_8px_22px_-10px_var(--brand-shadow)]"
+            className="grid size-9 shrink-0 place-items-center text-brand"
           >
             <Sparkles className="size-4.5" />
           </span>
@@ -218,20 +220,19 @@ export default function ChatPanel({
               RADAR AI
             </h2>
             <p className="line-clamp-2 text-muted-foreground text-xs leading-4">
-              Agen · baca &amp; jalankan aksi dengan persetujuan
+              Perubahan memerlukan persetujuan Anda
             </p>
           </div>
           <div className="flex shrink-0 items-center">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button
+                <IconAction
                   variant="ghost"
-                  size="icon"
                   className="size-9"
-                  aria-label="Riwayat chat"
+                  label="Riwayat chat"
                 >
                   <History />
-                </Button>
+                </IconAction>
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="end"
@@ -268,36 +269,33 @@ export default function ChatPanel({
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
-            <Button
+            <IconAction
               variant="ghost"
-              size="icon"
               className="size-9"
-              aria-label="Chat baru"
+              label="Chat baru"
               onClick={startNewThread}
             >
               <MessageSquarePlus />
-            </Button>
+            </IconAction>
             {savedThread ? (
-              <Button
+              <IconAction
                 variant="ghost"
-                size="icon"
                 className="size-9"
-                aria-label="Hapus chat ini"
+                label="Hapus chat ini"
                 disabled={removeThread.isPending}
                 onClick={() => removeThread.mutate(threadId)}
               >
                 <Trash2 />
-              </Button>
+              </IconAction>
             ) : null}
-            <Button
+            <IconAction
               variant="ghost"
-              size="icon"
               className="size-9"
-              aria-label="Tutup panel AI"
+              label="Tutup panel AI"
               onClick={() => onOpenChange(false)}
             >
               <X />
-            </Button>
+            </IconAction>
           </div>
         </div>
         <p className="sr-only">

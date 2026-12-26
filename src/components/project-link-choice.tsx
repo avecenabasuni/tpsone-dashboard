@@ -18,13 +18,18 @@ export type LinkChoice = string;
 function CandidateSummary({ candidate }: { candidate: ProjectLinkCandidate }) {
   return (
     <span className="flex min-w-0 flex-col gap-1">
+      {candidate.project_name && (
+        <span className="font-medium">{candidate.project_name}</span>
+      )}
       <span className="flex flex-wrap items-center gap-1.5 font-medium">
-        {TENANT_DIVISION_LABELS[candidate.division]} · {candidate.tenant.name}
+        <span>{TENANT_DIVISION_LABELS[candidate.division]}</span>
+        <span>{candidate.tenant.name}</span>
         <FunnelStatusBadge status={candidate.funnel_status} />
       </span>
-      <span className="text-muted-foreground text-xs">
-        Owner {candidate.owner_short_name} · {candidate.products.join(", ")} ·
-        dibuat {formatTanggal(todayJakarta(candidate.created_at))}
+      <span className="flex flex-wrap gap-x-3 text-muted-foreground text-xs">
+        <span>Pemilik {candidate.owner_short_name}</span>
+        <span>{candidate.products.join(", ")}</span>
+        <span>Dibuat {formatTanggal(todayJakarta(candidate.created_at))}</span>
       </span>
     </span>
   );
@@ -62,14 +67,14 @@ export function ProjectLinkChoice({
           <div className="flex min-w-0 flex-col gap-2">
             <p className="font-medium">
               {separate
-                ? "Deal terpisah akan dibuat."
-                : "Deal yang sama sudah ada di divisi lain. Menyimpan akan menggabungkan tim Anda ke deal ini."}
+                ? "Project baru akan dibuat terpisah."
+                : "Ada deal serupa di divisi lain."}
             </p>
             <CandidateSummary candidate={only} />
             {separate ? null : (
               <p className="text-muted-foreground text-xs">
-                Deal yang ada dipakai bersama: pemilik yang dipilih jadi owner
-                di tim Anda, isian lain di form ini tidak dipakai.
+                Jika bergabung, hanya pemilik yang dipilih yang akan
+                ditambahkan. Data deal tetap mengikuti divisi asal.
               </p>
             )}
           </div>
@@ -83,7 +88,7 @@ export function ProjectLinkChoice({
             }
           />
           <Label htmlFor={`${id}-separate`} className="font-normal">
-            Buat deal terpisah saja
+            Buat project terpisah
           </Label>
         </div>
         {error ? (
@@ -102,8 +107,7 @@ export function ProjectLinkChoice({
     >
       <legend className="flex items-center gap-2 font-medium">
         <Users className="size-4 text-muted-foreground" aria-hidden="true" />
-        Ada {candidates.length} deal yang sama di divisi lain. Pilih yang mau
-        digabung.
+        Pilih deal untuk bergabung atau buat project terpisah.
       </legend>
       {[...candidates.map((c) => c.id), "new"].map((option) => {
         const candidate = candidates.find((c) => c.id === option);
@@ -129,7 +133,7 @@ export function ProjectLinkChoice({
             {candidate ? (
               <CandidateSummary candidate={candidate} />
             ) : (
-              <span className="font-medium">Buat deal terpisah</span>
+              <span className="font-medium">Buat project terpisah</span>
             )}
           </label>
         );

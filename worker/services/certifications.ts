@@ -196,7 +196,7 @@ function toView(
 async function selectVisible(
   ctx: ServiceCtx,
   where: SQL | undefined,
-  options: { order: "date" | "expiry"; limit: number },
+  options: { order: "date" | "expiry"; limit: number; offset?: number },
 ): Promise<CertificationView[]> {
   const order =
     options.order === "date"
@@ -211,8 +211,9 @@ async function selectVisible(
           where,
         ),
       )
-      .orderBy(...order)
-      .limit(options.limit),
+      .orderBy(...order, asc(certifications.id))
+      .limit(options.limit)
+      .offset(options.offset ?? 0),
     visibleCertOwnerTenants(ctx),
   ]);
   const owners = groupOwnerTenants(pairs);
@@ -342,6 +343,7 @@ function expiryCondition(
 export async function listCertifications(
   ctx: ServiceCtx,
   query: CertificationListQuery,
+  limit = CERTIFICATION_LIST_LIMIT,
 ): Promise<CertificationView[]> {
   const today = todayJakarta(ctx.now);
   return selectVisible(
@@ -353,7 +355,7 @@ export async function listCertifications(
       query.status ? eq(certifications.status, query.status) : undefined,
       query.expiry ? expiryCondition(query.expiry, today) : undefined,
     ),
-    { order: "date", limit: CERTIFICATION_LIST_LIMIT },
+    { order: "date", limit, offset: query.offset },
   );
 }
 

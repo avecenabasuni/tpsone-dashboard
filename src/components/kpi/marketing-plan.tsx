@@ -23,7 +23,8 @@ import {
 } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
-import { StatTile } from "@/components/hoshin/stat-tile";
+import { PlanSummary, StatTile } from "@/components/hoshin/stat-tile";
+import { IconAction } from "@/components/icon-action";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -62,6 +63,7 @@ const FILTER_LABELS: Record<MarketingFilter, string> = {
 
 export type MarketingPlanSearch = {
   year?: number;
+  kpi?: string;
   /** Akun atau `name:` diikuti nama di file. */
   pic?: string;
   category?: string;
@@ -122,18 +124,20 @@ export function MarketingPlan({
   const years = [...new Set([thisYear, thisYear + 1, year, ...planned])].sort();
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       <PageHeader
-        eyebrow="Target divisi"
         title="Hoshin Plan"
-        description="KPI Marketing per orang, target dan capaian bulan demi bulan."
-        actions={
+        controls={
           <>
+            {tabs}
             <Select
               value={String(year)}
               onValueChange={(value) => setSearch({ year: Number(value) })}
             >
-              <SelectTrigger className="w-28" aria-label="Tahun rencana">
+              <SelectTrigger
+                className="ml-auto w-24"
+                aria-label="Tahun rencana"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -144,37 +148,36 @@ export function MarketingPlan({
                 ))}
               </SelectContent>
             </Select>
-            {canEdit ? (
-              <>
-                <Button
-                  variant="outline"
-                  className="border-border"
-                  disabled={!query.data?.items.length}
-                  onClick={() => setDialog({ kind: "people" })}
-                >
-                  <UserRoundCheck />
-                  Hubungkan PIC
-                </Button>
-                <Button onClick={() => setDialog({ kind: "import" })}>
-                  <FileUp />
-                  Import
-                </Button>
-              </>
-            ) : null}
           </>
         }
+        actions={
+          canEdit ? (
+            <>
+              <IconAction
+                label="Hubungkan PIC"
+                variant="outline"
+                className="border-border"
+                disabled={!query.data?.items.length}
+                onClick={() => setDialog({ kind: "people" })}
+              >
+                <UserRoundCheck className="size-[18px]" />
+              </IconAction>
+              <IconAction
+                label="Impor rencana Marketing"
+                onClick={() => setDialog({ kind: "import" })}
+              >
+                <FileUp className="size-[18px]" />
+              </IconAction>
+            </>
+          ) : null
+        }
       />
-      {tabs}
 
       {query.isError ? (
         <QueryError error={query.error} onRetry={() => void query.refetch()} />
       ) : query.isPending ? (
         <>
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            {["all", "achieved", "on_track", "behind"].map((key) => (
-              <Skeleton key={key} className="h-32 rounded-xl" />
-            ))}
-          </div>
+          <Skeleton className="h-52 rounded-xl lg:h-32" />
           <Skeleton className="h-96 rounded-xl" />
         </>
       ) : query.data.items.length === 0 ? (
@@ -184,7 +187,7 @@ export function MarketingPlan({
             planned.length > 0
               ? `Rencana yang tersedia: ${planned.join(", ")}.`
               : canEdit
-                ? "Import file Hoshin Plan Marketing untuk memulai."
+                ? "Impor rencana Marketing untuk melihat capaian tiap KPI."
                 : "Admin belum mengimpor rencana untuk tahun ini."
           }
           action={
@@ -193,6 +196,7 @@ export function MarketingPlan({
                 {planned.map((option) => (
                   <Button
                     key={option}
+                    variant="outline"
                     onClick={() => setSearch({ year: option })}
                   >
                     Buka {option}
@@ -200,9 +204,12 @@ export function MarketingPlan({
                 ))}
               </div>
             ) : canEdit ? (
-              <Button onClick={() => setDialog({ kind: "import" })}>
+              <Button
+                variant="outline"
+                onClick={() => setDialog({ kind: "import" })}
+              >
                 <FileUp />
-                Import rencana
+                Impor rencana
               </Button>
             ) : undefined
           }
@@ -256,7 +263,7 @@ function Plan({
   setDialog: (next: DialogState) => void;
 }) {
   const List = useWideScreen() ? KpiTable : KpiCards;
-  const [text, setText] = useState("");
+  const text = search.kpi ?? "";
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const roots = useMemo(() => kpiTree(data.items, today), [data.items, today]);
   const all = useMemo(() => flattenKpis(roots), [roots]);
@@ -301,20 +308,22 @@ function Plan({
       {canEdit && unlinked.length > 0 ? (
         <Alert>
           <AlertDescription>
-            {unlinked.length} PIC belum terhubung ke akun, jadi belum bisa
-            mengisi capaiannya sendiri: {unlinked.map((p) => p.name).join(", ")}
-            .
+            {unlinked.length === 1
+              ? `${unlinked[0]?.name} belum terhubung ke akun.`
+              : `${unlinked.length} PIC belum terhubung ke akun.`}
           </AlertDescription>
         </Alert>
       ) : null}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap">
         <Input
           type="search"
-          placeholder="Cari KPI atau kode"
+          placeholder="Cari KPI"
           aria-label="Cari KPI"
-          className="w-full sm:w-56"
+          className="min-w-0 sm:w-56"
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) =>
+            setSearch({ kpi: event.target.value || undefined })
+          }
         />
         <Filter
           label="PIC"
@@ -348,7 +357,7 @@ function Plan({
         {check > 0 && search.show !== "check" ? (
           <Button
             variant="outline"
-            className="border-border"
+            className="border-border max-sm:px-2"
             onClick={() => setSearch({ show: "check" })}
           >
             <SearchCheck />
@@ -358,7 +367,7 @@ function Plan({
         {nested && parents.length > 0 ? (
           <Button
             variant="ghost"
-            className="sm:ml-auto"
+            className="max-sm:px-2 sm:ml-auto"
             onClick={() =>
               setExpanded(
                 new Set(allOpen ? [] : parents.map((node) => node.item.id)),
@@ -379,8 +388,8 @@ function Plan({
               variant="outline"
               className="border-border"
               onClick={() => {
-                setText("");
                 setSearch({
+                  kpi: undefined,
                   pic: undefined,
                   category: undefined,
                   show: undefined,
@@ -455,7 +464,7 @@ function Filter({
       value={value ?? ALL}
       onValueChange={(next) => onChange(next === ALL ? undefined : next)}
     >
-      <SelectTrigger className="w-full sm:w-48" aria-label={label}>
+      <SelectTrigger className="w-full min-w-0 sm:w-48" aria-label={label}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -488,18 +497,18 @@ function Summary({
   const until =
     done === 0
       ? "Belum ada bulan yang selesai"
-      : `Dari target sampai ${MONTH_LABELS[done - 1]}`;
+      : `Sampai ${MONTH_LABELS[done - 1]}`;
   return (
-    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+    <PlanSummary>
       <StatTile
         label={`KPI utama ${year}`}
         value={String(roots.length)}
         note={`${all.length - roots.length} turunan, ${people} PIC`}
       />
       <StatTile
-        label="Tercapai"
+        label="Target tercapai"
         value={String(counts.achieved)}
-        note="Target setahun sudah terpenuhi"
+        note={null}
       />
       <StatTile
         label="Sesuai jadwal"
@@ -507,10 +516,10 @@ function Summary({
         note={
           counts.upcoming > 0
             ? `${counts.upcoming} lainnya belum jatuh tempo`
-            : until
+            : null
         }
       />
       <StatTile label="Tertinggal" value={String(counts.behind)} note={until} />
-    </div>
+    </PlanSummary>
   );
 }

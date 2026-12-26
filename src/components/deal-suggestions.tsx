@@ -9,11 +9,13 @@ import type {
   RenewalDraft,
 } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, RefreshCw } from "lucide-react";
+import { ArrowRight, Check, Pencil, RefreshCw, Undo2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
+import { IconAction } from "@/components/icon-action";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { api } from "@/lib/api";
 import { ApiError, toastApiError, unwrap } from "@/lib/api-error";
 import { projectSuggestionsQueryOptions, renewalBody } from "@/lib/projects";
@@ -74,13 +76,13 @@ export function DealSuggestions({
           className="flex items-center justify-between gap-3 rounded-xl bg-raised px-4 py-2 text-sm"
         >
           Saran ditolak.
-          <Button
-            size="sm"
+          <IconAction
+            label="Urungkan"
             variant="ghost"
             onClick={() => decide.mutate({ kind: undo, dismissed: false })}
           >
-            Urungkan
-          </Button>
+            <Undo2 />
+          </IconAction>
         </div>
       ) : null}
       {renews ? (
@@ -130,7 +132,7 @@ function SuggestionCard({
   actions: ReactNode;
 }) {
   return (
-    <article className="flex flex-col gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm">
+    <article className="flex flex-col gap-3 text-sm">
       <h3 className="font-medium">{title}</h3>
       {children}
       {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
@@ -198,59 +200,62 @@ function RenewalCard({
   const busy = create.isPending || decide.isPending;
   return (
     <SuggestionCard
-      title={`Lisensi ${licenseEnd < todayJakarta() ? "berakhir" : "akan berakhir"} ${formatTanggal(licenseEnd)}. Buat renewal?`}
+      title={`Lisensi ${licenseEnd < todayJakarta() ? "berakhir" : "akan berakhir"} ${formatTanggal(licenseEnd)}`}
       actions={
         draft ? (
           <>
             {complete ? (
-              <Button
-                size="sm"
+              <IconAction
+                label="Buat renewal"
                 disabled={busy}
                 onClick={() => create.mutate(draft)}
               >
                 <RefreshCw className={create.isPending ? "animate-spin" : ""} />
-                {create.isPending ? "Membuat…" : "Buat renewal"}
-              </Button>
+              </IconAction>
             ) : null}
-            <Button
-              size="sm"
+            <IconAction
+              label={complete ? "Ubah renewal" : "Lengkapi renewal"}
               variant={complete ? "outline" : "default"}
               disabled={busy}
               onClick={() => onEdit(draft)}
             >
-              {complete ? "Ubah dulu" : "Lengkapi dan buat"}
-            </Button>
-            <Button
-              size="sm"
+              <Pencil />
+            </IconAction>
+            <IconAction
+              label="Tidak perlu"
               variant="ghost"
               disabled={busy}
               onClick={() =>
                 decide.mutate({ kind: "renewal", dismissed: true })
               }
             >
-              Tidak perlu
-            </Button>
+              <X />
+            </IconAction>
           </>
         ) : null
       }
     >
       {draft ? (
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
-          <Detail label="Produk">
-            {draft.products.map((product) => product.name).join(", ") ||
-              "Belum ada produk aktif"}
-          </Detail>
-          <Detail label="Nilai (dari deal ini)">
-            {formatDealValue(draft.deal_value, draft.deal_currency)}
-          </Detail>
-          <Detail label="Distributor">{draft.distributor ?? "—"}</Detail>
-          <Detail label="Target close">
-            {formatTargetClose(draft.target_close_month)}
-          </Detail>
-          <Detail label="Masuk ke">
-            {draft.owner.short_name} · {draft.tenant.name}
-          </Detail>
-        </dl>
+        <Disclosure label="Rincian renewal">
+          <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2">
+            <Detail label="Produk">
+              {draft.products.map((product) => product.name).join(", ") ||
+                "Belum ada produk aktif"}
+            </Detail>
+            <Detail label="Nilai (dari deal ini)">
+              {formatDealValue(draft.deal_value, draft.deal_currency)}
+            </Detail>
+            {draft.distributor ? (
+              <Detail label="Distributor">{draft.distributor}</Detail>
+            ) : null}
+            <Detail label="Target close">
+              {formatTargetClose(draft.target_close_month)}
+            </Detail>
+            <Detail label="Masuk ke">
+              {draft.owner.short_name} ({draft.tenant.name})
+            </Detail>
+          </dl>
+        </Disclosure>
       ) : (
         <p className="text-muted-foreground">
           Pemilik deal ini atau atasannya bisa membuat renewal dari sini.
@@ -298,19 +303,23 @@ function StageCard({
       actions={
         project.can_edit ? (
           <>
-            <Button size="sm" disabled={busy} onClick={() => record.mutate()}>
-              {record.isPending ? "Mencatat…" : `Catat ${label} hari ini`}
-            </Button>
-            <Button
-              size="sm"
+            <IconAction
+              label={`Catat ${label} hari ini`}
+              disabled={busy}
+              onClick={() => record.mutate()}
+            >
+              <Check />
+            </IconAction>
+            <IconAction
+              label="Tidak perlu"
               variant="ghost"
               disabled={busy}
               onClick={() =>
                 decide.mutate({ kind: "next_stage", dismissed: true })
               }
             >
-              Tidak perlu
-            </Button>
+              <X />
+            </IconAction>
           </>
         ) : null
       }

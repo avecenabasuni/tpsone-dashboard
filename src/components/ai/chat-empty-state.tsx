@@ -1,7 +1,7 @@
 // Empty state panel AI: saran bergantung pada halaman yang sedang dibuka.
 // `draft` berarti teks masih butuh dilengkapi user (nama deal, dll), jadi
 // hanya diisi ke kolom pesan, tidak langsung dikirim.
-import { PencilLine, Search, Sparkles } from "lucide-react";
+import { PencilLine, Search } from "lucide-react";
 import type { PageContext } from "@/components/ai/page-context";
 import { cn } from "@/lib/utils";
 
@@ -96,18 +96,11 @@ export function ChatEmptyState({
   return (
     <div className="flex flex-col gap-5 px-1 py-4">
       <div className="space-y-3">
-        <span
-          aria-hidden="true"
-          className="grid size-10 place-items-center rounded-2xl bg-brand-gradient text-white shadow-[0_8px_22px_-10px_var(--brand-shadow)]"
-        >
-          <Sparkles className="size-5" />
-        </span>
         <div className="space-y-1">
           <h3 className="font-semibold text-base">Mau dikerjakan apa?</h3>
           <p className="text-muted-foreground text-sm">
-            Tanya data funnel, target, aktivitas, dan sertifikasi, atau minta AI
-            menyiapkan perubahan deal. Email dan kalender ikut dibaca bila
-            Google Workspace sudah terhubung.
+            Tanyakan data atau minta perubahan deal. Perubahan memerlukan
+            persetujuan Anda. Email dan kalender tersedia jika Google terhubung.
           </p>
         </div>
       </div>
@@ -120,7 +113,7 @@ export function ChatEmptyState({
                 item.draft ? onDraft(item.text) : onSend(item.text)
               }
               className={cn(
-                "group flex w-full items-start gap-2.5 rounded-xl bg-raised px-3 py-2.5 text-left text-sm outline-none",
+                "group flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm outline-none",
                 "border border-transparent transition-[border-color,background-color] duration-150 ease-enterprise motion-reduce:transition-none",
                 "hover:border-brand/30 focus-visible:ring-[3px] focus-visible:ring-ring/50",
               )}

@@ -2,6 +2,7 @@ import { normalizeName } from "@shared/normalize";
 import { type QueryKey, useQuery } from "@tanstack/react-query";
 import { Check, ChevronsUpDown, Plus, X } from "lucide-react";
 import { useState } from "react";
+import { IconAction } from "@/components/icon-action";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -235,16 +236,15 @@ export function EntityCombobox({
         </PopoverContent>
       </Popover>
       {allowClear && value && !disabled ? (
-        <Button
+        <IconAction
           type="button"
           variant="ghost"
-          size="icon"
           className="shrink-0"
-          aria-label="Kosongkan pilihan"
+          label="Kosongkan pilihan"
           onClick={() => onChange(null)}
         >
           <X />
-        </Button>
+        </IconAction>
       ) : null}
     </div>
   );

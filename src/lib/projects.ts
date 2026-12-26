@@ -23,6 +23,15 @@ import { api } from "./api";
 import { ApiError, unwrap } from "./api-error";
 import { queryKeys } from "./query-keys";
 
+export const PROJECT_TABS = [
+  "detail",
+  "updates",
+  "history",
+  "comments",
+  "attachments",
+] as const;
+export type ProjectTab = (typeof PROJECT_TABS)[number];
+
 /** Filter Funnel yang disimpan di search params URL. */
 export type FunnelFilters = {
   tps?: string;

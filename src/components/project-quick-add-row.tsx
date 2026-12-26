@@ -266,11 +266,7 @@ export function ProjectQuickAddRow({
           </Button>
         </p>
       ) : null}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-muted-foreground text-xs">
-          Status, deal value, dan POC bisa diubah langsung di tabel. Stage,
-          BANT, dan catatan lewat form lengkap.
-        </span>
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <div className="flex gap-2">
           <Button
             type="button"
@@ -284,7 +280,7 @@ export function ProjectQuickAddRow({
             Batal
           </Button>
           <Button type="submit" size="sm" disabled={!ready || create.isPending}>
-            {create.isPending ? "Menyimpan..." : "Tambah"}
+            {create.isPending ? "Menyimpan..." : "Simpan project"}
           </Button>
         </div>
       </div>

@@ -1,5 +1,6 @@
 // Komentar deal dengan mention. Di kotak tulis, mention tampil sebagai
 // "@Nama"; saat dikirim diubah jadi token `@{id}` yang divalidasi server.
+
 import { COMMENT_MAX, MENTION_TOKEN } from "@shared/schemas/project-comment";
 import type { PersonnelView, ProjectCommentView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -7,6 +8,7 @@ import { Loader2, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { type KeyboardEvent, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { IconAction } from "@/components/icon-action";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import {
@@ -364,14 +366,13 @@ function CommentItem({
           {(comment.can_edit || comment.can_delete) && !editing ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button
+                <IconAction
                   variant="ghost"
-                  size="icon"
                   className="size-7 shrink-0"
-                  aria-label={`Aksi komentar ${comment.author.full_name}`}
+                  label={`Aksi komentar ${comment.author.full_name}`}
                 >
                   <MoreHorizontal />
-                </Button>
+                </IconAction>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 {comment.can_edit ? (

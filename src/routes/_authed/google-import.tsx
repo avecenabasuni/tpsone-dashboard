@@ -60,6 +60,10 @@ export const Route = createFileRoute("/_authed/google-import")({
   validateSearch: z.object({
     project: z.string().max(64).optional(),
     tab: z.enum(["review", "google", "whatsapp"]).optional(),
+    source: z.string().max(48).optional().catch(undefined),
+    status: z.string().max(48).optional().catch(undefined),
+    kind: z.string().max(48).optional().catch(undefined),
+    offset: z.number().int().min(0).optional().catch(undefined),
     batch: z.string().max(64).optional(),
   }),
   component: UpdateInboxPage,
@@ -67,17 +71,23 @@ export const Route = createFileRoute("/_authed/google-import")({
 
 function UpdateInboxPage() {
   const { me } = Route.useRouteContext();
-  const { project, tab, batch } = Route.useSearch();
+  const { tab, batch } = Route.useSearch();
+  const navigate = Route.useNavigate();
   return (
     <div className="flex min-w-0 flex-col gap-8">
-      <PageHeader
-        eyebrow="Catatan kerja"
-        title="Update Inbox"
-        description="Tinjau usulan perubahan project atau pindai agenda dan email dari Google."
-      />
+      <PageHeader title="Update Inbox" />
       <Tabs
-        defaultValue={tab ?? "review"}
-        key={`${selectionKey()}:${project}:${tab}`}
+        value={
+          tab === "whatsapp" && !me.actor.isAdmin ? "review" : (tab ?? "review")
+        }
+        onValueChange={(next) =>
+          void navigate({
+            search: (prev) => ({
+              ...prev,
+              tab: next === "google" || next === "whatsapp" ? next : undefined,
+            }),
+          })
+        }
         className="min-w-0 gap-5"
       >
         <TabsList
@@ -91,7 +101,7 @@ function UpdateInboxPage() {
           )}
         </TabsList>
         <TabsContent className="min-w-0" value="review">
-          <UpdateInbox initialProject={project} />
+          <UpdateInbox />
         </TabsContent>
         <TabsContent className="min-w-0" value="google">
           <GoogleImportPage key={batch} initialBatch={batch} />
@@ -99,6 +109,7 @@ function UpdateInboxPage() {
         {me.actor.isAdmin && (
           <TabsContent className="min-w-0" value="whatsapp">
             <WhatsAppSettings
+              inbox
               tenants={me.tenants.access.filter((t) => holdsDeals(t.division))}
             />
           </TabsContent>

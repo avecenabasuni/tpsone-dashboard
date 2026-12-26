@@ -7,20 +7,30 @@ import {
 } from "@shared/schemas/intelligence";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Inbox,
+  ListChecks,
+  Pencil,
+  RotateCcw,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { activitiesQueryOptions } from "@/lib/activities";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import {
+  compactTime,
   intelligenceOptions,
   sourceNames,
   updateTime,
 } from "@/lib/intelligence";
 import { queryKeys } from "@/lib/query-keys";
+import { IconAction } from "./icon-action";
 import { QueryError } from "./query-error";
 import { Badge } from "./ui/badge";
-import { Button } from "./ui/button";
 import { Skeleton } from "./ui/skeleton";
 import { UpdateEditor } from "./update-editor";
 
@@ -35,6 +45,7 @@ function isOverdue(item: ProjectRecord) {
 
 export function ProjectUpdates({ projectId }: { projectId: string }) {
   const [recordOffset, setRecordOffset] = useState(0);
+  const [visible, setVisible] = useState(6);
   const updates = useQuery(
     intelligenceOptions(projectId, { record_offset: String(recordOffset) }),
   );
@@ -69,29 +80,38 @@ export function ProjectUpdates({ projectId }: { projectId: string }) {
     updates.data.open_records ?? records.filter((r) => r.status === "open");
   const blocked = open.some((r) => r.kind === "blocker");
   const late = open.some((r) => isOverdue(r));
+  const openWork = new Set(
+    open
+      .filter((item) => item.kind === "action" || item.kind === "blocker")
+      .map((item) => item.id),
+  );
   const timeline = [
-    ...(updates.data.timeline_records ?? records).map((record) => ({
-      time: record.updated_at,
-      record,
-    })),
+    ...(updates.data.timeline_records ?? records)
+      .filter((record) => !openWork.has(record.id))
+      .map((record) => ({
+        time: record.updated_at,
+        record,
+      })),
     ...(recordOffset === 0 ? activities.data.items : []).map((activity) => ({
       time: activity.updated_at,
       activity,
     })),
   ].sort((a, b) => b.time - a.time);
-  const latest = Math.max(
-    updates.data.latest_record_at ?? 0,
-    updates.data.latest_activity_at ?? 0,
-  );
-  const health = blocked
-    ? "Terhambat"
-    : late
-      ? "Melewati tenggat"
-      : open.length
-        ? "Ada tindak lanjut"
-        : latest
-          ? "Tidak ada kendala terbuka"
-          : "Belum ada update";
+  const daily = updates.data.daily;
+  const extraDeadlines =
+    daily?.deadlines.filter((entry) => !openWork.has(entry.id)) ?? [];
+  const highlights = daily
+    ? [
+        daily.activities && `${daily.activities} aktivitas`,
+        daily.progress && `${daily.progress} perkembangan`,
+        daily.new_blockers && `${daily.new_blockers} kendala baru`,
+        daily.resolved_blockers && `${daily.resolved_blockers} kendala selesai`,
+      ].filter(Boolean)
+    : [];
+  const changePage = (offset: number) => {
+    setVisible(6);
+    setRecordOffset(offset);
+  };
   const recordRow = (record: ProjectRecord) => (
     <WorkItem
       key={`${record.id}:${record.version}`}
@@ -104,57 +124,72 @@ export function ProjectUpdates({ projectId }: { projectId: string }) {
   );
   return (
     <div className="motion-enter flex min-w-0 flex-col gap-5 text-sm [overflow-wrap:anywhere]">
-      {updates.data.daily && (
-        <section className="grid gap-2 rounded-lg border p-4">
-          <h3 className="font-medium">
-            Ringkasan hari ini · {formatTanggal(updates.data.daily.date)}
-          </h3>
-          <p>
-            Aktivitas baru {updates.data.daily.activities} · Perkembangan baru{" "}
-            {updates.data.daily.progress}
-          </p>
-          <p>
-            Kendala baru {updates.data.daily.new_blockers} · Kendala selesai{" "}
-            {updates.data.daily.resolved_blockers}
-          </p>
-          <p>
-            Tindak lanjut terbuka {updates.data.daily.outstanding_actions} ·
-            Perlu ditinjau {updates.data.daily.pending_reviews}
-          </p>
-          <p className="font-medium">Tenggat 7 hari ke depan</p>
-          {updates.data.daily.deadlines.length ? (
-            <ul className="list-inside list-disc">
-              {updates.data.daily.deadlines.map((item) => (
-                <li key={item.id}>
-                  {formatTanggal(item.deadline)}
-                  {item.deadline_time && " " + item.deadline_time + " WIB"} ·{" "}
-                  {item.summary}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-muted-foreground">Tidak ada tenggat terdekat.</p>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="font-semibold text-base">Perkembangan</h3>
+          {blocked && <Badge variant="destructive">Terhambat</Badge>}
+          {late && !blocked && (
+            <Badge variant="destructive">Lewat tenggat</Badge>
           )}
+        </div>
+        <div className="flex items-center gap-1">
+          <IconAction asChild variant="outline" label="Buka aktivitas">
+            <Link to="/activities" search={{ project_id: projectId }}>
+              <ListChecks />
+            </Link>
+          </IconAction>
+          <IconAction
+            asChild
+            variant="outline"
+            className="relative"
+            label={
+              pending
+                ? `Update Inbox, ${pending} perlu ditinjau`
+                : "Update Inbox"
+            }
+          >
+            <Link to="/google-import" search={{ project: projectId }}>
+              <Inbox />
+              {pending > 0 && (
+                <span className="absolute -top-1 -right-1 rounded-full bg-brand px-1.5 font-semibold text-white text-xs tabular-nums">
+                  {pending}
+                </span>
+              )}
+            </Link>
+          </IconAction>
+        </div>
+      </div>
+      {!!highlights.length && daily && (
+        <p className="flex flex-wrap gap-x-3 text-muted-foreground text-xs">
+          <strong className="text-foreground">
+            {daily.date === todayJakarta()
+              ? "Hari ini"
+              : formatTanggal(daily.date)}
+          </strong>
+          {highlights.map((label) => (
+            <span key={String(label)}>{label}</span>
+          ))}
+        </p>
+      )}
+      {extraDeadlines.length > 0 && (
+        <section>
+          <h3 className="font-semibold">Tenggat 7 hari ke depan</h3>
+          <ul className="divide-y">
+            {extraDeadlines.map((item) => (
+              <li
+                key={item.id}
+                className="flex flex-wrap justify-between gap-x-2 py-2"
+              >
+                <span>{item.summary}</span>
+                <span className="text-muted-foreground text-xs">
+                  {formatTanggal(item.deadline)}{" "}
+                  {item.deadline_time && `${item.deadline_time} WIB`}
+                </span>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
-      <section className="grid gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-medium">Kondisi operasional</h3>
-          <Badge variant={blocked || late ? "destructive" : "outline"}>
-            {health}
-          </Badge>
-        </div>
-        <p className="text-muted-foreground">
-          Pencatatan terakhir · {updateTime(latest || null)}
-        </p>
-        <Link
-          className="text-primary hover:underline"
-          to="/google-import"
-          search={{ project: projectId }}
-        >
-          Update Inbox{pending ? ` · ${pending} perlu ditinjau` : ""}
-        </Link>
-      </section>
       {(["blocker", "action"] as const).map((kind) => {
         const work = open
           .filter((r) => r.kind === kind)
@@ -165,81 +200,87 @@ export function ProjectUpdates({ projectId }: { projectId: string }) {
                 b.deadline_time ?? "24:00",
               ),
           );
+        if (!work.length) return null;
         return (
           <section key={kind}>
-            <h3 className="font-medium">
+            <h3 className="font-semibold">
               {updateKinds[kind]} terbuka ({work.length})
             </h3>
-            {!!work.length && (
-              <ul className="divide-y">{work.map(recordRow)}</ul>
-            )}
+            <ul className="divide-y">{work.map(recordRow)}</ul>
           </section>
         );
       })}
-      <section>
-        <div className="flex flex-wrap justify-between gap-2">
-          <h3 className="font-medium">Riwayat operasional</h3>
-          <Link
-            className="text-primary hover:underline"
-            to="/activities"
-            search={{ project_id: projectId }}
-          >
-            Buka aktivitas
-          </Link>
-        </div>
-        {!timeline.length && (
-          <p className="mt-2 text-muted-foreground">
-            Belum ada update atau aktivitas terkait.
-          </p>
-        )}
+      <section aria-label="Riwayat operasional">
+        {!timeline.length &&
+          !open.length &&
+          !recordOffset &&
+          !updates.data.records_has_more && (
+            <p className="text-muted-foreground">
+              Belum ada aktivitas terkait.
+            </p>
+          )}
         <ul className="divide-y">
-          {timeline.map((row) => {
-            if ("record" in row)
-              return row.record.status === "open" ? (
-                <li className="grid gap-1 py-3" key={row.record.id}>
-                  <p className="text-muted-foreground text-xs">
-                    {updateTime(row.time)} · {sourceNames[row.record.source]}
-                  </p>
-                  <p>
-                    {updateKinds[row.record.kind]} terbuka ·{" "}
-                    {row.record.summary}
-                  </p>
-                </li>
-              ) : (
-                recordRow(row.record)
-              );
+          {timeline.slice(0, visible).map((row) => {
+            if ("record" in row) return recordRow(row.record);
             const a = row.activity;
             return (
-              <li key={a.id} className="grid gap-1 py-3">
-                <p className="text-muted-foreground text-xs">
-                  {updateTime(row.time)} · {sourceNames[a.source]} ·{" "}
-                  {a.tenant.name}
-                </p>
-                <p className="font-medium">
-                  {a.type.name} · {a.personnel.short_name} ·{" "}
-                  {formatTanggal(a.date)}
-                </p>
+              <li key={a.id} className="grid min-w-0 gap-1 py-3 first:pt-0">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <div className="flex flex-wrap items-baseline gap-x-2">
+                    <span className="font-semibold">
+                      {a.personnel.short_name}
+                    </span>
+                    <span className="text-muted-foreground text-xs">
+                      {a.type.name}
+                    </span>
+                    {divisions.size > 1 && (
+                      <span className="text-muted-foreground text-xs">
+                        {a.tenant.name}
+                      </span>
+                    )}
+                  </div>
+                  <time
+                    dateTime={a.date}
+                    className="text-muted-foreground text-xs tabular-nums"
+                    title={`${sourceNames[a.source]}, ${a.tenant.name}. Diperbarui ${updateTime(row.time)}`}
+                  >
+                    {formatTanggal(a.date)}
+                  </time>
+                </div>
                 <p className="whitespace-pre-wrap">{a.summary}</p>
               </li>
             );
           })}
         </ul>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            disabled={recordOffset === 0}
-            onClick={() => setRecordOffset(Math.max(0, recordOffset - 50))}
+        {visible < timeline.length && (
+          <button
+            type="button"
+            className="py-2 font-medium text-primary hover:underline"
+            onClick={() => setVisible(visible + 6)}
           >
-            Sebelumnya
-          </Button>
-          <Button
-            variant="outline"
-            disabled={!updates.data.records_has_more}
-            onClick={() => setRecordOffset(recordOffset + 50)}
-          >
-            Berikutnya
-          </Button>
-        </div>
+            Lihat lainnya ({timeline.length - visible})
+          </button>
+        )}
+        {(recordOffset > 0 || updates.data.records_has_more) && (
+          <div className="mt-2 flex justify-end gap-2">
+            <IconAction
+              label="Riwayat sebelumnya"
+              variant="outline"
+              disabled={recordOffset === 0}
+              onClick={() => changePage(Math.max(0, recordOffset - 50))}
+            >
+              <ChevronLeft />
+            </IconAction>
+            <IconAction
+              label="Riwayat berikutnya"
+              variant="outline"
+              disabled={!updates.data.records_has_more}
+              onClick={() => changePage(recordOffset + 50)}
+            >
+              <ChevronRight />
+            </IconAction>
+          </div>
+        )}
       </section>
     </div>
   );
@@ -291,11 +332,6 @@ function WorkItem({
   const tracked = item.kind === "blocker" || item.kind === "action";
   return (
     <li className="grid min-w-0 gap-2 py-3">
-      <p className="text-muted-foreground text-xs">
-        {updateTime(item.updated_at)} · {sourceNames[item.source]}
-        {item.automatic && " · Otomatis"}
-        {team && ` · ${team}`}
-      </p>
       {editing ? (
         <UpdateEditor
           fixedKind
@@ -310,41 +346,56 @@ function WorkItem({
           }
         />
       ) : (
-        <>
-          <p className="whitespace-pre-wrap">
-            {!open && (
-              <strong className="font-medium">
-                {updateKinds[item.kind]}
-                {item.status === "resolved" ? " selesai" : ""} ·{" "}
-              </strong>
-            )}
-            {item.summary}
-          </p>
-          {tracked && (
-            <p className="text-muted-foreground text-xs">
-              {item.assignee ?? "Belum ditugaskan"} ·{" "}
-              {item.deadline
-                ? `Tenggat ${formatTanggal(item.deadline)}${item.deadline_time ? " " + item.deadline_time + " WIB" : ""}`
-                : "Tanpa tenggat"}
-              {open && isOverdue(item) && (
-                <span className="text-destructive"> · Terlambat</span>
+        <div className="flex items-center gap-2">
+          <div className="grid min-w-0 flex-1 gap-1">
+            <div className="flex flex-wrap items-baseline gap-x-2 text-muted-foreground text-xs">
+              {item.kind !== "update" && (!open || !tracked) && (
+                <span className="font-semibold text-foreground">
+                  {updateKinds[item.kind]}
+                  {item.status === "resolved" ? " selesai" : ""}
+                </span>
               )}
-            </p>
-          )}
+              {tracked && (
+                <span className="font-semibold text-foreground">
+                  {item.assignee || "Belum ditugaskan"}
+                </span>
+              )}
+              {team && <span>{team}</span>}
+              {item.automatic && <span>Otomatis</span>}
+              <span>{sourceNames[item.source]}</span>
+              <time className="ml-auto" title={updateTime(item.updated_at)}>
+                {compactTime(item.updated_at)}
+              </time>
+            </div>
+            <p className="whitespace-pre-wrap">{item.summary}</p>
+            {tracked && item.deadline && (
+              <p className="flex flex-wrap gap-x-2 text-muted-foreground text-xs">
+                <span>
+                  Tenggat {formatTanggal(item.deadline)}{" "}
+                  {item.deadline_time && `${item.deadline_time} WIB`}
+                </span>
+                {open && isOverdue(item) && (
+                  <span className="font-medium text-destructive">
+                    Terlambat
+                  </span>
+                )}
+              </p>
+            )}
+          </div>
           {editable && item.automatic && item.kind === "update" && (
-            <Button
-              size="sm"
+            <IconAction
+              label="Koreksi perkembangan"
               variant="ghost"
               disabled={save.isPending}
               onClick={() => setEditing(true)}
             >
-              Koreksi perkembangan
-            </Button>
+              <Pencil />
+            </IconAction>
           )}
           {editable && tracked && (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                size="sm"
+            <div className="flex shrink-0 gap-1 [&>button]:size-9">
+              <IconAction
+                label={open ? "Tandai selesai" : "Buka kembali"}
                 variant="outline"
                 disabled={save.isPending}
                 onClick={() =>
@@ -354,19 +405,19 @@ function WorkItem({
                   })
                 }
               >
-                {open ? "Tandai selesai" : "Buka kembali"}
-              </Button>
-              <Button
-                size="sm"
+                {open ? <Check /> : <RotateCcw />}
+              </IconAction>
+              <IconAction
+                label="Ubah"
                 variant="ghost"
                 disabled={save.isPending}
                 onClick={() => setEditing(true)}
               >
-                Ubah
-              </Button>
+                <Pencil />
+              </IconAction>
             </div>
           )}
-        </>
+        </div>
       )}
     </li>
   );

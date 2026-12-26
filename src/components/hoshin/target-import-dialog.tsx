@@ -103,7 +103,7 @@ export function TargetImportDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>Import target</DialogTitle>
+          <DialogTitle>Impor target</DialogTitle>
           <DialogDescription>
             Terima workbook quota (sheet "Quota Division"), file Hoshin Plan,
             atau tabel dengan kolom {TARGET_IMPORT_HEADERS.join(", ")}.

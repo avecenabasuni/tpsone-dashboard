@@ -729,7 +729,7 @@ try {
     pg(
       "select string_agg(version::text,',' order by version) from _sqlx_migrations where success",
     ),
-    "1,2,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20",
+    "1,2,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21",
   );
   const d1Schema = await DB.prepare(
     "select m.name as t,p.name as c from sqlite_master m join pragma_table_info(m.name) p where m.type='table' and m.name not like 'sqlite_%' and m.name not like '_cf_%'",

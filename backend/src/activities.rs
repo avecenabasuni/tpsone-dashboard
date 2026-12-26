@@ -15,7 +15,7 @@ select jsonb_build_object('id',a.id,'personnel',jsonb_build_object('id',p.id,'fu
 from evidence e where e.activity_id=a.id and e.tenant_id=any($1)),'[]'::jsonb))
 from activities a join personnel p on p.id=a.personnel_id join tenants t on t.id=a.tenant_id
 left join activity_types k on k.id=a.type
-left join lateral (select j.id,c.name from projects j join customers c on c.id=j.customer_id
+left join lateral (select j.id,concat(c.name,case when j.project_name is not null then concat(' (',j.project_name,')') else '' end) as name from projects j join customers c on c.id=j.customer_id
 join project_divisions d on d.project_id=j.id and d.tenant_id=a.tenant_id
 where j.id=a.project_id and j.deleted_at is null and d.owner_id in (select radar_people($2))) linked on true
 where a.tenant_id=any($1) and a.personnel_id IN (SELECT radar_people($2))

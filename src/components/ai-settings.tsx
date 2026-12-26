@@ -183,7 +183,7 @@ export function AiSettings() {
             type="submit"
             disabled={!dirty || !limitValid || save.isPending}
           >
-            Simpan settings AI
+            Simpan pengaturan AI
           </Button>
         </div>
       </form>

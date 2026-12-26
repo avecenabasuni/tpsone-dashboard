@@ -25,6 +25,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
 import { FormDialog } from "@/components/form-dialog";
 import { applyServerError, FormField } from "@/components/form-field";
+import { IconAction } from "@/components/icon-action";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
 import { SegmentedControl } from "@/components/segmented-control";
@@ -136,14 +137,14 @@ function TenantList() {
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
-        eyebrow="Administrasi"
-        title="Tim"
-        description="Kelola tim (Tenant): buat, ganti nama, arsip, aktifkan kembali, dan hapus permanen."
+        title="Kelola tim"
         actions={
-          <Button onClick={() => setNameDialog({ open: true, tenant: null })}>
+          <IconAction
+            label="Buat tim"
+            onClick={() => setNameDialog({ open: true, tenant: null })}
+          >
             <Plus />
-            Buat tim
-          </Button>
+          </IconAction>
         }
       />
 
@@ -154,7 +155,7 @@ function TenantList() {
       ) : list.data.length === 0 ? (
         <EmptyState
           title="Belum ada tim."
-          description="Buat tim pertama lewat tombol Buat tim."
+          description="Buat tim pertama untuk mulai mengelola anggota."
         />
       ) : (
         <div className="rounded-xl bg-card px-2 pb-2">
@@ -203,13 +204,12 @@ function TenantList() {
                   <TableCell>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button
+                        <IconAction
                           variant="ghost"
-                          size="icon"
-                          aria-label={`Aksi untuk ${tenant.name}`}
+                          label={`Aksi untuk ${tenant.name}`}
                         >
                           <MoreHorizontal />
-                        </Button>
+                        </IconAction>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem asChild>

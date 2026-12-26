@@ -30,8 +30,9 @@ import {
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
-import { MoreHorizontal } from "lucide-react";
-import { memo, useMemo, useRef } from "react";
+import { ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { IconAction } from "@/components/icon-action";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -146,11 +147,16 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
       cell: ({ row }) => (
         <Button
           variant="link"
-          className="block h-auto max-w-full truncate p-0 font-medium"
-          title={row.original.customer.name}
+          className="block h-auto max-w-full truncate p-0 text-left font-medium"
+          title={row.original.project_name ?? row.original.customer.name}
           onClick={() => actions.onOpen(row.original)}
         >
           {row.original.customer.name}
+          {row.original.project_name && (
+            <span className="block truncate text-muted-foreground text-xs">
+              {row.original.project_name}
+            </span>
+          )}
         </Button>
       ),
       meta: {
@@ -176,8 +182,36 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
       ),
       meta: {
         className:
-          "w-48 min-w-48 max-w-48 table-sticky md:sticky md:left-96 md:z-10 md:border-r",
+          "w-48 min-w-48 max-w-48 table-sticky xl:sticky xl:left-96 xl:z-10 xl:border-r",
       },
+    }),
+    helper.accessor("current_stage", {
+      header: "Stage",
+      cell: (info) => <StageChip stage={info.getValue()} />,
+    }),
+    helper.accessor("deal_value", {
+      header: "Nilai deal",
+      cell: ({ row }) => {
+        const project = row.original;
+        const cell = editable(actions, project);
+        return (
+          <EditableCell<MoneyValue>
+            label="Nilai deal"
+            disabled={cell.disabled}
+            className="min-w-40 text-right"
+            value={{
+              amount: project.deal_value,
+              currency: project.deal_currency,
+            }}
+            renderDisplay={(v) => formatDealValue(v.amount, v.currency)}
+            renderEditor={(props) => <MoneyEditor {...props} />}
+            onSave={(v) =>
+              cell.save({ deal_value: v.amount, deal_currency: v.currency })
+            }
+          />
+        );
+      },
+      meta: { className: "text-right tabular-nums whitespace-nowrap" },
     }),
     ...(showTenant
       ? [
@@ -245,30 +279,6 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
           />
         );
       },
-    }),
-    helper.accessor("deal_value", {
-      header: "Deal Value",
-      cell: ({ row }) => {
-        const project = row.original;
-        const cell = editable(actions, project);
-        return (
-          <EditableCell<MoneyValue>
-            label="Deal value"
-            disabled={cell.disabled}
-            className="min-w-40 text-right"
-            value={{
-              amount: project.deal_value,
-              currency: project.deal_currency,
-            }}
-            renderDisplay={(v) => formatDealValue(v.amount, v.currency)}
-            renderEditor={(props) => <MoneyEditor {...props} />}
-            onSave={(v) =>
-              cell.save({ deal_value: v.amount, deal_currency: v.currency })
-            }
-          />
-        );
-      },
-      meta: { className: "text-right tabular-nums whitespace-nowrap" },
     }),
     helper.accessor("distributor", {
       header: "Distributor",
@@ -403,17 +413,13 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
       },
       meta: { className: "whitespace-nowrap" },
     }),
-    helper.accessor("current_stage", {
-      header: "Stage",
-      cell: (info) => <StageChip stage={info.getValue()} />,
-    }),
     helper.accessor("first_activity", {
       header: "First Activity",
       cell: (info) => dateOrDash(info.getValue()),
       meta: { className: "whitespace-nowrap" },
     }),
     helper.accessor("last_update", {
-      header: "Last Update",
+      header: "Terakhir diperbarui",
       cell: (info) => formatTanggal(info.getValue()),
       meta: { className: "whitespace-nowrap" },
     }),
@@ -516,14 +522,13 @@ function ProjectActionsMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
+        <IconAction
           variant="ghost"
-          size="icon"
           className="size-8 shrink-0"
-          aria-label={`Aksi untuk ${project.customer.name}`}
+          label={`Aksi untuk ${project.customer.name}`}
         >
           <MoreHorizontal />
-        </Button>
+        </IconAction>
       </DropdownMenuTrigger>
       <DropdownMenuContent align={align}>
         <DropdownMenuItem onSelect={() => actions.onEdit(project)}>
@@ -558,43 +563,76 @@ const ProjectCardList = memo(function ProjectCardList({
   return (
     <ul className="flex flex-col gap-2 lg:hidden">
       {data.map((project) => (
-        <li key={project.id} className="rounded-2xl bg-card p-4">
+        <li
+          key={project.id}
+          className="relative isolate rounded-2xl bg-card p-4 [overflow-wrap:anywhere]"
+        >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <Button
-                variant="link"
-                className="block h-auto max-w-full truncate p-0 text-left font-medium text-base"
+              <button
+                type="button"
+                className="flex cursor-pointer items-center gap-1 text-left font-medium text-base text-primary after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
                 onClick={() => actions.onOpen(project)}
               >
-                {project.customer.name}
-              </Button>
-              <p className="truncate text-muted-foreground text-xs">
-                {project.owner.short_name}
-                {showTenant ? ` · ${project.tenant.name}` : ""}
-                {project.sales_division
-                  ? ` · ${project.sales_division.code}`
-                  : ""}
+                <span>
+                  {project.customer.name}
+                  {project.project_name && (
+                    <span className="block text-foreground text-sm">
+                      {project.project_name}
+                    </span>
+                  )}
+                </span>
+                <ChevronRight className="size-4 shrink-0" aria-hidden />
+              </button>
+              <p className="mt-1 flex flex-wrap gap-x-3 text-muted-foreground text-xs">
+                <span>{project.owner.short_name}</span>
+                {showTenant ? <span>{project.tenant.name}</span> : null}
+                {project.sales_division ? (
+                  <span>{project.sales_division.code}</span>
+                ) : null}
               </p>
             </div>
-            <ProjectActionsMenu
-              project={project}
-              actions={actions}
-              align="end"
-            />
+            {project.can_edit ? (
+              <div className="relative z-10">
+                <ProjectActionsMenu
+                  project={project}
+                  actions={actions}
+                  align="end"
+                />
+              </div>
+            ) : null}
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
-            <StageChip stage={project.current_stage} />
-            <FunnelStatusBadge status={project.funnel_status} />
+            {project.current_stage ? (
+              <StageChip stage={project.current_stage} />
+            ) : null}
+            {!(
+              project.current_stage === "close_won" &&
+              project.funnel_status === "won"
+            ) &&
+            !(
+              project.current_stage === "close_lost" &&
+              project.funnel_status === "lost"
+            ) ? (
+              <span className="text-muted-foreground text-xs">
+                {FUNNEL_STATUS_LABELS[project.funnel_status]}
+              </span>
+            ) : null}
             <SharedDealBadge project={project} />
-            {project.products.map((product) => (
-              <ProductBadge
-                key={product.id}
-                name={product.name}
-                color={product.color}
-                active={product.active}
-              />
-            ))}
-            {project.is_bundle ? <BundleBadge /> : null}
+            {project.products.length > 0 ? (
+              <span className="text-sm">
+                {project.products
+                  .map((product) =>
+                    product.active
+                      ? product.name
+                      : `${product.name} (nonaktif)`,
+                  )
+                  .join(", ")}
+              </span>
+            ) : null}
+            {project.is_bundle ? (
+              <span className="text-muted-foreground text-xs">Bundle</span>
+            ) : null}
           </div>
           <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
             {project.deal_type ? (
@@ -612,21 +650,20 @@ const ProjectCardList = memo(function ProjectCardList({
               </div>
             ) : null}
             <div>
-              <dt className="text-muted-foreground text-xs">Deal Value</dt>
+              <dt className="text-muted-foreground text-xs">Nilai deal</dt>
               <dd className="tabular-nums">
                 {formatDealValue(project.deal_value, project.deal_currency)}
               </dd>
             </div>
             <div>
-              <dt className="text-muted-foreground text-xs">Last Update</dt>
+              <dt className="text-muted-foreground text-xs">
+                Terakhir diperbarui
+              </dt>
               <dd className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-                <span className="whitespace-nowrap">
-                  {formatTanggal(project.last_update)}
-                </span>
-                <AgingCell
-                  value={project.days_since_update}
-                  flag={project.is_stale}
-                />
+                <span>{formatTanggal(project.last_update)}</span>
+                {project.is_stale ? (
+                  <AgingCell value={project.days_since_update} flag />
+                ) : null}
               </dd>
             </div>
           </dl>
@@ -686,12 +723,13 @@ function selectColumn(
 /** Kolom yang bisa disembunyikan lewat pilihan kolom (Aksi/TPS/Customer selalu tampil). */
 export const FUNNEL_COLUMN_OPTIONS: { id: string; label: string }[] = [
   { id: "products", label: "Produk" },
+  { id: "current_stage", label: "Stage" },
+  { id: "deal_value", label: "Nilai deal" },
   { id: "tenant", label: "Tim" },
   { id: "sales", label: "Sales" },
   { id: "division", label: "Divisi" },
   { id: "deal_type", label: "Jenis Deal" },
   { id: "target_close_month", label: "Target Close" },
-  { id: "deal_value", label: "Deal Value" },
   { id: "distributor", label: "Distributor" },
   { id: "deal_reg", label: "Deal Reg" },
   { id: "license_end", label: "Lisensi Berakhir" },
@@ -700,9 +738,8 @@ export const FUNNEL_COLUMN_OPTIONS: { id: string; label: string }[] = [
   { id: "poc_decision", label: "POC Decision" },
   { id: "poc_start", label: "POC Start" },
   { id: "poc_end", label: "POC End" },
-  { id: "current_stage", label: "Stage" },
   { id: "first_activity", label: "First Activity" },
-  { id: "last_update", label: "Last Update" },
+  { id: "last_update", label: "Terakhir diperbarui" },
   { id: "days_since_update", label: "Days Since Update" },
   { id: "aging_card", label: "Aging Card" },
   { id: "aging_poc", label: "Aging POC" },
@@ -712,6 +749,7 @@ export const FUNNEL_COLUMN_OPTIONS: { id: string; label: string }[] = [
 
 type ProjectRowProps = {
   row: Row<typeof features, ProjectView>;
+  onOpen: ProjectTableActions["onOpen"];
   /** Hanya penanda: baris digambar ulang saat kolom atau centangnya berubah. */
   columns: readonly ColumnDef<typeof features, ProjectView>[];
   checked: boolean;
@@ -723,12 +761,32 @@ type ProjectRowProps = {
  * (mengetik di pencarian, mencentang baris lain, membuka deal).
  */
 const ProjectRow = memo(
-  function ProjectRow({ row }: ProjectRowProps) {
+  function ProjectRow({ row, onOpen }: ProjectRowProps) {
     return (
-      <TableRow>
+      <TableRow
+        className="cursor-pointer"
+        onClick={(event) => {
+          const target = event.target;
+          if (
+            !(target instanceof Element) ||
+            !event.currentTarget.contains(target) ||
+            target.closest(
+              "button, a, input, select, textarea, [role=combobox], [data-row-control]",
+            ) ||
+            window.getSelection()?.type === "Range"
+          )
+            return;
+          onOpen(row.original);
+        }}
+      >
         {row.getAllCells().map((cell) => (
           <TableCell
             key={cell.id}
+            data-row-control={
+              cell.column.id === "select" || cell.column.id === "actions"
+                ? ""
+                : undefined
+            }
             className={cn("border-b", cell.column.columnDef.meta?.className)}
           >
             <FlexRender cell={cell} />
@@ -749,12 +807,80 @@ export type ProjectSelection = {
   onToggleAll: (ids: string[], checked: boolean) => void;
 };
 
+export function TableScrollButtons({
+  viewport,
+}: {
+  viewport: HTMLElement | null;
+}) {
+  const [edges, setEdges] = useState({ left: true, right: true });
+  useEffect(() => {
+    if (!viewport) return;
+    const sync = () => {
+      const left = viewport.scrollLeft <= 1;
+      const right =
+        viewport.scrollLeft + viewport.clientWidth >= viewport.scrollWidth - 1;
+      setEdges((prev) =>
+        prev.left === left && prev.right === right ? prev : { left, right },
+      );
+    };
+    const observer = new ResizeObserver(sync);
+    observer.observe(viewport);
+    if (viewport.firstElementChild)
+      observer.observe(viewport.firstElementChild);
+    viewport.addEventListener("scroll", sync);
+    sync();
+    return () => {
+      observer.disconnect();
+      viewport.removeEventListener("scroll", sync);
+    };
+  }, [viewport]);
+  if (!viewport || (edges.left && edges.right)) return null;
+  const move = (direction: number) => {
+    const frozen = Array.from(
+      viewport.querySelectorAll("thead .table-sticky"),
+    ).filter((cell) => getComputedStyle(cell).position === "sticky");
+    const last = frozen[frozen.length - 1];
+    const width = last
+      ? last.getBoundingClientRect().right -
+        viewport.getBoundingClientRect().left
+      : 0;
+    viewport.scrollBy({
+      left: direction * Math.max(120, (viewport.clientWidth - width) * 0.8),
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
+  };
+  return (
+    <>
+      <IconAction
+        variant="outline"
+        label="Geser kolom ke kiri"
+        disabled={edges.left}
+        onClick={() => move(-1)}
+      >
+        <ChevronLeft />
+      </IconAction>
+      <IconAction
+        variant="outline"
+        label="Geser kolom ke kanan"
+        disabled={edges.right}
+        onClick={() => move(1)}
+      >
+        <ChevronRight />
+      </IconAction>
+    </>
+  );
+}
+
 export function ProjectTable({
+  viewportRef,
   data,
   actions,
   hiddenColumns = [],
   selection,
 }: {
+  viewportRef?: (element: HTMLElement | null) => void;
   data: ProjectView[];
   actions: ProjectTableActions;
   /** ID kolom yang disembunyikan (lihat FUNNEL_COLUMN_OPTIONS). */
@@ -817,7 +943,13 @@ export function ProjectTable({
     );
   }
   return (
-    <div className="table-surface hidden min-h-0 flex-1 overflow-auto rounded-xl lg:block">
+    <section
+      ref={viewportRef}
+      aria-label="Tabel project"
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: fokus di area gulir memungkinkan navigasi dua arah dengan tombol panah.
+      tabIndex={0}
+      className="funnel-scroll table-surface hidden min-h-48 flex-1 overflow-auto rounded-xl focus-visible:outline-2 focus-visible:outline-ring lg:block"
+    >
       <table
         data-slot="table"
         className="w-full caption-bottom border-separate border-spacing-0 text-sm"
@@ -846,12 +978,13 @@ export function ProjectTable({
             <ProjectRow
               key={row.id}
               row={row}
+              onOpen={stableActions.onOpen}
               columns={columns}
               checked={selection?.selected.has(row.id) ?? false}
             />
           ))}
         </TableBody>
       </table>
-    </div>
+    </section>
   );
 }

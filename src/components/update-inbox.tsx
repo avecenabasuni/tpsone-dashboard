@@ -11,14 +11,26 @@ import {
   updateStatuses,
 } from "@shared/schemas/intelligence";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { ChevronRight, Plus } from "lucide-react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  CircleOff,
+  Paperclip,
+  Pencil,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  X,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { activityTypesQueryOptions } from "@/lib/activities";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import {
+  compactTime,
   intelligenceOptions,
   refreshProjectData,
   updateTime,
@@ -26,8 +38,8 @@ import {
 import { queryKeys } from "@/lib/query-keys";
 import { ConfirmDialog } from "./confirm-dialog";
 import { EmptyState } from "./empty-state";
-import { FilterField } from "./filter-field";
-import { InboxAvatar, InboxPanel, InboxStatus, InboxToolbar } from "./inbox-ui";
+import { IconAction } from "./icon-action";
+import { InboxAvatar, InboxPanel, InboxStatus } from "./inbox-ui";
 import { ProjectSelect } from "./project-select";
 import { QueryError } from "./query-error";
 import { Badge } from "./ui/badge";
@@ -50,12 +62,29 @@ const reasons: Record<string, string> = {
   review: "Perlu peninjauan.",
 };
 
-export function UpdateInbox({ initialProject }: { initialProject?: string }) {
-  const [project, setProject] = useState(initialProject ?? "");
-  const [status, setStatus] = useState("active");
-  const [source, setSource] = useState("all");
-  const [kind, setKind] = useState("all");
-  const [offset, setOffset] = useState(0);
+export function UpdateInbox() {
+  const navigate = useNavigate({ from: "/google-import" });
+  const {
+    project = "",
+    source = "all",
+    kind = "all",
+    status = "active",
+    offset = 0,
+  } = useSearch({ from: "/_authed/google-import" });
+  function change(next: {
+    project?: string;
+    source?: string;
+    status?: string;
+    kind?: string;
+    offset?: number;
+  }) {
+    void navigate({
+      search: (prev) => ({ ...prev, offset: undefined, ...next }),
+    });
+  }
+  function reset(project?: string) {
+    change({ project, source: undefined, status: undefined, kind: undefined });
+  }
   const [adding, setAdding] = useState(false);
   const query = useQuery(
     intelligenceOptions(project || undefined, {
@@ -87,8 +116,8 @@ export function UpdateInbox({ initialProject }: { initialProject?: string }) {
   );
   return (
     <div className="motion-enter flex min-w-0 flex-col gap-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
-        <FilterField label="Project">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="grid min-w-0 basis-full grid-cols-2 gap-2 lg:flex-1 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <ProjectSelect
             projects={[...unique.values()]}
             label="Filter project"
@@ -96,23 +125,19 @@ export function UpdateInbox({ initialProject }: { initialProject?: string }) {
             value={project}
             onChange={(id) => {
               setAdding(false);
-              setProject(id);
-              setOffset(0);
+              change({ project: id || undefined });
             }}
           />
-        </FilterField>
-        <FilterField label="Sumber">
+
           <UpdateSelect
             label="Filter sumber"
             options={{ all: "Semua sumber", ...updateSources }}
             value={source}
             onChange={(value) => {
-              setSource(value);
-              setOffset(0);
+              change({ source: value === "all" ? undefined : value });
             }}
           />
-        </FilterField>
-        <FilterField label="Status">
+
           <UpdateSelect
             label="Filter status"
             options={{
@@ -124,55 +149,49 @@ export function UpdateInbox({ initialProject }: { initialProject?: string }) {
             }}
             value={status}
             onChange={(value) => {
-              setStatus(value);
-              setOffset(0);
+              change({ status: value === "active" ? undefined : value });
             }}
           />
-        </FilterField>
-        <FilterField label="Jenis">
+
           <UpdateSelect
             label="Filter jenis"
             options={{ all: "Semua jenis", ...updateKinds }}
             value={kind}
             onChange={(value) => {
-              setKind(value);
-              setOffset(0);
+              change({ kind: value === "all" ? undefined : value });
             }}
           />
-        </FilterField>
-      </div>
-      <InboxToolbar
-        title="Daftar usulan"
-        count={
-          items.length && (offset || query.data.has_more)
-            ? `${offset + 1}–${offset + items.length}`
-            : items.length
-        }
-        busy={query.isFetching}
-        onRefresh={() => void query.refetch()}
-      >
-        {hasFilters && !adding && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setProject("");
-              setSource("all");
-              setStatus("active");
-              setKind("all");
-              setOffset(0);
-            }}
+        </div>
+        <span className="sr-only" aria-live="polite">
+          {items.length} usulan ditampilkan
+        </span>
+        <div className="ml-auto flex items-center gap-2">
+          {hasFilters && !adding && (
+            <IconAction
+              label="Reset filter"
+              variant="ghost"
+              onClick={() => reset()}
+            >
+              <RotateCcw />
+            </IconAction>
+          )}
+          <IconAction
+            label="Muat ulang"
+            variant="outline"
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
           >
-            Reset filter
-          </Button>
-        )}
-        {!!editable.length && !adding && (
-          <Button onClick={() => setAdding(true)}>
-            <Plus />
-            Usulan baru
-          </Button>
-        )}
-      </InboxToolbar>
+            <RefreshCw
+              className={query.isFetching ? "motion-safe:animate-spin" : ""}
+            />
+          </IconAction>
+          {!!editable.length && !adding && (
+            <IconAction label="Usulan baru" onClick={() => setAdding(true)}>
+              <Plus />
+            </IconAction>
+          )}
+        </div>
+      </div>
       {adding && (
         <NewUpdate
           projects={editable}
@@ -181,11 +200,7 @@ export function UpdateInbox({ initialProject }: { initialProject?: string }) {
           onCancel={() => setAdding(false)}
           onDone={(id) => {
             setAdding(false);
-            setStatus("active");
-            setSource("all");
-            setKind("all");
-            setOffset(0);
-            setProject(id);
+            reset(id);
           }}
         />
       )}
@@ -205,37 +220,47 @@ export function UpdateInbox({ initialProject }: { initialProject?: string }) {
           />
         )
       ) : (
-        <ul className="grid min-w-0 gap-3">
-          {items.map((item) => (
-            <ProposalRow
-              key={`${item.id}:${item.version}`}
-              item={item}
-              project={byId.get(`${item.tenant_id}:${item.project_id}`)}
-              records={records.filter(
-                (r) =>
-                  r.project_id === item.project_id &&
-                  r.tenant_id === item.tenant_id,
-              )}
-            />
-          ))}
-        </ul>
+        <InboxPanel>
+          <ul aria-label="Daftar usulan" className="min-w-0 divide-y">
+            {items.map((item) => (
+              <ProposalRow
+                key={`${item.id}:${item.version}`}
+                item={item}
+                showPending={status !== "active"}
+                project={byId.get(`${item.tenant_id}:${item.project_id}`)}
+                records={records.filter(
+                  (r) =>
+                    r.project_id === item.project_id &&
+                    r.tenant_id === item.tenant_id,
+                )}
+              />
+            ))}
+          </ul>
+        </InboxPanel>
       )}
       {(offset > 0 || query.data.has_more) && (
-        <div className="flex justify-between gap-2">
-          <Button
+        <div className="flex items-center justify-between gap-2">
+          <IconAction
+            label="Usulan sebelumnya"
             variant="outline"
             disabled={offset === 0}
-            onClick={() => setOffset(Math.max(0, offset - 50))}
+            onClick={() =>
+              change({ offset: offset > 50 ? offset - 50 : undefined })
+            }
           >
-            Sebelumnya
-          </Button>
-          <Button
+            <ChevronLeft />
+          </IconAction>
+          <span className="text-muted-foreground text-sm">
+            {items.length ? `${offset + 1}–${offset + items.length}` : null}
+          </span>
+          <IconAction
+            label="Usulan berikutnya"
             variant="outline"
             disabled={!query.data.has_more}
-            onClick={() => setOffset(offset + 50)}
+            onClick={() => change({ offset: offset + 50 })}
           >
-            Berikutnya
-          </Button>
+            <ChevronRight />
+          </IconAction>
         </div>
       )}
     </div>
@@ -330,15 +355,18 @@ function snapshot(state: Proposal["current"]) {
 
 function ProposalRow({
   item,
+  showPending,
   project,
   records,
 }: {
   item: Proposal;
+  showPending: boolean;
   project?: ProjectOption;
   records: ProjectRecord[];
 }) {
   const client = useQueryClient();
   const [editing, setEditing] = useState(false);
+  const [evidenceOpen, setEvidenceOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [type, setType] = useState("default");
   const editable =
@@ -403,12 +431,14 @@ function ProposalRow({
     item.value ||
     toJakartaDate(item.evidence[0]?.occurred_at ?? item.created_at);
   return (
-    <li className="min-w-0">
-      <InboxPanel>
-        <div className="grid min-w-0 gap-3 p-4 sm:p-5">
-          <div className="flex items-start gap-3">
+    <li className="min-w-0 px-4 py-3 sm:px-5 sm:py-4">
+      <div className="grid min-w-0 items-center gap-x-5 gap-y-2 lg:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="flex min-w-0 items-start gap-3">
+          <div className="hidden sm:block">
             <InboxAvatar name={project?.label ?? "Project"} />
-            <div className="grid min-w-0 gap-1">
+          </div>
+          <div className="grid min-w-0 flex-1 gap-1">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <Link
                   className="font-semibold text-base hover:underline"
@@ -417,19 +447,21 @@ function ProposalRow({
                 >
                   {project?.label ?? "Buka project"}
                 </Link>
-                <InboxStatus
-                  tone={
-                    item.status === "conflict"
-                      ? "danger"
-                      : item.status === "pending"
-                        ? "warning"
-                        : item.status === "applied"
-                          ? "positive"
-                          : "neutral"
-                  }
-                >
-                  {updateStatuses[item.status]}
-                </InboxStatus>
+                {(showPending || item.status !== "pending") && (
+                  <InboxStatus
+                    tone={
+                      item.status === "conflict"
+                        ? "danger"
+                        : item.status === "pending"
+                          ? "warning"
+                          : item.status === "applied"
+                            ? "positive"
+                            : "neutral"
+                    }
+                  >
+                    {updateStatuses[item.status]}
+                  </InboxStatus>
+                )}
                 {item.processing_mode && (
                   <Badge variant="outline">
                     {item.automatic
@@ -440,257 +472,272 @@ function ProposalRow({
                   </Badge>
                 )}
               </div>
-              <span className="text-muted-foreground text-xs">
-                {updateSources[item.source]} · Diusulkan{" "}
-                {updateTime(item.created_at)}
-                {item.approved_at &&
-                  " · Disetujui " + updateTime(item.approved_at)}
-              </span>
+              <div className="flex flex-wrap items-center gap-x-3 text-muted-foreground text-xs max-sm:basis-full">
+                <span>{updateSources[item.source]}</span>
+                <time title={updateTime(item.created_at)}>
+                  {compactTime(item.created_at)}
+                </time>
+                {item.approved_at && (
+                  <span>Disetujui {compactTime(item.approved_at)}</span>
+                )}
+              </div>
             </div>
-          </div>
-          {editing ? (
-            <UpdateEditor
-              initial={item}
-              records={records}
-              pending={pending}
-              onCancel={() => setEditing(false)}
-              onSave={(data) => review.mutate({ ...data, action: "edit" })}
-            />
-          ) : (
-            <>
-              <p className="whitespace-pre-wrap">
-                <strong className="font-medium">
-                  {updateKinds[item.kind]}
-                </strong>{" "}
-                · {item.summary}
-              </p>
-              {(item.assignee || item.deadline) && (
-                <p>
-                  Penanggung jawab {item.assignee ?? "belum ditentukan"} ·
-                  Tenggat{" "}
-                  {item.deadline
-                    ? formatTanggal(item.deadline) +
-                      (item.deadline_time
-                        ? " " + item.deadline_time + " WIB"
-                        : "")
-                    : "belum ditentukan"}
-                </p>
-              )}
-              {item.kind === "resolution" && (
-                <p>
-                  Item terkait ·{" "}
-                  {linked
-                    ? `${linked.summary} · ${linked.assignee ?? "Belum ditugaskan"} · ${linked.deadline ?? "Tanpa tenggat"}${linked.deadline_time ? " " + linked.deadline_time + " WIB" : ""} · ${linked.status === "open" ? "Terbuka" : "Selesai"}`
-                    : "Pilih item terbuka melalui Ubah"}
-                </p>
-              )}
-              {critical && (
-                <p className="font-medium">
-                  {updateKinds[item.kind]} yang diusulkan ·{" "}
-                  {displayValue(item.kind, item.value)}
-                </p>
-              )}
-              {critical && (
-                <div className="rounded-xl bg-raised p-3">
-                  <p>Saat diusulkan · {snapshot(item.baseline)}</p>
-                  <p>Sekarang · {snapshot(item.current)}</p>
-                  {!!item.current.decision_at && (
-                    <p>
-                      Keputusan terakhir ·{" "}
-                      {updateTime(item.current.decision_at)}
-                    </p>
-                  )}
+            {editing ? (
+              <UpdateEditor
+                initial={item}
+                records={records}
+                pending={pending}
+                onCancel={() => setEditing(false)}
+                onSave={(data) => review.mutate({ ...data, action: "edit" })}
+              />
+            ) : (
+              <>
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <span className="text-muted-foreground text-xs">
+                    {updateKinds[item.kind]}
+                  </span>
+                  <p className="min-w-0 whitespace-pre-wrap">{item.summary}</p>
                 </div>
-              )}
-              {item.processing_mode === "shadow" && editable && (
-                <p className="text-muted-foreground">Belum diterapkan</p>
-              )}
-              {editable &&
-                item.review_reason === "shadow" &&
-                item.classification &&
-                reasons[item.classification] && (
-                  <p className="text-muted-foreground">
-                    {reasons[item.classification]}
+                {(item.assignee || item.deadline) && (
+                  <div className="flex flex-wrap gap-x-4 text-muted-foreground text-xs">
+                    {item.assignee && <span>{item.assignee}</span>}
+                    {item.deadline && (
+                      <span>
+                        Tenggat {formatTanggal(item.deadline)}{" "}
+                        {item.deadline_time && `${item.deadline_time} WIB`}
+                      </span>
+                    )}
+                  </div>
+                )}
+                {item.kind === "resolution" && (
+                  <p>
+                    Item terkait ·{" "}
+                    {linked
+                      ? `${linked.summary} · ${linked.assignee ?? "Belum ditugaskan"} · ${linked.deadline ?? "Tanpa tenggat"}${linked.deadline_time ? " " + linked.deadline_time + " WIB" : ""} · ${linked.status === "open" ? "Terbuka" : "Selesai"}`
+                      : "Pilih item terbuka melalui Ubah"}
                   </p>
                 )}
-              {editable &&
-                item.review_reason &&
-                reasons[item.review_reason] && (
-                  <p className="text-muted-foreground">
-                    {reasons[item.review_reason]}
+                {critical && (
+                  <p className="font-medium">
+                    {updateKinds[item.kind]} yang diusulkan ·{" "}
+                    {displayValue(item.kind, item.value)}
                   </p>
                 )}
-              {item.automatic && (
-                <div className="flex gap-2 text-xs">
-                  <span>
-                    Batch {item.batch_id?.slice(0, 8)} · Aturan{" "}
-                    {item.policy_revision}
-                  </span>
-                  {isActivity ? (
-                    <Link
-                      className="text-primary"
-                      to="/activities"
-                      search={{ project_id: item.project_id }}
-                    >
-                      Periksa aktivitas
-                    </Link>
-                  ) : (
-                    <Link
-                      className="text-primary"
-                      to="/funnel"
-                      search={{ project: item.project_id }}
-                    >
-                      Periksa di Update project
-                    </Link>
-                  )}
-                </div>
-              )}
-              {item.automatic && item.reconciliation && project?.can_edit && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={pending}
-                  onClick={() => setConfirm(true)}
-                >
-                  Tandai sudah diperiksa
-                </Button>
-              )}
-              {item.reconciliation && (
-                <Badge variant="destructive">
-                  Perlu rekonsiliasi · hasil sebelumnya tetap tersimpan
-                </Badge>
-              )}
-              {item.reason && (
-                <p className="text-muted-foreground">{item.reason}</p>
-              )}
-              {editable && item.sender_conflict && (
-                <p className="text-destructive">
-                  Identitas pengirim berubah atau bertentangan dengan data
-                  personnel. Periksa bukti sebelum memilih pelaksana.
-                </p>
-              )}
-              {editable && item.speaker && (
-                <p>Pengirim · {item.speaker.label}</p>
-              )}
-              {editable && !isActivity && item.suggested && (
-                <p>Personel terkait · {item.suggested.label}</p>
-              )}
-              {editable && whatsappActivity && (
-                <div className="grid gap-2">
-                  <span>
-                    Pelaksana aktivitas
-                    {item.reported_contributor
-                      ? " · " + item.reported_contributor
-                      : ""}
-                  </span>
-                  <UpdateSelect
-                    label="Pelaksana aktivitas"
-                    options={{
-                      none: "Pilih pelaksana",
-                      ...Object.fromEntries(
-                        (item.contributors ?? []).map((u) => [
-                          personKey(u),
-                          u.label,
-                        ]),
-                      ),
-                    }}
-                    value={selection}
-                    onChange={(v) => {
-                      setSelectedPerson(v);
-                      setRemember(false);
-                    }}
-                  />
-                  {item.remember_allowed && contributor && (
-                    <label className="flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={remember}
-                        onChange={(e) => setRemember(e.target.checked)}
-                      />
-                      Ingat pengirim sebagai {contributor.label}
-                    </label>
-                  )}
-                  {!contributor && (
-                    <p>
-                      Pilih pelaksana yang terverifikasi. Untuk tim lain, minta
-                      peninjau yang memiliki akses ke kedua tim.
+                {critical && (
+                  <div className="rounded-xl bg-raised p-3">
+                    <p>Saat diusulkan · {snapshot(item.baseline)}</p>
+                    <p>Sekarang · {snapshot(item.current)}</p>
+                    {!!item.current.decision_at && (
+                      <p>
+                        Keputusan terakhir ·{" "}
+                        {updateTime(item.current.decision_at)}
+                      </p>
+                    )}
+                  </div>
+                )}
+                {item.processing_mode === "shadow" && editable && (
+                  <p className="text-muted-foreground">Belum diterapkan</p>
+                )}
+                {editable &&
+                  item.review_reason === "shadow" &&
+                  item.classification &&
+                  reasons[item.classification] && (
+                    <p className="text-muted-foreground">
+                      {reasons[item.classification]}
                     </p>
                   )}
-                </div>
-              )}
-              {isActivity && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span>
-                    Aktivitas · {activityDate}
-                    {editable && !whatsappActivity
-                      ? " · Dicatat atas nama Anda"
-                      : ""}
-                  </span>
-                  {editable && (
-                    <div className="w-56">
-                      <UpdateSelect
-                        label="Tipe aktivitas"
-                        options={{
-                          default: "Tipe bawaan",
-                          ...Object.fromEntries(
-                            (types.data ?? []).map((t) => [t.id, t.name]),
-                          ),
-                        }}
-                        value={type}
-                        onChange={setType}
-                      />
-                    </div>
+                {editable &&
+                  item.review_reason &&
+                  reasons[item.review_reason] && (
+                    <p className="text-muted-foreground">
+                      {reasons[item.review_reason]}
+                    </p>
                   )}
-                </div>
-              )}
-            </>
-          )}
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 empty:hidden">
-            {!!item.evidence?.length && (
-              <details className="group min-w-0 open:w-full">
-                <summary className="flex min-h-8 w-fit cursor-pointer list-none items-center gap-1 font-medium text-primary dark:text-blue-200 [&::-webkit-details-marker]:hidden">
-                  <ChevronRight className="size-4 group-open:rotate-90" />
-                  Lihat bukti ({item.evidence.length})
-                </summary>
-                {item.evidence.map((e) => (
-                  <blockquote
-                    key={e.event_id}
-                    className="mt-2 rounded-xl bg-raised p-3"
-                  >
-                    <p className="text-muted-foreground text-xs">
-                      {e.sender ?? updateSources[item.source]} ·{" "}
-                      {updateTime(e.occurred_at)} · Diterima{" "}
-                      {updateTime(e.ingested_at)}
-                    </p>
-                    <p className="mt-1 whitespace-pre-wrap">
-                      {e.body ?? "Isi bukti tidak tersedia."}
-                    </p>
-                  </blockquote>
-                ))}
-              </details>
-            )}
-            {!editing && editable && (
-              <div className="flex flex-wrap gap-1 sm:ml-auto sm:gap-2">
-                {item.status === "conflict" && item.related?.length ? (
-                  <div className="grid w-full gap-2">
-                    {item.related.map((target) => (
-                      <div
-                        key={target.id}
-                        className="flex flex-wrap items-center gap-2 rounded-lg bg-raised p-2 text-sm"
+                {item.automatic && (
+                  <div className="flex gap-2 text-xs">
+                    <span>
+                      Batch {item.batch_id?.slice(0, 8)} · Aturan{" "}
+                      {item.policy_revision}
+                    </span>
+                    {isActivity ? (
+                      <Link
+                        className="text-primary"
+                        to="/activities"
+                        search={{ project_id: item.project_id }}
                       >
-                        <span>
-                          {[
-                            target.summary,
-                            target.date,
-                            target.assignee,
-                            target.deadline,
-                            target.deadline_time &&
-                              target.deadline_time + " WIB",
-                            target.status === "resolved" ? "Selesai" : null,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </span>
+                        Periksa aktivitas
+                      </Link>
+                    ) : (
+                      <Link
+                        className="text-primary"
+                        to="/funnel"
+                        search={{ project: item.project_id }}
+                      >
+                        Periksa di Update project
+                      </Link>
+                    )}
+                  </div>
+                )}
+                {item.automatic && item.reconciliation && project?.can_edit && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={pending}
+                    onClick={() => setConfirm(true)}
+                  >
+                    Tandai sudah diperiksa
+                  </Button>
+                )}
+                {item.reconciliation && (
+                  <Badge variant="destructive">
+                    Perlu rekonsiliasi · hasil sebelumnya tetap tersimpan
+                  </Badge>
+                )}
+                {item.reason && (
+                  <p className="text-muted-foreground">{item.reason}</p>
+                )}
+                {editable && item.sender_conflict && (
+                  <p className="text-destructive">
+                    Identitas pengirim berubah atau bertentangan dengan data
+                    personnel. Periksa bukti sebelum memilih pelaksana.
+                  </p>
+                )}
+                {editable && item.speaker && (
+                  <p>Pengirim · {item.speaker.label}</p>
+                )}
+                {editable && !isActivity && item.suggested && (
+                  <p>Personel terkait · {item.suggested.label}</p>
+                )}
+                {editable && whatsappActivity && (
+                  <div className="grid gap-2">
+                    <span>
+                      Pelaksana aktivitas
+                      {item.reported_contributor
+                        ? " · " + item.reported_contributor
+                        : ""}
+                    </span>
+                    <UpdateSelect
+                      label="Pelaksana aktivitas"
+                      options={{
+                        none: "Pilih pelaksana",
+                        ...Object.fromEntries(
+                          (item.contributors ?? []).map((u) => [
+                            personKey(u),
+                            u.label,
+                          ]),
+                        ),
+                      }}
+                      value={selection}
+                      onChange={(v) => {
+                        setSelectedPerson(v);
+                        setRemember(false);
+                      }}
+                    />
+                    {item.remember_allowed && contributor && (
+                      <label className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={remember}
+                          onChange={(e) => setRemember(e.target.checked)}
+                        />
+                        Ingat pengirim sebagai {contributor.label}
+                      </label>
+                    )}
+                    {!contributor && (
+                      <p>
+                        Pilih pelaksana yang terverifikasi. Untuk tim lain,
+                        minta peninjau yang memiliki akses ke kedua tim.
+                      </p>
+                    )}
+                  </div>
+                )}
+                {isActivity && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span>
+                      Aktivitas · {activityDate}
+                      {editable && !whatsappActivity
+                        ? " · Dicatat atas nama Anda"
+                        : ""}
+                    </span>
+                    {editable && (
+                      <div className="w-56">
+                        <UpdateSelect
+                          label="Tipe aktivitas"
+                          options={{
+                            default: "Tipe bawaan",
+                            ...Object.fromEntries(
+                              (types.data ?? []).map((t) => [t.id, t.name]),
+                            ),
+                          }}
+                          value={type}
+                          onChange={setType}
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+        <div
+          className={
+            item.status === "conflict"
+              ? "col-span-full flex flex-wrap gap-2"
+              : "flex flex-wrap items-center justify-end gap-2 empty:hidden"
+          }
+        >
+          {!!item.evidence?.length && (
+            <IconAction
+              label={`${evidenceOpen ? "Sembunyikan" : "Lihat"} bukti (${item.evidence.length})`}
+              variant={evidenceOpen ? "secondary" : "ghost"}
+              aria-expanded={evidenceOpen}
+              aria-controls={`evidence-${item.id}`}
+              className="mr-auto size-9 text-muted-foreground aria-expanded:text-primary sm:mr-1"
+              onClick={() => setEvidenceOpen(!evidenceOpen)}
+            >
+              <Paperclip />
+            </IconAction>
+          )}
+          {!editing && editable && (
+            <div className="flex flex-wrap items-center justify-end gap-1">
+              {item.status === "conflict" && item.related?.length ? (
+                <div className="grid w-full gap-2">
+                  {item.related.map((target) => (
+                    <div
+                      key={target.id}
+                      className="flex flex-wrap items-center gap-2 rounded-lg bg-raised p-2 text-sm"
+                    >
+                      <span>
+                        {[
+                          target.summary,
+                          target.date,
+                          target.assignee,
+                          target.deadline,
+                          target.deadline_time && target.deadline_time + " WIB",
+                          target.status === "resolved" ? "Selesai" : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={pending}
+                        onClick={() =>
+                          review.mutate({
+                            action: "approve",
+                            decision: "attach",
+                            related_id: target.id,
+                            related_version: target.version,
+                          })
+                        }
+                      >
+                        {target.unlinked
+                          ? "Tautkan project dan bukti"
+                          : "Tautkan bukti"}
+                      </Button>
+                      {target.status === "resolved" && (
                         <Button
                           size="sm"
                           variant="outline"
@@ -698,138 +745,152 @@ function ProposalRow({
                           onClick={() =>
                             review.mutate({
                               action: "approve",
-                              decision: "attach",
+                              decision: "reopen",
                               related_id: target.id,
                               related_version: target.version,
                             })
                           }
                         >
-                          {target.unlinked
-                            ? "Tautkan project dan bukti"
-                            : "Tautkan bukti"}
+                          Buka kembali
                         </Button>
-                        {target.status === "resolved" && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={pending}
-                            onClick={() =>
-                              review.mutate({
-                                action: "approve",
-                                decision: "reopen",
-                                related_id: target.id,
-                                related_version: target.version,
-                              })
-                            }
-                          >
-                            Buka kembali
-                          </Button>
-                        )}
-                      </div>
-                    ))}
-                    <Button
-                      size="sm"
-                      disabled={pending}
-                      onClick={() =>
-                        review.mutate({
-                          action: "approve",
-                          decision: "new",
-                          type_id:
-                            isActivity && type !== "default" ? type : undefined,
-                        })
-                      }
-                    >
-                      Konfirmasi sebagai item berbeda
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={pending}
-                      onClick={() =>
-                        review.mutate({
-                          action: "rebase",
-                          funnel_revision: item.current.funnel_revision,
-                        })
-                      }
-                    >
-                      Periksa ulang kecocokan
-                    </Button>
-                  </div>
-                ) : item.status === "conflict" ? (
+                      )}
+                    </div>
+                  ))}
                   <Button
                     size="sm"
                     disabled={pending}
                     onClick={() =>
                       review.mutate({
+                        action: "approve",
+                        decision: "new",
+                        type_id:
+                          isActivity && type !== "default" ? type : undefined,
+                      })
+                    }
+                  >
+                    Konfirmasi sebagai item berbeda
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={pending}
+                    onClick={() =>
+                      review.mutate({
                         action: "rebase",
-                        change_closed:
-                          critical &&
-                          ["won", "lost", "dropped"].includes(
-                            item.current.funnel_status,
-                          ),
                         funnel_revision: item.current.funnel_revision,
                       })
                     }
                   >
-                    {critical &&
-                    ["won", "lost", "dropped"].includes(
-                      item.current.funnel_status,
-                    )
-                      ? "Izinkan perubahan deal tertutup"
-                      : "Gunakan keputusan terbaru sebagai acuan"}
+                    Periksa ulang kecocokan
                   </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    disabled={
-                      pending ||
-                      (whatsappActivity && !contributor) ||
-                      (item.kind === "resolution" && linked?.status !== "open")
-                    }
-                    onClick={() =>
-                      critical
-                        ? setConfirm(true)
-                        : review.mutate({
-                            action: "approve",
-                            type_id:
-                              isActivity && type !== "default"
-                                ? type
-                                : undefined,
-                          })
-                    }
-                  >
-                    Setujui
-                  </Button>
-                )}
+                </div>
+              ) : item.status === "conflict" ? (
                 <Button
                   size="sm"
-                  variant="outline"
                   disabled={pending}
-                  onClick={() => setEditing(true)}
+                  onClick={() =>
+                    review.mutate({
+                      action: "rebase",
+                      change_closed:
+                        critical &&
+                        ["won", "lost", "dropped"].includes(
+                          item.current.funnel_status,
+                        ),
+                      funnel_revision: item.current.funnel_revision,
+                    })
+                  }
                 >
-                  Ubah
+                  {critical &&
+                  ["won", "lost", "dropped"].includes(
+                    item.current.funnel_status,
+                  )
+                    ? "Izinkan perubahan deal tertutup"
+                    : "Gunakan keputusan terbaru sebagai acuan"}
                 </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={pending}
-                  onClick={() => review.mutate({ action: "reject" })}
+              ) : (
+                <IconAction
+                  label="Setujui"
+                  className="size-9"
+                  disabled={
+                    pending ||
+                    (whatsappActivity && !contributor) ||
+                    (item.kind === "resolution" && linked?.status !== "open")
+                  }
+                  onClick={() =>
+                    critical
+                      ? setConfirm(true)
+                      : review.mutate({
+                          action: "approve",
+                          type_id:
+                            isActivity && type !== "default" ? type : undefined,
+                        })
+                  }
                 >
-                  Tolak
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={pending}
-                  onClick={() => review.mutate({ action: "dismiss" })}
-                >
-                  Abaikan
-                </Button>
-              </div>
-            )}
-          </div>
+                  <Check />
+                </IconAction>
+              )}
+              <IconAction
+                label="Ubah"
+                className="size-9"
+                variant="ghost"
+                disabled={pending}
+                onClick={() => setEditing(true)}
+              >
+                <Pencil />
+              </IconAction>
+              <IconAction
+                label="Tolak usulan"
+                className="size-9 hover:text-destructive"
+                variant="ghost"
+                disabled={pending}
+                onClick={() => review.mutate({ action: "reject" })}
+              >
+                <X />
+              </IconAction>
+              <IconAction
+                label="Tidak relevan"
+                className="size-9 text-muted-foreground"
+                variant="ghost"
+                disabled={pending}
+                onClick={() => review.mutate({ action: "dismiss" })}
+              >
+                <CircleOff />
+              </IconAction>
+            </div>
+          )}
         </div>
-      </InboxPanel>
+        {!!item.evidence?.length && (
+          <div
+            id={`evidence-${item.id}`}
+            hidden={!evidenceOpen}
+            className="col-span-full divide-y rounded-lg bg-raised px-3 sm:ml-[3.25rem]"
+          >
+            {evidenceOpen &&
+              item.evidence.map((e) => (
+                <blockquote key={e.event_id} className="grid gap-1 py-2.5">
+                  <div className="flex flex-wrap gap-x-3 text-muted-foreground text-xs">
+                    <span className="font-semibold">
+                      {e.sender ?? updateSources[item.source]}
+                    </span>
+                    <time
+                      title={`${updateTime(e.occurred_at)}. Diterima ${updateTime(e.ingested_at)}`}
+                    >
+                      {compactTime(e.occurred_at)}
+                    </time>
+                    {e.body === item.summary && !editing && (
+                      <span className="ml-auto">Sesuai usulan</span>
+                    )}
+                  </div>
+                  {(editing || e.body !== item.summary) && (
+                    <p className="whitespace-pre-wrap">
+                      {e.body ?? "Isi bukti tidak tersedia."}
+                    </p>
+                  )}
+                </blockquote>
+              ))}
+          </div>
+        )}
+      </div>
       {confirm && item.automatic && (
         <ConfirmDialog
           open

@@ -1,5 +1,6 @@
 // Daftar KPI Marketing: tabel di layar lebar, kartu di HP. Baris induk bisa
 // dibuka untuk melihat turunannya; sel bulan membuka form capaian.
+
 import { MONTH_LABELS } from "@shared/hoshin";
 import {
   formatKpi,
@@ -16,6 +17,7 @@ import {
   SearchCheck,
 } from "lucide-react";
 import { Fragment, memo } from "react";
+import { IconAction } from "@/components/icon-action";
 import { Button } from "@/components/ui/button";
 import {
   TableBody,
@@ -130,16 +132,15 @@ const KpiTableRow = memo(function KpiTableRow({
           {open === null ? (
             <span className="size-7 shrink-0" />
           ) : (
-            <Button
+            <IconAction
               variant="ghost"
-              size="icon"
               className="size-7 shrink-0"
               aria-expanded={open}
-              aria-label={`${open ? "Tutup" : "Buka"} turunan ${item.code}`}
+              label={`${open ? "Tutup" : "Buka"} turunan ${item.code}`}
               onClick={() => onToggle(item.id)}
             >
               <Chevron />
-            </Button>
+            </IconAction>
           )}
           <span className="min-w-0 flex-1">
             <button
