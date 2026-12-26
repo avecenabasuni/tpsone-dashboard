@@ -35,18 +35,69 @@ async fn project_name_search_history_and_shared_copy(db: PgPool) {
     }))).await.unwrap().1.0;
     assert_eq!(created["project_name"], "Upgrade ERP");
     let key = created["id"].as_str().unwrap().to_owned();
-    let found = list(State(db.clone()), Extension(a.clone()), Query(Params::from([("q".into(), "ERP".into())]))).await.unwrap().0;
+    let found = list(
+        State(db.clone()),
+        Extension(a.clone()),
+        Query(Params::from([("q".into(), "ERP".into())])),
+    )
+    .await
+    .unwrap()
+    .0;
     assert_eq!(found["total"], 1);
-    let changed = write::update(State(db.clone()), Extension(a.clone()), Path(key.clone()), Json(json!({"project_name":"ERP baru"}))).await.unwrap().0;
+    let changed = write::update(
+        State(db.clone()),
+        Extension(a.clone()),
+        Path(key.clone()),
+        Json(json!({"project_name":"ERP baru"})),
+    )
+    .await
+    .unwrap()
+    .0;
     assert_eq!(changed["project_name"], "ERP baru");
-    let history = comments::history(State(db.clone()), Extension(a.clone()), Path(key.clone())).await.unwrap().0;
-    assert!(history["items"].as_array().unwrap().iter().any(|e| e["changes"].as_array().is_some_and(|changes| changes.iter().any(|c| c["field"] == "project_name" && c["before"] == "Upgrade ERP" && c["after"] == "ERP baru"))));
+    let history = comments::history(State(db.clone()), Extension(a.clone()), Path(key.clone()))
+        .await
+        .unwrap()
+        .0;
+    assert!(history["items"].as_array().unwrap().iter().any(|e| {
+        e["changes"].as_array().is_some_and(|changes| {
+            changes.iter().any(|c| {
+                c["field"] == "project_name"
+                    && c["before"] == "Upgrade ERP"
+                    && c["after"] == "ERP baru"
+            })
+        })
+    }));
     let partner = actor("b", "x");
-    let joined = write::create(State(db.clone()), Extension(partner.clone()), Json(json!({"customer_id":"c", "product_ids":["pb"], "project_name":"Ignored on join"}))).await.unwrap().1.0;
+    let joined = write::create(
+        State(db.clone()),
+        Extension(partner.clone()),
+        Json(json!({"customer_id":"c", "product_ids":["pb"], "project_name":"Ignored on join"})),
+    )
+    .await
+    .unwrap()
+    .1
+    .0;
     assert_eq!(joined["project_name"], "ERP baru");
-    let copy = write::leave(State(db.clone()), Extension(partner), Path(key.clone()), Json(json!({"tenant_id":"b"}))).await.unwrap().1.0;
+    let copy = write::leave(
+        State(db.clone()),
+        Extension(partner),
+        Path(key.clone()),
+        Json(json!({"tenant_id":"b"})),
+    )
+    .await
+    .unwrap()
+    .1
+    .0;
     assert_eq!(copy["project_name"], "ERP baru");
-    let cleared = write::update(State(db), Extension(a), Path(key), Json(json!({"project_name":"  "}))).await.unwrap().0;
+    let cleared = write::update(
+        State(db),
+        Extension(a),
+        Path(key),
+        Json(json!({"project_name":"  "})),
+    )
+    .await
+    .unwrap()
+    .0;
     assert!(cleared["project_name"].is_null());
 }
 
