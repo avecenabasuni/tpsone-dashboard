@@ -1,5 +1,6 @@
 import { DEAL_TYPE_LABELS, formatTargetClose } from "@shared/deal-fields";
 import { formatDealValue, formatTanggal } from "@shared/format";
+import { FUNNEL_STATUS_LABELS } from "@shared/funnel-status";
 import type {
   MeResponse,
   ProjectDetailView,
@@ -8,13 +9,11 @@ import type {
 } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouteContext, useRouter } from "@tanstack/react-router";
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { LockKeyhole, Pencil } from "lucide-react";
+import type { ReactNode } from "react";
 import { AgingCell } from "@/components/aging-cell";
 import { DealSuggestions } from "@/components/deal-suggestions";
-import {
-  FunnelStatusBadge,
-  SharedDealBadge,
-} from "@/components/funnel-status-badge";
+import { SharedDealBadge } from "@/components/funnel-status-badge";
 import { NextStepsSection } from "@/components/next-steps";
 import { PocResultBadge } from "@/components/poc-result-badge";
 import { ProjectAttachments } from "@/components/project-attachments";
@@ -35,16 +34,14 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useWideScreen } from "@/hooks/use-wide-screen";
 import { ApiError, toastApiError } from "@/lib/api-error";
 import { saveTenantSelection } from "@/lib/me";
-import {
-  PROJECT_TABS,
-  type ProjectTab,
-  projectDetailQueryOptions,
-} from "@/lib/projects";
+import { type ProjectTab, projectDetailQueryOptions } from "@/lib/projects";
 import { getSelected } from "@/lib/tenant-selection";
 
 type DrawerTabs = {
+  onEdit: (project: ProjectDetailView) => void;
   tab: ProjectTab;
   onTabChange: (tab: ProjectTab) => void;
 };
@@ -61,6 +58,7 @@ export function ProjectDrawer({
   onClose,
   onOpen,
   onEditRenewal,
+  onEdit,
 }: DrawerTabs & {
   projectId: string | null;
   onClose: () => void;
@@ -76,7 +74,7 @@ export function ProjectDrawer({
         if (!open) onClose();
       }}
     >
-      <SheetContent className="w-full gap-0 overflow-y-auto bg-card-solid sm:max-w-xl">
+      <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-xl">
         {projectId ? (
           <ProjectDrawerBody
             key={projectId}
@@ -84,6 +82,7 @@ export function ProjectDrawer({
             onTabChange={onTabChange}
             projectId={projectId}
             onOpen={onOpen}
+            onEdit={onEdit}
             onEditRenewal={onEditRenewal}
           />
         ) : (
@@ -103,6 +102,7 @@ function ProjectDrawerBody({
   projectId,
   onOpen,
   onEditRenewal,
+  onEdit,
 }: DrawerTabs & {
   projectId: string;
   onOpen?: (id: string) => void;
@@ -110,22 +110,7 @@ function ProjectDrawerBody({
 }) {
   const { me } = useRouteContext({ from: "/_authed" });
   const query = useQuery(projectDetailQueryOptions(projectId));
-  const tabs = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (!query.data) return;
-    const list = tabs.current;
-    const selected =
-      list?.querySelectorAll<HTMLElement>('[role="tab"]')[
-        PROJECT_TABS.indexOf(tab)
-      ];
-    if (list && selected && list.scrollWidth > list.clientWidth) {
-      const rect = selected.getBoundingClientRect();
-      list.scrollLeft +=
-        rect.left -
-        list.getBoundingClientRect().left -
-        (list.clientWidth - rect.width) / 2;
-    }
-  }, [tab, query.data]);
+  const wide = useWideScreen();
 
   if (query.isPending) {
     return (
@@ -169,41 +154,60 @@ function ProjectDrawerBody({
   const project = query.data;
   return (
     <>
-      <SheetHeader className="gap-1 px-4 pt-5 pr-12 sm:pl-6">
-        <SheetTitle className="text-xl tracking-tight [overflow-wrap:anywhere]">
-          {project.project_name || project.customer.name}
-        </SheetTitle>
-        <SheetDescription className="[overflow-wrap:anywhere]">
-          {project.project_name && (
-            <span className="block text-foreground">
-              {project.customer.name}
-            </span>
-          )}
-          {project.products
-            .map((p) => (p.active ? p.name : `${p.name} (nonaktif)`))
-            .join(", ")}
-          {project.is_bundle ? " (Bundle)" : ""}
-        </SheetDescription>
+      <SheetHeader className="flex-row flex-wrap items-start justify-between gap-x-3 gap-y-2 px-4 pt-4 pr-14 pb-3 sm:pl-6">
+        <div className="min-w-0 flex-1 basis-44 space-y-1">
+          <SheetTitle className="text-xl leading-8 tracking-tight [overflow-wrap:anywhere] sm:text-2xl">
+            {project.project_name || project.customer.name}
+          </SheetTitle>
+          <SheetDescription className="[overflow-wrap:anywhere]">
+            {project.project_name && (
+              <span className="block text-foreground">
+                {project.customer.name}
+              </span>
+            )}
+            {project.products
+              .map((p) => (p.active ? p.name : `${p.name} (nonaktif)`))
+              .join(", ")}
+            {project.is_bundle ? " (Bundle)" : ""}
+          </SheetDescription>
+        </div>
+        {project.can_edit ? (
+          <Button size="sm" onClick={() => onEdit(project)}>
+            <Pencil aria-hidden />
+            Edit project
+          </Button>
+        ) : (
+          <span
+            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground sm:min-h-8"
+            title="Anda tidak memiliki izin untuk mengedit project ini."
+          >
+            <LockKeyhole aria-hidden className="size-3.5" /> Hanya baca
+          </span>
+        )}
       </SheetHeader>
       <Tabs
         value={tab}
         onValueChange={(value) => onTabChange(value as ProjectTab)}
-        className="min-h-0 flex-1 gap-4 px-4 sm:px-6"
+        className="min-h-0 flex-1 gap-0 px-4 sm:px-6"
       >
         <TabsList
-          ref={tabs}
           aria-label="Informasi project"
-          className="w-full shrink-0 justify-start overflow-x-auto [scrollbar-width:thin] [&>button]:flex-auto [&>button]:px-1 max-sm:[&>button]:text-xs"
+          variant={wide ? "line" : "default"}
+          className={
+            wide
+              ? "w-full shrink-0 justify-between border-b px-0 [&>button]:flex-none [&>button]:px-0.5 [&>button]:text-muted-foreground [&>button[data-state=active]]:text-foreground [&>button]:after:bg-primary"
+              : "h-auto! w-full shrink-0 flex-wrap justify-start [&>button]:h-9 [&>button]:flex-auto [&>button]:px-1 [&>button]:text-xs"
+          }
         >
           <TabsTrigger value="detail">Detail</TabsTrigger>
-          <TabsTrigger value="updates">Update</TabsTrigger>
-          <TabsTrigger value="history">Riwayat</TabsTrigger>
+          <TabsTrigger value="updates">Perkembangan</TabsTrigger>
+          <TabsTrigger value="history">Riwayat perubahan</TabsTrigger>
           <TabsTrigger value="comments">Komentar</TabsTrigger>
           <TabsTrigger value="attachments">Lampiran</TabsTrigger>
         </TabsList>
         <div
           key={tab}
-          className="-mx-3 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-6"
+          className="-mx-4 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-5 pb-8 sm:-mx-6 sm:px-6"
         >
           <TabsContent value="detail" className="flex flex-col gap-5">
             <ProjectSummary project={project} />
@@ -213,8 +217,19 @@ function ProjectDrawerBody({
               onEditRenewal={onEditRenewal}
             />
             <NextStepsSection projectId={project.id} />
+            {project.notes && (
+              <section className="space-y-1.5">
+                <h3 className="font-semibold text-base">Catatan</h3>
+                <p className="whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]">
+                  {project.notes}
+                </p>
+              </section>
+            )}
             <ProjectDivisions project={project} onLeft={onOpen} />
-            <ProjectTimeline project={project} />
+            <div className="divide-y border-y">
+              <DealDetails project={project} />
+              <ProjectTimeline project={project} />
+            </div>
           </TabsContent>
           <TabsContent value="updates" className="min-w-0">
             <ProjectUpdates key={project.id} projectId={project.id} />
@@ -244,49 +259,87 @@ function ProjectSummary({ project }: { project: ProjectDetailView }) {
     (project.current_stage === "close_lost" &&
       project.funnel_status === "lost");
   return (
-    <section className="flex flex-col gap-4 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-medium text-2xl tabular-nums tracking-tight">
-          {formatDealValue(project.deal_value, project.deal_currency)}
-        </span>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {project.current_stage ? (
-            <StageChip stage={project.current_stage} />
-          ) : null}
-          {!sameStatus ? (
-            <FunnelStatusBadge status={project.funnel_status} />
-          ) : null}
+    <section
+      aria-label="Ringkasan project"
+      className="flex flex-col gap-5 text-sm"
+    >
+      <div className="surface-hero flex flex-col gap-4 rounded-xl p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-muted-foreground text-xs">Nilai deal</p>
+            <p className="mt-1 font-semibold text-2xl tabular-nums leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-3xl">
+              {formatDealValue(project.deal_value, project.deal_currency)}
+            </p>
+          </div>
           <SharedDealBadge project={project} />
         </div>
+        <dl className="flex flex-wrap gap-x-5 gap-y-3 [&>div]:flex-auto max-[390px]:flex-col max-[390px]:gap-y-2 max-[390px]:[&>div]:flex-row max-[390px]:[&>div]:items-center max-[390px]:[&>div]:justify-between max-[390px]:[&>div]:gap-2">
+          {project.current_stage && (
+            <Field label="Stage">
+              <StageChip stage={project.current_stage} />
+            </Field>
+          )}
+          {!sameStatus && (
+            <Field label="Status funnel">
+              {FUNNEL_STATUS_LABELS[project.funnel_status]}
+            </Field>
+          )}
+          {project.closed_on ? (
+            <Field
+              label={
+                project.funnel_status === "dropped" ? "Dihentikan" : "Ditutup"
+              }
+            >
+              {formatTanggal(project.closed_on)}
+            </Field>
+          ) : project.target_close_month ? (
+            <Field label="Target close">
+              {formatTargetClose(project.target_close_month)}
+            </Field>
+          ) : null}
+        </dl>
       </div>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+      <dl className="grid grid-cols-2 gap-x-5 gap-y-4">
         <Field label="Pemilik">{project.owner.full_name}</Field>
         <Field label="Tim">{project.tenant.name}</Field>
-        {project.deal_type ? (
+        {project.deal_type && (
           <Field label="Jenis deal">
             {DEAL_TYPE_LABELS[project.deal_type]}
           </Field>
-        ) : null}
-        {project.target_close_month ? (
+        )}
+        {project.last_update !== project.closed_on && (
+          <Field
+            label={
+              project.stages.length
+                ? "Tanggal stage terakhir"
+                : "Tanggal dibuat"
+            }
+          >
+            {formatTanggal(project.last_update)}
+            {project.is_stale && (
+              <AgingCell value={project.days_since_update} flag />
+            )}
+          </Field>
+        )}
+        {project.is_poc_too_long && project.aging_poc !== null && (
+          <Field label="Durasi POC">
+            <AgingCell value={project.aging_poc} flag />
+          </Field>
+        )}
+      </dl>
+    </section>
+  );
+}
+
+function DealDetails({ project }: { project: ProjectDetailView }) {
+  return (
+    <Disclosure label="Rincian deal" className="open:pb-4">
+      <dl className="mt-2 grid grid-cols-2 gap-x-5 gap-y-4 text-sm">
+        {project.closed_on && project.target_close_month && (
           <Field label="Target close">
             {formatTargetClose(project.target_close_month)}
           </Field>
-        ) : null}
-        <Field label="Terakhir diperbarui">
-          {formatTanggal(project.last_update)}
-          {project.is_stale ? (
-            <AgingCell value={project.days_since_update} flag />
-          ) : null}
-        </Field>
-        {project.closed_on ? (
-          <Field
-            label={
-              project.funnel_status === "dropped" ? "Dihentikan" : "Ditutup"
-            }
-          >
-            {formatTanggal(project.closed_on)}
-          </Field>
-        ) : null}
+        )}
         {project.deal_reg ? (
           <Field label="Registrasi deal">{project.deal_reg}</Field>
         ) : null}
@@ -301,49 +354,38 @@ function ProjectSummary({ project }: { project: ProjectDetailView }) {
             {project.poc_end ? formatTanggal(project.poc_end) : "berjalan"}
           </Field>
         ) : null}
-        {project.aging_poc !== null ? (
-          <Field label="Durasi POC">
-            <AgingCell
-              value={project.aging_poc}
-              flag={project.is_poc_too_long}
-            />
-          </Field>
+        {project.aging_poc !== null && !project.is_poc_too_long ? (
+          <Field label="Durasi POC">{project.aging_poc} hari</Field>
         ) : null}
         {project.poc_result ? (
           <Field label="Status POC">
             <PocResultBadge result={project.poc_result} />
           </Field>
         ) : null}
-      </dl>
-      {project.notes ? (
-        <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
-          {project.notes}
-        </p>
-      ) : null}
-      <Disclosure label="Rincian deal" className="border-y open:pb-3">
-        <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
-          {project.sales_person ? (
-            <Field label="Sales">{project.sales_person.name}</Field>
-          ) : null}
-          {project.sales_division ? (
-            <Field label="Divisi">{project.sales_division.code}</Field>
-          ) : null}
-          {project.distributor ? (
-            <Field label="Distributor">{project.distributor}</Field>
-          ) : null}
-          <Field label="BANT">{project.bant_total}</Field>
-          <Field label="Usia project">{project.aging_card} hari</Field>
-          {!project.is_stale && project.days_since_update !== null ? (
-            <Field label="Sejak pembaruan">
-              {project.days_since_update} hari
-            </Field>
-          ) : null}
-          <Field label="ID project" wide>
-            <code className="select-all text-xs">{project.id}</code>
+        {project.sales_person ? (
+          <Field label="Sales">{project.sales_person.name}</Field>
+        ) : null}
+        {project.sales_division ? (
+          <Field label="Divisi">{project.sales_division.code}</Field>
+        ) : null}
+        {project.distributor ? (
+          <Field label="Distributor">{project.distributor}</Field>
+        ) : null}
+        <Field label="BANT">{project.bant_total}</Field>
+        <Field label="Usia project">{project.aging_card} hari</Field>
+        {!project.is_closed &&
+        !project.is_stale &&
+        project.stages.length > 0 &&
+        project.days_since_update !== null ? (
+          <Field label="Sejak stage terakhir">
+            {project.days_since_update} hari
           </Field>
-        </dl>
-      </Disclosure>
-    </section>
+        ) : null}
+        <Field label="ID project" wide>
+          <code className="select-all text-xs">{project.id}</code>
+        </Field>
+      </dl>
+    </Disclosure>
   );
 }
 
@@ -363,7 +405,9 @@ function Field({
       }
     >
       <dt className="text-muted-foreground text-xs">{label}</dt>
-      <dd className="tabular-nums [overflow-wrap:anywhere]">{children}</dd>
+      <dd className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium tabular-nums [overflow-wrap:anywhere]">
+        {children}
+      </dd>
     </div>
   );
 }

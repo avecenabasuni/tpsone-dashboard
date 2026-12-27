@@ -16,6 +16,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { activityLabel } from "@/lib/activity-label";
 
 export type SearchDetail =
   | { kind: "person"; item: PersonnelView }
@@ -25,10 +26,21 @@ export type SearchDetail =
 export function SearchDetailSheet({
   detail,
   onClose,
+  onBack,
 }: {
   detail: SearchDetail;
   onClose: () => void;
+  onBack?: () => void;
 }) {
+  const back = onBack && (
+    <button
+      type="button"
+      className="mb-2 self-start text-sm font-medium text-primary hover:underline"
+      onClick={onBack}
+    >
+      Kembali ke hasil pencarian
+    </button>
+  );
   return (
     <Sheet
       open
@@ -37,17 +49,19 @@ export function SearchDetailSheet({
       }}
     >
       {detail.kind === "person" ? (
-        <MemberProfileContent person={detail.item} />
+        <MemberProfileContent person={detail.item} beforeTitle={back} />
       ) : (
-        <SheetContent className="w-full gap-0 overflow-y-auto bg-card-solid [overflow-wrap:anywhere] sm:max-w-lg">
+        <SheetContent className="w-full gap-0 overflow-y-auto [overflow-wrap:anywhere] sm:max-w-lg">
           <SheetHeader className="pr-12">
+            {back}
             <SheetTitle className="text-xl">
               {detail.kind === "activity"
-                ? detail.item.type.name
+                ? activityLabel(detail.item.type.name)
                 : detail.item.name}
             </SheetTitle>
             <SheetDescription>
-              {detail.item.personnel.full_name} ·{" "}
+              {detail.item.personnel.full_name}
+              <br />
               {formatTanggal(detail.item.date)}
             </SheetDescription>
           </SheetHeader>
@@ -86,12 +100,13 @@ export function SearchDetailSheet({
             ) : (
               <>
                 <p>
-                  {KIND_LABELS[detail.item.kind]} ·{" "}
+                  {KIND_LABELS[detail.item.kind]}
+                  {" — "}
                   {STATUS_LABELS[detail.item.status]}
                 </p>
-                {detail.item.issuer && <p>Penerbit · {detail.item.issuer}</p>}
+                {detail.item.issuer && <p>Penerbit {detail.item.issuer}</p>}
                 {detail.item.product && (
-                  <p>Produk · {detail.item.product.name}</p>
+                  <p>Produk {detail.item.product.name}</p>
                 )}
                 {detail.item.expiry && (
                   <p className="flex flex-wrap items-center gap-2">

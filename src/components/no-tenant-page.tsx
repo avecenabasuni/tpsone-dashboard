@@ -27,23 +27,25 @@ export function NoTenantPage({ me }: { me: MeResponse }) {
   return (
     <main className="flex min-h-svh flex-col items-center justify-center gap-6 p-6 text-center">
       <div className="flex max-w-md flex-col items-center gap-2">
-        <span className="mb-2 flex size-14 items-center justify-center rounded-full bg-raised">
+        <span className="mb-2 flex size-14 items-center justify-center rounded-xl bg-raised">
           <Users className="size-6" />
         </span>
         <h1 className="font-medium text-2xl tracking-tight">
-          Belum terdaftar di tim mana pun. Hubungi admin.
+          {me.permissions.manageTenants
+            ? "Buat atau aktifkan tim untuk melanjutkan"
+            : "Belum terdaftar di tim mana pun. Hubungi admin."}
         </h1>
         <p className="text-muted-foreground text-sm">{me.actor.email}</p>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-2">
         {me.permissions.manageTenants ? (
-          <Button asChild variant="outline">
+          <Button asChild>
             <Link to="/settings/tenants">Kelola tim</Link>
           </Button>
         ) : null}
         <Button variant="outline" onClick={() => void handleLogout()}>
           <LogOut />
-          Logout
+          Keluar
         </Button>
       </div>
     </main>

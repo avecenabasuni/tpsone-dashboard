@@ -1,3 +1,4 @@
+import { RadarAiMark } from "./radar-ai-mark";
 // Next step: AI menyarankan langkah, pengguna yang memutuskan. Membuka form
 // Calendar atau Gmail tidak mengirim apa pun; hanya tombol Simpan dan Kirim
 // komentar yang mencatat sesuatu di RADAR.
@@ -80,10 +81,12 @@ type State = ReturnType<typeof useNextSteps>;
 export function GenerateButton({
   state: { query, generate },
   compact = false,
+  secondary = false,
   size = "sm",
 }: {
   state: State;
   compact?: boolean;
+  secondary?: boolean;
   size?: "sm" | "default";
 }) {
   const again = Boolean(query.data?.items.length);
@@ -105,16 +108,20 @@ export function GenerateButton({
   return (
     <Button
       size={size}
-      variant={again ? "outline" : "default"}
+      variant={secondary || again ? "outline" : "default"}
       disabled={generate.isPending || query.isPending}
       onClick={() => generate.mutate()}
     >
-      {generate.isPending ? <Loader2 className="animate-spin" /> : <ListTodo />}
+      {generate.isPending ? (
+        <Loader2 className="animate-spin" />
+      ) : (
+        <RadarAiMark className="size-5" />
+      )}
       {generate.isPending
         ? "AI sedang membaca…"
         : again
-          ? "Buat ulang"
-          : "Buat saran"}
+          ? "Buat ulang saran AI"
+          : "Buat saran AI"}
     </Button>
   );
 }
@@ -137,6 +144,14 @@ export function NextStepsBody({
       <QueryError error={query.error} onRetry={() => void query.refetch()} />
     );
   }
+  if (
+    (wide || "project" in source) &&
+    !query.data.items.length &&
+    !query.data.saved.length &&
+    !notice &&
+    generate.isIdle
+  )
+    return null;
   const dismissed =
     notice && "dismissed" in notice ? notice.dismissed : undefined;
   const steps = query.data.items.filter((item) => item.id !== dismissed);
@@ -182,7 +197,7 @@ export function NextStepsBody({
           aria-busy={generate.isPending}
           className={cn(
             "grid gap-3",
-            wide && "lg:grid-cols-2",
+            wide && "@3xl/dashboard:grid-cols-2",
             generate.isPending && "opacity-60",
           )}
         >
@@ -197,7 +212,8 @@ export function NextStepsBody({
         </ul>
       ) : generate.isPending ? (
         <Skeleton className="h-32 rounded-xl" />
-      ) : dismissed || ("project" in source && !generate.isSuccess) ? null : (
+      ) : dismissed ||
+        ((wide || "project" in source) && !generate.isSuccess) ? null : (
         <p className="rounded-xl bg-raised px-4 py-6 text-center text-muted-foreground text-sm">
           {generate.isSuccess
             ? generate.data.checked === 0
@@ -218,10 +234,10 @@ export function NextStepsSection({ projectId }: { projectId: string }) {
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id={id} className="font-medium">
+        <h3 id={id} className="font-semibold text-base">
           Tindak lanjut
         </h3>
-        <GenerateButton state={state} compact />
+        <GenerateButton state={state} secondary />
       </div>
       <NextStepsBody state={state} />
     </section>

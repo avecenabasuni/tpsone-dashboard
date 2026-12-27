@@ -1,10 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-/**
- * Panel angka utama di puncak dashboard. Pita spektrum di tepi bawah memendar
- * ke kanvas (`.glow-frame`); konten detail di bawahnya memakai kartu biasa.
- */
+/** Permukaan utama untuk angka dashboard. */
 export function Deck({
   children,
   className,
@@ -16,18 +13,18 @@ export function Deck({
   label: string;
 }) {
   return (
-    <div className="glow-frame motion-enter mb-3">
+    <div className="motion-enter">
       <section
         aria-label={label}
         className={cn(
-          "deck-surface relative isolate overflow-hidden rounded-3xl p-5 pb-7 sm:p-7 sm:pb-9 lg:p-8 lg:pb-10",
+          "deck-surface relative isolate overflow-hidden rounded-2xl p-3 pb-4 @xl/dashboard:p-5 @3xl/dashboard:p-6",
           className,
         )}
       >
         {children}
         <span
           aria-hidden="true"
-          className="spectrum motion-grow-x absolute inset-x-0 bottom-0 h-1.5 origin-left [--enter-delay:200ms]"
+          className="spectrum motion-grow-x absolute inset-x-0 bottom-0 h-1 origin-left [--enter-delay:200ms]"
         />
       </section>
     </div>

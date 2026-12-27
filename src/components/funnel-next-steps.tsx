@@ -19,9 +19,11 @@ import type { FunnelFilters } from "@/lib/projects";
 /** Next step untuk deal yang sedang difilter di Funnel. */
 export function FunnelNextSteps({
   filters: { sort: _sort, page: _page, page_size: _size, ...filters },
+  scope,
   onOpenDeal,
 }: {
   filters: FunnelFilters;
+  scope: string;
   onOpenDeal: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -39,8 +41,8 @@ export function FunnelNextSteps({
       <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
         <SheetHeader>
           <SheetTitle>Saran tindak lanjut</SheetTitle>
-          <SheetDescription>
-            Saran AI untuk deal yang cocok dengan filter Funnel saat ini.
+          <SheetDescription className="wrap-anywhere">
+            Filter hasil untuk saran AI: {scope}.
           </SheetDescription>
         </SheetHeader>
         <Steps

@@ -152,6 +152,9 @@ const KpiTableRow = memo(function KpiTableRow({
             </button>
             <span className="flex flex-wrap gap-x-2 text-muted-foreground text-xs">
               {item.code}
+              {open === null && item.parent_code && (
+                <span>Induk {item.parent_code}</span>
+              )}
               {node.children.length > 0 ? (
                 <span>{node.children.length} turunan</span>
               ) : null}
@@ -292,7 +295,12 @@ function KpiCard({
   return (
     <li className="rounded-2xl bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-muted-foreground text-xs">{item.code}</span>
+        <span className="text-muted-foreground text-xs">
+          {item.code}
+          {open === null && item.parent_code && (
+            <span className="ml-2">Induk {item.parent_code}</span>
+          )}
+        </span>
         <KpiStatusBadge status={node.status} />
       </div>
       <button
@@ -310,10 +318,7 @@ function KpiCard({
         {formatKpi(node.actual)} dari {formatKpi(node.target)} {item.unit}
         <span className="text-muted-foreground"> · {percent(node.ratio)}</span>
       </p>
-      <div
-        className="mt-2 h-2 overflow-hidden rounded bg-muted"
-        aria-hidden="true"
-      >
+      <div className="mt-2 h-2 overflow-hidden bg-muted" aria-hidden="true">
         <div
           className="h-full rounded-r bg-[var(--viz-seq)]"
           style={{ width: `${Math.min(1, node.ratio ?? 0) * 100}%` }}

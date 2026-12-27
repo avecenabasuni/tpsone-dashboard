@@ -16,7 +16,7 @@ export const COMPARISON_METRIC_LABELS: Record<ComparisonMetric, string> = {
   pipeline: "Pipeline (Rp)",
   projects: "Project",
   close_won: "Close Won",
-  win_rate: "Win Rate",
+  win_rate: "Win rate",
 };
 
 export type ComparisonTeam = {
@@ -26,7 +26,7 @@ export type ComparisonTeam = {
   kpi: ReportKpi;
 };
 
-/** Nilai metrik satu KPI. Win Rate tanpa Close Won/Lost: null. */
+/** Nilai metrik satu KPI. Win rate tanpa Close Won/Lost: null. */
 export function metricValue(
   kpi: ReportKpi,
   metric: ComparisonMetric,
@@ -44,7 +44,7 @@ export function metricValue(
 }
 
 /**
- * Batas atas skala bar: nilai terbesar, atau 1 untuk Win Rate (skala 0–100%).
+ * Batas atas skala bar: nilai terbesar, atau 1 untuk Win rate (skala 0–100%).
  * Minimal 1 supaya pembagian aman saat semua nol.
  */
 export function metricMax(
@@ -58,7 +58,7 @@ export function metricMax(
 export type DivisionSummary = {
   division: TenantDivision;
   teams: ComparisonTeam[];
-  /** Jumlah metrik aditif; untuk Win Rate dihitung ulang dari Close Won/Lost gabungan. */
+  /** Jumlah metrik aditif; untuk Win rate dihitung ulang dari Close Won/Lost gabungan. */
   value: number | null;
 };
 

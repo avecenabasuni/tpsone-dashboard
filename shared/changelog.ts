@@ -74,6 +74,53 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.14.0",
+    date: "2026-12-27",
+    sections: [
+      {
+        title: "Pencarian dan navigasi",
+        items: [
+          "Tekan Ctrl+K atau ⌘K untuk mencari halaman, customer, project, produk, anggota tim, sertifikasi, dan aktivitas sesuai hak akses Anda.",
+          "Sebelum Anda mengetik, RADAR menampilkan halaman yang baru dibuka dan saran dari aktivitas Anda di tim yang dipilih.",
+          "Di Aktivitas dan Sertifikasi, hasil pencarian diperbarui saat Anda mengetik. Buka Filter untuk mempersempit hasil atau hapus filter aktif satu per satu.",
+        ],
+      },
+      {
+        title: "Funnel dan laporan",
+        items: [
+          "Beri nama project untuk membedakan beberapa deal dari customer yang sama. Nama project boleh dikosongkan.",
+          "Panel Funnel menampilkan nilai deal, stage, dan target atau tanggal penutupan. Pilih Edit project jika Anda punya izin untuk mengubahnya.",
+          "Buka Riwayat perubahan untuk membandingkan nilai sebelum dan sesudah edit, melihat siapa yang mengubahnya, serta menelusuri stage yang dihapus.",
+          "Dashboard dan Laporan Saya menampilkan tindak lanjut lebih awal. Dari Laporan Saya, Anda bisa langsung membuka project atau sertifikat terkait.",
+          "Di Struktur Tim, pilih Daftar atau Diagram untuk melihat hubungan antaranggota. Buka profil anggota untuk melihat ringkasan sertifikasinya.",
+        ],
+      },
+      {
+        title: "Untuk admin",
+        items: [
+          "Kelola anggota melalui Pengaturan di bagian Keanggotaan Tim.",
+          "Jika koneksi WhatsApp dikelola RADAR, admin bisa menghubungkan satu akun untuk TPS dan PS dari Pengaturan serta memilih grup yang boleh diproses.",
+        ],
+      },
+      {
+        title: "Perubahan aturan",
+        items: [
+          "Untuk mengirim pesan ke RADAR AI, pilih Tanya RADAR AI atau tekan Ctrl+J. Percakapan dibuka di panel kanan.",
+          "Profil Saya dan Keluar pindah ke menu akun di bagian bawah sidebar kiri.",
+          "Filter tanggal menggunakan format dd/mm/yyyy. Pemilih periode bulanan tetap memakai bulan dan tahun.",
+        ],
+      },
+      {
+        title: "Perbaikan",
+        items: [
+          "Kenaikan jumlah deal Close Lost kini ditandai sebagai penurunan kinerja di Laporan Saya.",
+          "Riwayat nilai deal tetap menampilkan mata uang yang berlaku saat perubahan dicatat.",
+          "Pemilih bulan dan label grafik kini mengikuti tema gelap. Semua tab panel Funnel bisa dijangkau di layar kecil.",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.13.0",
     date: "2026-12-24",
     sections: [

@@ -23,7 +23,10 @@ export type CertificationFilters = {
 };
 
 /** `GET /api/certifications` dengan filter. Filter kosong berarti semua data. */
-export function certificationsQueryOptions(filters: CertificationFilters) {
+export function certificationsQueryOptions(
+  filters: CertificationFilters,
+  onProgress?: (count: number) => void,
+) {
   const query: Record<string, string> = {};
   for (const [key, value] of Object.entries(filters)) {
     if (value) {
@@ -32,12 +35,15 @@ export function certificationsQueryOptions(filters: CertificationFilters) {
   }
   return queryOptions({
     queryKey: queryKeys.certifications.list(query),
-    queryFn: ({ signal }) =>
-      loadCertificationBatches(
+    queryFn: ({ signal }) => {
+      onProgress?.(0);
+      return loadCertificationBatches(
         (offset) =>
           unwrap(api.api.certifications.$get({ query: { ...query, offset } })),
         signal,
-      ),
+        onProgress,
+      );
+    },
   });
 }
 

@@ -59,7 +59,8 @@ describe("kartu langkah AI", () => {
       "Sekarang",
       "Sudah lama diam.",
       "?project=deal-1",
-      "PIC Sari · Rp 2,8 M · 61 hari tanpa update",
+      "PIC Sari, Rp 2,8 M, 61 hari tanpa update",
+      "Siapkan draf",
       "Target close September 2026, sudah lewat",
     ]) {
       expect(html).toContain(text);

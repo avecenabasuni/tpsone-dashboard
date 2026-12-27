@@ -60,7 +60,7 @@ const POPOVER_FILTERS: FilterDef[] = [
   { key: "product", label: "produk", chipLabel: "Produk" },
   { key: "division", label: "divisi", chipLabel: "Divisi" },
   { key: "status", label: "status", chipLabel: "Status" },
-  { key: "funnel_status", label: "funnel", chipLabel: "Funnel" },
+  { key: "funnel_status", label: "status funnel", chipLabel: "Status funnel" },
   { key: "deal_type", label: "jenis deal", chipLabel: "Jenis deal" },
   { key: "target_quarter", label: "target close", chipLabel: "Target close" },
   { key: "closed_quarter", label: "kuartal selesai", chipLabel: "Selesai" },
@@ -125,7 +125,7 @@ function FilterChip({
       type="button"
       aria-label={`Hapus filter ${label}: ${value}`}
       onClick={onRemove}
-      className="inline-flex h-7 max-w-64 items-center gap-1.5 rounded-full bg-raised pr-2 pl-3 text-xs outline-none transition-colors hover:bg-raised/70 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="inline-flex h-7 max-w-64 items-center gap-1.5 rounded-sm bg-raised pr-2 pl-3 text-xs outline-none transition-colors hover:bg-raised/70 focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
       <span className="shrink-0 text-muted-foreground">{label}:</span>
       <span className="truncate font-medium">{value}</span>
@@ -136,8 +136,39 @@ function FilterChip({
 
 type FilterValues = Pick<FunnelFilters, FunnelFilterKey | "q" | "sort">;
 
+function optionLabel(
+  key: FunnelFilterKey,
+  values: FilterValues,
+  options: FunnelFilterOptions,
+) {
+  const value = values[key];
+  return (
+    options[key].find((option) => option.value === value)?.label ?? value ?? ""
+  );
+}
+
+/** Kolom Kanban, urutan, dan halaman tidak membatasi hasil. */
+export function funnelResultScope(
+  values: FilterValues,
+  options: FunnelFilterOptions,
+) {
+  const parts = [
+    values.funnel_status
+      ? `Status funnel ${optionLabel("funnel_status", values, options)}`
+      : "Semua status funnel",
+  ];
+  for (const { key, label } of [...INLINE_FILTERS, ...POPOVER_FILTERS]) {
+    if (key === "funnel_status" || !values[key]) continue;
+    const value = optionLabel(key, values, options);
+    parts.push(key === "shared" ? value : `${label} ${value}`);
+  }
+  if (values.q) parts.push(`pencarian “${values.q}”`);
+  return parts.join(", ");
+}
+
 export function FunnelFilterBar({
   values,
+  kanban,
   options,
   qInput,
   onQInputChange,
@@ -145,6 +176,7 @@ export function FunnelFilterBar({
   onClearAll,
 }: {
   values: FilterValues;
+  kanban: boolean;
   options: FunnelFilterOptions;
   qInput: string;
   onQInputChange: (value: string) => void;
@@ -159,14 +191,10 @@ export function FunnelFilterBar({
     selectedOf(def.key),
   );
   const hasQuery = Boolean(values.q);
-  const labelOf = (def: FilterDef) => {
-    const value = selectedOf(def.key);
-    return (
-      options[def.key].find((option) => option.value === value)?.label ??
-      value ??
-      ""
-    );
-  };
+  const chipLabel = (def: FilterDef) =>
+    kanban && def.key === "funnel_status"
+      ? "Filter hasil di luar papan"
+      : def.chipLabel;
   const clearQuery = () => {
     onQInputChange("");
     onFilterChange({ q: undefined });
@@ -213,7 +241,7 @@ export function FunnelFilterBar({
               >
                 <SlidersHorizontal />
                 {popoverActive.length > 0 ? (
-                  <span className="absolute -right-1 -top-1 rounded-full bg-brand px-1.5 text-white text-xs tabular-nums">
+                  <span className="absolute -right-1 -top-1 rounded-xs bg-brand px-1.5 text-white text-xs tabular-nums">
                     {popoverActive.length}
                   </span>
                 ) : null}
@@ -230,7 +258,7 @@ export function FunnelFilterBar({
                 ).map((def) => (
                   <div key={def.key} className="flex min-w-0 flex-col gap-1.5">
                     <span className="text-muted-foreground text-xs">
-                      {def.chipLabel}
+                      {chipLabel(def)}
                     </span>
                     <FilterSelect
                       label={def.label}
@@ -318,8 +346,8 @@ export function FunnelFilterBar({
           {chips.map((def) => (
             <FilterChip
               key={def.key}
-              label={def.chipLabel}
-              value={labelOf(def)}
+              label={chipLabel(def)}
+              value={optionLabel(def.key, values, options)}
               onRemove={() =>
                 onFilterChange({
                   [def.key]: undefined,

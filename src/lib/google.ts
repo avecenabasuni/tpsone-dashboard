@@ -32,7 +32,8 @@ export async function connectGoogleWorkspace(
     scopes: [...GOOGLE_WORKSPACE_SCOPES],
     additionalParams: { access_type: "offline", prompt: "consent" },
     callbackURL: returnTo,
-    errorCallbackURL: returnTo,
+    // Rust menambahkan kode galat di akhir URL. Hindari kode masuk ke fragment.
+    errorCallbackURL: returnTo.split("#", 1)[0],
   });
   if (result.error) {
     toast.error("Gagal menghubungkan Google Workspace.");

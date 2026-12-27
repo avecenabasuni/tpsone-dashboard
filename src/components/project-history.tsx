@@ -7,7 +7,9 @@ import { type DealCurrency, POC_RESULT_LABELS } from "@shared/schemas/project";
 import type { HistoryValue, ProjectHistoryEntry } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import { Bot } from "lucide-react";
+import { useState } from "react";
 import { QueryError } from "@/components/query-error";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   activityDateFormat,
@@ -17,10 +19,10 @@ import {
 const FIELD_LABELS: Record<string, string> = {
   customer_id: "Customer",
   project_name: "Nama project",
-  owner_id: "Owner",
+  owner_id: "Pemilik",
   sales_person_id: "Sales",
   sales_division_id: "Divisi sales",
-  deal_value: "Deal value",
+  deal_value: "Nilai deal",
   deal_currency: "Mata uang",
   bant_budget: "BANT Budget",
   bant_authority: "BANT Authority",
@@ -64,8 +66,31 @@ function formatValue(
   if (field === "deal_type") return lookup(DEAL_TYPE_LABELS, text);
   if (field === "poc_result") return lookup(POC_RESULT_LABELS, text);
   if (field === "target_close_month") return formatTargetClose(text);
-  if (ISO_DATE.test(text)) return formatTanggal(text);
+  if (
+    ["date", "poc_start", "poc_end", "license_end"].includes(field) &&
+    ISO_DATE.test(text)
+  )
+    return formatTanggal(text);
   return text;
+}
+
+// Entri diurutkan dari yang terbaru. Telusuri perubahan mata uang ke belakang
+// agar nilai deal lama tidak mengikuti mata uang project saat ini.
+function withCurrencies(entries: ProjectHistoryEntry[], current: DealCurrency) {
+  let currency = current;
+  return entries.map((entry) => {
+    const change = entry.changes.find((item) => item.field === "deal_currency");
+    const after =
+      change?.after === "USD" || change?.after === "IDR"
+        ? change.after
+        : currency;
+    const before =
+      change?.before === "USD" || change?.before === "IDR"
+        ? change.before
+        : after;
+    currency = before;
+    return { entry, before, after };
+  });
 }
 
 function title(entry: ProjectHistoryEntry): string {
@@ -77,7 +102,7 @@ function title(entry: ProjectHistoryEntry): string {
     case "updated":
       return entry.changes.length === 1
         ? `${FIELD_LABELS[entry.changes[0]?.field ?? ""] ?? "Data"} diubah`
-        : `${entry.changes.length} field diubah`;
+        : `${entry.changes.length} perubahan pada project`;
     case "stage_added":
       return `Stage ${entry.detail ?? ""} dicatat`;
     case "stage_changed":
@@ -99,6 +124,7 @@ export function ProjectHistory({
   currency: DealCurrency;
 }) {
   const query = useQuery(projectHistoryQueryOptions(projectId));
+  const [visible, setVisible] = useState(10);
   if (query.isPending) {
     return (
       <div className="flex flex-col gap-2">
@@ -122,73 +148,108 @@ export function ProjectHistory({
     );
   }
   return (
-    <ol className="flex flex-col">
-      {items.map((entry) => (
-        <li
-          key={entry.id}
-          className="relative flex gap-3 pb-5 last:pb-0 before:absolute before:top-3 before:bottom-0 before:left-[5px] before:w-px before:bg-border last:before:hidden"
-        >
-          <span
-            aria-hidden="true"
-            className="mt-1.5 size-[11px] shrink-0 rounded-full border-2 border-card bg-brand-gradient"
-          />
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-              <span className="font-medium">{title(entry)}</span>
-              <time
-                className="text-muted-foreground text-xs tabular-nums"
-                dateTime={new Date(entry.at).toISOString()}
-              >
-                {activityDateFormat.format(entry.at)}
-              </time>
-            </div>
-            <span className="flex items-center gap-1 text-muted-foreground text-xs">
-              {entry.source === "ai" ? (
-                <Bot className="size-3.5" aria-label="Lewat Asisten AI" />
-              ) : entry.source !== "manual" ? (
-                updateSources[entry.source]
-              ) : null}
-              {entry.actor?.short_name ?? "Sistem"}
-            </span>
-            {entry.changes.length > 0 ? (
-              <dl className="flex flex-col gap-1 rounded-xl bg-raised p-3 text-xs">
-                {entry.changes.map((change) => (
-                  <div
-                    key={change.field}
-                    className="grid grid-cols-[7rem_1fr] gap-2"
+    <>
+      <ol className="flex flex-col" aria-label="Riwayat perubahan">
+        {withCurrencies(items.slice(0, visible), currency).map(
+          ({ entry, before, after }) => (
+            <li
+              key={entry.id}
+              className="relative flex gap-3 pb-5 last:pb-0 before:absolute before:top-3 before:bottom-0 before:left-[5px] before:w-px before:bg-border last:before:hidden"
+            >
+              <span
+                aria-hidden="true"
+                className="mt-1.5 size-[11px] shrink-0 rounded-xs border-2 border-card bg-brand-gradient"
+              />
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm [overflow-wrap:anywhere]">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                  <span className="font-semibold">{title(entry)}</span>
+                  <time
+                    className="text-muted-foreground text-xs tabular-nums"
+                    dateTime={new Date(entry.at).toISOString()}
                   >
-                    <dt className="text-muted-foreground">
-                      {FIELD_LABELS[change.field] ?? change.field}
-                    </dt>
-                    <dd className="min-w-0 break-words">
-                      {entry.kind === "updated" ||
-                      entry.kind === "stage_changed" ? (
-                        <>
-                          <span className="text-muted-foreground line-through decoration-muted-foreground/60">
-                            {formatValue(change.field, change.before, currency)}
-                          </span>
-                          <span className="px-1.5 text-muted-foreground">
-                            menjadi
-                          </span>
-                        </>
-                      ) : null}
-                      <span>
-                        {formatValue(
-                          change.field,
-                          entry.kind === "stage_removed"
-                            ? change.before
-                            : change.after,
-                          currency,
-                        )}
-                      </span>
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            ) : null}
-          </div>
-        </li>
-      ))}
-    </ol>
+                    {activityDateFormat.format(entry.at)}
+                  </time>
+                </div>
+                <span className="flex items-center gap-1 text-muted-foreground text-xs">
+                  {entry.source === "ai" ? (
+                    <Bot className="size-3.5" aria-label="Lewat Asisten AI" />
+                  ) : entry.source !== "manual" ? (
+                    updateSources[entry.source]
+                  ) : null}
+                  {entry.actor?.short_name ?? "Sistem"}
+                </span>
+                {entry.changes.length > 0 ? (
+                  <dl className="mt-1 flex flex-col gap-3 rounded-xl bg-raised p-3 text-xs">
+                    {entry.changes.map((change) => (
+                      <div key={change.field} className="grid gap-1">
+                        <dt
+                          className={
+                            entry.changes.length === 1
+                              ? "sr-only"
+                              : "font-semibold"
+                          }
+                        >
+                          {FIELD_LABELS[change.field] ?? change.field}
+                        </dt>
+                        <dd className="min-w-0">
+                          {entry.kind === "updated" ||
+                          entry.kind === "stage_changed" ? (
+                            <div className="grid gap-2 sm:grid-cols-2 sm:gap-4">
+                              <div>
+                                <span className="block text-muted-foreground">
+                                  Sebelum
+                                </span>
+                                <span className="whitespace-pre-wrap">
+                                  {formatValue(
+                                    change.field,
+                                    change.before,
+                                    before,
+                                  )}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="block text-muted-foreground">
+                                  Sesudah
+                                </span>
+                                <span className="whitespace-pre-wrap font-medium">
+                                  {formatValue(
+                                    change.field,
+                                    change.after,
+                                    after,
+                                  )}
+                                </span>
+                              </div>
+                            </div>
+                          ) : (
+                            <span>
+                              {formatValue(
+                                change.field,
+                                entry.kind === "stage_removed"
+                                  ? change.before
+                                  : change.after,
+                                currency,
+                              )}
+                            </span>
+                          )}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : null}
+              </div>
+            </li>
+          ),
+        )}
+      </ol>
+      {visible < items.length && (
+        <Button
+          className="mt-3 w-full"
+          variant="outline"
+          onClick={() => setVisible((count) => count + 10)}
+        >
+          Lihat perubahan sebelumnya
+        </Button>
+      )}
+    </>
   );
 }

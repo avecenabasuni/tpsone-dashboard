@@ -20,20 +20,17 @@ export function deleteSavedView(id: string) {
 }
 
 const HIDDEN_KEY = "radar:funnel-hidden-columns";
-/** Tersembunyi sampai pengguna memilih kolomnya sendiri. */
-const DEFAULT_HIDDEN = ["license_end"];
-
-/** Kolom tersembunyi terakhir (per browser) bila tidak memakai tampilan tersimpan. */
-export function readHiddenColumns(): string[] {
+/** null mengikuti tim yang dipilih. [] berarti pengguna memilih semua kolom. */
+export function readHiddenColumns(): string[] | null {
   try {
     const stored = localStorage.getItem(HIDDEN_KEY);
-    if (stored === null) return [...DEFAULT_HIDDEN];
+    if (stored === null) return null;
     const value: unknown = JSON.parse(stored);
     return Array.isArray(value)
       ? value.filter((v): v is string => typeof v === "string")
-      : [];
+      : null;
   } catch {
-    return [];
+    return null;
   }
 }
 

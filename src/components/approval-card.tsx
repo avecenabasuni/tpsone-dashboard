@@ -94,9 +94,7 @@ export function ActionCard({
           <Icon className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="font-medium text-[11px] text-brand uppercase tracking-wide">
-            {kind}
-          </p>
+          <p className="font-medium text-xs text-brand">{kind}</p>
           <p className="truncate font-medium">
             {preview?.title ?? preview?.customer ?? "Detail aksi"}
           </p>
@@ -140,8 +138,7 @@ export function ActionCard({
 
 function StateTag({ part }: { part: ToolUIPart }) {
   const outcome = parseOutcome(part.output);
-  const base =
-    "shrink-0 rounded-full px-2 py-0.5 font-medium text-[11px] leading-4";
+  const base = "shrink-0 rounded-sm px-2 py-0.5 font-medium text-xs leading-4";
   switch (part.state) {
     case "approval-requested":
       return (
@@ -276,7 +273,7 @@ function KeyValue({ label, value }: { label: string; value: string }) {
 function KeyValueRow({ label, value }: { label: string; value: ReactNode }) {
   return (
     <>
-      <dt className="text-muted-foreground capitalize">{label}</dt>
+      <dt className="text-muted-foreground first-letter:uppercase">{label}</dt>
       <dd className="min-w-0 break-words">{value}</dd>
     </>
   );

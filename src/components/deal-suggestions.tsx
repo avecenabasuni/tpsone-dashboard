@@ -9,13 +9,19 @@ import type {
   RenewalDraft,
 } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Check, Pencil, RefreshCw, Undo2, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Undo2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { IconAction } from "@/components/icon-action";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { api } from "@/lib/api";
 import { ApiError, toastApiError, unwrap } from "@/lib/api-error";
 import { projectSuggestionsQueryOptions, renewalBody } from "@/lib/projects";
@@ -204,33 +210,41 @@ function RenewalCard({
       actions={
         draft ? (
           <>
-            {complete ? (
-              <IconAction
-                label="Buat renewal"
-                disabled={busy}
-                onClick={() => create.mutate(draft)}
-              >
-                <RefreshCw className={create.isPending ? "animate-spin" : ""} />
-              </IconAction>
-            ) : null}
-            <IconAction
-              label={complete ? "Ubah renewal" : "Lengkapi renewal"}
-              variant={complete ? "outline" : "default"}
+            <Button
               disabled={busy}
-              onClick={() => onEdit(draft)}
+              onClick={() => (complete ? create.mutate(draft) : onEdit(draft))}
             >
-              <Pencil />
-            </IconAction>
-            <IconAction
-              label="Tidak perlu"
-              variant="ghost"
-              disabled={busy}
-              onClick={() =>
-                decide.mutate({ kind: "renewal", dismissed: true })
-              }
-            >
-              <X />
-            </IconAction>
+              {create.isPending
+                ? "Membuat renewal…"
+                : complete
+                  ? "Buat renewal"
+                  : "Lengkapi renewal"}
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  aria-label="Opsi renewal"
+                >
+                  Opsi renewal <ChevronDown />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {complete ? (
+                  <DropdownMenuItem onSelect={() => onEdit(draft)}>
+                    Ubah renewal
+                  </DropdownMenuItem>
+                ) : null}
+                <DropdownMenuItem
+                  onSelect={() =>
+                    decide.mutate({ kind: "renewal", dismissed: true })
+                  }
+                >
+                  Abaikan saran renewal
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </>
         ) : null
       }

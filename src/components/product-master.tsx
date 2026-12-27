@@ -289,7 +289,6 @@ export function ProductMaster() {
               <TableRow>
                 {multiTenant ? <TableHead>Tim</TableHead> : null}
                 <TableHead>Produk</TableHead>
-                <TableHead>Warna</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="w-12" />
               </TableRow>
@@ -307,12 +306,10 @@ export function ProductMaster() {
                       active={product.active}
                     />
                   </TableCell>
-                  <TableCell className="font-mono text-muted-foreground text-xs">
-                    {product.color}
-                  </TableCell>
+
                   <TableCell>
                     {product.active ? (
-                      <Badge variant="secondary">Aktif</Badge>
+                      <span className="text-muted-foreground">Aktif</span>
                     ) : (
                       <Badge variant="outline">Nonaktif</Badge>
                     )}

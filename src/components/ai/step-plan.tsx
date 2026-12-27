@@ -10,7 +10,7 @@ import {
   Clock3,
   ListChecks,
   type LucideIcon,
-  Sparkles,
+  PencilLine,
   Zap,
 } from "lucide-react";
 import { type ReactNode, useContext, useId, useState } from "react";
@@ -153,7 +153,7 @@ function StepItem({
       <span
         aria-hidden="true"
         className={cn(
-          "grid size-7 shrink-0 place-items-center rounded-full font-medium text-xs tabular-nums",
+          "grid size-7 shrink-0 place-items-center rounded-sm font-medium text-xs tabular-nums",
           marker,
         )}
       >
@@ -203,8 +203,8 @@ function StepItem({
             className="h-8 px-2 text-xs"
             onClick={() => onDraft(draftFor(step))}
           >
-            <Sparkles />
-            Kerjakan dengan AI
+            <PencilLine />
+            Siapkan draf
           </Button>
         </div>
       </div>
@@ -258,7 +258,7 @@ function DealCard({ deal }: { deal: Deal }) {
       </span>
       <StageBar stage={deal.current_stage ?? null} />
       <span className="text-muted-foreground tabular-nums">
-        {facts.join(" · ")}
+        {facts.join(", ")}
       </span>
       {poc ? (
         <Deadline late={deal.poc_overdue}>

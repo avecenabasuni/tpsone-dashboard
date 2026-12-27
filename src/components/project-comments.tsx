@@ -264,7 +264,7 @@ function Composer({
                 index === active && "bg-raised",
               )}
             >
-              <span className="flex size-6 items-center justify-center rounded-full bg-raised text-[10px] font-medium">
+              <span className="flex size-6 items-center justify-center rounded-sm bg-raised text-xs font-medium">
                 {initials(person.full_name)}
               </span>
               <span className="min-w-0 flex-1 truncate">
@@ -345,7 +345,7 @@ function CommentItem({
     <li className="motion-enter flex gap-3">
       <span
         aria-hidden="true"
-        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-gradient font-medium text-[11px] text-white"
+        className="flex size-8 shrink-0 items-center justify-center rounded-md bg-brand-gradient font-medium text-xs text-white"
       >
         {initials(comment.author.full_name)}
       </span>

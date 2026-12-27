@@ -1,6 +1,7 @@
 import type { DealCurrency } from "@shared/schemas/project";
 import type { DashboardDeal } from "@shared/types";
 import { Link } from "@tanstack/react-router";
+import { ArrowUpRight } from "lucide-react";
 import { pickMoney } from "@/components/charts/currency-toggle";
 import { FunnelStatusBadge } from "@/components/funnel-status-badge";
 import { formatCompactMoney } from "@/lib/insights";
@@ -36,7 +37,7 @@ export function DealList({
                 <span className="block truncate text-muted-foreground text-xs">
                   {[deal.products.join(", "), deal.owner, meta(deal)]
                     .filter(Boolean)
-                    .join(" · ")}
+                    .join(", ")}
                 </span>
               </span>
               <FunnelStatusBadge
@@ -46,6 +47,10 @@ export function DealList({
               <span className="shrink-0 text-right text-sm tabular-nums">
                 {value > 0 ? formatCompactMoney(value, shown) : "–"}
               </span>
+              <ArrowUpRight
+                aria-hidden="true"
+                className="size-4 shrink-0 text-primary"
+              />
             </Link>
           </li>
         );

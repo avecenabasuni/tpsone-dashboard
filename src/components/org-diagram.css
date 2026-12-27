@@ -1,7 +1,3 @@
-.org-viewport {
-  scrollbar-width: thin;
-  scrollbar-color: var(--muted-foreground) transparent;
-}
 .org-tree {
   --line: color-mix(in oklab, var(--primary) 48%, transparent);
 }

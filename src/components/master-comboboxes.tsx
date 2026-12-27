@@ -4,6 +4,7 @@ import type {
   SalesPersonView,
 } from "@shared/types";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { activityLabel } from "@/lib/activity-label";
 import { api } from "@/lib/api";
 import { unwrap } from "@/lib/api-error";
 import { divisionsQueryOptions } from "@/lib/master-data";
@@ -141,7 +142,11 @@ export function SalesCombobox({
 }
 
 export function activityTypeOption(type: ActivityTypeView): EntityOption {
-  return { id: type.id, label: type.name, normalized: type.normalized_name };
+  return {
+    id: type.id,
+    label: activityLabel(type.name),
+    normalized: type.normalized_name,
+  };
 }
 
 /**

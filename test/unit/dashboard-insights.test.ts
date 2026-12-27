@@ -28,6 +28,7 @@ describe("buildTasks", () => {
     });
     expect(tasks.map((t) => t.kind)).toEqual(["stale", "poc", "cert"]);
     expect(tasks[0]?.projectId).toBe("p1");
+    expect(tasks[2]?.certificateId).toBe("c1");
     expect(tasks[2]?.due).toBe("2027-01-10");
   });
 });

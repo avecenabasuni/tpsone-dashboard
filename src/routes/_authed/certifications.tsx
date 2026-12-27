@@ -16,7 +16,7 @@ import {
 import type { CertificationView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Pencil, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -25,7 +25,6 @@ import { CertQuickAddRow } from "@/components/cert-quick-add-row";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
 import { ExpiryBadge } from "@/components/expiry-badge";
-import { FilterField } from "@/components/filter-field";
 import { IconAction } from "@/components/icon-action";
 import {
   DateEditor,
@@ -37,14 +36,9 @@ import { ListPagination } from "@/components/list-pagination";
 import { MemberProfile } from "@/components/member-profile";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
+import { RecordSearch } from "@/components/record-search";
+import { SearchDetailSheet } from "@/components/search-detail";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -69,6 +63,7 @@ import { queryKeys } from "@/lib/query-keys";
 
 /** Filter di URL. Nilai kosong atau `all` berarti tanpa filter. */
 const searchSchema = z.object({
+  certificate: z.string().min(1).max(128).optional().catch(undefined),
   q: z.string().trim().min(1).max(200).optional().catch(undefined),
   tps: z.string().optional(),
   issuer: z.string().optional(),
@@ -120,19 +115,27 @@ function CertificationsPage() {
   const { me } = Route.useRouteContext();
   const multiTenant = useMultiTenant();
   const wide = useWideScreen();
-  const { page: requestedPage = 1, ...search } = Route.useSearch();
+  const { page: requestedPage = 1, certificate, ...search } = Route.useSearch();
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
-  const [extraFilters, setExtraFilters] = useState(false);
-  const activeExtras = [search.kind, search.status, search.expiry].filter(
-    Boolean,
-  ).length;
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<CertificationView | null>(null);
   const [deleting, setDeleting] = useState<CertificationView | null>(null);
 
-  const list = useQuery(certificationsQueryOptions(search));
+  const key = JSON.stringify(search);
+  const [progress, setProgress] = useState<{ key: string; count: number }>();
+  const list = useQuery(
+    certificationsQueryOptions(search, (count) => setProgress({ key, count })),
+  );
   const items = list.data?.items ?? [];
+  const target = certificate
+    ? items.find((c) => c.id === certificate)
+    : undefined;
+  const closeTarget = () =>
+    void navigate({
+      search: (prev) => ({ ...prev, certificate: undefined }),
+      replace: true,
+    });
   const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
   const page = Math.min(requestedPage, pageCount);
   const visible = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -156,10 +159,13 @@ function CertificationsPage() {
 
   const setFilter = (key: keyof typeof search, value: string) => {
     navigate({
+      replace: key === "q",
+      resetScroll: false,
       search: (prev) => ({
         ...prev,
         page: undefined,
-        [key]: value === ALL || value === "" ? undefined : value,
+        [key]:
+          (key !== "q" && value === ALL) || value === "" ? undefined : value,
       }),
     });
   };
@@ -174,109 +180,101 @@ function CertificationsPage() {
       <PageHeader
         title="Sertifikasi"
         actions={
-          <>
-            {!wide && (
-              <IconAction
-                className="relative"
-                variant="outline"
-                label={`${extraFilters ? "Tutup filter" : "Filter lainnya"}${activeExtras ? ` (${activeExtras})` : ""}`}
-                aria-expanded={extraFilters}
-                onClick={() => setExtraFilters(!extraFilters)}
-              >
-                <SlidersHorizontal />
-                {activeExtras > 0 ? (
-                  <span
-                    aria-hidden
-                    className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs"
-                  >
-                    {activeExtras}
-                  </span>
-                ) : null}
-              </IconAction>
-            )}
-            <IconAction
-              label="Tambah pelatihan atau sertifikasi"
-              onClick={openCreate}
-            >
-              <Plus className="size-5" />
-            </IconAction>
-          </>
+          <Button
+            aria-label="Tambah pelatihan atau sertifikasi"
+            className="max-sm:size-10 max-sm:p-0"
+            onClick={openCreate}
+          >
+            <Plus className="size-5" />
+            <span className="hidden sm:inline">Tambah data</span>
+          </Button>
         }
       />
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5 max-lg:[&>*:nth-child(5)]:col-span-2">
-        <FilterSelect
-          label="Anggota tim"
-          value={search.tps}
-          onChange={(value) => setFilter("tps", value)}
-          allLabel="Semua anggota"
-          options={(personnel.data ?? [])
-            .filter((person) => canSeeDataOf(me, person.id))
-            .map((person) => ({
-              value: person.id,
-              label: person.short_name,
-            }))}
+      <RecordSearch
+        value={search.q}
+        label="Cari sertifikasi atau pelatihan"
+        placeholder={wide ? undefined : "Cari sertifikasi"}
+        apply={(next) => setFilter("q", next)}
+        reset={() => void navigate({ search: {} })}
+        fields={[
+          {
+            label: "Anggota tim",
+            value: search.tps,
+            onChange: (next) => setFilter("tps", next),
+            allLabel: "Semua anggota",
+            options: (personnel.data ?? [])
+              .filter((person) => canSeeDataOf(me, person.id))
+              .map((person) => ({
+                value: person.id,
+                label: person.short_name,
+              })),
+          },
+          {
+            label: "Penerbit",
+            value: search.issuer,
+            onChange: (next) => setFilter("issuer", next),
+            allLabel: "Semua penerbit",
+            options: (issuers.data ?? []).map((issuer) => ({
+              value: issuer,
+              label: issuer,
+            })),
+          },
+          {
+            label: "Tipe",
+            value: search.kind,
+            onChange: (next) => setFilter("kind", next),
+            allLabel: "Semua tipe",
+            options: KIND_OPTIONS,
+          },
+          {
+            label: "Status",
+            value: search.status,
+            onChange: (next) => setFilter("status", next),
+            allLabel: "Semua status",
+            options: CERTIFICATION_STATUSES.map((status) => ({
+              value: status,
+              label: STATUS_LABELS[status],
+            })),
+          },
+          {
+            label: "Masa berlaku",
+            value: search.expiry,
+            onChange: (next) => setFilter("expiry", next),
+            allLabel: "Semua masa berlaku",
+            options: EXPIRY_STATUSES.map((status) => ({
+              value: status,
+              label: EXPIRY_LABELS[status],
+            })),
+          },
+        ]}
+      />
+      {target && (
+        <SearchDetailSheet
+          detail={{ kind: "certificate", item: target }}
+          onClose={closeTarget}
         />
-        <FilterSelect
-          label="Penerbit"
-          value={search.issuer}
-          onChange={(value) => setFilter("issuer", value)}
-          allLabel="Semua penerbit"
-          options={(issuers.data ?? []).map((issuer) => ({
-            value: issuer,
-            label: issuer,
-          }))}
-        />
-        {(wide || extraFilters) && (
-          <>
-            <FilterSelect
-              label="Tipe"
-              value={search.kind}
-              onChange={(value) => setFilter("kind", value)}
-              allLabel="Semua tipe"
-              options={CERTIFICATION_KINDS.map((kind) => ({
-                value: kind,
-                label: KIND_LABELS[kind],
-              }))}
-            />
-            <FilterSelect
-              label="Status"
-              value={search.status}
-              onChange={(value) => setFilter("status", value)}
-              allLabel="Semua status"
-              options={CERTIFICATION_STATUSES.map((status) => ({
-                value: status,
-                label: STATUS_LABELS[status],
-              }))}
-            />
-            <FilterSelect
-              label="Masa berlaku"
-              value={search.expiry}
-              onChange={(value) => setFilter("expiry", value)}
-              allLabel="Semua masa berlaku"
-              options={EXPIRY_STATUSES.map((status) => ({
-                value: status,
-                label: EXPIRY_LABELS[status],
-              }))}
-            />
-          </>
-        )}
-      </div>
-
-      {search.q && (
-        <Button
-          variant="outline"
-          className="max-w-full self-start"
-          onClick={() => setFilter("q", "")}
-        >
-          <span className="truncate">Hapus pencarian “{search.q}”</span>
-        </Button>
       )}
+      {certificate && !target && list.isSuccess && (
+        <p role="status" className="text-muted-foreground text-sm">
+          Sertifikat tidak tersedia dalam lingkup ini.{" "}
+          <Button variant="link" onClick={closeTarget}>
+            Tutup
+          </Button>
+        </p>
+      )}
+      {list.isFetching && (
+        <p className="text-muted-foreground text-sm" role="status">
+          {progress?.key === key && progress.count > 0
+            ? `Memuat daftar berikutnya. ${progress.count} data sudah diterima.`
+            : list.isPending
+              ? "Memuat daftar pelatihan dan sertifikasi…"
+              : "Memperbarui daftar…"}
+        </p>
+      )}{" "}
       {list.isPending ? <Skeleton className="h-64 rounded-xl" /> : null}
       {list.isError ? (
         <QueryError error={list.error} onRetry={() => void list.refetch()} />
       ) : null}
-
       {list.data && !wide ? (
         <ul className="motion-enter flex flex-col gap-2 lg:hidden">
           {visible.map((cert) => (
@@ -353,7 +351,6 @@ function CertificationsPage() {
           ))}
         </ul>
       ) : null}
-
       {list.data && wide ? (
         <div className="motion-enter hidden rounded-xl bg-card px-2 pb-2 lg:block">
           <Table>
@@ -559,7 +556,6 @@ function CertificationsPage() {
           <CertQuickAddRow me={me} />
         </div>
       ) : null}
-
       {pageCount > 1 ? (
         <ListPagination
           page={page}
@@ -585,14 +581,12 @@ function CertificationsPage() {
           untuk melihat data yang lebih lama.
         </p>
       ) : null}
-
       {list.data && list.data.items.length === 0 ? (
         <EmptyState
           title="Tidak ada pelatihan atau sertifikasi yang cocok"
           description="Ubah filter atau tambahkan data baru."
         />
       ) : null}
-
       {formOpen ? (
         <CertFormDialog
           open={formOpen}
@@ -601,7 +595,6 @@ function CertificationsPage() {
           me={me}
         />
       ) : null}
-
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => {
@@ -617,37 +610,5 @@ function CertificationsPage() {
         }}
       />
     </div>
-  );
-}
-
-function FilterSelect({
-  label,
-  value,
-  onChange,
-  allLabel,
-  options,
-}: {
-  label: string;
-  value: string | undefined;
-  onChange: (value: string) => void;
-  allLabel: string;
-  options: { value: string; label: string }[];
-}) {
-  return (
-    <FilterField label={label}>
-      <Select value={value ?? ALL} onValueChange={onChange}>
-        <SelectTrigger aria-label={`Filter ${label}`} className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={ALL}>{allLabel}</SelectItem>
-          {options.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </FilterField>
   );
 }

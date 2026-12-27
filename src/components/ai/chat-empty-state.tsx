@@ -39,9 +39,9 @@ const ACTIVITIES: SuggestionItem[] = [
 
 const DASHBOARD: SuggestionItem[] = [
   { text: "Bandingkan pipeline TPS vs PS bulan ini (grafik)", kind: "read" },
-  { text: "Berapa close won bulan ini dan siapa paling banyak?", kind: "read" },
+  { text: "Berapa Close Won bulan ini dan siapa paling banyak?", kind: "read" },
   { text: "Berapa pencapaian target kuartal ini?", kind: "read" },
-  { text: "Project mana yang perlu diupdate?", kind: "read" },
+  { text: "Project mana yang perlu diperbarui?", kind: "read" },
 ];
 
 const HOSHIN: SuggestionItem[] = [
@@ -54,13 +54,13 @@ const HOSHIN: SuggestionItem[] = [
 ];
 
 const CERTIFICATIONS: SuggestionItem[] = [
-  { text: "Sertifikasi apa yang segera expired?", kind: "read" },
+  { text: "Sertifikasi apa yang segera berakhir?", kind: "read" },
   { text: "Ringkas status sertifikasi tim", kind: "read" },
 ];
 
 const GENERIC: SuggestionItem[] = [
-  { text: "Berapa close won bulan ini dan siapa paling banyak?", kind: "read" },
-  { text: "Project mana yang perlu diupdate?", kind: "read" },
+  { text: "Berapa Close Won bulan ini dan siapa paling banyak?", kind: "read" },
+  { text: "Project mana yang perlu diperbarui?", kind: "read" },
   {
     text: "Catat aktivitas meeting hari ini dengan ",
     kind: "action",
@@ -95,15 +95,7 @@ export function ChatEmptyState({
   const items = suggestionsFor(context);
   return (
     <div className="flex flex-col gap-5 px-1 py-4">
-      <div className="space-y-3">
-        <div className="space-y-1">
-          <h3 className="font-semibold text-base">Mau dikerjakan apa?</h3>
-          <p className="text-muted-foreground text-sm">
-            Tanyakan data atau minta perubahan deal. Perubahan memerlukan
-            persetujuan Anda. Email dan kalender tersedia jika Google terhubung.
-          </p>
-        </div>
-      </div>
+      <h3 className="font-semibold text-base">Contoh perintah</h3>
       <ul className="flex flex-col gap-1.5" aria-label="Saran perintah">
         {items.map((item) => (
           <li key={item.text}>
@@ -129,11 +121,9 @@ export function ChatEmptyState({
               >
                 {item.kind === "action" ? <PencilLine /> : <Search />}
               </span>
-              <span className="min-w-0 flex-1 break-words">
-                {item.text}
-                <span className="sr-only">
-                  {item.kind === "action" ? " (aksi)" : " (pertanyaan)"}
-                </span>
+              <span className="min-w-0 flex-1 break-words">{item.text}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {item.draft ? "Isi draf" : "Kirim"}
               </span>
             </button>
           </li>

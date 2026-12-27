@@ -24,7 +24,6 @@ import {
   dealSearch,
   quarterLabel,
 } from "@/lib/dashboard-views";
-import { AttentionPanel } from "./attention-panel";
 import { BrandTargetCard, hasTargets, targetKpis } from "./brand-targets";
 import {
   closeMonth,
@@ -94,14 +93,14 @@ export function ExecutiveDashboard({
           pocSuccessKpi(technical.data),
         ]}
       />
-      <AttentionPanel
+      <NextStepsCard
+        scope={scope}
         items={[
           ...commercialAttention(data, scope),
           ...technicalAttention(technical.data, scope),
         ]}
       />
-      <NextStepsCard scope={scope} />
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 @3xl/dashboard:grid-cols-2">
         <DashboardCard
           title={`Forecast ${scope.year}`}
           subtitle="Close Won ditambah deal open menurut target close"
@@ -114,7 +113,7 @@ export function ExecutiveDashboard({
           currency={currency}
         />
       </div>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 @3xl/dashboard:grid-cols-2">
         {data.divisions.length > 1 ? (
           <DivisionCard {...view} />
         ) : (
@@ -122,7 +121,6 @@ export function ExecutiveDashboard({
         )}
         <DashboardCard
           title="Deal open terbesar"
-          subtitle="Klik untuk membuka detail deal"
           empty={data.top_deals.length === 0 && "Belum ada deal open."}
         >
           <DealList

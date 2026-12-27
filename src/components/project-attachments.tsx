@@ -197,7 +197,7 @@ export function ProjectAttachments({ projectId }: { projectId: string }) {
           dragging && "border-ring bg-raised",
         )}
       >
-        <span className="flex size-10 items-center justify-center rounded-full bg-brand-gradient text-white">
+        <span className="flex size-10 items-center justify-center rounded-lg bg-brand-gradient text-white">
           <Upload className="size-4" />
         </span>
         <span className="font-medium">

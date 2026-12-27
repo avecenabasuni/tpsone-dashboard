@@ -3,7 +3,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Upload } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
-import { IconAction } from "@/components/icon-action";
 import { Disclosure } from "@/components/ui/disclosure";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
@@ -48,12 +47,12 @@ export function ImportMessages(props: ImportProps) {
       }}
     >
       <DialogTrigger asChild>
-        <IconAction label="Impor pesan" disabled={props.disabled}>
-          <Upload />
-        </IconAction>
+        <Button size="sm" disabled={props.disabled}>
+          <Upload /> Impor pesan
+        </Button>
       </DialogTrigger>
       <DialogContent
-        className="max-h-[95dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto bg-white p-5 text-sm [overflow-wrap:anywhere] max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-full max-sm:content-start max-sm:rounded-none sm:max-w-xl dark:bg-zinc-950"
+        className="max-h-[95dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto p-5 text-sm [overflow-wrap:anywhere] max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-full max-sm:content-start max-sm:rounded-none sm:max-w-xl"
         showCloseButton={!pending}
       >
         <ImportForm
@@ -172,9 +171,7 @@ function ImportForm({
         </Button>
       )}
       <div className="grid gap-1 pr-8">
-        <DialogTitle className="font-bold text-2xl">
-          {reviewing ? "Tinjau pesan" : "Impor pesan"}
-        </DialogTitle>
+        <DialogTitle>{reviewing ? "Tinjau pesan" : "Impor pesan"}</DialogTitle>
         <DialogDescription>{name}</DialogDescription>
       </div>
       {reviewing && target ? (

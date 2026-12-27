@@ -57,12 +57,15 @@ export function MemberProfile({
 
 export function MemberProfileContent({
   person,
+  beforeTitle,
 }: {
+  beforeTitle?: React.ReactNode;
   person: CertificationView["personnel"] | PersonnelView;
 }) {
   return (
-    <SheetContent className="w-full gap-0 overflow-y-auto bg-card-solid sm:max-w-lg">
+    <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-lg">
       <SheetHeader className="pr-12 [overflow-wrap:anywhere]">
+        {beforeTitle}
         <SheetTitle className="text-xl">{person.full_name}</SheetTitle>
         <SheetDescription>
           {"role" in person ? positionLabel(person) : "Profil anggota tim"}
@@ -78,9 +81,11 @@ export function MemberProfileContent({
 
 export function MemberCertifications({
   personnelId,
+  compact = false,
   inSheet = false,
 }: {
   personnelId: string;
+  compact?: boolean;
   inSheet?: boolean;
 }) {
   const filters = { tps: personnelId, kind: "certification" } as const;
@@ -94,6 +99,18 @@ export function MemberCertifications({
   const { active, ongoing, planned, history } = memberCertifications(
     list.data.items,
     personnelId,
+  );
+  const groups = (
+    <div className="w-full divide-y">
+      <CertificationGroup title="Aktif" items={active} />
+      <CertificationGroup title="Sedang berlangsung" items={ongoing} />
+      <CertificationGroup title="Rencana" items={planned} />
+      {history.length > 0 ? (
+        <Disclosure label={`Riwayat (${history.length})`}>
+          <CertificationRows items={history} />
+        </Disclosure>
+      ) : null}
+    </div>
   );
   const link = (
     <Link
@@ -113,16 +130,15 @@ export function MemberCertifications({
           Ringkasan mencakup {CERTIFICATION_LIST_LIMIT} sertifikasi terbaru.
         </p>
       ) : null}
-      <div className="w-full divide-y">
-        <CertificationGroup title="Aktif" items={active} />
-        <CertificationGroup title="Sedang berlangsung" items={ongoing} />
-        <CertificationGroup title="Rencana" items={planned} />
-        {history.length > 0 ? (
-          <Disclosure label={`Riwayat (${history.length})`}>
-            <CertificationRows items={history} />
-          </Disclosure>
-        ) : null}
-      </div>
+      {compact ? (
+        <Disclosure
+          label={`${active.length} aktif, ${active.filter((item) => item.expiry_status === "expiring").length} segera berakhir. Lihat rincian`}
+        >
+          {groups}
+        </Disclosure>
+      ) : (
+        groups
+      )}
       {inSheet ? <SheetClose asChild>{link}</SheetClose> : link}
     </div>
   );

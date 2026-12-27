@@ -3,7 +3,7 @@
 // karena sudah ditangani redirect ke login.
 import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { errorMessage } from "@/lib/api-error";
+import { ApiError, errorMessage } from "@/lib/api-error";
 
 export function QueryError({
   error,
@@ -18,6 +18,12 @@ export function QueryError({
       className="flex min-w-0 flex-col items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-sm"
     >
       <p className="break-words text-destructive">{errorMessage(error)}</p>
+      {error instanceof ApiError && error.requestId && (
+        <details className="max-w-full text-muted-foreground text-xs">
+          <summary className="cursor-pointer">Kode bantuan</summary>
+          <code className="break-all">{error.requestId}</code>
+        </details>
+      )}
       <Button variant="outline" size="sm" onClick={onRetry}>
         <RotateCcw />
         Coba lagi

@@ -291,6 +291,12 @@ function Plan({
   const unlinked = people.filter((person) => !person.linked);
   const nested = !(search.pic || search.category || search.show || text.trim());
   const nodes = nested ? roots : all.filter(matches(search, text, today));
+  const due = all
+    .flatMap((node) => {
+      const [month] = unreportedMonths(node, today);
+      return node.item.editable && month ? [{ item: node.item, month }] : [];
+    })
+    .sort((a, b) => a.month - b.month);
   const allOpen = parents.every((node) => expanded.has(node.item.id));
   const selected =
     dialog && "id" in dialog
@@ -299,6 +305,41 @@ function Plan({
 
   return (
     <>
+      {due[0] && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-card p-4">
+          <div className="min-w-0">
+            <h2 className="font-semibold">Perlu dilaporkan</h2>
+            <p className="text-sm break-words">
+              {due[0].item.title} ({due[0].item.code})
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {due.length > 1 && (
+              <Button
+                variant="ghost"
+                onClick={() =>
+                  setSearch({
+                    show: "unreported",
+                    pic: undefined,
+                    kpi: undefined,
+                    category: undefined,
+                  })
+                }
+              >
+                Semua KPI tertunda
+              </Button>
+            )}
+            <Button
+              onClick={() => {
+                const first = due[0];
+                if (first) report(first.item.id, first.month);
+              }}
+            >
+              Isi capaian {MONTH_LABELS[due[0].month - 1]} {year}
+            </Button>
+          </div>
+        </div>
+      )}
       <Summary
         roots={roots}
         all={all}
@@ -319,7 +360,7 @@ function Plan({
           type="search"
           placeholder="Cari KPI"
           aria-label="Cari KPI"
-          className="min-w-0 sm:w-56"
+          className="col-span-2 min-w-0 sm:flex-1 sm:basis-44"
           value={text}
           onChange={(event) =>
             setSearch({ kpi: event.target.value || undefined })
@@ -464,7 +505,10 @@ function Filter({
       value={value ?? ALL}
       onValueChange={(next) => onChange(next === ALL ? undefined : next)}
     >
-      <SelectTrigger className="w-full min-w-0 sm:w-48" aria-label={label}>
+      <SelectTrigger
+        className="w-full min-w-0 px-3 max-sm:px-2! sm:w-42"
+        aria-label={label}
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

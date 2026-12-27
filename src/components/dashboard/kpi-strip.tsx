@@ -53,11 +53,11 @@ function KpiBody({ kpi, compared }: { kpi: Kpi; compared: boolean }) {
         {kpi.link ? (
           <ArrowUpRight
             aria-hidden="true"
-            className="size-4 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+            className="size-4 shrink-0 text-primary"
           />
         ) : null}
       </span>
-      <span className="font-medium text-2xl tabular-nums tracking-tight sm:text-[28px]">
+      <span className="font-medium text-2xl tabular-nums [overflow-wrap:anywhere] tracking-tight @xl/dashboard:text-[28px]">
         {kpi.value}
       </span>
       {kpi.detail ? (
@@ -82,26 +82,37 @@ export function KpiStrip({
   scope: Quarter;
   /** Nama region untuk pembaca layar. */
   label: string;
-  caption: string;
+  caption?: string;
   actions?: ReactNode;
   items: readonly Kpi[];
 }) {
   const compared = !isFutureQuarter(scope, todayJakarta());
-  const cell = "flex h-full flex-col gap-1.5 rounded-2xl p-3";
+  const cell = "flex h-full flex-col gap-1 rounded-lg p-2 @xl/dashboard:p-3";
   return (
     <Deck label={label}>
-      <div className="mb-3 flex min-h-9 flex-wrap items-center justify-between gap-3 px-3">
-        <p className="text-deck-muted text-sm">{caption}</p>
-        {actions}
-      </div>
+      {caption || actions ? (
+        <div className="mb-1 flex min-h-8 items-center justify-between gap-2 px-2 @xl/dashboard:px-3">
+          <p className="min-w-0 text-deck-muted text-xs">{caption}</p>
+          {actions}
+        </div>
+      ) : null}
       <ul
         className={cn(
-          "grid grid-cols-2 gap-2 md:grid-cols-3",
-          items.length > 4 ? "xl:grid-cols-5" : "xl:grid-cols-4",
+          "grid grid-cols-2 gap-1 @xl/dashboard:gap-2 @xl/dashboard:grid-cols-3",
+          items.length > 4
+            ? "@5xl/dashboard:grid-cols-5"
+            : "@4xl/dashboard:grid-cols-4",
         )}
       >
         {items.map((kpi) => (
-          <li key={kpi.label} className="min-w-0">
+          <li
+            key={kpi.label}
+            className={cn(
+              "min-w-0",
+              items.length % 2 !== 0 &&
+                "last:col-span-2 @xl/dashboard:last:col-span-1",
+            )}
+          >
             {kpi.link ? (
               <Link
                 to={kpi.link.to}

@@ -232,7 +232,7 @@ export function HoshinTable({
               ) : (
                 <>
                   <TableCell className="text-muted-foreground">
-                    {shortMonth(row.fiscal.start)} –{" "}
+                    FY principal {shortMonth(row.fiscal.start)} –{" "}
                     {shortMonth(row.fiscal.end)}
                   </TableCell>
                   <TableCell className={NUMBER}>

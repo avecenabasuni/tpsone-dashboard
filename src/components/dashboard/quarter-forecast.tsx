@@ -121,7 +121,7 @@ export function QuarterForecast({
       <ChartContainer
         aria-hidden="true"
         config={config}
-        className="aspect-auto min-h-60 w-full flex-1 [&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground"
+        className="aspect-auto min-h-60 w-full flex-1"
       >
         <ComposedChart
           accessibilityLayer={false}
@@ -150,7 +150,7 @@ export function QuarterForecast({
               fill={config[key].color}
               stroke="var(--card-solid, var(--background))"
               strokeWidth={2}
-              radius={index === 2 ? [6, 6, 0, 0] : 0}
+              radius={0}
               isAnimationActive={!reducedMotion}
               animationDuration={720}
               animationBegin={index * 120}
@@ -163,7 +163,7 @@ export function QuarterForecast({
               stroke="var(--foreground)"
               strokeWidth={2}
               strokeDasharray="5 3"
-              dot={false}
+              dot={{ r: 3, fill: "var(--foreground)" }}
               isAnimationActive={!reducedMotion}
             />
           ) : null}

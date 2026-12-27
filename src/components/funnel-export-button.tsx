@@ -1,3 +1,4 @@
+import { formatNumber } from "@shared/format";
 import { Download, Ellipsis, FileUp, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -6,6 +7,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -20,15 +22,18 @@ import type { FunnelFilters } from "@/lib/projects";
 /** Export Funnel sesuai filter aktif. Kolom depan mengikuti sheet PS. */
 export function FunnelExportButton({
   filters,
-  disabled = false,
+  scope,
+  total,
   onImport,
 }: {
   filters: FunnelFilters;
-  disabled?: boolean;
+  scope: string;
+  total: number | undefined;
   onImport?: () => void;
 }) {
   const [progress, setProgress] = useState<string | null>(null);
   const busy = progress !== null;
+  const disabled = !total;
 
   async function run(format: ExportFormat) {
     setProgress("Menyiapkan...");
@@ -40,7 +45,7 @@ export function FunnelExportButton({
         toast.info("Tidak ada project dengan filter ini.");
       } else if (result.truncated) {
         toast.warning(
-          `Diekspor ${result.rows} project pertama (maksimal ${EXPORT_MAX_ROWS}). Persempit filter untuk sisanya.`,
+          `Diekspor ${formatNumber(result.rows)} project pertama. Persempit filter untuk sisanya.`,
         );
       } else {
         toast.success(`${result.rows} project diekspor.`);
@@ -77,7 +82,10 @@ export function FunnelExportButton({
           )}
         </IconAction>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent
+        align="end"
+        className="w-[min(20rem,calc(100vw-2rem))]"
+      >
         {onImport ? (
           <>
             <DropdownMenuItem onSelect={onImport}>
@@ -87,6 +95,22 @@ export function FunnelExportButton({
             <DropdownMenuSeparator />
           </>
         ) : null}
+        <DropdownMenuLabel className="wrap-anywhere">
+          {total === undefined
+            ? "Jumlah project belum tersedia"
+            : total > EXPORT_MAX_ROWS
+              ? `Ekspor ${formatNumber(EXPORT_MAX_ROWS)} dari ${formatNumber(total)} project`
+              : `Ekspor ${formatNumber(total)} project`}
+          <span className="mt-1 block font-normal text-muted-foreground text-xs">
+            {scope}.
+          </span>
+          {total !== undefined && total > EXPORT_MAX_ROWS ? (
+            <span className="mt-1 block font-normal text-xs">
+              Hanya {formatNumber(EXPORT_MAX_ROWS)} project pertama sesuai
+              urutan. Persempit filter untuk mengekspor sisanya.
+            </span>
+          ) : null}
+        </DropdownMenuLabel>
         <DropdownMenuItem disabled={disabled} onSelect={() => void run("xlsx")}>
           <Download />
           Ekspor ke Excel

@@ -35,6 +35,8 @@ function CommandDialog({
   className,
   showCloseButton = true,
   shouldFilter = true,
+  selection,
+  onSelectionChange,
   ...props
 }: React.ComponentProps<typeof Dialog> & {
   title?: string;
@@ -42,12 +44,14 @@ function CommandDialog({
   className?: string;
   showCloseButton?: boolean;
   shouldFilter?: boolean;
+  selection?: string;
+  onSelectionChange?: (value: string) => void;
 }) {
   return (
     <Dialog {...props}>
       <DialogContent
         className={cn(
-          "overflow-hidden border-0 bg-popover p-0 sm:p-0 [&>[data-slot=dialog-close]]:top-2 [&>[data-slot=dialog-close]]:right-2",
+          "overflow-hidden border-0 p-0 sm:p-0 [&>[data-slot=dialog-close]]:top-2 [&>[data-slot=dialog-close]]:right-2",
           className,
         )}
         showCloseButton={showCloseButton}
@@ -57,6 +61,8 @@ function CommandDialog({
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <Command
+          value={selection}
+          onValueChange={onSelectionChange}
           shouldFilter={shouldFilter}
           label={title}
           className={cn(

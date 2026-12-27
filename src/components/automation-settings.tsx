@@ -51,7 +51,7 @@ export function AutomationSettings() {
   const query = useQuery(automationQueryOptions);
 
   if (query.isPending) {
-    return <Skeleton className="h-72 max-w-xl rounded-xl" />;
+    return <Skeleton className="h-72 w-full rounded-xl" />;
   }
   if (query.isError) {
     return (
@@ -59,7 +59,8 @@ export function AutomationSettings() {
     );
   }
   return (
-    <div className="flex max-w-xl flex-col gap-6">
+    <div className="flex w-full flex-col gap-6">
+      <h2 className="font-semibold text-lg">Otomasi organisasi</h2>
       <LimitForm
         name="escalate_days"
         label="Teruskan ke atasan setelah (hari)"
@@ -94,7 +95,15 @@ export function AutomationSettings() {
         </ul>
       </section>
       <EmailStatus email={query.data.email} />
-      <section aria-labelledby="backup" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="backup"
+        className={
+          query.data.backup.state === "failed" ||
+          query.data.backup.state === "late"
+            ? "order-first flex flex-col gap-3 text-destructive"
+            : "flex flex-col gap-3"
+        }
+      >
         <h2 id="backup" className="font-medium">
           Backup database
         </h2>
@@ -234,7 +243,14 @@ function EmailStatus({ email }: { email: AutomationView["email"] }) {
   });
 
   return (
-    <section aria-labelledby="email-status" className="flex flex-col gap-3">
+    <section
+      aria-labelledby="email-status"
+      className={
+        email.failed
+          ? "order-first flex flex-col gap-3 text-destructive"
+          : "flex flex-col gap-3"
+      }
+    >
       <h2 id="email-status" className="font-medium">
         Email
       </h2>

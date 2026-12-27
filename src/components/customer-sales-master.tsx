@@ -306,9 +306,11 @@ export function CustomerSalesMaster({ kind }: { kind: Kind }) {
           Entri baru dibuat lewat form project. Di sini admin bisa mengubah dan
           menggabungkan data ganda.
         </p>
-        <div className="relative w-full max-w-64">
+        <div className="relative min-w-0 flex-1 basis-64">
           <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
           <Input
+            type="search"
+            aria-label={`Cari ${LABELS[kind].noun}`}
             className="pl-8"
             placeholder={`Cari ${LABELS[kind].noun}...`}
             value={input}

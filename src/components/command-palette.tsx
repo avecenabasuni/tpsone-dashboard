@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/command";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { activitiesQueryOptions } from "@/lib/activities";
+import { activityLabel } from "@/lib/activity-label";
 import { api } from "@/lib/api";
 import { unwrap } from "@/lib/api-error";
 import {
@@ -41,22 +42,57 @@ import { projectsQueryOptions } from "@/lib/projects";
 import { queryKeys } from "@/lib/query-keys";
 
 const PREVIEW = 5;
+type SearchPosition = {
+  query: string;
+  brands: boolean;
+  members: boolean;
+  selected: string;
+};
+const initial: SearchPosition = {
+  query: "",
+  brands: false,
+  members: false,
+  selected: "",
+};
 
 export function CommandPalette({
+  pathname,
   me,
   open,
   onOpenChange,
 }: {
   me: MeResponse;
+  pathname: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  // Only keep page paths, in memory, for this account and team selection.
+  const [visits, setVisits] = useState<string[]>([]);
+  const page = pathname.startsWith("/settings/") ? "/settings" : pathname;
+  useEffect(() => {
+    setVisits((previous) =>
+      [page, ...previous.filter((p) => p !== page)].slice(0, 3),
+    );
+  }, [page]);
+  const [position, setPosition] = useState(initial);
+  const [selection, setSelection] = useState("");
   const [detail, setDetail] = useState<SearchDetail | null>(null);
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey)) {
+        if (event.defaultPrevented || event.shiftKey || event.altKey) return;
+        // Jangan membuka palet di atas formulir atau panel modal.
+        if (
+          !open &&
+          document.querySelector(
+            '[role="dialog"], [role="alertdialog"], [aria-modal="true"]',
+          )
+        )
+          return;
         event.preventDefault();
         if (event.repeat) return;
+        setPosition(initial);
+        setSelection("");
         setDetail(null);
         onOpenChange(!open);
       }
@@ -69,35 +105,90 @@ export function CommandPalette({
     <>
       <CommandDialog
         open={open}
-        onOpenChange={onOpenChange}
+        selection={selection}
+        onSelectionChange={setSelection}
+        onOpenChange={(next) => {
+          if (!next) {
+            setPosition(initial);
+            setSelection("");
+          }
+          onOpenChange(next);
+        }}
         title="Pencarian global"
         description="Cari halaman, customer, project, produk, anggota tim, sertifikasi, atau aktivitas."
         shouldFilter={false}
       >
         <SearchResults
           me={me}
-          close={() => onOpenChange(false)}
-          show={setDetail}
+          recentPages={visits.filter((p) => p !== page)}
+          position={position}
+          restore={setSelection}
+          close={() => {
+            setPosition(initial);
+            setSelection("");
+            onOpenChange(false);
+          }}
+          show={(next, saved) => {
+            setPosition(saved);
+            setDetail(next);
+            onOpenChange(false);
+          }}
         />
       </CommandDialog>
       {detail && (
-        <SearchDetailSheet detail={detail} onClose={() => setDetail(null)} />
+        <SearchDetailSheet
+          detail={detail}
+          onClose={() => {
+            setDetail(null);
+            setSelection("");
+            setPosition(initial);
+          }}
+          onBack={() => {
+            setDetail(null);
+            onOpenChange(true);
+          }}
+        />
       )}
     </>
   );
 }
 
 function SearchResults({
+  recentPages,
   me,
   close,
   show,
+  position,
+  restore,
 }: {
+  recentPages: string[];
+  restore: (value: string) => void;
   me: MeResponse;
   close: () => void;
-  show: (detail: SearchDetail) => void;
+  position: SearchPosition;
+  show: (detail: SearchDetail, position: SearchPosition) => void;
 }) {
   const navigate = useNavigate();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(position.query);
+  const [allBrands, setAllBrands] = useState(position.brands);
+  const [allMembers, setAllMembers] = useState(position.members);
+  function inspect(detail: SearchDetail, selected: string) {
+    show(detail, { query, brands: allBrands, members: allMembers, selected });
+  }
+  // cmdk selects the first match after syncing the initial search text.
+  useEffect(() => {
+    if (!position.selected || query !== position.query) return;
+    const frame = requestAnimationFrame(() => {
+      const row = document.querySelector<HTMLElement>(
+        `[cmdk-item][data-value="${CSS.escape(position.selected)}"]`,
+      );
+      if (row) {
+        restore(position.selected);
+        row.scrollIntoView({ block: "nearest" });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [position, query, restore]);
   const text = query.trim();
   const term = useDebouncedValue(text, 250);
   const searching = text.length >= 2;
@@ -106,7 +197,18 @@ function SearchResults({
     value.toLowerCase().includes(text.toLowerCase());
   const nav = visibleNavItems(me);
   const deals = nav.some((item) => item.to === "/funnel");
-  const pages = nav.filter((item) => matches(item.label));
+  const recent = text
+    ? []
+    : recentPages.flatMap((path) => nav.filter((item) => item.to === path));
+  const pages = nav
+    .filter((item) => !recent.includes(item))
+    .filter(
+      (item) =>
+        matches(item.label) ||
+        (item.to === "/me" && matches("Dashboard Saya")) ||
+        (item.to === "/team" && matches("Tim")) ||
+        (item.to === "/changelog" && matches("Changelog")),
+    );
   const profile = matches("Profil Saya");
   const options = { enabled, retry: false, staleTime: 30_000 };
   // Hasil dari server sudah difilter. Jangan saring ulang judul tampilan atau
@@ -134,6 +236,30 @@ function SearchResults({
     ...options,
   });
 
+  // The API applies personnel and tenant scope before sorting by business date.
+  const personal = useQuery({
+    ...activitiesQueryOptions({ tps: me.actor.personnelId, limit: "6" }),
+    ...options,
+    enabled: !text && me.tenants.access.length > 0,
+  });
+  const suggestions =
+    !text && personal.isSuccess
+      ? personal.data.items
+          .filter(
+            (item) =>
+              item.personnel.id === me.actor.personnelId &&
+              me.tenants.selected.includes(item.tenant.id),
+          )
+          .filter(
+            (item, index, items) =>
+              !item.project_id ||
+              items.findIndex(
+                (other) => other.project_id === item.project_id,
+              ) === index,
+          )
+          .slice(0, 3)
+      : [];
+
   const sources = [
     { label: "Anggota", query: people },
     { label: "Sertifikasi", query: certs },
@@ -148,9 +274,8 @@ function SearchResults({
   const pending =
     searching &&
     (term !== text || (enabled && sources.some((s) => s.query.isLoading)));
-  // Tampilkan grup bersamaan agar Enter memilih hasil teratas, terlepas
-  // dari urutan respons API.
-  const ready = enabled && !pending;
+  // Hasil yang sudah tersedia tetap dapat dipilih selama sumber lain memuat.
+  const ready = enabled;
   const members = ready
     ? (people.data ?? []).filter(
         (p) =>
@@ -190,9 +315,63 @@ function SearchResults({
         aria-label="Cari di RADAR"
         maxLength={200}
         value={query}
-        onValueChange={setQuery}
+        onValueChange={(next) => {
+          setQuery(next);
+          setAllBrands(false);
+          setAllMembers(false);
+        }}
       />
       <CommandList className="max-h-[min(60dvh,28rem)] overscroll-contain">
+        {recent.length > 0 && (
+          <CommandGroup heading="Baru dibuka">
+            {recent.map((item) => (
+              <Result
+                key={item.to}
+                id={item.to}
+                icon={item.icon}
+                title={item.label}
+                onSelect={select(() => void navigate({ to: item.to }))}
+              />
+            ))}
+          </CommandGroup>
+        )}
+        {suggestions.length > 0 && (
+          <CommandGroup heading="Dari aktivitas Anda">
+            {suggestions.map((item) => {
+              const projectId = deals && item.project_name && item.project_id;
+              const id = "recent-" + item.id;
+              return (
+                <Result
+                  key={item.id}
+                  id={id}
+                  icon={projectId ? Folder : Activity}
+                  title={
+                    (projectId && item.project_name) ||
+                    item.summary ||
+                    activityLabel(item.type.name)
+                  }
+                  description={[
+                    projectId ? "Funnel" : "Aktivitas",
+                    activityLabel(item.type.name),
+                    item.tenant.name,
+                  ].join(" · ")}
+                  date={formatTanggal(item.date)}
+                  onSelect={
+                    projectId
+                      ? select(
+                          () =>
+                            void navigate({
+                              to: "/funnel",
+                              search: { project: projectId },
+                            }),
+                        )
+                      : () => inspect({ kind: "activity", item }, id)
+                  }
+                />
+              );
+            })}
+          </CommandGroup>
+        )}
         {(pages.length > 0 || profile) && (
           <CommandGroup heading="Halaman">
             {pages.map((item) => (
@@ -222,7 +401,7 @@ function SearchResults({
         )}
         {dealsFound.length > 0 && (
           <CommandGroup heading="Customer dan project">
-            {dealsFound.map((p) => (
+            {dealsFound.slice(0, PREVIEW).map((p) => (
               <Result
                 key={p.id}
                 id={"project-" + p.id}
@@ -235,7 +414,8 @@ function SearchResults({
                 )}
               />
             ))}
-            {(projects.data?.total ?? 0) > PREVIEW && (
+            {Math.max(dealsFound.length, projects.data?.total ?? 0) >
+              PREVIEW && (
               <More
                 label="Lihat semua di Funnel"
                 onSelect={select(
@@ -247,13 +427,13 @@ function SearchResults({
         )}
         {brands.length > 0 && (
           <CommandGroup heading="Produk dan brand">
-            {brands.map((p) => (
+            {brands.slice(0, allBrands ? undefined : PREVIEW).map((p) => (
               <Result
                 key={p.value}
                 id={"brand-" + p.value}
                 icon={Package}
                 title={p.label}
-                description={p.team ? "Funnel · " + p.team : "Funnel"}
+                description={p.team ?? "Funnel"}
                 onSelect={select(
                   () =>
                     void navigate({
@@ -263,20 +443,34 @@ function SearchResults({
                 )}
               />
             ))}
+            {brands.length > PREVIEW && !allBrands && (
+              <More
+                label={`Lihat semua produk (${brands.length})`}
+                onSelect={() => setAllBrands(true)}
+              />
+            )}
           </CommandGroup>
         )}
         {members.length > 0 && (
           <CommandGroup heading="Anggota tim">
-            {members.map((p) => (
+            {members.slice(0, allMembers ? undefined : PREVIEW).map((p) => (
               <Result
                 key={p.id}
                 id={"person-" + p.id}
                 icon={User}
                 title={p.full_name}
                 description={positionLabel(p)}
-                onSelect={select(() => show({ kind: "person", item: p }))}
+                onSelect={() =>
+                  inspect({ kind: "person", item: p }, "person-" + p.id)
+                }
               />
             ))}
+            {members.length > PREVIEW && !allMembers && (
+              <More
+                label={`Lihat semua anggota (${members.length})`}
+                onSelect={() => setAllMembers(true)}
+              />
+            )}
           </CommandGroup>
         )}
         {certificates.length > 0 && (
@@ -290,9 +484,11 @@ function SearchResults({
                 description={[
                   c.personnel.full_name,
                   STATUS_LABELS[c.status],
-                  formatTanggal(c.date),
-                ].join(" · ")}
-                onSelect={select(() => show({ kind: "certificate", item: c }))}
+                ].join(", ")}
+                date={formatTanggal(c.date)}
+                onSelect={() =>
+                  inspect({ kind: "certificate", item: c }, "cert-" + c.id)
+                }
               />
             ))}
             {(certs.data?.has_more || certificates.length > PREVIEW) && (
@@ -316,16 +512,18 @@ function SearchResults({
                 key={a.id}
                 id={"activity-" + a.id}
                 icon={Activity}
-                title={a.summary || a.type.name}
+                title={a.summary || activityLabel(a.type.name)}
                 description={[
                   a.personnel.short_name,
-                  a.type.name,
-                  formatTanggal(a.date),
+                  a.summary ? activityLabel(a.type.name) : undefined,
                   a.project_name,
                 ]
                   .filter(Boolean)
-                  .join(" · ")}
-                onSelect={select(() => show({ kind: "activity", item: a }))}
+                  .join(", ")}
+                date={formatTanggal(a.date)}
+                onSelect={() =>
+                  inspect({ kind: "activity", item: a }, "activity-" + a.id)
+                }
               />
             ))}
             {records.length > PREVIEW && (
@@ -354,7 +552,14 @@ function SearchResults({
           className="px-4 py-3 text-sm text-muted-foreground empty:hidden"
         >
           {pending
-            ? "Mencari…"
+            ? enabled
+              ? "Mencari di " +
+                sources
+                  .filter((s) => s.query.isLoading)
+                  .map((s) => s.label)
+                  .join(", ") +
+                "…"
+              : "Mencari…"
             : text.length === 1
               ? "Ketik minimal 2 karakter untuk mencari data."
               : empty && !failed.length
@@ -368,15 +573,14 @@ function SearchResults({
 
 function projectDescription(p: ProjectView) {
   return [
-    p.project_name
-      ? p.customer.name
-      : formatDealValue(p.deal_value, p.deal_currency),
-    p.products.map((product) => product.name).join(", "),
+    p.project_name ? p.customer.name : undefined,
     p.owner.short_name,
+    formatDealValue(p.deal_value, p.deal_currency),
+    p.products.map((product) => product.name).join(", "),
     p.current_stage && stageOf(p.current_stage).label,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }
 
 function Result({
@@ -384,12 +588,14 @@ function Result({
   icon: Icon,
   title,
   description,
+  date,
   onSelect,
 }: {
   id: string;
   icon: LucideIcon;
   title: string;
   description?: string;
+  date?: string;
   onSelect: () => void;
 }) {
   return (
@@ -400,13 +606,20 @@ function Result({
     >
       <Icon aria-hidden />
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium">{title}</span>
+        <span className="block line-clamp-2 font-medium [overflow-wrap:anywhere]">
+          {title}
+        </span>
         {description && (
           <span className="mt-0.5 line-clamp-2 text-muted-foreground text-xs [overflow-wrap:anywhere]">
             {description}
           </span>
         )}
       </span>
+      {date && (
+        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+          {date}
+        </span>
+      )}
     </CommandItem>
   );
 }

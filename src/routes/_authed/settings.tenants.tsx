@@ -26,7 +26,6 @@ import { EmptyState } from "@/components/empty-state";
 import { FormDialog } from "@/components/form-dialog";
 import { applyServerError, FormField } from "@/components/form-field";
 import { IconAction } from "@/components/icon-action";
-import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
 import { SegmentedControl } from "@/components/segmented-control";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -66,8 +65,10 @@ import { queryKeys } from "@/lib/query-keys";
 import { tenantsQueryOptions, useRefreshTenants } from "@/lib/tenants";
 
 export const Route = createFileRoute("/_authed/settings/tenants")({
-  beforeLoad: ({ context }) => {
+  beforeLoad: ({ context, preload }) => {
     if (!context.me.permissions.manageTenants) {
+      if (!preload)
+        toast.error("Bagian ini tidak tersedia untuk akun atau tim Anda.");
       throw redirect({ to: "/", replace: true });
     }
   },
@@ -108,6 +109,7 @@ function TenantsPage() {
 }
 
 function TenantList() {
+  const { me } = Route.useRouteContext();
   const list = useQuery(tenantsQueryOptions);
   const refresh = useRefreshTenants();
   const [nameDialog, setNameDialog] = useState<{
@@ -135,18 +137,23 @@ function TenantList() {
   });
 
   return (
-    <div className="flex flex-col gap-8">
-      <PageHeader
-        title="Kelola tim"
-        actions={
+    <div className="flex min-w-0 flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">Keanggotaan Tim</h2>
+        <div className="flex items-center gap-2">
+          {me.tenants.access.length ? (
+            <Button asChild size="sm" variant="outline">
+              <Link to="/team">Struktur Tim</Link>
+            </Button>
+          ) : null}
           <IconAction
             label="Buat tim"
             onClick={() => setNameDialog({ open: true, tenant: null })}
           >
             <Plus />
           </IconAction>
-        }
-      />
+        </div>
+      </div>
 
       {list.isPending ? (
         <Skeleton className="h-40" />
@@ -159,20 +166,24 @@ function TenantList() {
         />
       ) : (
         <div className="rounded-xl bg-card px-2 pb-2">
-          <Table>
+          <Table className="max-md:table-fixed">
             <TableHeader>
               <TableRow>
                 <TableHead>Nama</TableHead>
-                <TableHead>Divisi</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Anggota aktif</TableHead>
-                <TableHead className="w-12" />
+                <TableHead className="hidden md:table-cell">Divisi</TableHead>
+                <TableHead className="hidden md:table-cell">Status</TableHead>
+                <TableHead className="hidden text-right md:table-cell">
+                  Anggota aktif
+                </TableHead>
+                <TableHead className="w-16">
+                  <span className="sr-only">Aksi</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {list.data.map((tenant) => (
                 <TableRow key={tenant.id}>
-                  <TableCell className="font-medium">
+                  <TableCell className="whitespace-normal font-medium [overflow-wrap:anywhere]">
                     <Link
                       to="/settings/tenants/$id"
                       params={{ id: tenant.id }}
@@ -180,11 +191,28 @@ function TenantList() {
                     >
                       {tenant.name}
                     </Link>
+                    <div className="mt-1 flex flex-wrap gap-x-3 text-muted-foreground text-xs font-normal md:hidden">
+                      <span>{TENANT_DIVISION_LABELS[tenant.division]}</span>
+                      <span>
+                        {numberFormat.format(tenant.active_member_count)}{" "}
+                        anggota aktif
+                      </span>
+                      {tenant.status === "archived" ? (
+                        <span>
+                          Diarsip
+                          {tenant.archived_at === null
+                            ? ""
+                            : ` sejak ${dateFormat.format(tenant.archived_at)}`}
+                        </span>
+                      ) : (
+                        <span>Aktif</span>
+                      )}
+                    </div>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="hidden md:table-cell">
                     {TENANT_DIVISION_LABELS[tenant.division]}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="hidden md:table-cell">
                     {tenant.status === "active" ? (
                       <Badge variant="secondary">Aktif</Badge>
                     ) : (
@@ -198,7 +226,7 @@ function TenantList() {
                       </span>
                     )}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">
+                  <TableCell className="hidden text-right tabular-nums md:table-cell">
                     {numberFormat.format(tenant.active_member_count)}
                   </TableCell>
                   <TableCell>
@@ -483,7 +511,7 @@ function ReactivateDialog({
               ini akan dinonaktifkan dan produknya di tim ini dilepas. Project
               open mereka tetap ada; alihkan lewat ganti pemilik sesudahnya.
             </p>
-            <div className="max-h-64 overflow-y-auto rounded-lg bg-raised px-2">
+            <div className="table-surface max-h-64 overflow-y-auto rounded-lg px-2">
               <Table>
                 <TableHeader>
                   <TableRow>

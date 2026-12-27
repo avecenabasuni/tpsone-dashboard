@@ -59,7 +59,7 @@ function Branch({
   }, [expanded]);
   return (
     <li>
-      <div className="org-person relative flex w-36 flex-col rounded-2xl bg-card-solid p-2 sm:w-42 sm:p-3 shadow-soft">
+      <div className="org-person relative flex w-36 flex-col rounded-2xl bg-card p-2 sm:w-42 sm:p-3 shadow-soft">
         <div className="flex items-start justify-between gap-1">
           <div className="min-w-0 [overflow-wrap:anywhere]">
             <div className="font-semibold text-sm">{person.full_name}</div>

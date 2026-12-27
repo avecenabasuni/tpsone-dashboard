@@ -33,8 +33,8 @@ function MyDashboardPage() {
 
   return (
     <ReportView
-      title="Dashboard Saya"
-      description={`Angka ${me.actor.shortName} untuk bulan yang dipilih.`}
+      title="Laporan Saya"
+      description={me.actor.fullName}
       month={month}
       tps={me.actor.personnelId}
       onMonthChange={(month) => {

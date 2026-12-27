@@ -75,12 +75,14 @@ export type NotificationActions = {
 };
 
 type Props = NotificationActions & {
+  teamNames?: ReadonlyMap<string, string>;
   view: NotificationView;
   today: string;
   now: number;
 };
 
 export function NotificationRow({
+  teamNames,
   view,
   today,
   now,
@@ -138,6 +140,11 @@ export function NotificationRow({
             <ItemButton
               key={item.id}
               item={item}
+              teamName={
+                item.project
+                  ? teamNames?.get(item.project.tenant_id)
+                  : undefined
+              }
               escalation={view.kind === "escalation"}
               today={today}
               onOpen={() => onOpenItem(view, item)}
@@ -194,17 +201,20 @@ export function NotificationRow({
 }
 
 function ItemButton({
+  teamName,
   item,
   escalation,
   today,
   onOpen,
 }: {
+  teamName?: string;
   item: NotificationItem;
   escalation: boolean;
   today: string;
   onOpen: () => void;
 }) {
   const facts = [
+    teamName,
     itemDetail(item),
     itemState(item, today),
     escalation && item.person ? `Pemilik: ${item.person.full_name}` : "",

@@ -53,7 +53,7 @@ export function BarList({
               <span className="shrink-0 tabular-nums">{item.text}</span>
             </span>
             <span aria-hidden="true" className="relative block h-2">
-              <span className="absolute inset-0 overflow-hidden rounded bg-muted">
+              <span className="absolute inset-0 overflow-hidden bg-muted">
                 <span
                   className="motion-grow-x flex h-full"
                   style={{ ["--enter-delay" as string]: `${index * 40}ms` }}

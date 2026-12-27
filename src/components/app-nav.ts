@@ -39,22 +39,22 @@ export type NavItem = {
 /** Menu utama aplikasi. Dipakai sidebar dan command palette. */
 export const NAV_ITEMS: NavItem[] = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/me", label: "Dashboard Saya", icon: User, deals: true },
+  { to: "/me", label: "Laporan Saya", icon: User, deals: true },
   { to: "/funnel", label: "Funnel", icon: Filter, deals: true },
-  { to: "/hoshin", label: "Hoshin Plan", icon: Target },
   { to: "/activities", label: "Aktivitas", icon: Activity },
   { to: "/certifications", label: "Sertifikasi", icon: Award },
   { to: "/google-import", label: "Update Inbox", icon: Inbox },
-  { to: "/team", label: "Tim", icon: Users },
+  { to: "/hoshin", label: "Hoshin Plan", icon: Target },
+  { to: "/team", label: "Struktur Tim", icon: Users },
   {
     to: "/suggestions",
-    label: "Saran",
+    label: "Kelola Saran",
     icon: Lightbulb,
     visible: (p) => p.manageSuggestions,
   },
   // Semua user: minimal tab Profil. Tab lain mengikuti izin.
   { to: "/settings", label: "Pengaturan", icon: Settings },
-  { to: "/changelog", label: "Changelog", icon: ScrollText },
+  { to: "/changelog", label: "Catatan Rilis", icon: ScrollText },
 ];
 
 export function visibleNavItems({

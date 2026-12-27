@@ -39,7 +39,7 @@ export function TenantKpiTable({
             <TableHead className="text-right">POC</TableHead>
             <TableHead className="text-right">Bundle</TableHead>
             <TableHead className="text-right">Pipeline</TableHead>
-            <TableHead className="text-right">Win Rate</TableHead>
+            <TableHead className="text-right">Win rate</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>

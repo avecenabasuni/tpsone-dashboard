@@ -8,7 +8,7 @@ import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { DateInput, displayDate } from "@/components/ui/date-input";
 import {
   Select,
   SelectContent,
@@ -131,7 +131,9 @@ export function ActivityQuickAdd({
         <div role="alert">
           <h3 className="font-medium">Aktivitas serupa sudah tercatat</h3>
           <p className="mt-1 break-words text-sm">{duplicate.summary}</p>
-          <p className="text-muted-foreground text-xs">{duplicate.date}</p>
+          <p className="text-muted-foreground text-xs">
+            {displayDate(duplicate.date)}
+          </p>
         </div>
         <div className="flex flex-wrap justify-end gap-2">
           <Button
@@ -242,11 +244,19 @@ export function ActivityQuickAdd({
           >
             Tanggal
           </label>
-          <Input
-            id={`${idPrefix}-date`}
-            type="date"
-            max={today}
-            {...register("date")}
+          <Controller
+            control={control}
+            name="date"
+            render={({ field }) => (
+              <DateInput
+                id={`${idPrefix}-date`}
+                max={today}
+                value={field.value}
+                onValueChange={field.onChange}
+                onBlur={field.onBlur}
+                ref={field.ref}
+              />
+            )}
           />
           {errors.date ? (
             <p className="text-destructive text-xs">{errors.date.message}</p>

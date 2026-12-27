@@ -14,6 +14,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -282,6 +283,22 @@ export function DateEditor({
   type?: "date" | "month";
 }) {
   const current = () => props.value;
+  if (type === "date")
+    return (
+      <DateInput
+        autoFocus
+        required={!nullable}
+        aria-label={props.label}
+        className="h-8 text-sm"
+        max={max}
+        value={props.value ?? ""}
+        onValueChange={(next) =>
+          props.onChange(next === "" && nullable ? null : next || props.value)
+        }
+        onKeyDown={keyHandler(props, false, current)}
+        onExit={() => props.onCommit()}
+      />
+    );
   return (
     <Input
       autoFocus

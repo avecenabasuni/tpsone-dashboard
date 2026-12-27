@@ -15,6 +15,7 @@ import { z } from "zod";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Select,
@@ -38,8 +39,10 @@ const searchSchema = z.object({
 
 export const Route = createFileRoute("/_authed/suggestions")({
   validateSearch: searchSchema,
-  beforeLoad: ({ context }) => {
+  beforeLoad: ({ context, preload }) => {
     if (!context.me.permissions.manageSuggestions) {
+      if (!preload)
+        toast.error("Bagian ini tidak tersedia untuk akun atau tim Anda.");
       throw redirect({ to: "/", replace: true });
     }
   },
@@ -58,11 +61,12 @@ const dateTimeFormat = new Intl.DateTimeFormat("id-ID", {
 function SuggestionsPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
+  const [limit, setLimit] = useState(15);
   const list = useQuery(suggestionsQueryOptions(search.status));
 
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader title="Saran" />
+      <PageHeader title="Kelola Saran" />
 
       <div className="flex max-w-xs flex-col gap-1">
         <span className="text-muted-foreground text-xs">Status</span>
@@ -112,9 +116,14 @@ function SuggestionsPage() {
         />
       ) : (
         <div className="flex flex-col gap-3">
-          {list.data.map((suggestion) => (
+          {list.data.slice(0, limit).map((suggestion) => (
             <SuggestionCard key={suggestion.id} suggestion={suggestion} />
           ))}
+          {list.data.length > limit && (
+            <Button variant="outline" onClick={() => setLimit((n) => n + 15)}>
+              Tampilkan lebih banyak
+            </Button>
+          )}
         </div>
       )}
     </div>

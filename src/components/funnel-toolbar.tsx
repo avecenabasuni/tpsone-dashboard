@@ -56,7 +56,7 @@ import {
   funnelSavedViewsQueryOptions,
   savedViewsKey,
 } from "@/lib/saved-views";
-import { FUNNEL_COLUMN_OPTIONS } from "./project-table";
+import { compactHiddenColumns, FUNNEL_COLUMN_OPTIONS } from "./project-table";
 
 export type FunnelMode = "table" | "kanban";
 
@@ -102,15 +102,30 @@ export function ColumnChooser({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <IconAction
-          label="Pilih kolom"
+        <Button
+          aria-label="Pilih kolom"
           variant="outline"
           className="hidden border-border lg:inline-flex"
         >
           <Columns3 />
-        </IconAction>
+          Kolom
+        </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-h-96 overflow-y-auto">
+        <DropdownMenuItem onSelect={() => onChange(compactHiddenColumns("ps"))}>
+          Ringkas untuk PS
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={() => onChange(compactHiddenColumns("tps"))}
+        >
+          Ringkas untuk TPS
+        </DropdownMenuItem>
+        {hidden.length > 0 ? (
+          <DropdownMenuItem onSelect={() => onChange([])}>
+            Tampilkan semua kolom
+          </DropdownMenuItem>
+        ) : null}
+        <DropdownMenuSeparator />
         <DropdownMenuLabel className="font-normal text-muted-foreground text-xs">
           Kolom yang tampil di tabel
         </DropdownMenuLabel>
@@ -132,14 +147,6 @@ export function ColumnChooser({
             {column.label}
           </DropdownMenuCheckboxItem>
         ))}
-        {hidden.length > 0 ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => onChange([])}>
-              Tampilkan semua kolom
-            </DropdownMenuItem>
-          </>
-        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );

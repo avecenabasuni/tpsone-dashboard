@@ -1,35 +1,28 @@
 import type { ReactNode } from "react";
 
 /**
- * Judul halaman: eyebrow kecil opsional, judul besar, deskripsi, dan slot aksi
+ * Judul halaman: judul besar, deskripsi, dan slot aksi
  * di kanan (turun ke bawah di layar sempit).
  */
 export function PageHeader({
   title,
   description,
-  eyebrow,
   controls,
   actions,
 }: {
   title: string;
   description?: string;
-  eyebrow?: string;
   controls?: ReactNode;
   actions?: ReactNode;
 }) {
   return (
     <div className="motion-enter flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
       <div className="flex min-w-0 flex-col gap-2">
-        {eyebrow ? (
-          <span className="font-semibold text-muted-foreground text-xs uppercase tracking-[0.16em]">
-            {eyebrow}
-          </span>
-        ) : null}
-        <h1 className="font-medium text-[32px] leading-[1.05] tracking-tight md:text-[40px]">
+        <h1 className="font-medium text-[28px] leading-tight tracking-tight md:text-[32px]">
           {title}
         </h1>
         {description ? (
-          <p className="text-[15px] text-muted-foreground">{description}</p>
+          <p className="text-sm text-muted-foreground">{description}</p>
         ) : null}
       </div>
       {controls ? (

@@ -5,20 +5,22 @@ import {
   useNextSteps,
 } from "@/components/next-steps";
 import type { DashboardScope } from "@/lib/dashboard-views";
-import { DashboardCard } from "./dashboard-card";
+import { type AttentionItem, AttentionPanel } from "./attention-panel";
 
 /** Saran AI untuk deal yang dihitung dashboard ini. */
-export function NextStepsCard({ scope }: { scope: DashboardScope }) {
+export function NextStepsCard({
+  scope,
+  items,
+}: {
+  scope: DashboardScope;
+  items?: readonly AttentionItem[];
+}) {
   const navigate = useNavigate();
   const state = useNextSteps({
     filters: { tps: scope.owner, team: scope.division },
   });
   return (
-    <DashboardCard
-      title="Next step"
-      subtitle="Saran AI untuk deal yang paling perlu ditindak"
-      actions={<GenerateButton state={state} />}
-    >
+    <AttentionPanel items={items} actions={<GenerateButton state={state} />}>
       <NextStepsBody
         wide
         state={state}
@@ -26,6 +28,6 @@ export function NextStepsCard({ scope }: { scope: DashboardScope }) {
           void navigate({ to: "/funnel", search: { project } })
         }
       />
-    </DashboardCard>
+    </AttentionPanel>
   );
 }

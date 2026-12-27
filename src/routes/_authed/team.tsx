@@ -1,6 +1,6 @@
 import type { PersonnelView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { List, MoreHorizontal, Network, Plus } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
@@ -116,29 +116,38 @@ function TeamPage() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        title="Tim"
+        title="Struktur Tim"
         controls={
-          <ToggleGroup
-            type="single"
-            aria-label="Tampilan tim"
-            variant="outline"
-            value={view ?? "list"}
-            onValueChange={(next) => {
-              if (next)
-                void navigate({
-                  search: { view: next === "diagram" ? "diagram" : undefined },
-                });
-            }}
-          >
-            <ToggleGroupItem value="list">
-              <List />
-              Daftar
-            </ToggleGroupItem>
-            <ToggleGroupItem value="diagram">
-              <Network />
-              Diagram
-            </ToggleGroupItem>
-          </ToggleGroup>
+          <>
+            <ToggleGroup
+              type="single"
+              aria-label="Tampilan tim"
+              variant="outline"
+              value={view ?? "list"}
+              onValueChange={(next) => {
+                if (next)
+                  void navigate({
+                    search: {
+                      view: next === "diagram" ? "diagram" : undefined,
+                    },
+                  });
+              }}
+            >
+              <ToggleGroupItem value="list">
+                <List />
+                Daftar
+              </ToggleGroupItem>
+              <ToggleGroupItem value="diagram">
+                <Network />
+                Diagram
+              </ToggleGroupItem>
+            </ToggleGroup>
+            {permissions.manageTenants ? (
+              <Button asChild size="sm" variant="outline">
+                <Link to="/settings/tenants">Keanggotaan Tim</Link>
+              </Button>
+            ) : null}
+          </>
         }
         actions={
           canManageUsers ? (

@@ -1,10 +1,10 @@
 // Kanban Funnel: satu kolom per status funnel bersama. Kartu bisa diseret ke
 // kolom lain (mouse/sentuh) atau dipindah lewat menu "Pindah ke" (keyboard).
 // Pemindahan memakai PATCH yang sama dengan edit langsung di tabel, jadi izin
-// dan validasi tetap di server. Data: semua deal sesuai filter (maks. 500).
+// dan validasi tetap di server. Batas data sama dengan ekspor.
 
 import { formatTargetClose } from "@shared/deal-fields";
-import { formatDealValue } from "@shared/format";
+import { formatDealValue, formatNumber } from "@shared/format";
 import {
   FUNNEL_STATUS_LABELS,
   FUNNEL_STATUSES,
@@ -32,7 +32,7 @@ import { type FunnelFilters, useProjectInlineSave } from "@/lib/projects";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { SharedDealBadge } from "./funnel-status-badge";
-import { ProductBadge } from "./product-badge";
+import { ProjectProducts } from "./project-table";
 
 function sums(items: ProjectView[]) {
   let idr = 0;
@@ -42,6 +42,13 @@ function sums(items: ProjectView[]) {
     else usd += p.deal_value;
   }
   return { idr, usd };
+}
+
+// Geser hanya area papan saat kolom aktif berubah, tanpa menggeser halaman.
+function showColumn(element: HTMLElement | null) {
+  if (element?.parentElement) {
+    element.parentElement.scrollLeft = element.offsetLeft;
+  }
 }
 
 export function FunnelKanban({
@@ -101,34 +108,43 @@ export function FunnelKanban({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
-      {query.data.total > EXPORT_MAX_ROWS ? (
-        <p className="text-muted-foreground text-xs">
-          Menampilkan {EXPORT_MAX_ROWS} dari {query.data.total} deal. Persempit
-          filter untuk melihat sisanya.
-        </p>
-      ) : null}
       <p role="status" className="sr-only">
         {announce}
       </p>
-      <select
-        className="h-10 w-full rounded-full border bg-card-solid px-3 text-sm lg:hidden"
-        aria-label="Kolom Kanban"
-        value={column}
-        onChange={(event) => onColumnChange(event.target.value as FunnelStatus)}
-      >
-        {FUNNEL_STATUSES.map((status) => (
-          <option key={status} value={status}>
-            {FUNNEL_STATUS_LABELS[status]} ({byStatus.get(status)?.length})
-          </option>
-        ))}
-      </select>
-      <div className="scroll-fade-x flex min-h-0 flex-1 gap-4 overflow-x-auto pb-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2">
+        <label className="flex w-full items-center gap-2 text-sm lg:w-auto">
+          Kolom aktif
+          <select
+            className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-raised px-3 text-sm"
+            value={column}
+            onChange={(event) =>
+              onColumnChange(event.target.value as FunnelStatus)
+            }
+          >
+            {FUNNEL_STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {FUNNEL_STATUS_LABELS[status]} (
+                {formatNumber(byStatus.get(status)?.length ?? 0)})
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="text-muted-foreground text-xs">
+          Papan mencakup semua status funnel.{" "}
+          {query.data.total > EXPORT_MAX_ROWS
+            ? `Menampilkan ${formatNumber(items.length)} dari ${formatNumber(query.data.total)} deal. Persempit filter untuk melihat sisanya.`
+            : `${formatNumber(items.length)} deal.`}
+        </p>
+      </div>
+      <div className="scroll-fade-x relative flex min-h-0 flex-1 gap-4 overflow-x-auto pb-2">
         {FUNNEL_STATUSES.map((status) => {
           const cards = byStatus.get(status) ?? [];
           const total = sums(cards);
           return (
             <section
               key={status}
+              ref={column === status ? showColumn : undefined}
+              aria-current={column === status ? "true" : undefined}
               aria-label={`${FUNNEL_STATUS_LABELS[status]}, ${cards.length} deal`}
               onDragOver={(event) => {
                 if (!dragging) return;
@@ -147,7 +163,9 @@ export function FunnelKanban({
               }}
               className={cn(
                 "max-h-[65dvh] min-h-0 w-full shrink-0 flex-col lg:flex lg:max-h-full lg:w-72 gap-3 rounded-3xl bg-card p-3 transition-[box-shadow,background-color] duration-200 ease-enterprise",
-                column === status ? "flex" : "hidden",
+                column === status
+                  ? "flex lg:ring-1 lg:ring-inset lg:ring-primary/50"
+                  : "hidden",
                 over === status && "ring-2 ring-ring",
               )}
             >
@@ -156,15 +174,17 @@ export function FunnelKanban({
                   <h3 className="font-medium text-sm">
                     {FUNNEL_STATUS_LABELS[status]}
                   </h3>
-                  <span className="rounded-full bg-raised px-2 py-0.5 text-muted-foreground text-xs tabular-nums">
+                  <span className="rounded-sm bg-raised px-2 py-0.5 text-muted-foreground text-xs tabular-nums">
                     {cards.length}
                   </span>
                 </div>
                 <span className="text-muted-foreground text-xs tabular-nums">
                   {formatCompactMoney(total.idr, "IDR")}
-                  {total.usd > 0
-                    ? ` · ${formatCompactMoney(total.usd, "USD")}`
-                    : ""}
+                  {total.usd > 0 && (
+                    <span className="ml-3">
+                      {formatCompactMoney(total.usd, "USD")}
+                    </span>
+                  )}
                 </span>
               </header>
               <ul className="flex min-h-24 flex-col gap-2 overflow-y-auto">
@@ -190,7 +210,7 @@ export function FunnelKanban({
                     <div className="flex items-start justify-between gap-2">
                       <button
                         type="button"
-                        className="min-w-0 text-left font-medium underline-offset-4 hover:underline"
+                        className="min-h-10 min-w-0 flex-1 wrap-anywhere text-left font-medium underline decoration-muted-foreground/40 underline-offset-4 hover:decoration-current"
                         onClick={() => onOpen(project)}
                       >
                         {project.customer.name}
@@ -232,14 +252,7 @@ export function FunnelKanban({
                       ) : null}
                     </div>
                     <div className="flex flex-wrap gap-1">
-                      {project.products.slice(0, 3).map((product) => (
-                        <ProductBadge
-                          key={product.id}
-                          name={product.name}
-                          color={product.color}
-                          active={product.active}
-                        />
-                      ))}
+                      <ProjectProducts project={project} />
                       <SharedDealBadge project={project} />
                     </div>
                     <div className="flex items-baseline justify-between gap-2 text-xs">

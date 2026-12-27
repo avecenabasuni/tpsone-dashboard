@@ -43,7 +43,7 @@ export function ReceiptRow({ part }: { part: ToolUIPart }) {
       role="status"
       className="flex min-w-0 items-start gap-2.5 rounded-lg bg-raised px-3 py-2 text-xs"
     >
-      <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-brand/10 text-brand">
+      <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-xs bg-brand/10 text-brand">
         <Icon className="size-3" />
       </span>
       <div className="min-w-0 flex-1 space-y-0.5">

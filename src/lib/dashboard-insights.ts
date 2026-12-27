@@ -13,6 +13,7 @@ export type TaskItem = {
   /** Tanggal expiry sertifikat (YYYY-MM-DD). */
   due?: string;
   projectId?: string;
+  certificateId?: string;
 };
 
 /** Gabungan "Perlu perhatian" jadi satu daftar tugas, paling mendesak dulu per jenis. */
@@ -38,9 +39,10 @@ export function buildTasks(attention: ReportSummary["attention"]): TaskItem[] {
       id: `cert-${c.id}`,
       kind: "cert" as const,
       title: c.name,
-      meta: `Sertifikat segera expired · ${c.personnel_short_name}`,
+      meta: `Sertifikat segera berakhir · ${c.personnel_short_name}`,
       days: null,
       due: c.expiry,
+      certificateId: c.id,
     })),
   ];
 }

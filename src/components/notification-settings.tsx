@@ -60,7 +60,7 @@ export function NotificationSettings({
   });
 
   if (query.isPending) {
-    return <Skeleton className="h-96 max-w-xl rounded-xl" />;
+    return <Skeleton className="h-96 w-full rounded-xl" />;
   }
   if (query.isError) {
     return (
@@ -83,11 +83,12 @@ export function NotificationSettings({
     });
 
   return (
-    <div className="flex max-w-xl flex-col gap-6">
+    <div className="flex w-full flex-col gap-6">
       <section className="flex flex-col gap-3">
+        <h2 className="font-medium">Notifikasi saya</h2>
         <p className="text-muted-foreground text-sm">
-          Pilih pengingat yang muncul di panel notifikasi Anda. Pengingat deal
-          yang dimatikan tetap diteruskan ke atasan bila tidak ditindak.
+          Pengingat deal yang dimatikan tetap diteruskan ke atasan bila tidak
+          ditindak.
         </p>
         <ul className="flex flex-col divide-y rounded-xl bg-raised px-4">
           {kinds.map((kind) => (

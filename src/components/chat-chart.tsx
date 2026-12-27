@@ -318,7 +318,7 @@ function CartesianView({
               <Line
                 key={key}
                 dataKey={key}
-                type="monotone"
+                type="linear"
                 stroke={`var(--color-${key})`}
                 strokeWidth={2}
                 dot={{ r: 3, fill: `var(--color-${key})`, strokeWidth: 0 }}
@@ -334,11 +334,12 @@ function CartesianView({
               <Area
                 key={key}
                 dataKey={key}
-                type="monotone"
+                type="linear"
                 stackId={spec.stacked ? "a" : undefined}
                 stroke={`var(--color-${key})`}
                 fill={`var(--color-${key})`}
                 fillOpacity={0.18}
+                dot={{ r: 3, fill: `var(--color-${key})` }}
                 strokeWidth={2}
                 isAnimationActive={animate}
               />
@@ -353,7 +354,7 @@ function CartesianView({
                 dataKey={key}
                 stackId={spec.stacked ? "a" : undefined}
                 fill={`var(--color-${key})`}
-                radius={spec.stacked ? 0 : [4, 4, 0, 0]}
+                radius={0}
                 isAnimationActive={animate}
               />
             ))}

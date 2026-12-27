@@ -3,22 +3,17 @@ import type {
   ReportBreakdownRow,
   ReportCertCounts,
   ReportCertRow,
-  ReportKpi,
   ReportSummary,
   ReportTenantBreakdownRow,
 } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
-import {
-  type CSSProperties,
-  type ReactNode,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useState, useSyncExternalStore } from "react";
 import { ActivityTrendChart } from "@/components/activity-trend-chart";
 import { AnimatedNumber } from "@/components/animated-number";
 import { AttentionCard } from "@/components/attention-card";
 import { BreakdownChart } from "@/components/breakdown-chart";
 import { CertRecapChart } from "@/components/cert-recap-chart";
+import { Deck } from "@/components/dashboard/deck";
 import { EmptyState } from "@/components/empty-state";
 import { FunnelChart, FunnelTable } from "@/components/funnel-chart";
 import { MonthPicker } from "@/components/month-picker";
@@ -27,6 +22,7 @@ import { QueryError } from "@/components/query-error";
 import { ReportCardHeader, ViewToggle } from "@/components/report-card-header";
 import { TeamComparison } from "@/components/team-comparison";
 import { Card, CardContent } from "@/components/ui/card";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -42,6 +38,7 @@ import { useMultiTenant } from "@/hooks/use-multi-tenant";
 import { useReveal } from "@/hooks/use-reveal";
 import { heatStyle } from "@/lib/heat";
 import { meQueryOptions } from "@/lib/me";
+import { monthLabel } from "@/lib/report-month";
 import { BREAKDOWN_GROUPS, STAGE_HEADERS } from "@/lib/report-stages";
 import { reportQueryOptions } from "@/lib/reports";
 import { teamScope, teamScopeLabel } from "@/lib/team-scope";
@@ -49,137 +46,102 @@ import { getSelected, subscribeSelection } from "@/lib/tenant-selection";
 import { cn } from "@/lib/utils";
 import { weekLabel } from "@/lib/week-label";
 
-/** Selisih berwarna. Bilangan positif hijau, negatif merah, nol netral. */
-function Delta({
-  value,
-  percent = false,
-}: {
-  value: number | null;
-  percent?: boolean;
-}) {
-  if (value === null) return null;
-  const text = percent
-    ? `${value > 0 ? "+" : ""}${(value * 100).toFixed(1)} poin`
-    : `${value > 0 ? "+" : ""}${value.toLocaleString("id-ID")}`;
-  return (
-    <span
-      className={cn(
-        "text-xs tabular-nums",
-        value > 0 && "text-positive",
-        value < 0 && "text-negative",
-        value === 0 && "text-muted-foreground",
-      )}
-    >
-      {text} vs bulan lalu
-    </span>
-  );
-}
+function KpiGrid({ report }: { report: ReportSummary }) {
+  const { kpi, kpi_delta: delta, previous_month: previous } = report;
+  const metrics = [
+    ["projects_handled", "Project"],
+    ["close_won", "Close Won"],
+    ["close_lost", "Close Lost"],
+    ["win_rate", "Win rate"],
+    ["poc", "POC"],
+    ["bundle", "Bundle"],
+    ["pipeline_count", "Pipeline"],
+  ] as const;
 
-function KpiCard({
-  label,
-  value,
-  unit,
-  delta,
-  deltaPercent,
-  extra,
-  index,
-}: {
-  label: string;
-  value: ReactNode;
-  unit?: string;
-  delta: number | null;
-  deltaPercent?: boolean;
-  extra?: ReactNode;
-  /** Urutan kartu, untuk jeda animasi masuk yang bertahap. */
-  index: number;
-}) {
   return (
-    <div
-      className="motion-enter motion-lift flex min-w-0 flex-col justify-between gap-4 rounded-xl bg-card p-5 md:p-6"
-      style={{ "--enter-delay": `${80 + index * 40}ms` } as CSSProperties}
-    >
-      <span className="text-[13px] text-muted-foreground leading-tight">
-        {label}
-      </span>
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span className="flex items-baseline gap-1">
-            <span className="font-light text-[40px] tabular-nums leading-none tracking-tight">
-              {value}
-            </span>
-            {unit ? (
-              <span className="text-muted-foreground text-sm">{unit}</span>
-            ) : null}
+    <Deck label="KPI laporan">
+      <dl className="grid grid-cols-3 gap-x-2 gap-y-4 @5xl/dashboard:grid-cols-7">
+        {metrics.map(([key, label]) => {
+          const value = kpi[key];
+          const change = delta?.[key];
+          const rate = key === "win_rate";
+          const favorable =
+            key === "close_lost" ? -1 : key === "close_won" || rate ? 1 : 0;
+          const score = (change ?? 0) * favorable;
+          return (
+            <div
+              key={key}
+              className={cn(
+                "flex min-w-0 flex-col gap-1 px-1",
+                key === "pipeline_count" &&
+                  "col-span-3 flex-row flex-wrap items-baseline gap-x-3 border-t border-border/60 pt-2 @5xl/dashboard:col-span-1 @5xl/dashboard:flex-col @5xl/dashboard:items-stretch @5xl/dashboard:border-none @5xl/dashboard:pt-0",
+              )}
+            >
+              <dt className="text-deck-muted text-sm">
+                {label}
+                {key === "projects_handled" && (
+                  <span className="sr-only @5xl/dashboard:not-sr-only">
+                    {" "}
+                    ditangani
+                  </span>
+                )}
+              </dt>
+              <dd className="font-medium text-2xl tabular-nums tracking-tight @xl/dashboard:text-[28px]">
+                {value === null ? (
+                  "–"
+                ) : (
+                  <>
+                    <AnimatedNumber
+                      value={rate ? Math.round(value * 100) : value}
+                    />
+                    {rate && "%"}
+                  </>
+                )}
+              </dd>
+              {change != null && (
+                <dd
+                  className={cn(
+                    "text-xs tabular-nums",
+                    score > 0
+                      ? "text-positive"
+                      : score < 0
+                        ? "text-negative"
+                        : "text-deck-muted",
+                  )}
+                >
+                  {change === 0
+                    ? "Tetap"
+                    : (rate ? change * 100 : change).toLocaleString("id-ID", {
+                        signDisplay: "exceptZero",
+                        maximumFractionDigits: rate ? 1 : 0,
+                      })}
+                  {rate && change !== 0 ? " poin" : null}
+                  <span className="sr-only"> dibanding bulan sebelumnya</span>
+                </dd>
+              )}
+            </div>
+          );
+        })}
+      </dl>
+      <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 border-border/60 px-1 @5xl/dashboard:mt-4 @5xl/dashboard:border-t @5xl/dashboard:pt-3 text-xs text-deck-muted">
+        {delta && previous ? (
+          <span className="order-last @5xl/dashboard:order-first">
+            Perubahan dibanding {monthLabel(previous)}
           </span>
-          {extra}
-        </div>
-        <Delta value={delta} percent={deltaPercent} />
+        ) : null}
+        <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="sr-only @5xl/dashboard:not-sr-only">
+            Nilai pipeline
+          </span>
+          <span className="font-medium text-foreground text-sm tabular-nums [overflow-wrap:anywhere]">
+            {formatRupiah(kpi.pipeline_value_idr)}
+          </span>
+          <span className="font-medium text-foreground text-sm tabular-nums [overflow-wrap:anywhere]">
+            {formatUsd(kpi.pipeline_value_usd)}
+          </span>
+        </span>
       </div>
-    </div>
-  );
-}
-
-function KpiGrid({ kpi, delta }: { kpi: ReportKpi; delta: ReportKpi | null }) {
-  const winRate =
-    kpi.win_rate === null ? (
-      "–"
-    ) : (
-      <AnimatedNumber value={Math.round(kpi.win_rate * 100)} />
-    );
-  return (
-    <div className="grid grid-cols-2 gap-4 md:grid-cols-4 xl:grid-cols-[repeat(5,minmax(0,1fr))_minmax(0,1.7fr)_minmax(0,1fr)]">
-      <KpiCard
-        index={0}
-        label="Projects Handled"
-        value={<AnimatedNumber value={kpi.projects_handled} />}
-        unit="project"
-        delta={delta?.projects_handled ?? null}
-      />
-      <KpiCard
-        index={1}
-        label="Close Won"
-        value={<AnimatedNumber value={kpi.close_won} />}
-        delta={delta?.close_won ?? null}
-      />
-      <KpiCard
-        index={2}
-        label="Close Lost"
-        value={<AnimatedNumber value={kpi.close_lost} />}
-        delta={delta?.close_lost ?? null}
-      />
-      <KpiCard
-        index={3}
-        label="POC"
-        value={<AnimatedNumber value={kpi.poc} />}
-        delta={delta?.poc ?? null}
-      />
-      <KpiCard
-        index={4}
-        label="Bundle"
-        value={<AnimatedNumber value={kpi.bundle} />}
-        delta={delta?.bundle ?? null}
-      />
-      <KpiCard
-        index={5}
-        label="Pipeline"
-        value={<AnimatedNumber value={kpi.pipeline_count} />}
-        delta={delta?.pipeline_count ?? null}
-        extra={
-          <span className="flex min-w-0 flex-col text-muted-foreground text-xs tabular-nums leading-snug">
-            <span>{formatRupiah(kpi.pipeline_value_idr)}</span>
-            <span>{formatUsd(kpi.pipeline_value_usd)}</span>
-          </span>
-        }
-      />
-      <KpiCard
-        index={6}
-        label="Win Rate"
-        value={winRate}
-        unit={kpi.win_rate === null ? undefined : "%"}
-        delta={delta?.win_rate ?? null}
-        deltaPercent
-      />
-    </div>
+    </Deck>
   );
 }
 
@@ -200,7 +162,7 @@ function FunnelCard({
 }) {
   const [view, setView] = useState<ChartOrTable>("chart");
   return (
-    <Card className="motion-enter min-w-0 lg:h-[460px] [--enter-delay:40ms]">
+    <Card className="motion-enter min-w-0 @5xl/dashboard:h-[480px] [--enter-delay:40ms]">
       <ReportCardHeader
         title="Funnel"
         subtitle={subtitle}
@@ -377,7 +339,7 @@ function BreakdownTableInner({
         <TableFooter>
           <TableRow>
             <TableCell className="font-medium" colSpan={multiTenant ? 2 : 1}>
-              TOTAL
+              Total
             </TableCell>
             <BreakdownCells row={total} />
           </TableRow>
@@ -390,7 +352,7 @@ function BreakdownTableInner({
 type BreakdownView = "chart" | "heatmap" | "table";
 const BREAKDOWN_VIEWS: { value: BreakdownView; label: string }[] = [
   { value: "chart", label: "Grafik" },
-  { value: "heatmap", label: "Heatmap stage" },
+  { value: "heatmap", label: "Heatmap" },
   { value: "table", label: "Tabel" },
 ];
 
@@ -408,14 +370,14 @@ function BreakdownCard({
   return (
     <Card className="motion-reveal min-w-0" {...revealProps}>
       <ReportCardHeader
-        title="Breakdown per orang"
+        title={scoped ? "Rincian project" : "Rincian per anggota"}
         subtitle={subtitle}
         actions={
           <ViewToggle
             value={view}
             onChange={setView}
             options={BREAKDOWN_VIEWS}
-            label="Tampilan Breakdown per orang"
+            label="Tampilan rincian project"
           />
         }
       />
@@ -450,9 +412,7 @@ function ProductivityCard({
       <ReportCardHeader
         title="Produktivitas"
         subtitle={
-          scoped
-            ? "Aktivitas saya per minggu"
-            : "Aktivitas per minggu, total tim (atas) dan per orang (bawah)"
+          scoped ? "Aktivitas saya per minggu" : "Aktivitas tim per minggu"
         }
       />
       <CardContent className="flex flex-col gap-4">
@@ -460,7 +420,13 @@ function ProductivityCard({
           key={String(revealed)}
           productivity={productivity}
         />
-        <ProductivityHeatmap productivity={productivity} />
+        {!scoped && productivity.series.length > 1 ? (
+          <Disclosure label={`Rincian ${productivity.series.length} anggota`}>
+            <ProductivityHeatmap productivity={productivity} />
+          </Disclosure>
+        ) : (
+          <ProductivityHeatmap productivity={productivity} />
+        )}
       </CardContent>
     </Card>
   );
@@ -541,13 +507,13 @@ function CertRecapCard({
   return (
     <Card className="motion-reveal min-w-0" {...revealProps}>
       <ReportCardHeader
-        title="Rekap training dan sertifikasi"
+        title="Pelatihan dan sertifikasi"
         actions={
           <ViewToggle
             value={view}
             onChange={setView}
             options={CHART_OR_TABLE}
-            label="Tampilan Rekap training dan sertifikasi"
+            label="Tampilan pelatihan dan sertifikasi"
           />
         }
       />
@@ -632,7 +598,7 @@ function CertTable({
           <TableFooter>
             <TableRow>
               <TableCell className="font-medium" colSpan={multiTenant ? 2 : 1}>
-                TOTAL
+                Total
               </TableCell>
               {keys.map((key) => (
                 <TableCell key={key} className="text-right tabular-nums">
@@ -678,15 +644,11 @@ export function ReportView({
     getSelected,
     getSelected,
   );
-  // Lingkup tim di eyebrow, hanya bila actor bisa memilih lebih dari satu tim.
-  const eyebrow =
-    access.length > 1
-      ? `Laporan · ${teamScopeLabel(teamScope(access, selected))}`
-      : "Laporan";
-
+  const teamLabel = teamScopeLabel(teamScope(access, selected));
   const isEmpty =
     report !== undefined &&
-    report.kpi.projects_handled === 0 &&
+    !Object.values(report.kpi).some(Boolean) &&
+    !Object.values(report.kpi_delta ?? {}).some(Boolean) &&
     report.cert_recap.total.training + report.cert_recap.total.certification ===
       0 &&
     report.productivity.series.every((series) =>
@@ -694,13 +656,12 @@ export function ReportView({
     );
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="@container/dashboard flex flex-col gap-5">
       {embedded ? null : (
         <div className="flex flex-wrap items-end justify-between gap-4">
           <PageHeader
-            eyebrow={eyebrow}
             title={title}
-            description={description}
+            description={[description, teamLabel].filter(Boolean).join(", ")}
           />
           <MonthPicker
             value={month}
@@ -714,61 +675,82 @@ export function ReportView({
         <QueryError error={query.error} onRetry={() => void query.refetch()} />
       ) : null}
       {query.isPending ? (
-        <div className="flex flex-col gap-8">
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-            <Skeleton className="h-36 rounded-xl" />
-            <Skeleton className="h-36 rounded-xl" />
-            <Skeleton className="h-36 rounded-xl" />
-            <Skeleton className="h-36 rounded-xl" />
+        <div className="flex flex-col gap-5">
+          <Skeleton className="h-96 rounded-2xl @xl/dashboard:h-64 @5xl/dashboard:h-44" />
+          <div className="grid gap-5 @5xl/dashboard:grid-cols-2">
+            <Skeleton className="h-[480px] rounded-xl" />
+            <Skeleton className="h-[480px] rounded-xl" />
           </div>
-          <Skeleton className="h-80 rounded-xl" />
-          <Skeleton className="h-64 rounded-xl" />
         </div>
       ) : null}
 
       {report ? (
         <div
-          className="motion-dim flex flex-col gap-8"
+          className="motion-dim flex flex-col gap-5"
           aria-busy={query.isPlaceholderData}
         >
+          {query.isPlaceholderData && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Memuat {monthLabel(month)}. Data yang terlihat masih untuk{" "}
+              {monthLabel(report.month)}.
+            </p>
+          )}
           {isEmpty ? (
             <EmptyState
               title="Belum ada data di periode ini."
-              description="Mulai dengan mencatat project di Funnel dan aktivitas di halaman Aktivitas. Angka di sini akan terisi otomatis."
+              description="Pilih periode lain untuk melihat laporan."
             />
           ) : null}
 
-          <KpiGrid kpi={report.kpi} delta={report.kpi_delta} />
+          {isEmpty ? (
+            Object.values(report.attention).some(
+              (items) => items.length > 0,
+            ) && <AttentionCard attention={report.attention} tps={tps} />
+          ) : (
+            <>
+              <div id="ringkasan" className="scroll-mt-24">
+                <KpiGrid report={report} />
+              </div>
 
-          {multiTenant && report.by_tenant ? (
-            <TeamComparison rows={report.by_tenant} />
-          ) : null}
-
-          <div className="grid gap-6 lg:grid-cols-2">
-            <FunnelCard
-              funnel={report.funnel}
-              handled={report.kpi.projects_handled}
-              subtitle={scoped ? "Project saya per stage" : "Project per stage"}
-            />
-            <AttentionCard attention={report.attention} tps={tps} />
-          </div>
-
-          <BreakdownCard
-            breakdown={report.breakdown}
-            scoped={scoped}
-            subtitle={
-              scoped
-                ? "Project yang saya tangani"
-                : "Project yang ditangani tiap orang"
-            }
-          />
-
-          <ProductivityCard
-            productivity={report.productivity}
-            scoped={scoped}
-          />
-
-          <CertRecapCard recap={report.cert_recap} scoped={scoped} />
+              <div className="grid gap-5 @5xl/dashboard:grid-cols-2">
+                <div id="tindakan" className="min-w-0 scroll-mt-24">
+                  <AttentionCard attention={report.attention} tps={tps} />
+                </div>
+                <div id="funnel" className="min-w-0 scroll-mt-24">
+                  <FunnelCard
+                    funnel={report.funnel}
+                    handled={report.kpi.projects_handled}
+                    subtitle="Project yang pernah mencapai setiap stage"
+                  />
+                </div>
+              </div>
+              {multiTenant && report.by_tenant ? (
+                <div id="tim" className="min-w-0 scroll-mt-24">
+                  <TeamComparison rows={report.by_tenant} />
+                </div>
+              ) : null}
+              <div id="rincian" className="scroll-mt-24">
+                <BreakdownCard
+                  breakdown={report.breakdown}
+                  scoped={scoped}
+                  subtitle={
+                    scoped
+                      ? "Project yang saya tangani"
+                      : "Project yang ditangani tiap orang"
+                  }
+                />
+              </div>
+              <div id="produktivitas" className="scroll-mt-24">
+                <ProductivityCard
+                  productivity={report.productivity}
+                  scoped={scoped}
+                />
+              </div>
+              <div id="sertifikasi" className="scroll-mt-24">
+                <CertRecapCard recap={report.cert_recap} scoped={scoped} />
+              </div>
+            </>
+          )}
         </div>
       ) : null}
     </div>

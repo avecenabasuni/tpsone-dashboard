@@ -16,6 +16,7 @@ import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { IconAction } from "@/components/icon-action";
 import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -214,12 +215,11 @@ export function CertQuickAddRow({ me }: { me: MeResponse }) {
             <option key={value} value={value} />
           ))}
         </datalist>
-        <Input
+        <DateInput
           className="h-9"
-          type="date"
           aria-label="Tanggal"
           value={date}
-          onChange={(event) => setDate(event.currentTarget.value)}
+          onValueChange={setDate}
         />
       </div>
       <div className="flex justify-end gap-2">

@@ -73,7 +73,7 @@ export function BantToggleGroup({
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <div className="flex items-center gap-2">
-          <span className="text-muted-foreground">Total Score</span>
+          <span className="text-muted-foreground">Total score</span>
           <Badge variant="secondary" className="tabular-nums">
             {bantTotal(value)}
           </Badge>

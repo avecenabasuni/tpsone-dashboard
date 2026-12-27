@@ -35,6 +35,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { DateInput, displayDate } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -56,6 +57,7 @@ import { queryKeys } from "@/lib/query-keys";
 import { selectionKey } from "@/lib/tenant-selection";
 import { cn } from "@/lib/utils";
 
+const FILTERS = ["all", ...IMPORT_TARGET_VALUES, "failed"] as const;
 export const Route = createFileRoute("/_authed/google-import")({
   validateSearch: z.object({
     project: z.string().max(64).optional(),
@@ -64,6 +66,7 @@ export const Route = createFileRoute("/_authed/google-import")({
     status: z.string().max(48).optional().catch(undefined),
     kind: z.string().max(48).optional().catch(undefined),
     offset: z.number().int().min(0).optional().catch(undefined),
+    target: z.enum(FILTERS).optional().catch(undefined),
     batch: z.string().max(64).optional(),
   }),
   component: UpdateInboxPage,
@@ -104,7 +107,7 @@ function UpdateInboxPage() {
           <UpdateInbox />
         </TabsContent>
         <TabsContent className="min-w-0" value="google">
-          <GoogleImportPage key={batch} initialBatch={batch} />
+          <GoogleImportPage initialBatch={batch} />
         </TabsContent>
         {me.actor.isAdmin && (
           <TabsContent className="min-w-0" value="whatsapp">
@@ -122,7 +125,7 @@ function UpdateInboxPage() {
 const batchesKey = () => [selectionKey(), "google-import", "batches"] as const;
 const batchKey = (id: string) =>
   [selectionKey(), "google-import", "batch", id] as const;
-const FILTERS = ["all", ...IMPORT_TARGET_VALUES, "failed"] as const;
+
 type Filter = (typeof FILTERS)[number];
 const FILTER_LABELS: Record<Filter, string> = {
   all: "Semua",
@@ -143,13 +146,17 @@ function GoogleImportPage({ initialBatch }: { initialBatch?: string }) {
   const [from, setFrom] = useState(addDays(today, -6));
   const [to, setTo] = useState(today);
   const [sources, setSources] = useState<string[]>(["calendar", "gmail"]);
-  const [batchId, setBatchId] = useState<string | null>(initialBatch ?? null);
+  const navigate = Route.useNavigate();
+  const setBatchId = (id: string) =>
+    void navigate({
+      search: (prev) => ({ ...prev, batch: id, target: undefined }),
+    });
 
   const batches = useQuery({
     queryKey: batchesKey(),
     queryFn: () => unwrap(api.api["google-import"].batches.$get()),
   });
-  const activeId = batchId ?? batches.data?.items[0]?.id ?? null;
+  const activeId = initialBatch ?? batches.data?.items[0]?.id ?? null;
 
   const scan = useMutation({
     mutationFn: () =>
@@ -188,23 +195,21 @@ function GoogleImportPage({ initialBatch }: { initialBatch?: string }) {
           >
             <label htmlFor="gi-from" className="flex flex-col gap-1.5 text-sm">
               Dari
-              <Input
+              <DateInput
                 id="gi-from"
-                type="date"
                 value={from}
                 max={to}
-                onChange={(event) => setFrom(event.target.value)}
+                onValueChange={setFrom}
               />
             </label>
             <label htmlFor="gi-to" className="flex flex-col gap-1.5 text-sm">
               Sampai
-              <Input
+              <DateInput
                 id="gi-to"
-                type="date"
                 value={to}
                 min={from}
                 max={today}
-                onChange={(event) => setTo(event.target.value)}
+                onValueChange={setTo}
               />
             </label>
             <ToggleGroup
@@ -269,8 +274,8 @@ function GoogleImportPage({ initialBatch }: { initialBatch?: string }) {
                 <SelectContent>
                   {batches.data.items.map((b) => (
                     <SelectItem key={b.id} value={b.id}>
-                      {b.from} s.d. {b.to} · {b.item_count} item ·{" "}
-                      {b.counts.pending} menunggu
+                      {displayDate(b.from)} s.d. {displayDate(b.to)},{" "}
+                      {b.item_count} item, {b.counts.pending} menunggu
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -300,7 +305,18 @@ function BatchReview({ batchId }: { batchId: string }) {
         }),
       ),
   });
-  const [filter, setFilter] = useState<Filter>("all");
+  const { target: filter = "all" } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const setFilter = (value: Filter) =>
+    void navigate({
+      search: (prev) => ({
+        ...prev,
+        batch: batchId,
+        target: value === "all" ? undefined : value,
+      }),
+      replace: true,
+      resetScroll: false,
+    });
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirmation, setConfirmation] = useState<{
@@ -355,8 +371,7 @@ function BatchReview({ batchId }: { batchId: string }) {
     const confirmed = !!frozen;
     const rows = frozen ?? candidates.filter((c) => ids.includes(c.id));
     if (
-      frozen &&
-      frozen.some(
+      frozen?.some(
         (row) =>
           candidates.find((c) => c.id === row.id)?.version !== row.version,
       )
@@ -430,7 +445,9 @@ function BatchReview({ batchId }: { batchId: string }) {
       if (failed > 0) {
         toast.error(`${failed} baris gagal. Lihat alasannya di kolom Status.`);
       }
-      setSelected(new Set());
+      setSelected(
+        (prev) => new Set([...prev].filter((id) => !ids.includes(id))),
+      );
     } catch (error) {
       toastApiError(error);
     } finally {
@@ -458,7 +475,9 @@ function BatchReview({ batchId }: { batchId: string }) {
           .filter((c) => ids.includes(c.id))
           .map((c) => ({ ...c, status: "skipped" as const })),
       );
-      setSelected(new Set());
+      setSelected(
+        (prev) => new Set([...prev].filter((id) => !ids.includes(id))),
+      );
       toast.success(`${ids.length} baris dilewati.`);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: batchesKey() }),
@@ -554,7 +573,8 @@ function BatchReview({ batchId }: { batchId: string }) {
           })}
         </ToggleGroup>
         <Input
-          className="sm:max-w-64"
+          type="search"
+          className="min-w-0 flex-1 basis-64"
           placeholder="Cari judul, ringkasan, customer..."
           aria-label="Cari usulan"
           value={search}
@@ -562,6 +582,12 @@ function BatchReview({ batchId }: { batchId: string }) {
         />
       </div>
 
+      <p role="status" className="text-sm text-muted-foreground">
+        {visible.length} terlihat, {selected.size} terpilih, {chosen.length}{" "}
+        siap diproses
+        {chosen.length < selected.size &&
+          " (hanya pilihan aktif yang terlihat)"}
+      </p>
       <div className="sticky top-16 z-10 flex flex-wrap items-center gap-2 rounded-2xl bg-card p-2 shadow-soft">
         <label
           htmlFor="gi-select-all"
@@ -571,13 +597,19 @@ function BatchReview({ batchId }: { batchId: string }) {
             id="gi-select-all"
             checked={allChosen}
             onCheckedChange={(checked) =>
-              setSelected(
-                checked ? new Set(actionable.map((c) => c.id)) : new Set(),
-              )
+              setSelected((prev) => {
+                const next = new Set(prev);
+                for (const c of actionable) {
+                  if (checked) next.add(c.id);
+                  else next.delete(c.id);
+                }
+                return next;
+              })
             }
-            aria-label="Pilih semua yang menunggu"
+            aria-label="Pilih semua usulan aktif yang terlihat"
+            disabled={busy || !actionable.length}
           />
-          {chosen.length > 0 ? `${chosen.length} dipilih` : "Pilih semua"}
+          Pilih semua yang terlihat
         </label>
         <Select
           disabled={chosen.length === 0 || busy}
@@ -607,7 +639,7 @@ function BatchReview({ batchId }: { batchId: string }) {
           disabled={chosen.length === 0 || busy}
           onClick={() => void commit(chosen.map((c) => c.id))}
         >
-          Simpan terpilih
+          Simpan {chosen.length} usulan
         </Button>
         <Button
           size="sm"
@@ -754,8 +786,10 @@ function CandidateRow({
         <div className="flex min-w-0 flex-col gap-1">
           <span className="flex items-center gap-2 text-muted-foreground text-xs">
             <Icon className="size-3.5" aria-hidden="true" />
-            {candidate.source.kind === "calendar" ? "Agenda" : "Email"} ·{" "}
-            {candidate.source.date}
+            {candidate.source.kind === "calendar" ? "Agenda" : "Email"}
+            <span>
+              {displayDate(candidate.source.date) || candidate.source.date}
+            </span>
           </span>
           <span className="font-medium [overflow-wrap:anywhere]">
             {candidate.source.title}

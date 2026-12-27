@@ -64,7 +64,7 @@ export function ActivityTrendChart({
         <Bar
           dataKey="total"
           fill="var(--color-total)"
-          radius={[10, 10, 10, 10]}
+          radius={0}
           maxBarSize={28}
           isAnimationActive={!reducedMotion}
           animationDuration={640}

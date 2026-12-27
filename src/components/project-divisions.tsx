@@ -98,7 +98,22 @@ export function ProjectDivisions({
           if (!open && !mutation.isPending) setLeaving(null);
         }}
         title={`Lepas ${leaving?.tenant.name ?? ""} dari deal ini?`}
-        description={`Deal ini tetap milik divisi asal dan hilang dari daftar ${leaving?.tenant.name ?? ""}. ${leaving?.tenant.name ?? ""} mendapat salinan deal sendiri atas nama ${leaving?.owner.short_name ?? ""} (status, nilai, BANT, POC, catatan, dan produk yang sama). Riwayat stage tidak ikut disalin.`}
+        description={
+          <span className="flex flex-col gap-2 text-left wrap-anywhere">
+            <span>
+              <strong>Deal asli</strong> tetap milik divisi asal dan hilang dari
+              daftar {leaving?.tenant.name}.
+            </span>
+            <span>
+              <strong>Salinan untuk {leaving?.tenant.name}</strong> menjadi
+              milik {leaving?.owner.short_name}. Status, nilai, BANT, POC,
+              catatan, dan produk tetap sama.
+            </span>
+            <span>
+              <strong>Riwayat stage</strong> hanya tersimpan di deal asli.
+            </span>
+          </span>
+        }
         confirmLabel="Lepas dan buat salinan"
         pending={mutation.isPending}
         onConfirm={() => {

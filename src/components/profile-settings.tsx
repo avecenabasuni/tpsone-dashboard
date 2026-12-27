@@ -1,6 +1,8 @@
 // Settings > Profil: profil milik user sendiri dalam satu halaman. Nama,
 // nama panggilan, dan jabatan diubah sendiri; email, role, atasan, dan tim
 // tetap diatur admin/manager (server menegakkan lewat PATCH /api/me/profile).
+
+import { ROLE_LABELS } from "@shared/org";
 import { worksWithDeals } from "@shared/tenant";
 import type { MeResponse, PersonnelView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,7 +13,6 @@ import { GoogleConnectionCard } from "@/components/google-connection-card";
 import { MemberCertifications } from "@/components/member-profile";
 import { MyProductsCard } from "@/components/my-products-card";
 import { QueryError } from "@/components/query-error";
-import { roleLabel } from "@/components/topbar";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -49,7 +50,7 @@ export function ProfileSettings({ me }: { me: MeResponse }) {
   });
 
   if (isPending) {
-    return <Skeleton className="h-72 max-w-2xl" />;
+    return <Skeleton className="h-72 w-full" />;
   }
   if (isError) {
     return <QueryError error={error} onRetry={() => void refetch()} />;
@@ -60,22 +61,22 @@ export function ProfileSettings({ me }: { me: MeResponse }) {
     );
   }
   return (
-    <div className="flex max-w-2xl flex-col gap-6 *:max-w-none">
+    <div className="flex w-full flex-col gap-6 *:max-w-none">
       <ProfileForm profile={profile} />
+      <GoogleConnectionCard />
       {me.tenants.access.length > 0 ? (
         <Card>
           <CardHeader>
             <CardTitle>Sertifikasi saya</CardTitle>
           </CardHeader>
           <CardContent>
-            <MemberCertifications personnelId={profile.id} />
+            <MemberCertifications personnelId={profile.id} compact />
           </CardContent>
         </Card>
       ) : null}
       {worksWithDeals(me.tenants.access) ? (
         <MyProductsCard me={me} profile={profile} />
       ) : null}
-      <GoogleConnectionCard />
     </div>
   );
 }
@@ -180,7 +181,7 @@ function ProfileForm({ profile }: { profile: PersonnelView }) {
             <dt className="text-muted-foreground">Email</dt>
             <dd className="break-all">{profile.email}</dd>
             <dt className="text-muted-foreground">Role</dt>
-            <dd>{roleLabel(profile.role)}</dd>
+            <dd>{ROLE_LABELS[profile.role]}</dd>
           </dl>
           <div className="flex flex-wrap gap-2">
             <Button

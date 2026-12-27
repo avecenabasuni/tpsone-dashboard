@@ -79,7 +79,7 @@ export const ToolStep = ({
     <li className="relative pl-7">
       <span
         aria-hidden="true"
-        className="absolute top-1 left-0 grid size-5 place-items-center rounded-full bg-raised text-muted-foreground ring-1 ring-border [&_svg]:size-3"
+        className="absolute top-1 left-0 grid size-5 place-items-center rounded-xs bg-raised text-muted-foreground ring-1 ring-border [&_svg]:size-3"
       >
         {marker}
       </span>
@@ -122,9 +122,7 @@ export const ToolInput = ({ className, input, ...props }: ToolInputProps) => {
   if (input === undefined) return null;
   return (
     <div className={cn("space-y-1.5 overflow-hidden", className)} {...props}>
-      <h4 className="font-medium text-[11px] text-muted-foreground uppercase tracking-wide">
-        Parameter
-      </h4>
+      <h4 className="font-medium text-xs text-muted-foreground">Parameter</h4>
       <div className="rounded-md bg-raised">
         <JsonBlock code={JSON.stringify(input, null, 2)} />
       </div>
@@ -157,7 +155,7 @@ export const ToolOutput = ({
 
   return (
     <div className={cn("space-y-1.5", className)} {...props}>
-      <h4 className="font-medium text-[11px] text-muted-foreground uppercase tracking-wide">
+      <h4 className="font-medium text-xs text-muted-foreground">
         {errorText ? "Gagal" : "Hasil"}
       </h4>
       <div
