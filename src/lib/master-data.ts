@@ -1,7 +1,25 @@
+import type { ProductView } from "@shared/types";
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "./api";
 import { unwrap } from "./api-error";
 import { queryKeys } from "./query-keys";
+
+/** Filter Funnel mencakup semua produk dengan kunci brand yang sama. */
+export function brandOptions(
+  products: readonly ProductView[],
+  selected?: string,
+) {
+  const byBrand = new Map<string, ProductView>();
+  for (const product of products) {
+    const key = product.brand_key ?? product.id;
+    if (!byBrand.has(key) || product.id === selected) byBrand.set(key, product);
+  }
+  return [...byBrand.values()].map((p) => ({
+    value: p.id,
+    label: p.name,
+    team: p.brand_key ? undefined : p.tenant.name,
+  }));
+}
 
 /** Daftar produk. `activeOnly` untuk pilihan form. */
 export function productsQueryOptions(activeOnly: boolean, tenantId?: string) {

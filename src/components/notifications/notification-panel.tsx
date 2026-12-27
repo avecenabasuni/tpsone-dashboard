@@ -38,7 +38,7 @@ type Props = {
 export function NotificationPanel({ me, open, onOpenChange }: Props) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full gap-0 bg-popover sm:max-w-md">
+      <SheetContent className="w-full gap-0 sm:max-w-md">
         {/* Isi baru dipasang saat panel dibuka, jadi daftar dimuat saat itu juga. */}
         <PanelBody me={me} onClose={() => onOpenChange(false)} />
       </SheetContent>
@@ -106,6 +106,9 @@ function PanelBody({ me, onClose }: { me: MeResponse; onClose: () => void }) {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
         <NotificationList
+          teamNames={
+            new Map(me.tenants.access.map((team) => [team.id, team.name]))
+          }
           tab={tab}
           items={items}
           error={query.isError ? query.error : null}
@@ -138,7 +141,8 @@ function useOpenItem(me: MeResponse, onClose: () => void) {
   const navigate = useNavigate();
 
   return async (item: NotificationItem) => {
-    const teams = teamsToOpen(item, getSelected());
+    const before = getSelected();
+    const teams = teamsToOpen(item, before);
     if (teams) {
       try {
         await saveTenantSelection(queryClient, teams);
@@ -150,13 +154,37 @@ function useOpenItem(me: MeResponse, onClose: () => void) {
       const name = me.tenants.access.find(
         (team) => team.id === item.project?.tenant_id,
       )?.name;
-      toast.info(`Tim ${name ?? "deal ini"} ditambahkan ke lingkup data.`);
+      toast.info(`Tim ${name ?? "deal ini"} ditambahkan ke lingkup data.`, {
+        duration: 9000,
+        action: {
+          label: "Kembalikan",
+          onClick: async () => {
+            const current = getSelected();
+            if (
+              current.length !== teams.length ||
+              current.some((id) => !teams.includes(id))
+            ) {
+              toast.info("Lingkup tim sudah berubah.");
+              return;
+            }
+            try {
+              await saveTenantSelection(queryClient, [...before]);
+              await router.invalidate();
+            } catch (error) {
+              toast.error(errorMessage(error));
+            }
+          },
+        },
+      });
     }
     onClose();
     if (item.project) {
       await navigate({ to: "/funnel", search: { project: item.project.id } });
     } else if (item.certification) {
-      await navigate({ to: "/certifications" });
+      await navigate({
+        to: "/certifications",
+        search: { certificate: item.certification.id },
+      });
     } else if (item.kind === "backup") {
       await navigate({ to: "/settings", search: { tab: "automation" } });
     } else if (item.kind === "google") {

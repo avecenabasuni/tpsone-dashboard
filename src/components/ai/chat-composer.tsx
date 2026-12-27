@@ -78,9 +78,9 @@ export function ChatComposer({
           </IconAction>
         )}
       </div>
-      <p className="flex items-center justify-center gap-1.5 px-1 text-center text-[11px] text-muted-foreground leading-4">
+      <p className="flex items-center justify-center gap-1.5 px-1 text-center text-xs text-muted-foreground leading-4">
         <ShieldCheck className="size-3 shrink-0" aria-hidden="true" />
-        AI tidak bisa menghapus data. Perubahan deal selalu minta persetujuan.
+        AI tidak bisa menghapus data. Perubahan perlu persetujuan Anda.
         {value.length >= COUNTER_FROM ? (
           <span className="ml-1 tabular-nums">
             {value.length}/{MAX_INPUT_CHARS}

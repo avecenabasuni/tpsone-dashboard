@@ -77,7 +77,7 @@ export function KpiPeopleDialog({
           <DialogTitle>Hubungkan PIC</DialogTitle>
           <DialogDescription>
             PIC yang terhubung ke akunnya bisa mengisi capaian KPI miliknya.
-            Pilihannya adalah anggota tim Marketing di Kelola tim.
+            Pilih anggota Marketing yang terdaftar di Keanggotaan Tim.
           </DialogDescription>
         </DialogHeader>
         {teams.map((team) => (

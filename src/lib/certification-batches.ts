@@ -7,6 +7,7 @@ import type {
 export async function loadCertificationBatches(
   load: (offset?: string) => Promise<CertificationListResponse>,
   signal: AbortSignal,
+  onProgress?: (count: number) => void,
 ): Promise<CertificationListResponse> {
   let batch = await load();
   if (batch.has_more !== true) return batch;
@@ -22,6 +23,7 @@ export async function loadCertificationBatches(
       throw new Error("Tidak dapat memuat halaman berikutnya. Coba lagi.");
     offset += batch.items.length;
     signal.throwIfAborted();
+    onProgress?.(rows.size);
     batch = await load(String(offset));
   }
 }

@@ -2,7 +2,7 @@
 // form UI. Agnostik runtime.
 import { z } from "zod";
 import { normalizeName } from "../normalize";
-import { idParamSchema, isoDateSchema } from "./common";
+import { idParamSchema, isoDateSchema, listSearchFields } from "./common";
 
 /**
  * Tipe aktivitas adalah master data (`activity_types`, migrasi 0016). Semua
@@ -114,6 +114,7 @@ export const activityParamSchema = idParamSchema;
 
 /** Query `GET /api/activities`. Tanggal dan filter opsional. */
 export const activityListQuerySchema = z.object({
+  ...listSearchFields,
   project_id: z.string().min(1).max(64).optional(),
   tps: z.string().trim().max(64).optional(),
   type: z.string().trim().max(64).optional(),

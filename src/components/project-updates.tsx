@@ -19,6 +19,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { activitiesQueryOptions } from "@/lib/activities";
+import { activityLabel } from "@/lib/activity-label";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import {
@@ -151,7 +152,7 @@ export function ProjectUpdates({ projectId }: { projectId: string }) {
             <Link to="/google-import" search={{ project: projectId }}>
               <Inbox />
               {pending > 0 && (
-                <span className="absolute -top-1 -right-1 rounded-full bg-brand px-1.5 font-semibold text-white text-xs tabular-nums">
+                <span className="absolute -top-1 -right-1 rounded-xs bg-brand px-1.5 font-semibold text-white text-xs tabular-nums">
                   {pending}
                 </span>
               )}
@@ -231,7 +232,7 @@ export function ProjectUpdates({ projectId }: { projectId: string }) {
                       {a.personnel.short_name}
                     </span>
                     <span className="text-muted-foreground text-xs">
-                      {a.type.name}
+                      {activityLabel(a.type.name)}
                     </span>
                     {divisions.size > 1 && (
                       <span className="text-muted-foreground text-xs">

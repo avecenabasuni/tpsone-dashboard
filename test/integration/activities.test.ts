@@ -35,6 +35,34 @@ async function recordAs(
   return readJson<ActivityView>(response);
 }
 
+describe("pencarian aktivitas", () => {
+  it("mencari sebelum limit, memperlakukan wildcard sebagai teks dan membatasi akses", async () => {
+    const staff = await createTestActor({ role: "staff" });
+    const other = await createTestActor({ role: "staff" });
+    const match = await recordAs(
+      staff,
+      jakartaOffset(-2),
+      "Migrasi 50%_selesai",
+    );
+    await recordAs(staff, jakartaToday(), "Migrasi 500 selesai");
+    await recordAs(other, jakartaToday(), match.summary);
+    const response = await api(
+      "GET",
+      "/activities?q=migrasi%2050%25_&limit=1",
+      { cookie: staff.cookie },
+    );
+    const body = await readJson<{ items: ActivityView[] }>(response);
+    expect(body.items.map((item) => item.id)).toEqual([match.id]);
+    expect(
+      (
+        await api("GET", "/activities?q=abc&limit=201", {
+          cookie: staff.cookie,
+        })
+      ).status,
+    ).toBe(400);
+  });
+});
+
 describe("aktivitas tidak terhubung ke Funnel", () => {
   it("aktivitas tidak mengubah First Activity dan Last Update project", async () => {
     const { staff, project } = await createOwnedProject();

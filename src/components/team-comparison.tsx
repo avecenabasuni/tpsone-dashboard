@@ -116,7 +116,7 @@ export function TeamComparison({
   );
 }
 
-/** Porsi TPS vs PS. Win Rate tidak aditif, jadi ditampilkan berdampingan tanpa bar porsi. */
+/** Porsi TPS vs PS. Win rate tidak aditif, jadi ditampilkan berdampingan tanpa bar porsi. */
 function DivisionSplit({
   summaries,
   metric,
@@ -134,12 +134,12 @@ function DivisionSplit({
             <span className="flex items-center gap-2 text-muted-foreground text-xs">
               <span
                 aria-hidden="true"
-                className="h-2 w-4 rounded-full"
+                className="h-2 w-4 rounded-none"
                 style={{ background: DIVISION_COLOR[s.division] }}
               />
-              {TENANT_DIVISION_LABELS[s.division]} · {s.teams.length} tim
+              {TENANT_DIVISION_LABELS[s.division]} ({s.teams.length} tim)
             </span>
-            <span className="truncate font-light text-2xl tabular-nums tracking-tight">
+            <span className="truncate font-medium text-2xl tabular-nums tracking-tight">
               {formatMetric(s.value, metric)}
             </span>
             {additive && total > 0 ? (
@@ -152,7 +152,7 @@ function DivisionSplit({
       </div>
       {additive && total > 0 ? (
         <div
-          className="flex h-2.5 gap-0.5 overflow-hidden rounded-full"
+          className="flex h-2.5 gap-0.5 overflow-hidden rounded-none"
           role="img"
           aria-label={summaries
             .map(
@@ -264,7 +264,7 @@ function TeamBar({
         >
           <span className="font-medium">{team.name}</span>
           <span>
-            {kpi.projects_handled} project · {kpi.close_won} won ·{" "}
+            {kpi.projects_handled} project, {kpi.close_won} won ·{" "}
             {kpi.close_lost} lost
           </span>
           <span className="tabular-nums">
@@ -272,7 +272,7 @@ function TeamBar({
             {formatRupiah(kpi.pipeline_value_idr)} ·{" "}
             {formatUsd(kpi.pipeline_value_usd)}
           </span>
-          <span>Win Rate {formatMetric(kpi.win_rate, "win_rate")}</span>
+          <span>Win rate {formatMetric(kpi.win_rate, "win_rate")}</span>
         </TooltipContent>
       </Tooltip>
     </li>

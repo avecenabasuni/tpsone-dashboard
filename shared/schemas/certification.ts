@@ -5,7 +5,7 @@
 // jadi dicek di service dengan `ctx.now` (lihat `worker/services/certifications.ts`).
 import { z } from "zod";
 import { EXPIRY_STATUSES } from "../expiry";
-import { idParamSchema, isoDateSchema } from "./common";
+import { idParamSchema, isoDateSchema, listSearchFields } from "./common";
 
 export const CERTIFICATION_KINDS = ["training", "certification"] as const;
 export type CertificationKind = (typeof CERTIFICATION_KINDS)[number];
@@ -142,6 +142,7 @@ export const certificationParamSchema = idParamSchema;
 
 /** Query `GET /api/certifications`. Semua filter opsional. */
 export const certificationListQuerySchema = z.object({
+  ...listSearchFields,
   offset: z
     .string()
     .regex(/^\d+$/)

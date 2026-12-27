@@ -491,6 +491,7 @@ mod marketing;
 mod next_steps;
 mod notifications;
 mod review_integrity;
+mod search;
 mod suggestions;
 mod targets;
 mod telemetry;

@@ -11,7 +11,7 @@
 // - Ubah dan hapus lewat `canEditActivity`.
 // - Tanggal aktivitas tidak boleh di masa depan (Asia/Jakarta, `ctx.now`).
 // - Aktivitas, evidence, dan audit ditulis dalam satu `db.batch()`.
-import { and, asc, desc, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { todayJakarta } from "../../shared/dates";
 import {
@@ -208,6 +208,9 @@ export async function listActivities(
   const where = and(
     inSelectedTenants(ctx, activities.tenantId),
     inReach(ctx, activities.personnelId),
+    query.q
+      ? sql`instr(lower(${activities.summary} || ' ' || coalesce(${activityTypes.name}, ${activities.typeId}) || ' ' || ${personnel.fullName} || ' ' || ${personnel.shortName}), lower(${query.q})) > 0`
+      : undefined,
     query.tps ? eq(activities.personnelId, query.tps) : undefined,
     query.type ? eq(activities.typeId, query.type) : undefined,
     query.from ? gte(activities.date, query.from) : undefined,
@@ -216,7 +219,7 @@ export async function listActivities(
   const rows = await selectActivities(ctx.db)
     .where(where)
     .orderBy(desc(activities.date), desc(activities.createdAt))
-    .limit(ACTIVITY_LIST_LIMIT);
+    .limit(query.limit ?? ACTIVITY_LIST_LIMIT);
   return toViews(ctx, rows);
 }
 

@@ -69,24 +69,30 @@ describe("memberCertifications", () => {
 
 describe("loadCertificationBatches", () => {
   it("menggabungkan semua halaman, termasuk rencana setelah batas 200", async () => {
+    const progress: number[] = [];
     const offsets: (string | undefined)[] = [];
-    const result = await loadCertificationBatches(async (offset) => {
-      offsets.push(offset);
-      return offset === undefined
-        ? {
-            items: Array.from({ length: 200 }, (_, i) =>
-              certification(String(i)),
-            ),
-            has_more: true,
-          }
-        : {
-            items: [
-              certification("199"),
-              certification("baru", { status: "planned" }),
-            ],
-            has_more: false,
-          };
-    }, new AbortController().signal);
+    const result = await loadCertificationBatches(
+      async (offset) => {
+        offsets.push(offset);
+        return offset === undefined
+          ? {
+              items: Array.from({ length: 200 }, (_, i) =>
+                certification(String(i)),
+              ),
+              has_more: true,
+            }
+          : {
+              items: [
+                certification("199"),
+                certification("baru", { status: "planned" }),
+              ],
+              has_more: false,
+            };
+      },
+      new AbortController().signal,
+      (count) => progress.push(count),
+    );
+    expect(progress).toEqual([200]);
     expect(offsets).toEqual([undefined, "200"]);
     expect(result.items).toHaveLength(201);
     expect(memberCertifications(result.items, "p1").planned[0].id).toBe("baru");

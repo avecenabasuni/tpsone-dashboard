@@ -251,6 +251,21 @@ fn nonempty(v: &Value) -> Result<(), Error> {
         Err(Error::bad("Input tidak valid"))
     }
 }
+fn list_search(q: &Params) -> Result<(Option<&str>, usize), Error> {
+    let term = q.get("q").map(|s| s.trim()).filter(|s| !s.is_empty());
+    if term.is_some_and(|s| s.encode_utf16().count() > 200) {
+        return Err(Error::field("q", "Pencarian terlalu panjang."));
+    }
+    let limit = match q.get("limit") {
+        None => 200,
+        Some(s) => s
+            .parse::<usize>()
+            .ok()
+            .filter(|n| (1..=200).contains(n) && s.bytes().all(|b| b.is_ascii_digit()))
+            .ok_or(Error::field("limit", "Nilai tidak valid."))?,
+    };
+    Ok((term, limit))
+}
 fn query_enum(q: &Params, key: &'static str, allowed: &[&str]) -> Result<(), Error> {
     if q.get(key).is_some_and(|s| !allowed.contains(&s.as_str())) {
         return Err(Error::field(key, "Pilihan tidak valid."));

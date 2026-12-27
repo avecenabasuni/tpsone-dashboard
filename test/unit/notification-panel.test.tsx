@@ -67,6 +67,16 @@ describe("daftar notifikasi", () => {
     ).toContain("Menampilkan 2 dari 9.");
   });
 
+  it("menampilkan nama tim tujuan hanya jika ada di daftar akses", () => {
+    const items = [view({ items: [item()] })];
+    expect(
+      render({ items, teamNames: new Map([["ps", "Tim Solusi"]]) }),
+    ).toContain("Tim Solusi");
+    expect(
+      render({ items, teamNames: new Map([["other", "Tim Solusi"]]) }),
+    ).not.toContain("Tim Solusi");
+  });
+
   it("menyebut pemilik pada eskalasi", () => {
     const person = { id: "p", short_name: "Sari", full_name: "Sari Contoh" };
     const html = render({

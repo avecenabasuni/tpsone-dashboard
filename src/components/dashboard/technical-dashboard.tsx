@@ -5,7 +5,7 @@ import { stageOf } from "@shared/stages";
 import type { DashboardPoc, TechnicalReport } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Award, Clock, FlaskConical } from "lucide-react";
+import { ArrowUpRight, Award, Clock, FlaskConical } from "lucide-react";
 import { BarList } from "@/components/charts/bar-list";
 import { QueryError } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
@@ -17,6 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { activityLabel } from "@/lib/activity-label";
 import { technicalQueryOptions } from "@/lib/dashboard-data";
 import { buildTasks } from "@/lib/dashboard-insights";
 import {
@@ -31,7 +32,7 @@ import {
 import { currentMonth } from "@/lib/report-month";
 import { reportQueryOptions } from "@/lib/reports";
 import { cn } from "@/lib/utils";
-import { type AttentionItem, AttentionPanel } from "./attention-panel";
+import type { AttentionItem } from "./attention-panel";
 import type { DivisionDashboardProps } from "./commercial-dashboard";
 import { CARD_LINK, DashboardCard } from "./dashboard-card";
 import { DashboardSkeleton } from "./dashboard-skeleton";
@@ -58,16 +59,16 @@ export function technicalAttention(
 ): AttentionItem[] {
   return [
     {
-      label: "POC perlu perhatian",
+      label: "Tinjau POC",
       count: data.kpi.poc_attention,
-      detail: "Lewat tenggat, terlalu lama, atau belum ada hasil",
+      detail: "Terlambat atau belum ada hasil",
       icon: FlaskConical,
       link: { to: "/funnel", search: dealSearch(scope, { focus: "poc" }) },
     },
     {
-      label: "Deal perlu diupdate",
+      label: "Perbarui deal",
       count: data.kpi.needs_update,
-      detail: "Stage tidak berubah melewati ambang",
+      detail: "Terlalu lama tanpa pembaruan",
       icon: Clock,
       link: {
         to: "/funnel",
@@ -75,11 +76,17 @@ export function technicalAttention(
       },
     },
     {
-      label: "Sertifikat segera berakhir",
+      label: "Tinjau sertifikat",
       count: data.kpi.certs_expiring,
       detail: "Dalam 90 hari ke depan",
       icon: Award,
-      link: { to: "/certifications" },
+      link: {
+        to: "/certifications",
+        search: {
+          expiry: "expiring",
+          ...(scope.owner ? { tps: scope.owner } : {}),
+        },
+      },
     },
   ];
 }
@@ -98,7 +105,6 @@ export function TechnicalDashboard({ role, scope }: DivisionDashboardProps) {
       <KpiStrip
         scope={scope}
         label="Angka utama TPS"
-        caption={quarterLabel(scope)}
         items={role === "manager" ? managerKpis(view) : workKpis(view)}
       />
       {role === "staff" ? (
@@ -108,8 +114,10 @@ export function TechnicalDashboard({ role, scope }: DivisionDashboardProps) {
         </>
       ) : (
         <>
-          <AttentionPanel items={technicalAttention(query.data, scope)} />
-          <NextStepsCard scope={scope} />
+          <NextStepsCard
+            scope={scope}
+            items={technicalAttention(query.data, scope)}
+          />
           {role === "spv" ? <SpvCards {...view} /> : <ManagerCards {...view} />}
         </>
       )}
@@ -132,7 +140,7 @@ function pocRunning({ data, scope }: View): Kpi {
 export function winRateKpi({ data: { kpi }, scope }: View): Kpi {
   const current = ratio(kpi.won, kpi.won + kpi.lost);
   return {
-    label: "Win Rate",
+    label: "Win rate",
     value: percentText(current),
     detail:
       current === null
@@ -173,13 +181,16 @@ export function pocSuccessKpi({ kpi }: TechnicalReport): Kpi {
   };
 }
 
-function certsKpi({ data }: View): Kpi {
+function certsKpi({ data, scope }: View): Kpi {
   const { valid, expiring } = data.certifications;
   return {
     label: "Sertifikat berlaku",
     value: formatNumber(valid + expiring),
     detail: `${expiring} berakhir dalam 90 hari`,
-    link: { to: "/certifications" },
+    link: {
+      to: "/certifications",
+      search: scope.owner ? { tps: scope.owner } : {},
+    },
   };
 }
 
@@ -190,7 +201,7 @@ function workKpis(view: View): Kpi[] {
     {
       label: "Deal open",
       value: formatNumber(kpi.open),
-      detail: `${kpi.needs_update} perlu diupdate`,
+      detail: `${kpi.needs_update} perlu diperbarui`,
       link: {
         to: "/funnel",
         search: dealSearch(view.scope, { status: "open" }),
@@ -252,7 +263,7 @@ export function PocCard({ data, scope }: View) {
               className="flex items-center gap-3 rounded-xl px-2 py-2 outline-none transition-colors hover:bg-raised focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium text-sm">
+                <span className="block line-clamp-2 break-words font-medium text-sm">
                   {poc.customer}
                 </span>
                 <span className="block truncate text-muted-foreground text-xs">
@@ -262,7 +273,7 @@ export function PocCard({ data, scope }: View) {
                     poc.end ? `selesai ${formatTanggal(poc.end)}` : "",
                   ]
                     .filter(Boolean)
-                    .join(" · ")}
+                    .join(", ")}
                 </span>
               </span>
               <Badge
@@ -284,7 +295,7 @@ export function PocCard({ data, scope }: View) {
   );
 }
 
-function ExpiringCerts({ data }: View) {
+function ExpiringCerts({ data, scope }: View) {
   const items = data.certifications.expiring_items;
   return (
     <DashboardCard
@@ -292,28 +303,39 @@ function ExpiringCerts({ data }: View) {
       subtitle="Dalam 90 hari ke depan"
       empty={items.length === 0 && "Tidak ada sertifikat yang segera berakhir."}
       footer={
-        <Link to="/certifications" className={CARD_LINK}>
-          Buka Sertifikasi
+        <Link
+          to="/certifications"
+          search={{ expiry: "expiring", tps: scope.owner }}
+          className={CARD_LINK}
+        >
+          Lihat semua yang segera berakhir
         </Link>
       }
     >
       <ul className="flex flex-col gap-1">
         {items.slice(0, 6).map((cert) => (
-          <li
-            key={cert.id}
-            className="flex items-center justify-between gap-3 px-2 py-2"
-          >
-            <span className="min-w-0">
-              <span className="block truncate font-medium text-sm">
-                {cert.name}
+          <li key={cert.id}>
+            <Link
+              to="/certifications"
+              search={{ certificate: cert.id }}
+              className="flex items-center justify-between gap-3 rounded-lg p-2 hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span className="min-w-0">
+                <span className="block line-clamp-2 break-words font-medium text-sm">
+                  {cert.name}
+                </span>
+                <span className="block truncate text-muted-foreground text-xs">
+                  {cert.person}, {cert.issuer}
+                </span>
               </span>
-              <span className="block truncate text-muted-foreground text-xs">
-                {cert.person} · {cert.issuer}
+              <span className="shrink-0 text-sm tabular-nums">
+                {formatTanggal(cert.expiry)}
               </span>
-            </span>
-            <span className="shrink-0 text-sm tabular-nums">
-              {formatTanggal(cert.expiry)}
-            </span>
+              <ArrowUpRight
+                aria-hidden="true"
+                className="size-4 shrink-0 text-primary"
+              />
+            </Link>
           </li>
         ))}
       </ul>
@@ -378,7 +400,7 @@ function ActivityCard({ data, scope }: View) {
       }
       footer={
         <Link to="/activities" className={CARD_LINK}>
-          Buka Aktivitas
+          Semua aktivitas
         </Link>
       }
     >
@@ -386,7 +408,7 @@ function ActivityCard({ data, scope }: View) {
         label="Aktivitas per jenis"
         items={data.activity_types.slice(0, 6).map(({ name, count }) => ({
           key: name,
-          label: name,
+          label: activityLabel(name),
           value: count,
           text: formatNumber(count),
         }))}
@@ -400,9 +422,11 @@ function StaffCards(view: View) {
   const report = useQuery(reportQueryOptions(currentMonth(), view.scope.owner));
   return (
     <>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 @3xl/dashboard:grid-cols-2">
         {report.data ? (
           <TaskList
+            owner={view.scope.owner}
+            title="Tugas bulan ini"
             tasks={buildTasks({ ...report.data.attention, poc_too_long: [] })}
           />
         ) : report.isError ? (
@@ -411,13 +435,13 @@ function StaffCards(view: View) {
             onRetry={() => void report.refetch()}
           />
         ) : (
-          <DashboardCard title="Yang perlu dikerjakan" empty="Memuat tugas…">
+          <DashboardCard title="Tugas bulan ini" empty="Memuat tugas…">
             {null}
           </DashboardCard>
         )}
         <PocCard {...view} />
       </div>
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid gap-6 @3xl/dashboard:grid-cols-3">
         <StageCard {...view} by="count" />
         <ActivityCard {...view} />
         <ExpiringCerts {...view} />
@@ -480,11 +504,11 @@ function Workload({ data, scope }: View) {
 function SpvCards(view: View) {
   return (
     <>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      <div className="grid gap-6 @3xl/dashboard:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <Workload {...view} />
         <ActivityCard {...view} />
       </div>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 @3xl/dashboard:grid-cols-2">
         <PocCard {...view} />
         <ExpiringCerts {...view} />
       </div>
@@ -517,11 +541,11 @@ function CertificationCoverage({ data }: View) {
 function ManagerCards(view: View) {
   return (
     <>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 @3xl/dashboard:grid-cols-2">
         <StageCard {...view} by="days" />
         <CertificationCoverage {...view} />
       </div>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 @3xl/dashboard:grid-cols-2">
         <PocCard {...view} />
         <ExpiringCerts {...view} />
       </div>

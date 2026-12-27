@@ -47,6 +47,22 @@ describe("chartSpecSchema", () => {
 });
 
 describe("chartToCsv", () => {
+  it("mempertahankan titik tunggal, celah, nol, dan nilai negatif", () => {
+    const one = chartSpecSchema.parse({
+      ...base,
+      type: "line",
+      categories: ["Nov"],
+      series: [{ name: "Project", values: [1] }],
+    });
+    expect(chartToCsv(one)).toContain("Nov,1\r\n");
+    const gaps = chartSpecSchema.parse({
+      ...base,
+      type: "line",
+      series: [{ name: "Project", values: [0, null, -2] }],
+    });
+    expect(gaps.series[0].values).toEqual([0, null, -2]);
+    expect(chartToCsv(gaps)).toContain("Okt,0\r\nNov,\r\nDes,'-2\r\n");
+  });
   it("BOM, header, nilai kosong, dan escape koma/kutip", () => {
     const csv = chartToCsv(
       chartSpecSchema.parse({

@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 type Thumb = { x: number; width: number };
 
 /**
- * Pilihan tunggal berbentuk pill dengan "thumb" hitam yang bergeser ke item
+ * Pilihan tunggal dengan penanda aktif yang bergeser ke item
  * aktif. Dibangun di atas Radix ToggleGroup, jadi navigasi keyboard (panah,
  * Tab) dan atribut ARIA tetap dari Radix.
  */
@@ -56,7 +56,7 @@ export function SegmentedControl<T extends string>({
       }}
       aria-label={label}
       className={cn(
-        "relative isolate inline-flex w-fit items-center rounded-full bg-raised p-1",
+        "relative isolate inline-flex w-fit items-center rounded-lg bg-raised p-1",
         size === "sm" ? "h-9" : "h-10",
         className,
       )}
@@ -64,7 +64,7 @@ export function SegmentedControl<T extends string>({
       {thumb ? (
         <span
           aria-hidden="true"
-          className="absolute inset-y-1 left-0 -z-10 rounded-full bg-brand-gradient transition-[transform,width] duration-240 ease-enterprise motion-reduce:transition-none"
+          className="absolute inset-y-1 left-0 -z-10 rounded-sm bg-brand-gradient transition-[transform,width] duration-240 ease-enterprise motion-reduce:transition-none"
           style={{
             width: thumb.width,
             transform: `translateX(${thumb.x}px)`,
@@ -77,8 +77,8 @@ export function SegmentedControl<T extends string>({
           value={option.value}
           data-segment={option.value}
           className={cn(
-            "relative h-full whitespace-nowrap rounded-full px-3 font-medium text-muted-foreground outline-none transition-colors duration-240 ease-enterprise data-[state=off]:hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=on]:text-brand-foreground",
-            size === "sm" ? "text-xs" : "px-4 text-sm",
+            "relative h-full whitespace-nowrap rounded-sm px-2 sm:px-3 font-medium text-muted-foreground outline-none transition-colors duration-240 ease-enterprise data-[state=off]:hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=on]:text-brand-foreground",
+            size === "sm" ? "text-xs" : "px-3 text-sm sm:px-4",
           )}
         >
           {option.label}

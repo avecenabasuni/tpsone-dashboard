@@ -81,8 +81,7 @@ export function MonthPicker({
       />
 
       {isAll ? null : (
-        // Pill gradien merek: panah di kiri-kanan, bulan aktif di pill putih.
-        <div className="flex w-full min-w-0 items-center gap-1 rounded-full bg-brand-gradient p-1 text-white sm:w-auto">
+        <div className="flex w-full min-w-0 items-center gap-1 rounded-lg bg-brand-gradient p-1 text-white sm:w-auto">
           <IconAction
             variant="ghost"
             className="size-8 text-white hover:bg-white/15 hover:text-white"
@@ -96,7 +95,7 @@ export function MonthPicker({
             <PopoverTrigger asChild>
               <Button
                 variant="ghost"
-                className="h-8 min-w-0 flex-1 bg-white text-brand hover:bg-white/90 hover:text-brand"
+                className="h-8 min-w-0 flex-1 bg-white text-brand hover:bg-white/90 hover:text-brand dark:bg-popover dark:text-foreground dark:hover:bg-card dark:hover:text-foreground dark:data-[state=open]:bg-card"
                 aria-label="Pilih bulan"
               >
                 <Calendar />

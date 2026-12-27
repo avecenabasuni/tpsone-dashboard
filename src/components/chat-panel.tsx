@@ -1,4 +1,5 @@
-// Panel "RADAR AI" (kolom kanan, bukan modal). Dimuat lazy dari layout supaya
+import { RadarAiMark } from "./radar-ai-mark";
+// Panel "RADAR AI" (kolom kanan di desktop, dialog di layar kecil). Dimuat lazy supaya
 // Streamdown dan AI SDK tidak masuk bundle utama. Panel yang ditutup hanya
 // disembunyikan supaya sesi useChat tetap hidup saat pindah halaman; refresh
 // browser mengosongkannya (keputusan user 2026-11-26).
@@ -20,17 +21,17 @@ import {
 import {
   Check,
   History,
+  Loader2,
   MessageSquarePlus,
   RotateCcw,
-  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
+import { Dialog } from "radix-ui";
 import {
   type ReactNode,
   type RefObject,
   useEffect,
-  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -76,6 +77,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useWideScreen } from "@/hooks/use-wide-screen";
 import { dealIdsOf, readableAnswer } from "@/lib/ai-text";
 import { errorMessage, toastApiError } from "@/lib/api-error";
 import {
@@ -96,28 +98,23 @@ const threadDateFormat = new Intl.DateTimeFormat("id-ID", {
   timeZone: "Asia/Jakarta",
 });
 
-type PanelCommand = { id: number; text: string };
-
 type ChatPanelProps = {
   open: boolean;
+  triggerRef: RefObject<HTMLElement | null>;
   onOpenChange: (open: boolean) => void;
-  /** Prompt dari command bar di header. `id` baru = prompt baru. */
-  pendingPrompt?: { id: number; text: string } | null;
-  /** Dipanggil begitu prompt diambil panel, supaya induk bisa mengosongkannya. */
-  onPromptConsumed?: () => void;
 };
 
 export default function ChatPanel({
   open,
+  triggerRef,
   onOpenChange,
-  pendingPrompt,
-  onPromptConsumed,
 }: ChatPanelProps) {
   const queryClient = useQueryClient();
+  const wide = useWideScreen();
+  const restoreFocus = useRef(false);
   // Thread baru memakai UUID dari client (design.md, keputusan 2026-11-05).
   const [threadId, setThreadId] = useState<string>(() => crypto.randomUUID());
   const [isNew, setIsNew] = useState(true);
-  const [command, setCommand] = useState<PanelCommand | null>(null);
 
   const pageContext = usePageContext();
   // Dibaca saat request dikirim, bukan saat transport dibuat.
@@ -129,21 +126,6 @@ export default function ChatPanel({
     ...chatThreadQueryOptions(threadId),
     enabled: open && !isNew,
   });
-
-  const takePrompt = useEffectEvent((prompt: PanelCommand) => {
-    onOpenChange(true);
-    setCommand(prompt);
-    onPromptConsumed?.();
-  });
-  const lastPromptId = useRef<number | null>(null);
-  const promptId = pendingPrompt?.id;
-  const promptText = pendingPrompt?.text;
-  useEffect(() => {
-    if (promptId === undefined || promptText === undefined) return;
-    if (lastPromptId.current === promptId) return;
-    lastPromptId.current = promptId;
-    takePrompt({ id: promptId, text: promptText.trim() });
-  }, [promptId, promptText]);
 
   function startNewThread() {
     setThreadId(crypto.randomUUID());
@@ -182,188 +164,242 @@ export default function ChatPanel({
 
   // Layar penuh di mobile menutupi halaman, jadi tutup setelah pindah ke deal.
   function handleNavigate() {
-    if (!window.matchMedia("(min-width: 1024px)").matches) {
-      onOpenChange(false);
-    }
+    if (!wide) onOpenChange(false);
+  }
+
+  function dismiss() {
+    if (wide) triggerRef.current?.focus();
+    restoreFocus.current = !wide;
+    onOpenChange(false);
   }
 
   const savedThread = threads.data?.some((t) => t.id === threadId) ?? false;
+  const PanelTitle = wide ? "h2" : Dialog.Title;
+  const header = (
+    <header className="border-b px-4 py-3">
+      <div className="flex items-center gap-2.5">
+        <span
+          aria-hidden="true"
+          className="grid size-9 shrink-0 place-items-center text-brand"
+        >
+          <RadarAiMark className="size-6" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <PanelTitle className="truncate font-semibold text-base leading-5">
+            RADAR AI
+          </PanelTitle>
+        </div>
+        <div className="flex shrink-0 items-center">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-9"
+                aria-label="Riwayat chat"
+                title="Riwayat chat"
+              >
+                <History />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="end"
+              className="max-h-80 w-72 overflow-y-auto"
+            >
+              <DropdownMenuLabel>Riwayat chat</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {threads.isPending ? (
+                <DropdownMenuItem disabled>Memuat...</DropdownMenuItem>
+              ) : threads.isError ? (
+                <DropdownMenuItem disabled>
+                  {errorMessage(threads.error)}
+                </DropdownMenuItem>
+              ) : threads.data.length === 0 ? (
+                <div className="p-1">
+                  <EmptyState
+                    title="Belum ada chat."
+                    description="Kirim pesan pertama untuk memulai."
+                  />
+                </div>
+              ) : (
+                threads.data.map((thread) => (
+                  <DropdownMenuItem
+                    key={thread.id}
+                    onSelect={() => openThread(thread.id)}
+                    className="flex flex-col items-start gap-0"
+                  >
+                    <span className="w-full truncate">{thread.title}</span>
+                    <span className="text-muted-foreground text-xs">
+                      {threadDateFormat.format(thread.updated_at)}
+                    </span>
+                  </DropdownMenuItem>
+                ))
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <IconAction
+            variant="ghost"
+            className="size-9"
+            label="Chat baru"
+            onClick={startNewThread}
+          >
+            <MessageSquarePlus />
+          </IconAction>
+          {savedThread ? (
+            <IconAction
+              variant="ghost"
+              className="size-9"
+              label="Hapus chat ini"
+              disabled={removeThread.isPending}
+              onClick={() => removeThread.mutate(threadId)}
+            >
+              <Trash2 />
+            </IconAction>
+          ) : null}
+          <IconAction
+            variant="ghost"
+            className="size-9"
+            label="Tutup panel AI"
+            onClick={dismiss}
+          >
+            <X />
+          </IconAction>
+        </div>
+      </div>
+      <p className="sr-only">
+        Agen AI yang membaca data funnel, aktivitas, sertifikasi, email, dan
+        kalender.
+      </p>
+    </header>
+  );
 
-  const sessionProps = {
-    contextRef,
-    pageContext,
-    command,
-    onCommandHandled: (id: number) =>
-      setCommand((current) => (current?.id === id ? null : current)),
-    onTurnEnd: handleTurnEnd,
-  };
+  // Sesi tetap di atas kedua tampilan. Menutup dialog atau mengubah ukuran
+  // layar tidak membatalkan stream, mengganti thread, atau membuang draf.
+  function renderPanel(content: ReactNode) {
+    const body = (
+      <ChatNavigateProvider value={handleNavigate}>
+        {header}
+        {content}
+      </ChatNavigateProvider>
+    );
+    if (wide) {
+      return (
+        <aside
+          id="radar-ai"
+          aria-label="RADAR AI"
+          className={cn(
+            "sticky top-0 h-svh w-96 shrink-0 flex-col border-l bg-card",
+            open ? "flex" : "hidden",
+          )}
+        >
+          {body}
+        </aside>
+      );
+    }
+    return (
+      <Dialog.Root
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) dismiss();
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-50 glass-overlay" />
+          <Dialog.Content
+            id="radar-ai"
+            aria-modal="true"
+            aria-describedby={undefined}
+            className="fixed inset-0 z-50 flex flex-col bg-popover outline-none"
+            onKeyDown={(event) => {
+              if (
+                (event.ctrlKey || event.metaKey) &&
+                ["b", "j", "k"].includes(event.key.toLowerCase())
+              ) {
+                event.preventDefault();
+                event.stopPropagation();
+              }
+            }}
+            onOpenAutoFocus={(event) => {
+              const input = (event.target as HTMLElement).querySelector(
+                "textarea",
+              );
+              if (input) {
+                event.preventDefault();
+                input.focus();
+              }
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              if (restoreFocus.current) {
+                restoreFocus.current = false;
+                triggerRef.current?.focus();
+              }
+            }}
+          >
+            {body}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    );
+  }
+
+  if (!isNew && detail.isPending) {
+    return renderPanel(
+      <div className="flex flex-1 flex-col gap-3 p-4" aria-busy="true">
+        <span className="sr-only">Memuat chat…</span>
+        <Skeleton className="h-12 w-3/4 self-end" />
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-10 w-2/3" />
+      </div>,
+    );
+  }
+  if (!isNew && detail.isError) {
+    return renderPanel(
+      <div className="flex flex-1 flex-col items-start gap-3 p-4">
+        <p className="text-destructive text-sm">{errorMessage(detail.error)}</p>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => void detail.refetch()}
+        >
+          <RotateCcw />
+          Coba lagi
+        </Button>
+      </div>,
+    );
+  }
 
   return (
-    <aside
-      aria-label="RADAR AI"
-      className={cn(
-        "flex-col bg-card",
-        "fixed inset-0 z-50 lg:sticky lg:inset-auto lg:top-0 lg:z-auto lg:h-svh lg:w-96 lg:shrink-0 lg:border-l",
-        open ? "flex" : "hidden",
-      )}
-    >
-      <header className="border-b px-4 py-3">
-        <div className="flex items-center gap-2.5">
-          <span
-            aria-hidden="true"
-            className="grid size-9 shrink-0 place-items-center text-brand"
-          >
-            <Sparkles className="size-4.5" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <h2 className="truncate font-semibold text-base leading-5">
-              RADAR AI
-            </h2>
-            <p className="line-clamp-2 text-muted-foreground text-xs leading-4">
-              Perubahan memerlukan persetujuan Anda
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <IconAction
-                  variant="ghost"
-                  className="size-9"
-                  label="Riwayat chat"
-                >
-                  <History />
-                </IconAction>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="end"
-                className="max-h-80 w-72 overflow-y-auto"
-              >
-                <DropdownMenuLabel>Riwayat chat</DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                {threads.isPending ? (
-                  <DropdownMenuItem disabled>Memuat...</DropdownMenuItem>
-                ) : threads.isError ? (
-                  <DropdownMenuItem disabled>
-                    {errorMessage(threads.error)}
-                  </DropdownMenuItem>
-                ) : threads.data.length === 0 ? (
-                  <div className="p-1">
-                    <EmptyState
-                      title="Belum ada chat."
-                      description="Kirim pesan pertama untuk memulai."
-                    />
-                  </div>
-                ) : (
-                  threads.data.map((thread) => (
-                    <DropdownMenuItem
-                      key={thread.id}
-                      onSelect={() => openThread(thread.id)}
-                      className="flex flex-col items-start gap-0"
-                    >
-                      <span className="w-full truncate">{thread.title}</span>
-                      <span className="text-muted-foreground text-xs">
-                        {threadDateFormat.format(thread.updated_at)}
-                      </span>
-                    </DropdownMenuItem>
-                  ))
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <IconAction
-              variant="ghost"
-              className="size-9"
-              label="Chat baru"
-              onClick={startNewThread}
-            >
-              <MessageSquarePlus />
-            </IconAction>
-            {savedThread ? (
-              <IconAction
-                variant="ghost"
-                className="size-9"
-                label="Hapus chat ini"
-                disabled={removeThread.isPending}
-                onClick={() => removeThread.mutate(threadId)}
-              >
-                <Trash2 />
-              </IconAction>
-            ) : null}
-            <IconAction
-              variant="ghost"
-              className="size-9"
-              label="Tutup panel AI"
-              onClick={() => onOpenChange(false)}
-            >
-              <X />
-            </IconAction>
-          </div>
-        </div>
-        <p className="sr-only">
-          Agen AI yang membaca data funnel, aktivitas, sertifikasi, email, dan
-          kalender, lalu menyiapkan atau menjalankan aksi. Perubahan deal selalu
-          menunggu persetujuan Anda.
-        </p>
-      </header>
-
-      <ChatNavigateProvider value={handleNavigate}>
-        {isNew ? (
-          <ChatSession
-            key={threadId}
-            threadId={threadId}
-            initialMessages={[]}
-            {...sessionProps}
-          />
-        ) : detail.isPending ? (
-          <div className="flex flex-1 flex-col gap-3 p-4" aria-busy="true">
-            <span className="sr-only">Memuat chat…</span>
-            <Skeleton className="h-12 w-3/4 self-end" />
-            <Skeleton className="h-24 w-full" />
-            <Skeleton className="h-10 w-2/3" />
-          </div>
-        ) : detail.isError ? (
-          <div className="flex flex-1 flex-col items-start gap-3 p-4">
-            <p className="text-destructive text-sm">
-              {errorMessage(detail.error)}
-            </p>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void detail.refetch()}
-            >
-              <RotateCcw />
-              Coba lagi
-            </Button>
-          </div>
-        ) : (
-          <ChatSession
-            key={threadId}
-            threadId={threadId}
-            initialMessages={detail.data.messages}
-            {...sessionProps}
-          />
-        )}
-      </ChatNavigateProvider>
-    </aside>
+    <ChatSession
+      key={threadId}
+      threadId={threadId}
+      initialMessages={isNew ? [] : (detail.data?.messages ?? [])}
+      contextRef={contextRef}
+      pageContext={pageContext}
+      open={open}
+      onTurnEnd={handleTurnEnd}
+      renderPanel={renderPanel}
+    />
   );
 }
 
 type ChatSessionProps = {
+  renderPanel: (content: ReactNode) => ReactNode;
   threadId: string;
   initialMessages: UIMessage[];
   contextRef: RefObject<PageContext>;
   pageContext: PageContext;
-  command: PanelCommand | null;
-  onCommandHandled: (id: number) => void;
+  open: boolean;
   onTurnEnd: () => void;
 };
 
 function ChatSession({
+  renderPanel,
   threadId,
   initialMessages,
   contextRef,
   pageContext,
-  command,
-  onCommandHandled,
+  open,
   onTurnEnd,
 }: ChatSessionProps) {
   const [input, setInput] = useState("");
@@ -463,25 +499,11 @@ function ChatSession({
     textareaRef.current?.focus();
   }
 
-  // Prompt dari command bar: kirim sekali; teks kosong hanya memfokuskan input.
-  // Saat AI masih menjawab, teks dimasukkan ke kolom pesan supaya tidak hilang.
-  const handledCommand = useRef<number | null>(null);
-  const runCommand = useEffectEvent((next: PanelCommand) => {
-    if (next.text && !busy) {
-      submit(next.text);
-    } else if (next.text) {
-      setInput((current) => current || next.text);
-    }
-    textareaRef.current?.focus();
-    onCommandHandled(next.id);
-  });
   useEffect(() => {
-    if (command === null || handledCommand.current === command.id) return;
-    handledCommand.current = command.id;
-    runCommand(command);
-  }, [command]);
+    if (open) textareaRef.current?.focus();
+  }, [open]);
 
-  return (
+  return renderPanel(
     <>
       <Conversation className="min-h-0" contextRef={scrollRef}>
         <ConversationContent className="gap-5">
@@ -511,10 +533,11 @@ function ChatSession({
               role="status"
               className="flex items-center gap-2 text-muted-foreground text-sm"
             >
-              <Sparkles className="size-4 text-brand motion-safe:animate-pulse" />
-              <span className="motion-safe:animate-pulse">
-                AI sedang bekerja…
-              </span>
+              <Loader2
+                aria-hidden="true"
+                className="size-4 text-brand motion-safe:animate-spin"
+              />
+              <span>AI sedang bekerja…</span>
             </div>
           ) : null}
           {error ? (
@@ -547,7 +570,7 @@ function ChatSession({
         busy={busy}
         textareaRef={textareaRef}
       />
-    </>
+    </>,
   );
 }
 

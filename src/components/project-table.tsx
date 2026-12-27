@@ -21,6 +21,7 @@ import {
   PRIORITY_LABELS,
   type ProjectUpdateInput,
 } from "@shared/schemas/project";
+import type { TenantDivision } from "@shared/tenant";
 import type { ProjectView } from "@shared/types";
 import {
   type ColumnDef,
@@ -41,6 +42,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import {
   TableBody,
   TableCell,
@@ -117,6 +123,51 @@ function editable(actions: ProjectTableActions, project: ProjectView) {
   };
 }
 
+export function ProjectProducts({ project }: { project: ProjectView }) {
+  const [first, ...others] = project.products;
+  if (!first) return null;
+  return (
+    <div className="flex min-w-0 items-center gap-1">
+      <ProductBadge
+        name={first.name}
+        color={first.color}
+        active={first.active}
+        className="min-w-0 shrink truncate"
+      />
+      {others.length > 0 ? (
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className="min-h-8 shrink-0 rounded-md px-1 font-medium text-primary text-xs underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label={`Lihat semua produk ${project.customer.name} (${project.products.length})`}
+            >
+              +{others.length}
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            aria-label={`Produk ${project.customer.name}`}
+            className="flex max-h-64 flex-col items-start gap-2 overflow-y-auto"
+          >
+            {project.is_bundle ? <BundleBadge /> : null}
+            {project.products.map((product) => (
+              <ProductBadge
+                key={product.id}
+                name={product.name}
+                color={product.color}
+                active={product.active}
+                className="max-w-full shrink-0 whitespace-normal wrap-anywhere"
+              />
+            ))}
+          </PopoverContent>
+        </Popover>
+      ) : project.is_bundle ? (
+        <BundleBadge />
+      ) : null}
+    </div>
+  );
+}
+
 function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
   return helper.columns([
     helper.display({
@@ -147,7 +198,7 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
       cell: ({ row }) => (
         <Button
           variant="link"
-          className="block h-auto max-w-full truncate p-0 text-left font-medium"
+          className="block h-auto max-w-full truncate p-0 text-left font-medium underline decoration-primary/35 hover:decoration-primary"
           title={row.original.project_name ?? row.original.customer.name}
           onClick={() => actions.onOpen(row.original)}
         >
@@ -167,19 +218,7 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
     helper.display({
       id: "products",
       header: "Produk",
-      cell: ({ row }) => (
-        <div className="flex min-w-40 flex-wrap gap-1">
-          {row.original.products.map((product) => (
-            <ProductBadge
-              key={product.id}
-              name={product.name}
-              color={product.color}
-              active={product.active}
-            />
-          ))}
-          {row.original.is_bundle ? <BundleBadge /> : null}
-        </div>
-      ),
+      cell: ({ row }) => <ProjectProducts project={row.original} />,
       meta: {
         className:
           "w-48 min-w-48 max-w-48 table-sticky xl:sticky xl:left-96 xl:z-10 xl:border-r",
@@ -425,7 +464,7 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
     }),
     helper.display({
       id: "days_since_update",
-      header: "Days Since Update",
+      header: "Sejak update",
       cell: ({ row }) => (
         <AgingCell
           value={row.original.days_since_update}
@@ -740,12 +779,29 @@ export const FUNNEL_COLUMN_OPTIONS: { id: string; label: string }[] = [
   { id: "poc_end", label: "POC End" },
   { id: "first_activity", label: "First Activity" },
   { id: "last_update", label: "Terakhir diperbarui" },
-  { id: "days_since_update", label: "Days Since Update" },
+  { id: "days_since_update", label: "Sejak update" },
   { id: "aging_card", label: "Aging Card" },
   { id: "aging_poc", label: "Aging POC" },
   { id: "poc_result", label: "Status POC" },
   { id: "funnel_status", label: "Status" },
 ];
+
+export function compactHiddenColumns(division?: TenantDivision) {
+  const visible = new Set([
+    "products",
+    "deal_value",
+    "tenant",
+    "target_close_month",
+    "funnel_status",
+    ...(division === "ps"
+      ? ["deal_type", "license_end"]
+      : ["current_stage", "days_since_update"]),
+    ...(division === "tps" ? ["poc_result"] : []),
+  ]);
+  return FUNNEL_COLUMN_OPTIONS.filter(({ id }) => !visible.has(id)).map(
+    ({ id }) => id,
+  );
+}
 
 type ProjectRowProps = {
   row: Row<typeof features, ProjectView>;
@@ -764,7 +820,7 @@ const ProjectRow = memo(
   function ProjectRow({ row, onOpen }: ProjectRowProps) {
     return (
       <TableRow
-        className="cursor-pointer"
+        className="cursor-pointer [&_button.cursor-text]:decoration-muted-foreground/50 [&_button.cursor-text]:underline [&_button.cursor-text]:decoration-dotted [&_button.cursor-text]:underline-offset-4"
         onClick={(event) => {
           const target = event.target;
           if (

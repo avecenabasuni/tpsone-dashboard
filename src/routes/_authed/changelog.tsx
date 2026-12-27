@@ -7,12 +7,11 @@ import { formatTanggal } from "@shared/format";
 import { APP_VERSION } from "@shared/version";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Disclosure } from "@/components/ui/disclosure";
-import { syncChangelogBadgeAnimations } from "@/lib/changelog-badge";
 import { implementedSuggestionsQueryOptions } from "@/lib/suggestions";
 
 export const Route = createFileRoute("/_authed/changelog")({
@@ -22,10 +21,7 @@ export const Route = createFileRoute("/_authed/changelog")({
 function ChangelogPage() {
   // Saat pending atau error, changelog tetap tampil tanpa saran dari API.
   const implemented = useQuery(implementedSuggestionsQueryOptions);
-  // Kilau label sorotan dibuat sefase dengan badge "Baru" di sidebar.
-  useEffect(() => syncChangelogBadgeAnimations(), []);
-  // Selama badge "Baru" di sidebar tampil, label sorotan rilis besar terbaru
-  // memakai gradien yang sama. Sesudahnya, dan untuk versi lama, tetap hitam.
+  const [showHistory, setShowHistory] = useState(false);
   const latestHighlighted = changelogBadgeVisible(todayJakarta())
     ? CHANGELOG.find((entry) => entry.highlight)
     : undefined;
@@ -33,8 +29,8 @@ function ChangelogPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader title="Changelog" />
-      {CHANGELOG.map((entry, index) => {
+      <PageHeader title="Catatan Rilis" />
+      {CHANGELOG.slice(0, showHistory ? undefined : 1).map((entry, index) => {
         const applied = [
           ...(entry.feedback ?? []).map((text) => ({
             key: `feedback-${text}`,
@@ -68,7 +64,7 @@ function ChangelogPage() {
                     <Badge
                       className={
                         entry === latestHighlighted
-                          ? "changelog-new-badge relative overflow-hidden border-transparent text-white"
+                          ? "border-transparent bg-brand text-white"
                           : undefined
                       }
                     >
@@ -109,6 +105,16 @@ function ChangelogPage() {
           </Card>
         );
       })}
+      {CHANGELOG.length > 1 && (
+        <button
+          type="button"
+          className="self-start text-sm text-primary font-medium hover:underline"
+          aria-expanded={showHistory}
+          onClick={() => setShowHistory(!showHistory)}
+        >
+          {showHistory ? "Sembunyikan versi sebelumnya" : "Versi sebelumnya"}
+        </button>
+      )}
     </div>
   );
 }

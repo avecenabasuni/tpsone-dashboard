@@ -307,39 +307,8 @@ export function ProductPlan({
         />
       ) : (
         <>
-          <Summary
-            rows={rows}
-            year={year}
-            done={done}
-            currency={currency}
-            sourceLabel={sourceLabel}
-          />
           <div className="flex flex-wrap items-center gap-2">
-            <Input
-              type="search"
-              placeholder="Cari brand"
-              aria-label="Cari brand"
-              className="min-w-0 flex-1 basis-32 lg:max-w-64"
-              value={filter}
-              onChange={(event) =>
-                setSearch({ brand: event.target.value || undefined })
-              }
-            />
-            <Select
-              value={sort}
-              onValueChange={(value) => setSearch({ sort: value as Sort })}
-            >
-              <SelectTrigger className="w-[49%] sm:w-48" aria-label="Urutkan">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {PRODUCT_SORTS.map((option) => (
-                  <SelectItem key={option} value={option}>
-                    {SORT_LABELS[option]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <span className="text-sm font-medium">Tahun kalender {year}</span>
             <SegmentedControl
               label="Sumber realisasi"
               value={source}
@@ -361,6 +330,41 @@ export function ProductPlan({
             <div className="lg:ml-auto">
               <RateEditor year={year} rate={rate} editable={canEdit} />
             </div>
+          </div>
+          <Summary
+            rows={rows}
+            year={year}
+            done={done}
+            currency={currency}
+            sourceLabel={sourceLabel}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              type="search"
+              placeholder="Cari brand"
+              aria-label="Cari brand"
+              className="min-w-0 flex-1 basis-32"
+              value={filter}
+              onChange={(event) =>
+                setSearch({ brand: event.target.value || undefined })
+              }
+            />
+            <Select
+              value={sort}
+              onValueChange={(value) => setSearch({ sort: value as Sort })}
+            >
+              <SelectTrigger className="w-[49%] sm:w-48" aria-label="Urutkan">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {PRODUCT_SORTS.map((option) => (
+                  <SelectItem key={option} value={option}>
+                    {SORT_LABELS[option]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
             {wide ? (
               <SegmentedControl
                 label="Kolom Hoshin Plan"

@@ -150,7 +150,7 @@ export function EntityCombobox({
           </Button>
         </PopoverTrigger>
         <PopoverContent
-          className="w-(--radix-popover-trigger-width) min-w-72 p-0"
+          className="w-(--radix-popover-trigger-width) p-0 sm:min-w-72"
           align="start"
         >
           <Command shouldFilter={false}>

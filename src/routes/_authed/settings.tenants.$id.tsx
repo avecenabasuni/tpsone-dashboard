@@ -20,7 +20,6 @@ import { EmptyState } from "@/components/empty-state";
 import { FormDialog } from "@/components/form-dialog";
 import { FormField } from "@/components/form-field";
 import { IconAction } from "@/components/icon-action";
-import { PageHeader } from "@/components/page-header";
 import { ProductBadge } from "@/components/product-badge";
 import { ProductChecklist } from "@/components/product-checklist";
 import { QueryError } from "@/components/query-error";
@@ -86,8 +85,10 @@ import {
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/settings/tenants/$id")({
-  beforeLoad: ({ context }) => {
+  beforeLoad: ({ context, preload }) => {
     if (!context.me.permissions.manageTenants) {
+      if (!preload)
+        toast.error("Bagian ini tidak tersedia untuk akun atau tim Anda.");
       throw redirect({ to: "/", replace: true });
     }
   },
@@ -143,6 +144,9 @@ function TenantMembersPage() {
     null,
   );
   const [moving, setMoving] = useState<TenantMemberView | null>(null);
+  const [changingAdmin, setChangingAdmin] = useState<TenantMemberView | null>(
+    null,
+  );
 
   const adminMutation = useMutation({
     mutationFn: (member: TenantMemberView) =>
@@ -150,6 +154,7 @@ function TenantMembersPage() {
         is_tenant_admin: !member.is_tenant_admin,
       }),
     onSuccess: async (updated) => {
+      setChangingAdmin(null);
       toast.success(
         updated.is_tenant_admin
           ? `${updated.personnel.full_name} menjadi Admin Tim.`
@@ -184,34 +189,34 @@ function TenantMembersPage() {
   );
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex min-w-0 flex-col gap-4">
       <div>
         <Button asChild variant="ghost" size="sm">
           <Link to="/settings/tenants">
             <ArrowLeft />
-            Kelola tim
+            Keanggotaan Tim
           </Link>
         </Button>
       </div>
-      <PageHeader
-        title={tenant ? `Anggota ${tenant.name}` : "Anggota tim"}
-        actions={
-          archived ? null : (
-            <IconAction
-              label="Tambah anggota"
-              disabled={!tenant}
-              onClick={() => setAdding(true)}
-            >
-              <Plus />
-            </IconAction>
-          )
-        }
-      />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="min-w-0 text-lg font-semibold [overflow-wrap:anywhere]">
+          {tenant ? `Anggota ${tenant.name}` : "Anggota Tim"}
+        </h2>
+        {!archived && (
+          <IconAction
+            label="Tambah anggota"
+            disabled={!tenant}
+            onClick={() => setAdding(true)}
+          >
+            <Plus />
+          </IconAction>
+        )}
+      </div>
       {archived ? (
         <Alert>
           <AlertDescription>
-            Tim ini diarsip. Aktifkan kembali tim di Kelola tim untuk menambah,
-            mengaktifkan kembali, atau memindahkan anggota.
+            Tim ini diarsip. Aktifkan kembali tim di Keanggotaan Tim untuk
+            menambah, mengaktifkan kembali, atau memindahkan anggota.
           </AlertDescription>
         </Alert>
       ) : null}
@@ -234,33 +239,66 @@ function TenantMembersPage() {
               />
             ) : (
               <div className="rounded-xl bg-card px-2 pb-2">
-                <Table>
+                <Table className="max-lg:table-fixed">
                   <TableHeader>
                     <TableRow>
                       <TableHead>Nama</TableHead>
-                      <TableHead>Role</TableHead>
-                      <TableHead>Produk</TableHead>
-                      <TableHead>Admin Tim</TableHead>
-                      <TableHead className="w-12" />
+                      <TableHead className="hidden lg:table-cell">
+                        Peran
+                      </TableHead>
+                      <TableHead className="hidden lg:table-cell">
+                        Produk
+                      </TableHead>
+                      <TableHead className="hidden lg:table-cell">
+                        Admin Tim
+                      </TableHead>
+                      <TableHead className="w-16">
+                        <span className="sr-only">Aksi</span>
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {activeMembers.map((member) => (
                       <TableRow key={member.personnel.id}>
-                        <TableCell>
+                        <TableCell className="whitespace-normal">
                           <MemberName member={member} />
+                          <details className="mt-2 text-sm lg:hidden">
+                            <summary className="cursor-pointer text-primary">
+                              {ROLE_LABELS[member.personnel.role]}
+                              {member.is_tenant_admin ? ", Admin Tim" : ""},{" "}
+                              {member.products.length} produk
+                            </summary>
+                            <div className="mt-2 flex flex-col gap-2">
+                              <MemberProducts member={member} />
+                              <label
+                                htmlFor={`mobile-admin-${member.personnel.id}`}
+                                className="flex items-center gap-2"
+                              >
+                                <Switch
+                                  id={`mobile-admin-${member.personnel.id}`}
+                                  checked={member.is_tenant_admin}
+                                  disabled={adminMutation.isPending}
+                                  onCheckedChange={() =>
+                                    setChangingAdmin(member)
+                                  }
+                                  aria-label={`Admin Tim ${member.personnel.full_name}`}
+                                />
+                                Admin Tim
+                              </label>
+                            </div>
+                          </details>
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="hidden lg:table-cell">
                           {ROLE_LABELS[member.personnel.role]}
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="hidden lg:table-cell">
                           <MemberProducts member={member} />
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="hidden lg:table-cell">
                           <Switch
                             checked={member.is_tenant_admin}
                             disabled={adminMutation.isPending}
-                            onCheckedChange={() => adminMutation.mutate(member)}
+                            onCheckedChange={() => setChangingAdmin(member)}
                             aria-label={`Admin Tim ${member.personnel.full_name}`}
                           />
                         </TableCell>
@@ -311,13 +349,19 @@ function TenantMembersPage() {
               </p>
             ) : (
               <div className="rounded-xl bg-card px-2 pb-2">
-                <Table>
+                <Table className="max-lg:table-fixed">
                   <TableHeader>
                     <TableRow>
                       <TableHead>Nama</TableHead>
-                      <TableHead>Role</TableHead>
-                      <TableHead>Status personnel</TableHead>
-                      <TableHead className="w-40" />
+                      <TableHead className="hidden lg:table-cell">
+                        Peran
+                      </TableHead>
+                      <TableHead className="hidden lg:table-cell">
+                        Status personnel
+                      </TableHead>
+                      <TableHead className="w-28 lg:w-40">
+                        <span className="sr-only">Aksi</span>
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -325,11 +369,15 @@ function TenantMembersPage() {
                       <TableRow key={member.personnel.id}>
                         <TableCell>
                           <MemberName member={member} />
+                          <p className="mt-1 whitespace-normal text-muted-foreground text-xs lg:hidden">
+                            {ROLE_LABELS[member.personnel.role]}, akun{" "}
+                            {member.personnel.active ? "aktif" : "nonaktif"}
+                          </p>
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="hidden lg:table-cell">
                           {ROLE_LABELS[member.personnel.role]}
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="hidden lg:table-cell">
                           {member.personnel.active ? (
                             <Badge variant="secondary">Aktif</Badge>
                           ) : (
@@ -341,6 +389,7 @@ function TenantMembersPage() {
                             <Button
                               variant="outline"
                               size="sm"
+                              className="max-lg:h-auto max-lg:w-full max-lg:whitespace-normal max-lg:px-2 max-lg:py-1"
                               onClick={() => setReactivating(member)}
                             >
                               Aktifkan kembali
@@ -383,6 +432,26 @@ function TenantMembersPage() {
         </>
       ) : null}
       <ConfirmDialog
+        open={changingAdmin !== null}
+        onOpenChange={(next) => {
+          if (!next) setChangingAdmin(null);
+        }}
+        title={
+          changingAdmin?.is_tenant_admin
+            ? "Cabut peran Admin Tim?"
+            : "Berikan peran Admin Tim?"
+        }
+        description={`${changingAdmin?.personnel.full_name ?? ""} ${changingAdmin?.is_tenant_admin ? "akan kehilangan" : "akan memperoleh"} hak Admin Tim di ${tenant?.name ?? "tim ini"}.`}
+        confirmLabel={
+          changingAdmin?.is_tenant_admin ? "Cabut peran" : "Berikan peran"
+        }
+        destructive={changingAdmin?.is_tenant_admin}
+        pending={adminMutation.isPending}
+        onConfirm={() => {
+          if (changingAdmin) adminMutation.mutate(changingAdmin);
+        }}
+      />
+      <ConfirmDialog
         open={deactivating !== null}
         onOpenChange={(open) => {
           if (!open) setDeactivating(null);
@@ -403,8 +472,10 @@ function TenantMembersPage() {
 function MemberName({ member }: { member: TenantMemberView }) {
   return (
     <div className="flex min-w-0 flex-col">
-      <span className="truncate font-medium">{member.personnel.full_name}</span>
-      <span className="truncate text-muted-foreground text-xs">
+      <span className="whitespace-normal font-medium [overflow-wrap:anywhere]">
+        {member.personnel.full_name}
+      </span>
+      <span className="whitespace-normal text-muted-foreground text-xs [overflow-wrap:anywhere]">
         {member.personnel.email}
       </span>
     </div>

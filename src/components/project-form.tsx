@@ -38,6 +38,7 @@ import type { z } from "zod";
 import { FormDialog } from "@/components/form-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-input";
 import {
   Dialog,
   DialogClose,
@@ -314,13 +315,17 @@ function ProjectFormContent({
   // Pemilih customer, produk, dan sales tidak memakai input native.
   // Pastikan pesan validasi terlihat walau pengguna sedang di akhir form.
   const submitCount = form.formState.submitCount;
+  const errorFields = Object.keys(errors).join(",");
   useEffect(() => {
-    if (submitCount > 0 || linkError) {
-      const field =
-        formRef.current?.querySelector('[role="alert"]')?.parentElement;
-      field?.scrollIntoView({ block: "nearest" });
+    if (!linkError && (!submitCount || !errorFields)) return;
+    const root = formRef.current;
+    if (!root) return;
+    for (const section of root.querySelectorAll("details")) {
+      if (section.querySelector('[role="alert"]')) section.open = true;
     }
-  }, [submitCount, linkError]);
+    const field = root.querySelector('[role="alert"]')?.parentElement;
+    field?.scrollIntoView({ block: "nearest" });
+  }, [submitCount, linkError, errorFields]);
   const candidateKey = candidates.map((c) => c.id).join(",");
   // Pilihan disesuaikan saat kandidat berubah: satu kandidat = gabung secara
   // default, lebih dari satu = pengguna wajib memilih.
@@ -455,7 +460,7 @@ function ProjectFormContent({
       onOpenChange={onOpenChange}
       dirty={form.formState.isDirty}
       pending={mutation.isPending}
-      className="max-h-[92svh] grid-rows-[auto_minmax(0,1fr)_auto] gap-4 overflow-hidden bg-card-solid p-0 sm:max-w-2xl"
+      className="max-h-[92svh] grid-rows-[auto_minmax(0,1fr)_auto] gap-4 overflow-hidden p-0 sm:max-w-2xl sm:p-0"
     >
       <DialogHeader className="px-5 pt-5 pr-12 text-left sm:px-6">
         <DialogTitle>
@@ -477,6 +482,9 @@ function ProjectFormContent({
         className="grid min-h-0 gap-3 overflow-y-auto overscroll-contain px-5 py-1 sm:grid-cols-2 sm:gap-4 sm:px-6 [&>*]:min-w-0"
         onSubmit={submit}
       >
+        {canPickOwner || (!project && !renewal && tenantField.visible) ? (
+          <h3 className="font-semibold sm:col-span-2">Penanggung jawab</h3>
+        ) : null}
         {!project && !renewal && tenantField.visible ? (
           <TenantField
             id="pf-tenant"
@@ -540,6 +548,9 @@ function ProjectFormContent({
           </FormField>
         ) : null}
 
+        <h3 className="font-semibold first:mt-0 sm:col-span-2 mt-2">
+          {renewal ? "Produk renewal" : "Customer dan produk"}
+        </h3>
         {renewal ? null : (
           <FormField
             id="pf-customer"
@@ -572,7 +583,7 @@ function ProjectFormContent({
               id="pf-products"
               type="button"
               variant="outline"
-              className="justify-start font-normal"
+              className="justify-start rounded-lg border-input font-normal"
               disabled
             >
               Pilih pemilik dulu
@@ -656,56 +667,7 @@ function ProjectFormContent({
           </Alert>
         ) : null}
 
-        <FormField
-          id="pf-sales"
-          label="Sales"
-          error={errors.sales_person_id?.message}
-        >
-          <SalesCombobox
-            id="pf-sales"
-            value={sales}
-            onChange={(option) => {
-              setSales(option);
-              setValue("sales_person_id", option?.id ?? "", {
-                shouldDirty: true,
-                shouldValidate: form.formState.isSubmitted,
-              });
-              // Divisi project mengikuti divisi sales, tetap bisa diubah.
-              if (option) setValue("sales_division_id", option.divisionId);
-            }}
-          />
-        </FormField>
-
-        <FormField
-          id="pf-division"
-          label="Divisi"
-          error={errors.sales_division_id?.message}
-        >
-          <Controller
-            control={control}
-            name="sales_division_id"
-            render={({ field }) => (
-              <Select
-                value={field.value ?? NONE}
-                onValueChange={(next) =>
-                  field.onChange(next === NONE ? null : next)
-                }
-              >
-                <SelectTrigger id="pf-division" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Tanpa divisi</SelectItem>
-                  {divisions.map((division) => (
-                    <SelectItem key={division.id} value={division.id}>
-                      {division.code}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          />
-        </FormField>
+        <h3 className="mt-2 font-semibold sm:col-span-2">Nilai dan target</h3>
 
         <FormField
           id="pf-deal"
@@ -767,13 +729,65 @@ function ProjectFormContent({
           />
         </FormField>
 
+        <h3 className="mt-2 font-semibold sm:col-span-2">Sales dan status</h3>
+        <FormField
+          id="pf-sales"
+          label="Sales"
+          error={errors.sales_person_id?.message}
+        >
+          <SalesCombobox
+            id="pf-sales"
+            value={sales}
+            onChange={(option) => {
+              setSales(option);
+              setValue("sales_person_id", option?.id ?? "", {
+                shouldDirty: true,
+                shouldValidate: form.formState.isSubmitted,
+              });
+              // Divisi project mengikuti divisi sales, tetap bisa diubah.
+              if (option) setValue("sales_division_id", option.divisionId);
+            }}
+          />
+        </FormField>
+
+        <FormField
+          id="pf-division"
+          label="Divisi"
+          error={errors.sales_division_id?.message}
+        >
+          <Controller
+            control={control}
+            name="sales_division_id"
+            render={({ field }) => (
+              <Select
+                value={field.value ?? NONE}
+                onValueChange={(next) =>
+                  field.onChange(next === NONE ? null : next)
+                }
+              >
+                <SelectTrigger id="pf-division" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Tanpa divisi</SelectItem>
+                  {divisions.map((division) => (
+                    <SelectItem key={division.id} value={division.id}>
+                      {division.code}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          />
+        </FormField>
+
         <FormField
           id="pf-stages"
           label="Stage"
           error={errors.stage_keys?.message}
           hint={
             project
-              ? "Menghapus stage juga menghapusnya dari riwayat."
+              ? "Stage yang dihapus tetap tercatat di Riwayat perubahan."
               : undefined
           }
           className="sm:col-span-2"
@@ -889,6 +903,17 @@ function ProjectFormContent({
                   setValue(key, score, { shouldDirty: true })
                 }
               />
+              {errors.bant_budget ||
+              errors.bant_authority ||
+              errors.bant_need ||
+              errors.bant_timeline ? (
+                <p role="alert" className="text-destructive text-xs">
+                  {errors.bant_budget?.message ??
+                    errors.bant_authority?.message ??
+                    errors.bant_need?.message ??
+                    errors.bant_timeline?.message}
+                </p>
+              ) : null}
             </div>
 
             <div className="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
@@ -897,12 +922,18 @@ function ProjectFormContent({
                 label="Mulai POC"
                 error={errors.poc_start?.message}
               >
-                <Input
-                  id="pf-poc-start"
-                  type="date"
-                  {...register("poc_start", {
-                    setValueAs: (v: string | null) => (v ? v : null),
-                  })}
+                <Controller
+                  control={control}
+                  name="poc_start"
+                  render={({ field }) => (
+                    <DateInput
+                      id="pf-poc-start"
+                      value={field.value ?? ""}
+                      onValueChange={(value) => field.onChange(value || null)}
+                      onBlur={field.onBlur}
+                      ref={field.ref}
+                    />
+                  )}
                 />
               </FormField>
               <FormField
@@ -910,12 +941,18 @@ function ProjectFormContent({
                 label="Selesai POC"
                 error={errors.poc_end?.message}
               >
-                <Input
-                  id="pf-poc-end"
-                  type="date"
-                  {...register("poc_end", {
-                    setValueAs: (v: string | null) => (v ? v : null),
-                  })}
+                <Controller
+                  control={control}
+                  name="poc_end"
+                  render={({ field }) => (
+                    <DateInput
+                      id="pf-poc-end"
+                      value={field.value ?? ""}
+                      onValueChange={(value) => field.onChange(value || null)}
+                      onBlur={field.onBlur}
+                      ref={field.ref}
+                    />
+                  )}
                 />
               </FormField>
             </div>
@@ -1003,12 +1040,18 @@ function ProjectFormContent({
               label="Lisensi berakhir"
               error={errors.license_end?.message}
             >
-              <Input
-                id="pf-license-end"
-                type="date"
-                {...register("license_end", {
-                  setValueAs: (v: string | null) => (v ? v : null),
-                })}
+              <Controller
+                control={control}
+                name="license_end"
+                render={({ field }) => (
+                  <DateInput
+                    id="pf-license-end"
+                    value={field.value ?? ""}
+                    onValueChange={(value) => field.onChange(value || null)}
+                    onBlur={field.onBlur}
+                    ref={field.ref}
+                  />
+                )}
               />
             </FormField>
           </div>

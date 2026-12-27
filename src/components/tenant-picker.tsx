@@ -24,20 +24,25 @@ import { cn } from "@/lib/utils";
 
 type Preset = { key: string; label: string; ids: string[]; active: boolean };
 
-/** Isi pill lingkup: ikon, keterangan kecil (>= lg) dan nama lingkup. */
+/** Isi pemilih lingkup: ikon, keterangan kecil (>= lg) dan nama lingkup. */
 function ScopeLabel({ label, picker }: { label: string; picker: boolean }) {
   return (
     <>
-      <Layers2 className="hidden text-primary sm:block" aria-hidden="true" />
+      <Layers2
+        className="hidden text-foreground @lg/topbar:block"
+        aria-hidden="true"
+      />
       <span className="flex min-w-0 flex-col items-start text-left leading-tight">
-        <span className="hidden text-[13px] text-muted-foreground lg:block">
+        <span className="hidden text-xs text-muted-foreground @3xl/topbar:block">
           Lingkup data
         </span>
-        <span className="max-w-full truncate font-medium text-sm">{label}</span>
+        <span className="max-w-full truncate font-medium text-xs @lg/topbar:text-sm">
+          {label}
+        </span>
       </span>
       {picker ? (
         <ChevronsUpDown
-          className="hidden size-4 shrink-0 opacity-50 sm:block"
+          className="hidden size-4 shrink-0 text-foreground @lg/topbar:block"
           aria-hidden="true"
         />
       ) : null}
@@ -46,7 +51,7 @@ function ScopeLabel({ label, picker }: { label: string; picker: boolean }) {
 }
 
 /**
- * Topbar_Tenant_Picker, tampil sebagai pill "lingkup data". Akses satu Tenant: label biasa. Selain itu popover
+ * Topbar_Tenant_Picker, menampilkan lingkup data. Akses satu Tenant: label biasa. Selain itu popover
  * berisi pilihan cepat (semua tim, semua TPS, semua PS) dan daftar tim per
  * divisi: klik nama untuk melihat satu tim, centang untuk menggabungkan.
  * Setiap perubahan langsung disimpan ke server; kalau gagal, pilihan di layar
@@ -68,7 +73,7 @@ export function TenantPicker({ tenants }: { tenants: MeResponse["tenants"] }) {
     const name = access[0]?.name;
     return name ? (
       <span
-        className="inline-flex h-10 min-w-0 max-w-32 items-center gap-2 rounded-full bg-raised px-3 sm:max-w-52 sm:px-4"
+        className="inline-flex h-10 min-w-0 max-w-32 items-center gap-2 rounded-lg bg-raised px-1 @lg/topbar:max-w-52 @lg/topbar:px-4"
         title={name}
       >
         <ScopeLabel label={name} picker={false} />
@@ -142,7 +147,7 @@ export function TenantPicker({ tenants }: { tenants: MeResponse["tenants"] }) {
               variant="outline"
               aria-label={`Pilih lingkup data tim, saat ini ${teamScopeLabel(scope)}`}
               // Layar sempit: tanpa ikon supaya deretan tombol topbar muat di 375px.
-              className="min-w-0 max-w-28 justify-between gap-2 px-3 sm:max-w-52 sm:px-3.5 lg:max-w-60"
+              className="min-w-0 max-w-28 shrink justify-between gap-2 has-[>svg]:px-1 @lg/topbar:max-w-52 @lg/topbar:has-[>svg]:px-3.5 @3xl/topbar:max-w-60"
             >
               <ScopeLabel label={teamScopeLabel(scope)} picker />
             </Button>

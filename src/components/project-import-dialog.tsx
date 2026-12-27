@@ -380,7 +380,7 @@ export function ProjectImportDialog({
                 menghapus yang sudah ada).
               </p>
             ) : null}
-            <div className="hidden max-h-[50svh] overflow-auto rounded-xl border sm:block">
+            <div className="table-surface hidden max-h-[50svh] overflow-auto rounded-xl sm:block">
               <Table aria-label="Pratinjau import">
                 <TableHeader>
                   <TableRow>
@@ -447,9 +447,9 @@ export function ProjectImportDialog({
             <span className="text-sm">
               Menyimpan {progress.done} dari {progress.total} baris...
             </span>
-            <div className="h-2 overflow-hidden rounded-full bg-muted">
+            <div className="h-2 overflow-hidden rounded-none bg-muted">
               <div
-                className="h-full rounded-full bg-brand transition-[width] duration-300 ease-enterprise"
+                className="h-full rounded-none bg-brand transition-[width] duration-300 ease-enterprise"
                 style={{
                   width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%`,
                 }}

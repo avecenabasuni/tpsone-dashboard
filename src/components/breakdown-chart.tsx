@@ -78,11 +78,11 @@ function SegmentTooltip({
         <span className="text-muted-foreground">
           {SEGMENT_LABEL[key] ?? key}
         </span>
-        <span className="font-mono tabular-nums">{String(entry.value)}</span>
+        <span className="tabular-nums">{String(entry.value)}</span>
       </div>
       <div className="flex justify-between gap-4">
         <span className="text-muted-foreground">Projects handled</span>
-        <span className="font-mono tabular-nums">{datum.handled}</span>
+        <span className="tabular-nums">{datum.handled}</span>
       </div>
     </div>
   );
@@ -196,7 +196,7 @@ export function BreakdownChart({
             dataKey="lost"
             stackId="tps"
             fill={lostStripe.fill}
-            radius={[0, 10, 10, 0]}
+            radius={0}
             maxBarSize={20}
             isAnimationActive={!reducedMotion}
             animationDuration={640}

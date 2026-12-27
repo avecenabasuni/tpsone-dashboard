@@ -41,15 +41,17 @@ function topProducts(summary: FunnelSummary, currency: DealCurrency) {
 
 export const FunnelCharts = memo(function FunnelCharts({
   filters,
+  scope,
   onFilterChange,
 }: {
   filters: FunnelFilters;
+  scope: string;
   onFilterChange: (patch: Partial<FunnelFilters>) => void;
 }) {
   const query = useQuery(projectSummaryQueryOptions(filters));
   const [chosen, setChosen] = useState<DealCurrency | null>(null);
 
-  if (query.isPending) {
+  if (query.isPending || query.isPlaceholderData) {
     return (
       <div className="grid shrink-0 gap-4 lg:grid-cols-3">
         <Skeleton className="h-72 rounded-xl" />
@@ -63,7 +65,13 @@ export const FunnelCharts = memo(function FunnelCharts({
     );
   }
   const summary = query.data;
-  if (summary.total === 0) return null;
+  if (summary.total === 0) {
+    return (
+      <p className="wrap-anywhere text-muted-foreground text-sm">
+        Tidak ada data grafik untuk filter hasil ini. {scope}.
+      </p>
+    );
+  }
 
   const currency =
     chosen ?? defaultCurrency(summary.statuses.map((status) => status.value));
@@ -77,13 +85,15 @@ export const FunnelCharts = memo(function FunnelCharts({
   return (
     <section
       aria-label="Ringkasan Funnel"
-      aria-busy={query.isPlaceholderData}
       className="grid shrink-0 gap-4 lg:grid-cols-3"
     >
+      <p className="wrap-anywhere text-muted-foreground text-sm lg:col-span-3">
+        Grafik untuk {formatNumber(summary.total)} deal. {scope}.
+      </p>
       <Card className="min-w-0 gap-4 py-5">
         <ReportCardHeader
           title="Status deal"
-          subtitle="Klik status untuk memfilter daftar"
+          subtitle="Pilih status untuk mengubah filter hasil"
         />
         <CardContent>
           <DonutChart

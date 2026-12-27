@@ -58,7 +58,7 @@ export function FormDialog({
       }}
     >
       <DialogContent
-        className={confirmOpen ? "bg-card-solid sm:max-w-md" : className}
+        className={confirmOpen ? "sm:max-w-md" : className}
         {...(confirmOpen
           ? { "aria-labelledby": titleId, "aria-describedby": descriptionId }
           : {})}

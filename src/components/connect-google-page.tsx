@@ -11,6 +11,7 @@ import {
   connectGoogleWorkspace,
   googleConnectErrorMessage,
 } from "@/lib/google";
+import { loginDestination } from "@/lib/login-destination";
 
 /**
  * Halaman_Hubungkan_Google (Req 10.13, 10.14): mengganti seluruh halaman
@@ -31,7 +32,11 @@ export function ConnectGooglePage({
 
   async function handleConnect() {
     setPending(true);
-    await connectGoogleWorkspace(window.location.pathname);
+    const target = new URL(window.location.href);
+    target.searchParams.delete("error");
+    await connectGoogleWorkspace(
+      loginDestination(target.pathname + target.search + target.hash),
+    );
     setPending(false);
   }
 
@@ -49,7 +54,7 @@ export function ConnectGooglePage({
     <main className="flex min-h-svh flex-col items-center justify-center p-6">
       <div className="flex max-w-md flex-col gap-4">
         <div className="flex flex-col items-center gap-2 text-center">
-          <span className="mb-2 flex size-14 items-center justify-center rounded-full bg-raised">
+          <span className="mb-2 flex size-14 items-center justify-center rounded-xl bg-raised">
             <Mail className="size-6" />
           </span>
           <h1 className="font-medium text-2xl tracking-tight">

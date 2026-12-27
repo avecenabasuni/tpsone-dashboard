@@ -23,7 +23,7 @@ import { queryKeys } from "@/lib/query-keys";
 const STATUS_LABEL: Record<GoogleStatus, string> = {
   not_connected: "Belum terhubung",
   connected: "Terhubung",
-  reconnect_required: "Perlu reconnect",
+  reconnect_required: "Hubungkan ulang",
 };
 
 const STATUS_VARIANT: Record<
@@ -62,7 +62,9 @@ export function GoogleConnectionCard() {
   const status = query.data?.status;
 
   return (
-    <Card className="max-w-xl">
+    <Card
+      className={status === "connected" ? "max-w-xl" : "order-first max-w-xl"}
+    >
       <CardHeader>
         <div className="flex items-center justify-between gap-2">
           <CardTitle>Google Workspace</CardTitle>
@@ -73,8 +75,8 @@ export function GoogleConnectionCard() {
           ) : null}
         </div>
         <CardDescription>
-          Izinkan AI membaca Gmail dan Google Calendar Anda (hanya baca) untuk
-          mencari bukti aktivitas.
+          Akses hanya baca ke Gmail dan Google Calendar untuk mencari bukti
+          aktivitas.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -87,7 +89,11 @@ export function GoogleConnectionCard() {
           />
         ) : (
           <div className="flex flex-wrap gap-2">
-            <Button onClick={handleConnect} disabled={connecting}>
+            <Button
+              variant={status === "connected" ? "outline" : "default"}
+              onClick={handleConnect}
+              disabled={connecting}
+            >
               {status === "not_connected"
                 ? "Hubungkan Google Workspace"
                 : "Hubungkan ulang"}

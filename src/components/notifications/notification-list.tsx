@@ -22,6 +22,7 @@ const EMPTY: Record<NotificationTab, { title: string; description: string }> = {
 };
 
 type Props = NotificationActions & {
+  teamNames?: ReadonlyMap<string, string>;
   tab: NotificationTab;
   /** `undefined` selama halaman pertama dimuat. */
   items: NotificationView[] | undefined;

@@ -160,8 +160,8 @@ function Content({
         label="Angka utama Marketing"
         caption={
           done === 0
-            ? `${rows.length} ${kinds} ${scope.year} · belum ada bulan yang selesai`
-            : `${rows.length} ${kinds} ${scope.year} · dinilai dari target sampai ${MONTH_LABELS[done - 1]}`
+            ? `${rows.length} ${kinds} ${scope.year}, belum ada bulan yang selesai`
+            : `${rows.length} ${kinds} ${scope.year}, dinilai dari target sampai ${MONTH_LABELS[done - 1]}`
         }
         items={[
           {
@@ -202,20 +202,20 @@ function Content({
           {
             label: "Belum dilaporkan",
             count: unreported,
-            detail: "Bulannya sudah lewat, capaiannya kosong",
+            detail: "Ada bulan yang belum diisi",
             icon: ClipboardList,
             link: link({ show: "unreported" }),
           },
           {
-            label: "Perlu dicek",
+            label: "Periksa target KPI",
             count: role === "staff" ? 0 : check,
-            detail: "Target atau satuannya beda dengan turunan",
+            detail: "Target atau satuan berbeda dari KPI turunan",
             icon: SearchCheck,
             link: link({ show: "check" }),
           },
         ]}
       />
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 @3xl/dashboard:grid-cols-2">
         <DashboardCard
           title={`Target ${quarterLabel(scope)}`}
           subtitle={`${kinds} yang punya target di kuartal ini`}
@@ -298,17 +298,14 @@ function QuarterItem({
           {formatKpi(actual)} / {formatKpi(target)}
         </span>
       </div>
-      <span
-        aria-hidden="true"
-        className="block h-2 overflow-hidden rounded bg-muted"
-      >
+      <span aria-hidden="true" className="block h-2 overflow-hidden bg-muted">
         <span
           className="block h-full rounded-r bg-[var(--viz-seq)]"
           style={{ width: percent(Math.min(1, actual / target)) }}
         />
       </span>
       <span className="text-muted-foreground text-xs">
-        {picName(item)} · {item.unit}
+        {picName(item)}, {item.unit}
       </span>
     </li>
   );

@@ -114,6 +114,7 @@ const products: ProductView[] = teams.flatMap((tenant, i) =>
     .map((name, j) => ({
       id: tenant.id + "-product-" + j,
       name,
+      brand_key: name.toLowerCase(),
       color: ["#6366f1", "#0ea5e9", "#14b8a6"][j],
       active: true,
       tenant,
@@ -848,6 +849,9 @@ function report(url: URL, ids: string[]): ReportSummary {
 function filteredProjects(url: URL, ids: string[]) {
   const q = url.searchParams;
   const owner = q.get("tps") || undefined;
+  const brand = products.find(
+    (product) => product.id === q.get("product"),
+  )?.brand_key;
   return projects.filter(
     (p) =>
       matchProject(p, ids, owner) &&
@@ -856,7 +860,11 @@ function filteredProjects(url: URL, ids: string[]) {
         (p.project_name ?? "")
           .toLowerCase()
           .includes(q.get("q")!.toLowerCase())) &&
-      (!q.get("product") || p.product_ids.includes(q.get("product")!)) &&
+      (!q.get("product") ||
+        (brand &&
+          p.products.some(
+            (product) => product.name.toLowerCase() === brand,
+          ))) &&
       (!q.get("division") || p.sales_division?.id === q.get("division")) &&
       (!q.get("stage") || p.current_stage === q.get("stage")) &&
       (!q.get("funnel_status") || p.funnel_status === q.get("funnel_status")) &&
@@ -1255,12 +1263,25 @@ globalThis.fetch = async (input, init) => {
     );
   if (p === "/api/divisions") return Response.json(salesDivisions);
   if (p === "/api/activity-types") return Response.json(activityTypes);
+  const searchTerm = q.get("q")?.trim().toLowerCase();
+  const limit = Math.min(200, Math.max(1, Number(q.get("limit")) || 200));
   if (p === "/api/activities")
     return Response.json({
       items: activities
         .filter(
           (a) =>
             ids.includes(a.tenant.id) &&
+            (!searchTerm ||
+              [
+                a.summary,
+                a.type.name,
+                a.personnel.full_name,
+                a.personnel.short_name,
+                a.project_name,
+              ]
+                .join(" ")
+                .toLowerCase()
+                .includes(searchTerm)) &&
             (!q.get("project_id") || a.project_id === q.get("project_id")) &&
             (!q.get("tps") || a.personnel.id === q.get("tps")) &&
             (!q.get("type") || a.type.id === q.get("type")) &&
@@ -1268,20 +1289,35 @@ globalThis.fetch = async (input, init) => {
             (!q.get("to") || a.date <= q.get("to")!),
         )
         .sort((a, b) => b.date.localeCompare(a.date))
-        .slice(0, 200),
+        .slice(0, limit),
     });
-  if (p === "/api/certifications")
+  if (p === "/api/certifications") {
+    const offset = Number(q.get("offset")) || 0;
+    const items = certifications.filter(
+      (c) =>
+        c.tenants.some((t) => ids.includes(t.id)) &&
+        (!searchTerm ||
+          [
+            c.name,
+            c.issuer,
+            c.product?.name,
+            c.personnel.full_name,
+            c.personnel.short_name,
+          ]
+            .join(" ")
+            .toLowerCase()
+            .includes(searchTerm)) &&
+        (!q.get("tps") || c.personnel.id === q.get("tps")) &&
+        (!q.get("kind") || c.kind === q.get("kind")) &&
+        (!q.get("status") || c.status === q.get("status")) &&
+        (!q.get("issuer") || c.issuer === q.get("issuer")) &&
+        (!q.get("expiry") || c.expiry_status === q.get("expiry")),
+    );
     return Response.json({
-      items: certifications.filter(
-        (c) =>
-          c.tenants.some((t) => ids.includes(t.id)) &&
-          (!q.get("tps") || c.personnel.id === q.get("tps")) &&
-          (!q.get("kind") || c.kind === q.get("kind")) &&
-          (!q.get("status") || c.status === q.get("status")) &&
-          (!q.get("issuer") || c.issuer === q.get("issuer")) &&
-          (!q.get("expiry") || c.expiry_status === q.get("expiry")),
-      ),
+      items: items.slice(offset, offset + limit),
+      has_more: items.length > offset + limit,
     });
+  }
   if (p === "/api/certifications/issuers")
     return Response.json(["Example Academy"]);
   if (p === "/api/suggestions") return Response.json([]);

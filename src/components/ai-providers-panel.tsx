@@ -126,8 +126,7 @@ export function AiProvidersPanel() {
             Urutan provider AI
           </h2>
           <p className="text-muted-foreground text-sm">
-            Jika satu provider gagal menjawab, asisten mencoba provider
-            berikutnya untuk semua pengguna.
+            Jika satu provider gagal, RADAR mencoba provider berikutnya.
           </p>
         </div>
         <IconAction
@@ -185,11 +184,7 @@ export function AiProvidersPanel() {
                 </li>
               ))}
             </ol>
-          ) : (
-            <p className="text-muted-foreground text-sm">
-              Tambahkan provider untuk mengatur urutan cadangan.
-            </p>
-          )}
+          ) : null}
 
           <BuiltinCard
             configured={data.builtin.configured}
@@ -287,29 +282,22 @@ function BuiltinCard({
         <div className="flex min-w-0 flex-col gap-1">
           <span className="flex flex-wrap items-center gap-2 font-medium">
             OpenRouter (bawaan server)
-            {primary ? <Badge variant="outline">Dipakai sekarang</Badge> : null}
+            {primary ? <Badge variant="outline">Utama</Badge> : null}
           </span>
           <span className="text-muted-foreground text-sm">
             {configured
-              ? `Model ${model}. Diatur di bagian OpenRouter bawaan di bawah.`
-              : "Model belum dipilih di bagian OpenRouter bawaan di bawah."}
+              ? `Model ${model}`
+              : "Belum siap. Pilih model di pengaturan OpenRouter."}
           </span>
         </div>
-        <div className="flex items-center gap-2">
-          <label htmlFor={id} className="text-sm">
-            {primary
-              ? configured
-                ? "Dipakai karena belum ada provider aktif"
-                : "Belum bisa dipakai: pilih modelnya dulu"
-              : "Cadangan terakhir"}
-          </label>
-          <Switch
-            id={id}
-            checked={primary || fallback}
-            disabled={primary}
-            onCheckedChange={onToggle}
-          />
-        </div>
+        {!primary && (
+          <div className="flex items-center gap-2">
+            <label htmlFor={id} className="text-sm">
+              Cadangan terakhir
+            </label>
+            <Switch id={id} checked={fallback} onCheckedChange={onToggle} />
+          </div>
+        )}
       </CardContent>
     </Card>
   );
@@ -360,7 +348,7 @@ function ProviderCard({
           <div className="flex min-w-0 items-start gap-3">
             {enabled ? (
               <span
-                className="flex size-7 shrink-0 items-center justify-center rounded-full bg-raised font-medium text-sm tabular-nums"
+                className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-raised font-medium text-sm tabular-nums"
                 aria-hidden="true"
               >
                 {position}

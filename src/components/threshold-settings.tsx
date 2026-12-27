@@ -55,7 +55,7 @@ export function ThresholdSettings() {
   });
 
   if (query.isPending) {
-    return <Skeleton className="h-40 max-w-md" />;
+    return <Skeleton className="h-40 w-full" />;
   }
   if (query.isError) {
     return (
@@ -65,48 +65,51 @@ export function ThresholdSettings() {
 
   return (
     <form
-      className="flex max-w-md flex-col gap-4"
+      className="flex w-full flex-col gap-4"
       onSubmit={handleSubmit((values) => mutation.mutate(values))}
     >
+      <h2 className="font-medium">Ambang peringatan organisasi</h2>
       <p className="text-muted-foreground text-sm">
         Project open yang belum diupdate lebih dari jumlah hari ini, dan POC
         aktif yang lebih lama dari batas ini, ditandai merah di Funnel.
       </p>
-      <div className="flex flex-col gap-1">
-        <label className="font-medium text-sm" htmlFor="stale-days">
-          Ambang project perlu diupdate (hari)
-        </label>
-        <Input
-          id="stale-days"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          max={365}
-          {...register("stale_days", { valueAsNumber: true })}
-        />
-        {errors.stale_days ? (
-          <p className="text-destructive text-xs">
-            {errors.stale_days.message}
-          </p>
-        ) : null}
-      </div>
-      <div className="flex flex-col gap-1">
-        <label className="font-medium text-sm" htmlFor="poc-warn-days">
-          Ambang POC terlalu lama (hari)
-        </label>
-        <Input
-          id="poc-warn-days"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          max={365}
-          {...register("poc_warn_days", { valueAsNumber: true })}
-        />
-        {errors.poc_warn_days ? (
-          <p className="text-destructive text-xs">
-            {errors.poc_warn_days.message}
-          </p>
-        ) : null}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="flex flex-col gap-1">
+          <label className="font-medium text-sm" htmlFor="stale-days">
+            Ambang project perlu diupdate (hari)
+          </label>
+          <Input
+            id="stale-days"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={365}
+            {...register("stale_days", { valueAsNumber: true })}
+          />
+          {errors.stale_days ? (
+            <p className="text-destructive text-xs">
+              {errors.stale_days.message}
+            </p>
+          ) : null}
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className="font-medium text-sm" htmlFor="poc-warn-days">
+            Ambang POC terlalu lama (hari)
+          </label>
+          <Input
+            id="poc-warn-days"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={365}
+            {...register("poc_warn_days", { valueAsNumber: true })}
+          />
+          {errors.poc_warn_days ? (
+            <p className="text-destructive text-xs">
+              {errors.poc_warn_days.message}
+            </p>
+          ) : null}
+        </div>
       </div>
       <div>
         <Button type="submit" disabled={!isDirty || mutation.isPending}>

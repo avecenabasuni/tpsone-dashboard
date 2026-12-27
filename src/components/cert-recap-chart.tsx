@@ -81,7 +81,7 @@ function StackedBar({
   return (
     <div className="flex min-w-0 items-center gap-1.5">
       <div
-        className="motion-grow-x flex h-3 gap-0.5 overflow-hidden rounded-full"
+        className="motion-grow-x flex h-3 gap-0.5 overflow-hidden rounded-none"
         style={{ width: `calc((100% - 2rem) * ${ratio})` }}
       >
         {segments

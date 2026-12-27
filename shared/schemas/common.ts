@@ -2,6 +2,17 @@
 import { z } from "zod";
 import { isIsoDate } from "../dates";
 
+/** Pencarian teks bebas dan batas hasil untuk pratinjau Ctrl+K. */
+export const listSearchFields = {
+  q: z.string().trim().max(200).optional(),
+  limit: z
+    .string()
+    .regex(/^\d+$/)
+    .transform(Number)
+    .pipe(z.int().min(1).max(200))
+    .optional(),
+};
+
 /** Parameter path `:id`. Nilainya berupa UUID atau ID seed yang mudah dibaca. */
 export const idParamSchema = z.object({
   id: z

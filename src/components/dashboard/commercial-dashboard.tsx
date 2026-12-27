@@ -37,7 +37,7 @@ import {
 } from "@/lib/dashboard-views";
 import { formatCompactMoney } from "@/lib/insights";
 import { monthLabel } from "@/lib/report-month";
-import { type AttentionItem, AttentionPanel } from "./attention-panel";
+import type { AttentionItem } from "./attention-panel";
 import {
   BrandGapCard,
   BrandTargetCard,
@@ -84,7 +84,7 @@ export function moneyKpi(
   const { main, rest } = splitMoney(value.value, currency, rate);
   return {
     value: main,
-    detail: [rest, deals(value)].filter(Boolean).join(" · "),
+    detail: [rest, deals(value)].filter(Boolean).join(", "),
   };
 }
 
@@ -97,8 +97,8 @@ export function periodCaption(
   rate: number | null,
 ): string {
   return rate === null
-    ? `${quarterLabel(scope)} · kurs ${scope.year} belum diatur, jadi Rp dan US$ dihitung terpisah`
-    : `${quarterLabel(scope)} · kurs Rp${formatNumber(rate)} atau kurs khusus brand`;
+    ? `Kurs ${scope.year} belum diatur, jadi Rp dan US$ dihitung terpisah`
+    : `Kurs Rp${formatNumber(rate)} atau kurs khusus brand`;
 }
 
 /** Hal komersial yang perlu ditindaklanjuti; tautannya membuka daftar deal yang sama. */
@@ -110,14 +110,14 @@ export function commercialAttention(
   const past = data.renewals.find(({ bucket }) => bucket === "past");
   return [
     {
-      label: "Lewat target close",
+      label: "Tinjau target close",
       count: data.kpi.overdue.count,
-      detail: "Deal open, bulan targetnya sudah lewat",
+      detail: "Deal yang melewati bulan target",
       icon: CalendarClock,
       link: { to: "/funnel", search: dealSearch(scope, { focus: "overdue" }) },
     },
     {
-      label: "Lisensi segera berakhir",
+      label: "Tinjau perpanjangan lisensi",
       count: renewals,
       detail: past?.count
         ? `${past.count} sudah lewat, sisanya dalam 90 hari`
@@ -126,7 +126,7 @@ export function commercialAttention(
       link: { to: "/funnel", search: dealSearch(scope, { focus: "license" }) },
     },
     {
-      label: "Belum ada deal reg",
+      label: "Lengkapi registrasi deal",
       count: data.kpi.unregistered.count,
       detail: "In funnel dan Commit",
       icon: FileWarning,
@@ -184,8 +184,7 @@ export function CommercialDashboard({ role, scope }: DivisionDashboardProps) {
             : pipelineKpis(view)
         }
       />
-      <AttentionPanel items={commercialAttention(data, scope)} />
-      <NextStepsCard scope={scope} />
+      <NextStepsCard scope={scope} items={commercialAttention(data, scope)} />
       {role === "staff" ? <StaffCards {...view} /> : null}
       {role === "spv" ? <SpvCards {...view} /> : null}
       {role === "manager" && targets.data ? (
@@ -388,11 +387,11 @@ function StaffCards(view: View) {
   const { data, currency, scope } = view;
   return (
     <>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 @3xl/dashboard:grid-cols-2">
         <StatusDonut {...view} />
         <RenewalBars {...view} />
       </div>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 @3xl/dashboard:grid-cols-2">
         <DashboardCard
           title={`Ditutup di ${quarterLabel(scope)}`}
           subtitle="Deal open dengan target close di kuartal ini"
@@ -431,7 +430,7 @@ function SpvCards(view: View) {
   const navigate = useNavigate();
   return (
     <>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      <div className="grid gap-6 @3xl/dashboard:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <DashboardCard
           title="Pipeline per orang"
           subtitle="Batang penuh = Commit, batang pudar = deal open lainnya"
@@ -469,7 +468,7 @@ function SpvCards(view: View) {
         </DashboardCard>
         <MixDonut {...view} />
       </div>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 @3xl/dashboard:grid-cols-2">
         <DashboardCard
           title="Lewat target close"
           subtitle="Paling lama dulu"
@@ -514,7 +513,7 @@ function ManagerCards({
 }: View & { targets: InsightsResponse }) {
   return (
     <>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 @3xl/dashboard:grid-cols-2">
         <BrandTargetCard
           targets={targets}
           scope={view.scope}
@@ -527,7 +526,7 @@ function ManagerCards({
           <QuarterForecast insights={targets} currency={view.currency} />
         </DashboardCard>
       </div>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 @3xl/dashboard:grid-cols-2">
         {hasTargets(targets) ? (
           <BrandGapCard
             targets={targets}

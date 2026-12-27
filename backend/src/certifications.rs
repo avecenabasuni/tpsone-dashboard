@@ -26,8 +26,7 @@ jsonb_build_object('personnel',jsonb_build_object('id',personnel_id,'full_name',
 'can_edit',$5 or personnel_id=$4 or personnel_id=any($6),'tenants',coalesce(teams,'[]')) as item
 from records r where ($7::text is null or id=$7) and ($8::text is null or personnel_id=$8)
 and ($9::text is null or issuer=$9) and ($10::text is null or kind=$10)
-and ($11::text is null or status=$11) and ($12::text is null or expiry_status=$12)
-order by date desc,created_at desc,id"#;
+and ($11::text is null or status=$11) and ($12::text is null or expiry_status=$12)"#;
 async fn views(
     db: &mut sqlx::PgConnection,
     a: &Actor,
@@ -36,8 +35,12 @@ async fn views(
     after: bool,
     distinct: bool,
 ) -> Result<Vec<Value>, Error> {
+    let (term, limit) = list_search(q)?;
+    let filtered = format!(
+        "{VIEW} and ($13::text is null or strpos(lower(concat_ws(' ',name,issuer,product_name,full_name,short_name)),lower($13))>0)"
+    );
     let sql = if distinct {
-        format!("select distinct item->'issuer' from ({VIEW}) s order by 1 limit 100")
+        format!("select distinct item->'issuer' from ({filtered}) s order by 1 limit 100")
     } else {
         let offset = match q.get("offset") {
             None => 0,
@@ -47,7 +50,8 @@ async fn views(
                 .filter(|n| *n >= 0)
                 .ok_or(Error::field("offset", "Nilai tidak valid."))?,
         };
-        format!("{VIEW} limit 201 offset {offset}")
+        let fetch = limit + 1;
+        format!("{filtered} order by date desc,created_at desc,id limit {fetch} offset {offset}")
     };
     Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(&a.selected)
@@ -62,6 +66,7 @@ async fn views(
         .bind(q.get("kind"))
         .bind(q.get("status"))
         .bind(q.get("expiry"))
+        .bind(term)
         .fetch_all(db)
         .await?)
 }
@@ -86,9 +91,10 @@ async fn list(
             }
         }
     }
+    let (_, limit) = list_search(&q)?;
     let mut items = views(&mut *db.acquire().await?, &a, None, &q, false, false).await?;
-    let has_more = items.len() > 200;
-    items.truncate(200);
+    let has_more = items.len() > limit;
+    items.truncate(limit);
     Ok(Json(json!({"items": items, "has_more": has_more})))
 }
 async fn issuers(State(db): State<PgPool>, Extension(a): Extension<Actor>) -> Reply {

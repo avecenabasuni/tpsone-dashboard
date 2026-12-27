@@ -15,7 +15,9 @@ export function ReportCardHeader({
   return (
     <CardHeader className="flex flex-wrap items-start justify-between gap-3">
       <div className="flex min-w-0 flex-col gap-1">
-        <CardTitle className="text-xl">{title}</CardTitle>
+        <CardTitle role="heading" aria-level={2}>
+          {title}
+        </CardTitle>
         {subtitle ? (
           <p className="text-muted-foreground text-sm">{subtitle}</p>
         ) : null}

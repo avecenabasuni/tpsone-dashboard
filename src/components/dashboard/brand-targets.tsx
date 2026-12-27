@@ -58,7 +58,7 @@ export function targetKpis(
   if (target === 0) {
     return [
       {
-        label: `Pencapaian ${quarterLabel(scope)}`,
+        label: "Pencapaian",
         value: "–",
         detail: noTarget(scope.year),
         link,
@@ -73,7 +73,7 @@ export function targetKpis(
   const gap = target - forecast;
   return [
     {
-      label: `Pencapaian ${quarterLabel(scope)}`,
+      label: "Pencapaian",
       value: percentText(ratio(won, target)),
       detail: `${show(won)} dari target ${show(target)}`,
       link,
@@ -85,10 +85,9 @@ export function targetKpis(
       link,
     },
     {
-      label: gap > 0 ? "Belum tertutup" : "Di atas target",
+      label: gap > 0 ? "Sisa target" : gap === 0 ? "Sesuai target" : "Surplus",
       value: show(Math.abs(gap)),
-      detail:
-        gap > 0 ? "Sisa target setelah forecast" : "Forecast melebihi target",
+      detail: gap === 0 ? undefined : "Berdasarkan forecast",
       link,
     },
   ];

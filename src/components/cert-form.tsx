@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { FormDialog } from "@/components/form-dialog";
 import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-input";
 import {
   DialogClose,
   DialogDescription,
@@ -392,11 +393,19 @@ export function CertFormDialog({
         </FormField>
 
         <FormField id="cf-date" label="Tanggal" error={errors.date?.message}>
-          <Input
-            id="cf-date"
-            type="date"
-            max={todayJakarta()}
-            {...register("date")}
+          <Controller
+            control={control}
+            name="date"
+            render={({ field }) => (
+              <DateInput
+                id="cf-date"
+                max={todayJakarta()}
+                value={field.value}
+                onValueChange={field.onChange}
+                onBlur={field.onBlur}
+                ref={field.ref}
+              />
+            )}
           />
         </FormField>
 
@@ -405,7 +414,19 @@ export function CertFormDialog({
           label="Berlaku hingga (opsional)"
           error={errors.expiry?.message}
         >
-          <Input id="cf-expiry" type="date" {...register("expiry")} />
+          <Controller
+            control={control}
+            name="expiry"
+            render={({ field }) => (
+              <DateInput
+                id="cf-expiry"
+                value={field.value ?? ""}
+                onValueChange={field.onChange}
+                onBlur={field.onBlur}
+                ref={field.ref}
+              />
+            )}
+          />
         </FormField>
       </form>
       <DialogFooter>

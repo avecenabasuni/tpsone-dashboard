@@ -15,12 +15,11 @@
  * (hijau/merah/kuning) dan palet grafik kategorikal tetap terpisah.
  */
 :root {
-  --radius: 1.5rem;
   --background: #e8edf6;
   --foreground: #0b1220;
   --card: rgb(255 255 255 / 0.56);
   --card-foreground: #0b1220;
-  --popover: rgb(250 252 255 / 0.9);
+  --popover: rgb(247 250 255 / 0.89);
   --popover-foreground: #0b1220;
   --primary: #1747b8;
   --primary-foreground: #ffffff;
@@ -34,7 +33,7 @@
   --border: rgb(15 40 100 / 0.09);
   --input: rgb(15 40 100 / 0.16);
   --ring: #1f63d6;
-  /* Permukaan di atas kartu: input, pill, sel aktif. */
+  /* Permukaan di atas kartu: input, tombol, sel aktif. */
   --raised: rgb(255 255 255 / 0.72);
   --positive: #13795b;
   --negative: #c2410c;
@@ -100,7 +99,7 @@
   --glow-opacity: 0.45;
   /*
    * Permukaan utama (.surface-hero, login, kartu Perlu perhatian): kaca
-   * terang dengan pendar safir. --hero-ink = teks di atas pill aktif
+   * terang dengan pendar safir. --hero-ink = teks di atas kontrol aktif
    * berwarna --hero-foreground.
    */
   --hero-surface: rgb(255 255 255 / 0.5);
@@ -151,7 +150,7 @@
   --foreground: #eef2fa;
   --card: rgb(14 18 28 / 0.55);
   --card-foreground: #eef2fa;
-  --popover: rgb(10 13 20 / 0.92);
+  --popover: rgb(10 15 26 / 0.91);
   --popover-foreground: #eef2fa;
   /*
    * Dark: --primary terang supaya lolos kontras sebagai teks/tautan; teks di
@@ -260,11 +259,14 @@
     "Urbanist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
     sans-serif;
   --ease-enterprise: cubic-bezier(0.22, 1, 0.36, 1);
-  --radius-sm: calc(var(--radius) - 12px);
-  --radius-md: calc(var(--radius) - 8px);
-  --radius-lg: calc(var(--radius) - 4px);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
+  /* Baris menu 8px di dalam dialog 16px dengan inset 8px. */
+  --radius-xs: 0.25rem;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.125rem;
+  --radius-3xl: 1.25rem;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -315,15 +317,30 @@
   --shadow-popover: var(--shadow-popover);
 }
 
+/* Kurva RADAR yang sama untuk panel, kontrol, label, dan avatar. */
+@supports (corner-shape: superellipse(1.35)) {
+  :where(
+    .rounded-xs,
+    .rounded-sm,
+    .rounded-md,
+    .rounded-lg,
+    .rounded-xl,
+    .rounded-2xl,
+    .rounded-3xl
+  ) {
+    corner-shape: superellipse(1.35);
+  }
+}
+
 /* Ukuran teks untuk ruang kerja, termasuk menu dan dialog dalam portal. */
-body:not(:has(main[data-dashboard])) {
+body {
   --text-xs: 0.875rem;
   --text-sm: 0.9375rem;
 }
 
 @media (width < 40rem) {
-  body:not(:has(main[data-dashboard])) [role="combobox"] {
-    font-size: 0.875rem;
+  body [role="combobox"]:not([data-slot="command-input"]) {
+    font-size: var(--text-xs);
     padding-inline: 0.75rem;
     gap: 0.25rem;
   }
@@ -340,7 +357,6 @@ body:not(:has(main[data-dashboard])) {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    scrollbar-width: thin;
   }
   > [data-slot="form-fields"] > form:not(.overflow-y-auto) {
     margin-inline: -0.375rem;
@@ -397,16 +413,44 @@ body:not(:has(main[data-dashboard])) {
       display: none;
     }
   }
-  /*
-   * Scrollbar disembunyikan di semua halaman (permintaan owner). Area tetap
-   * bisa digeser lewat roda, trackpad, sentuh, dan keyboard; area geser
-   * horizontal diberi fade di tepi sebagai penanda (lihat .overflow-x-auto).
-   */
-  * {
-    scrollbar-width: none;
-  }
-  *::-webkit-scrollbar {
-    display: none;
+  /* Satu pegangan untuk panel, halaman, dan tabel di kedua tema. */
+  @media (forced-colors: none) {
+    * {
+      --scroll-grip: color-mix(
+        in srgb,
+        var(--muted-foreground) 44%,
+        transparent
+      );
+      scrollbar-width: thin;
+      scrollbar-color: var(--scroll-grip) transparent;
+    }
+    @supports selector(::-webkit-scrollbar) {
+      * {
+        scrollbar-width: auto;
+        scrollbar-color: auto;
+      }
+      *::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+      }
+      *::-webkit-scrollbar-thumb {
+        background-color: var(--scroll-grip);
+        background-clip: padding-box;
+        border: 2px solid transparent;
+        border-radius: 6px;
+      }
+      *::-webkit-scrollbar-thumb:hover {
+        background-color: color-mix(
+          in srgb,
+          var(--muted-foreground) 72%,
+          transparent
+        );
+      }
+      *::-webkit-scrollbar-track,
+      *::-webkit-scrollbar-corner {
+        background: transparent;
+      }
+    }
   }
   /*
    * Input tanggal/waktu: Safari iOS memberi lebar minimum bawaan yang tidak
@@ -456,44 +500,6 @@ body:not(:has(main[data-dashboard])) {
     var(--spectrum-3) 68%,
     var(--spectrum-4) 100%
   );
-}
-
-/*
- * Pendar spektrum di bawah sebuah permukaan (gaya kartu skor): salinan
- * spektrum yang diburamkan dan memendar ke kanvas. Dekorasi saja.
- */
-.glow-frame {
-  position: relative;
-  isolation: isolate;
-}
-.glow-frame::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset-inline: 7%;
-  bottom: -10px;
-  height: 64px;
-  border-radius: 999px;
-  background-image: linear-gradient(
-    90deg,
-    var(--spectrum-1) 0%,
-    var(--spectrum-2) 34%,
-    var(--spectrum-3) 68%,
-    var(--spectrum-4) 100%
-  );
-  filter: blur(36px);
-  opacity: var(--glow-opacity);
-  pointer-events: none;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .glow-frame::before {
-    animation: enter-fade 1200ms var(--ease-enterprise) 200ms backwards;
-  }
-}
-@media print {
-  .glow-frame::before {
-    display: none;
-  }
 }
 
 /*
@@ -634,7 +640,7 @@ body:not(:has(main[data-dashboard])) {
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: 9999px;
+  border-radius: var(--radius-xs);
   background-image: var(--brand-glow-gradient);
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -656,11 +662,7 @@ body:not(:has(main[data-dashboard])) {
   }
 }
 
-/*
- * Gelombang di panel login (components/login/hero-waves.tsx): satu-satunya
- * animasi di halaman login. Lambat, linear, dan berhenti total bila pengguna
- * memilih "kurangi gerakan".
- */
+/* Gelombang statis pada panel login. */
 .login-wave-fill-1 {
   fill: color-mix(in oklch, var(--spectrum-3) 12%, transparent);
 }
@@ -676,15 +678,14 @@ body:not(:has(main[data-dashboard])) {
   stroke-width: 1.5;
   vector-effect: non-scaling-stroke;
 }
-@keyframes login-wave-flow {
-  to {
-    transform: translateX(-50%);
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .login-wave {
-    animation: login-wave-flow var(--wave-duration, 30s) linear infinite;
-    will-change: transform;
+/* Hilangkan efek masuk dan keluar lapisan tanpa menghentikan indikator proses. */
+@media (prefers-reduced-motion: reduce) {
+  [data-state="open"],
+  [data-state="closed"],
+  [data-slot="sidebar-container"],
+  [data-slot="sidebar-gap"] {
+    animation: none;
+    transition: none;
   }
 }
 
@@ -703,178 +704,149 @@ body:not(:has(main[data-dashboard])) {
     var(--shadow-soft);
   color: var(--deck-foreground);
 }
-/* Badge "Baru" di menu Changelog sidebar (app-sidebar.tsx). */
-/* Gradien merek varian teks: teks putih kecil >= 4.5:1 di setiap titik. */
-.changelog-new-badge {
-  background-image: var(--brand-gradient);
-  background-size: 200% 100%;
-}
-.changelog-new-dot {
-  background: var(--brand-bright);
-  box-shadow: 0 0 0 2px var(--sidebar);
-}
-
-/*
- * Command bar Agentic AI (components/ai-command-bar.tsx): bingkai gradien safir.
- * - Garis warna (spectrum-1..3) berputar mengelilingi outline
- *   (`.ai-glow-ring`): bujur sangkar conic-gradient yang diputar dan dipotong
- *   bentuk bar. Memutar elemen cukup dikerjakan GPU; menganimasikan sudut
- *   gradiennya membuat browser menggambar ulang di setiap frame.
- * - Pendar lembut di sekitar bar (`.ai-glow-halo`) memakai gradien yang sama,
- *   diburamkan; hanya menyala penuh saat bar fokus.
- * Satu putaran 8 detik (pelan, tidak mengganggu), 30 langkah per detik. Tanpa
- * animasi saat pengguna memilih "kurangi gerakan": bingkai gradien tetap,
- * statis.
- */
+/* Aksen safir khusus tombol AI. Sorotan tepi tetap terpisah dari latar. */
 .ai-glow {
-  --ai-a: var(--spectrum-1);
-  --ai-b: var(--spectrum-2);
-  --ai-c: var(--spectrum-3);
-  --ai-glow-opacity: 0.22;
+  --ai-surface: #c4d8ff;
+  --ai-hover: #b2ccff;
+  --ai-sheen: rgb(255 255 255 / 0.52);
+  --ai-edge: rgb(255 255 255 / 0.65);
   position: relative;
   isolation: isolate;
-  border-radius: 9999px;
-  padding: 1.5px;
-  transition: box-shadow 240ms var(--ease-enterprise);
+  background-color: var(--ai-surface);
+  background-image: linear-gradient(115deg, var(--ai-sheen), transparent 72%);
+  box-shadow:
+    inset 0 1px var(--ai-edge),
+    0 2px 5px rgb(11 42 111 / 0.09);
 }
 .dark .ai-glow {
-  --ai-glow-opacity: 0.38;
+  --ai-surface: #10244a;
+  --ai-hover: #173464;
+  --ai-sheen: rgb(91 140 255 / 0.26);
+  --ai-edge: rgb(191 220 255 / 0.2);
 }
-.ai-glow:focus-within {
-  --ai-glow-opacity: 0.55;
-  box-shadow: 0 0 0 3px color-mix(in oklch, var(--ai-b) 22%, transparent);
-}
-.ai-glow-ring,
-.ai-glow-halo {
-  position: absolute;
-  overflow: hidden;
-  border-radius: inherit;
-  pointer-events: none;
-}
-.ai-glow-ring {
-  inset: 0;
-  z-index: -2;
-  background-color: var(--border);
-}
-.ai-glow-halo {
-  inset: 2px;
-  z-index: -1;
-  filter: blur(14px);
-  opacity: var(--ai-glow-opacity);
-  transition: opacity 240ms var(--ease-enterprise);
-}
-/* Sedikit lebih besar dari bar supaya sudutnya tertutup di setiap putaran. */
-.ai-glow-ring::before,
-.ai-glow-halo::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: calc(100% + 24px);
-  aspect-ratio: 1;
-  translate: -50% -50%;
-  background: conic-gradient(
-    transparent 0deg,
-    var(--ai-a) 60deg,
-    var(--ai-b) 130deg,
-    var(--ai-c) 190deg,
-    transparent 260deg,
-    transparent 360deg
-  );
-}
-/* Isi bar tetap solid supaya teks terbaca di atas gradien. */
-.ai-glow .ai-glow-field {
-  background-color: var(--search-field);
-}
-@keyframes ai-glow-spin {
-  to {
-    rotate: 360deg;
+@media (hover: hover) {
+  .ai-glow:hover {
+    background-color: var(--ai-hover);
   }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .ai-glow-ring::before,
-  .ai-glow-halo::before {
-    animation: ai-glow-spin 8s steps(240) infinite;
-  }
+.ai-glow:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
 }
-@media print {
-  .ai-glow-halo {
-    display: none;
+
+/* Sorotan mengikuti bingkai. Persentase translate mengikuti ukuran tombol,
+   sedangkan titik belok menjaga cahaya tetap dekat dengan sudut 12px. */
+@keyframes ai-orbit {
+  0%,
+  100% {
+    transform: translate(0, -50%);
+  }
+  17% {
+    transform: translate(calc(50% - 12px), -50%);
+  }
+  20% {
+    transform: translate(calc(50% - 3px), calc(-50% + 3px));
+  }
+  23% {
+    transform: translate(50%, calc(-50% + 12px));
+  }
+  27% {
+    transform: translate(50%, calc(50% - 12px));
+  }
+  30% {
+    transform: translate(calc(50% - 3px), calc(50% - 3px));
+  }
+  33% {
+    transform: translate(calc(50% - 12px), 50%);
+  }
+  67% {
+    transform: translate(calc(-50% + 12px), 50%);
+  }
+  70% {
+    transform: translate(calc(-50% + 3px), calc(50% - 3px));
+  }
+  73% {
+    transform: translate(-50%, calc(50% - 12px));
+  }
+  77% {
+    transform: translate(-50%, calc(-50% + 12px));
+  }
+  80% {
+    transform: translate(calc(-50% + 3px), calc(-50% + 3px));
+  }
+  83% {
+    transform: translate(calc(-50% + 12px), -50%);
   }
 }
 
-/*
- * Gradien merek untuk aksi utama dan status aktif (tombol, tab, pill, menu
- * aktif). Bergeser pelan (8 detik bolak-balik), berhenti bila pengguna memilih
- * "kurangi gerakan".
- *
- * Pergeserannya bukan animasi background-position, karena itu menggambar ulang
- * di setiap frame selama halaman terbuka. Posisi akhir gradien ada di ::before
- * dan opacity-nya naik turun, yang cukup dikerjakan GPU. Sepuluh langkah per
- * detik sudah lebih halus daripada selisih warnanya.
- */
+.ai-orbit,
+.ai-orbit-halo {
+  display: none;
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  .ai-orbit,
+  .ai-orbit-halo {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    overflow: hidden;
+    pointer-events: none;
+    border-radius: inherit;
+    corner-shape: inherit;
+  }
+  .ai-orbit {
+    --orbit-colors: var(--brand), var(--brand-bright) 36%, #439bff 62%;
+    padding: 2px;
+    mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+  }
+  .dark .ai-orbit {
+    --orbit-colors: #e0faff, #55d8ff 23%, #2f8cff 55%;
+    padding: 1.5px;
+  }
+  .ai-orbit::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(
+      ellipse 46px 20px,
+      var(--orbit-colors),
+      transparent 100%
+    );
+    animation: ai-orbit 5.6s linear infinite;
+  }
+  .ai-orbit-halo {
+    filter: blur(4px);
+    opacity: 0;
+    transition: opacity 240ms var(--ease-enterprise);
+  }
+  @media (hover: hover) {
+    .ai-glow:hover .ai-orbit-halo {
+      opacity: 0.85;
+    }
+  }
+}
+
+/* Aksen merek tetap tenang saat tidak ada interaksi. */
 @utility bg-brand-gradient {
   background-color: var(--brand);
   background-image: var(--brand-gradient);
   background-size: 200% 100%;
   background-position: 0% 50%;
 }
-/* Pudar mengikuti ease-in-out; tiap ruas bergerak 10 langkah per detik. */
-@keyframes brand-flow {
-  0% {
-    opacity: 0;
-  }
-  25% {
-    opacity: 0.13;
-  }
-  50% {
-    opacity: 0.5;
-  }
-  75% {
-    opacity: 0.87;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-/* Di layer base supaya kelas posisi seperti `absolute` tetap menang. */
-@layer base {
-  .bg-brand-gradient,
-  .changelog-new-badge {
-    position: relative;
-  }
-}
-@media screen and (prefers-reduced-motion: no-preference) {
-  .bg-brand-gradient,
-  .changelog-new-badge {
-    isolation: isolate;
-  }
-  .bg-brand-gradient::before,
-  .changelog-new-badge::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border-radius: inherit;
-    background-image: var(--brand-gradient);
-    background-size: 200% 100%;
-    background-position: 100% 50%;
-    pointer-events: none;
-    animation: brand-flow 8s steps(20) infinite alternate;
-  }
-  .changelog-new-badge::before {
-    animation-duration: 3s;
-    animation-timing-function: steps(8);
-  }
-}
 
 /*
  * Kaca: permukaan tembus pandang dengan blur, tepi tipis, kilau specular 1px
  * di tepi atas, dan sheen lembut dari atas. Hanya di permukaan besar (kartu,
- * popover, sidebar, topbar), bukan di setiap pill, supaya ringan di laptop
+ * popover, sidebar, topbar), bukan di setiap tombol, supaya ringan di laptop
  * kantor.
  */
 .bg-card,
+.table-surface,
 .bg-popover,
 .surface-hero,
 .deck-surface,
@@ -886,6 +858,7 @@ body:not(:has(main[data-dashboard])) {
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
 }
 .bg-card,
+.table-surface,
 .bg-popover {
   background-image: var(--glass-sheen);
   box-shadow:
@@ -893,7 +866,20 @@ body:not(:has(main[data-dashboard])) {
     inset 0 0 0 1px var(--glass-edge),
     var(--shadow-soft);
 }
+.glass-overlay {
+  background-color: rgb(8 22 50 / 0.32);
+}
+.dark .glass-overlay {
+  background-color: rgb(1 4 12 / 0.58);
+}
 .bg-popover {
+  background-image:
+    radial-gradient(
+      90% 18rem at 95% 0%,
+      color-mix(in srgb, var(--brand-bright) 9%, transparent),
+      transparent
+    ),
+    var(--glass-sheen);
   box-shadow:
     inset 0 1px 0 0 var(--glass-highlight),
     inset 0 0 0 1px var(--glass-edge),
@@ -926,58 +912,30 @@ body:not(:has(main[data-dashboard])) {
   }
 }
 
-/*
- * Tabel dengan kolom/header sticky. Permukaannya padat (bukan kaca): kaca
- * tidak bisa disamakan warnanya dengan sel sticky yang harus padat, jadi
- * header, kolom sticky, dan sel biasa memakai satu warna --card-solid.
- * Saat baris di-hover/dipilih, sel sticky menumpuk lapisan --raised yang
- * sama dengan baris, sehingga warnanya identik dan isi yang digeser tidak
- * pernah tembus.
- */
+/* Permukaan tabel mengikuti kartu. Sel sticky tetap menutup teks di bawahnya. */
 .table-surface {
+  background-color: var(--card);
+}
+.table-sticky {
   background-color: var(--card-solid);
-  box-shadow:
-    0 0 0 1px var(--border),
-    var(--shadow-soft);
+  transition: background-image 150ms var(--ease-enterprise);
 }
-/* Tabel Funnel memiliki kolom di luar layar. Sediakan pegangan untuk mouse. */
+.table-surface :is(thead, tfoot).sticky,
+.table-surface :is(thead, tfoot) .table-sticky {
+  background-color: color-mix(
+    in srgb,
+    var(--card-solid) 95%,
+    var(--brand-bright)
+  );
+  background-image: var(--glass-sheen);
+}
 .funnel-scroll {
-  --scroll-grip: color-mix(in srgb, var(--muted-foreground) 42%, transparent);
-  scrollbar-width: thin;
-  scrollbar-color: var(--scroll-grip) transparent;
   scroll-padding-left: 24rem;
-}
-.funnel-scroll:is(:hover, :focus-within) {
-  --scroll-grip: color-mix(in srgb, var(--muted-foreground) 68%, transparent);
 }
 @media (width >= 80rem) {
   .funnel-scroll {
     scroll-padding-left: 36rem;
   }
-}
-@supports selector(::-webkit-scrollbar) {
-  .funnel-scroll {
-    scrollbar-width: auto;
-    scrollbar-color: auto;
-  }
-  .funnel-scroll::-webkit-scrollbar {
-    display: block;
-    width: 10px;
-    height: 10px;
-  }
-  .funnel-scroll::-webkit-scrollbar-thumb {
-    background: var(--scroll-grip);
-    background-clip: padding-box;
-    border: 2px solid transparent;
-    border-radius: 1rem;
-  }
-  .funnel-scroll::-webkit-scrollbar-corner {
-    background: transparent;
-  }
-}
-.table-sticky {
-  background-color: var(--card-solid);
-  transition: background-image 150ms var(--ease-enterprise);
 }
 [data-slot="table-body"] [data-slot="table-row"]:hover > .table-sticky,
 [data-slot="table-body"]
@@ -996,7 +954,7 @@ body:not(:has(main[data-dashboard])) {
 }
 
 /*
- * Fade di tepi area geser horizontal (pengganti scrollbar). Hanya aktif saat
+ * Fade di tepi area geser horizontal. Hanya aktif saat
  * area memang bisa digeser: timeline scroll yang tidak aktif tidak menerapkan
  * animasi, jadi mask tetap penuh.
  */

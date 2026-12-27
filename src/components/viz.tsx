@@ -50,7 +50,7 @@ export function HeatScale({ max, caption }: { max: number; caption: string }) {
         0
         <span
           aria-hidden
-          className="h-2 w-24 rounded-full"
+          className="h-2 w-24 rounded-none"
           style={{ background: HEAT_SCALE_BACKGROUND }}
         />
         {max}

@@ -12,10 +12,10 @@ export function StatTile({
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <span className="text-xs text-muted-foreground leading-tight">
+      <span className="text-sm text-muted-foreground leading-tight">
         {label}
       </span>
-      <span className="break-words font-medium text-xl tabular-nums leading-tight tracking-tight sm:text-2xl xl:text-[28px]">
+      <span className="break-words font-medium text-2xl tabular-nums leading-tight tracking-tight sm:text-[28px]">
         {value}
       </span>
       {note ? (

@@ -38,6 +38,7 @@ import {
 import { api } from "@/lib/api";
 import { errorMessage, toastApiError, unwrap } from "@/lib/api-error";
 import { queryKeys } from "@/lib/query-keys";
+import { monthLabel } from "@/lib/report-month";
 import { settingsQueryOptions } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 
@@ -99,7 +100,7 @@ export function AiSettings() {
   });
 
   if (settings.isPending) {
-    return <Skeleton className="h-60 max-w-xl" />;
+    return <Skeleton className="h-60 w-full" />;
   }
   if (settings.isError) {
     return (
@@ -119,15 +120,15 @@ export function AiSettings() {
 
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex max-w-2xl flex-col gap-1">
-        <h2 className="font-medium text-lg">OpenRouter bawaan dan batas</h2>
+      <div className="flex w-full flex-col gap-1">
+        <h2 className="font-medium text-lg">OpenRouter dan batas organisasi</h2>
         <p className="text-muted-foreground text-sm">
           Model OpenRouter dipakai bila belum ada provider aktif atau sebagai
           cadangan terakhir. Batas harian berlaku untuk semua provider.
         </p>
       </div>
       <form
-        className="flex max-w-xl flex-col gap-5"
+        className="flex w-full flex-col gap-5"
         onSubmit={(event) => {
           event.preventDefault();
           if (limitValid) save.mutate();
@@ -137,8 +138,7 @@ export function AiSettings() {
           <span className="font-medium text-sm">Model AI</span>
           <ModelCombobox value={model} onChange={setModel} />
           <p className="text-muted-foreground text-xs">
-            Hanya model OpenRouter yang mendukung tool calling. Perubahan
-            langsung berlaku tanpa deploy ulang.
+            Hanya model yang mendukung pemanggilan alat.
           </p>
         </div>
         <div className="flex items-start justify-between gap-4">
@@ -283,9 +283,9 @@ function AiUsageTable() {
   });
 
   return (
-    <div className="flex max-w-3xl flex-col gap-2">
+    <div className="flex w-full flex-col gap-2">
       <h3 className="font-medium text-sm">
-        Pemakaian AI {usage.data ? `bulan ${usage.data.month}` : "bulan ini"}
+        Pemakaian AI {usage.data ? monthLabel(usage.data.month) : "bulan ini"}
       </h3>
       {usage.isPending ? (
         <Skeleton className="h-24" />

@@ -170,7 +170,7 @@ try {
   await page.getByRole("option", { name: "Semua status" }).click();
   await click("Reset filter");
   await page.getByText("Tidak ada usulan yang perlu ditinjau").waitFor();
-  assert.equal(await statusFilter.innerText(), "Perlu ditinjau");
+  assert.equal(await statusFilter.textContent(), "Perlu ditinjau");
   await click("Usulan baru");
   await click("Batal");
   await page.getByRole("tab", { name: "Google" }).click();
@@ -193,6 +193,8 @@ try {
   }
   await snapshot("desktop");
   await click("Proses ulang");
+  const settingsLink = page.getByRole("link", { name: "Pengaturan WhatsApp" });
+  await settingsLink.click();
   await click("Pengaturan WhatsApp");
   await page.getByRole("combobox", { name: "Mode pemrosesan" }).click();
   await page.getByRole("option", { name: "Rutinitas otomatis" }).click();
@@ -232,8 +234,18 @@ try {
     await checkWidth();
   }
   await snapshot("phone");
+  await page.getByRole("link", { name: "Buka Update Inbox" }).click();
   async function start(raw) {
     await click("Impor pesan");
+    assert(
+      await page.getByRole("dialog").evaluate((el) => {
+        const style = getComputedStyle(el);
+        return (
+          style.backdropFilter.includes("blur") &&
+          style.backgroundImage.includes("gradient")
+        );
+      }),
+    );
     await page.getByRole("combobox", { name: "Grup tujuan" }).click();
     assert.equal(await page.getByRole("option").count(), 2);
     await page.getByRole("option").first().click();
@@ -299,10 +311,11 @@ try {
   await click("Impor 2 pesan untuk ditinjau");
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   assert.deepEqual(posts.at(-1).messages, edits);
+  await settingsLink.click();
   await click("Pengaturan WhatsApp");
   await click("Nonaktifkan");
   await click("Aktifkan");
-  await btn("Impor pesan").waitFor();
+  await page.getByRole("link", { name: "Buka Update Inbox" }).waitFor();
   assert.deepEqual(
     posts.map((p) => p.action ?? "import"),
     [

@@ -2,8 +2,8 @@ import type { StageKey } from "@shared/stages";
 
 /** Kelompok stage di laporan (header grup tabel breakdown dan fase di grafik Funnel). */
 export const BREAKDOWN_GROUPS = [
-  { label: "Above Funnel", keys: ["presentation", "demo_solution"] },
-  { label: "In Funnel", keys: ["sizing", "assessment", "poc"] },
+  { label: "Above funnel", keys: ["presentation", "demo_solution"] },
+  { label: "In funnel", keys: ["sizing", "assessment", "poc"] },
   { label: "Commit", keys: ["tech_proposal"] },
   { label: "Final", keys: ["close_won", "close_lost"] },
 ] as const satisfies readonly { label: string; keys: readonly StageKey[] }[];

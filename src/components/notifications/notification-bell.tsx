@@ -26,7 +26,7 @@ export function NotificationBell({ me }: { me: MeResponse }) {
         {unread > 0 ? (
           <span
             aria-hidden="true"
-            className="-top-1 -right-1 absolute flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-brand px-1 font-semibold text-[10px] text-brand-foreground tabular-nums leading-none"
+            className="-top-1 -right-1 absolute flex h-4.5 min-w-4.5 items-center justify-center rounded-xs bg-brand px-1 font-semibold text-[10px] text-brand-foreground tabular-nums leading-none"
           >
             {badgeLabel(unread)}
           </span>

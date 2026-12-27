@@ -39,8 +39,8 @@ const config = {
 type FunnelItem = ReportSummary["funnel"][number];
 
 const LEGEND = [
-  { label: "Above Funnel", style: { background: "var(--viz-above)" } },
-  { label: "In Funnel", style: { background: "var(--viz-in)" } },
+  { label: "Above funnel", style: { background: "var(--viz-above)" } },
+  { label: "In funnel", style: { background: "var(--viz-in)" } },
   { label: "Commit", style: { background: "var(--viz-commit)" } },
   { label: "Close Won", style: { background: "var(--viz-won)" } },
   { label: "Close Lost", style: { background: LOST_STRIPE_BACKGROUND } },
@@ -72,11 +72,11 @@ function FunnelTooltip({
       <div className="text-muted-foreground">{STAGE_PHASE[item.stage]}</div>
       <div className="flex justify-between gap-4">
         <span className="text-muted-foreground">Project</span>
-        <span className="font-mono tabular-nums">{item.count}</span>
+        <span className="tabular-nums">{item.count}</span>
       </div>
       <div className="flex justify-between gap-4">
-        <span className="text-muted-foreground">% dari handled</span>
-        <span className="font-mono tabular-nums">
+        <span className="text-muted-foreground">Persentase project</span>
+        <span className="tabular-nums">
           {percentOfHandled(item.count, handled)}
         </span>
       </div>
@@ -86,7 +86,7 @@ function FunnelTooltip({
 
 /**
  * Jumlah project per stage untuk periode terpilih (requirements 9.5), diwarnai
- * per fase. Angka = jumlah project yang pernah sampai di stage itu.
+ * per fase. Setiap stage menghitung semua project yang pernah mencapainya.
  */
 export function FunnelChart({
   funnel,
@@ -128,7 +128,7 @@ export function FunnelChart({
           />
           <Bar
             dataKey="count"
-            radius={[0, 10, 10, 0]}
+            radius={0}
             maxBarSize={20}
             isAnimationActive={!reducedMotion}
             animationDuration={640}
@@ -149,9 +149,6 @@ export function FunnelChart({
         </BarChart>
       </ChartContainer>
       <VizLegend items={LEGEND} />
-      <p className="text-muted-foreground text-xs">
-        Angka = jumlah project yang pernah sampai di stage itu.
-      </p>
     </div>
   );
 }

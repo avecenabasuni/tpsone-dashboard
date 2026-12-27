@@ -11,6 +11,7 @@ import { z } from "zod";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FormDialog } from "@/components/form-dialog";
 import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-input";
 import {
   DialogClose,
   DialogDescription,
@@ -18,8 +19,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { activityLabel } from "@/lib/activity-label";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import { queryKeys } from "@/lib/query-keys";
@@ -56,7 +57,7 @@ export function ActivityEditDialog({
   const queryClient = useQueryClient();
   const [type, setType] = useState<EntityOption | null>({
     id: activity.type.id,
-    label: activity.type.name,
+    label: activityLabel(activity.type.name),
   });
 
   const form = useForm<FormValues>({
@@ -139,11 +140,19 @@ export function ActivityEditDialog({
         </FormField>
 
         <FormField id="ae-date" label="Tanggal" error={errors.date?.message}>
-          <Input
-            id="ae-date"
-            type="date"
-            max={todayJakarta()}
-            {...register("date")}
+          <Controller
+            control={form.control}
+            name="date"
+            render={({ field }) => (
+              <DateInput
+                id="ae-date"
+                max={todayJakarta()}
+                value={field.value}
+                onValueChange={field.onChange}
+                onBlur={field.onBlur}
+                ref={field.ref}
+              />
+            )}
           />
         </FormField>
 

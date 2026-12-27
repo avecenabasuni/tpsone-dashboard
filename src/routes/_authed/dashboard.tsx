@@ -13,6 +13,13 @@ import { PageHeader } from "@/components/page-header";
 import { ReportView } from "@/components/report-view";
 import { SegmentedControl } from "@/components/segmented-control";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   DASHBOARD_ROLE_LABELS,
   DASHBOARD_ROLES,
   type DashboardRole,
@@ -29,6 +36,7 @@ import {
   resolveDivision,
 } from "@/lib/dashboard-views";
 import {
+  ALL_MONTHS,
   currentMonth,
   monthToRestore,
   rememberMonth,
@@ -72,51 +80,12 @@ export const Route = createFileRoute("/_authed/dashboard")({
   component: DashboardPage,
 });
 
-function pageTitle(
-  role: DashboardRole,
-  division: DashboardDivision,
-): { title: string; description: string } {
-  if (role === "executive" && division === "all") {
-    return {
-      title: "Dashboard eksekutif",
-      description:
-        "Pencapaian target, PS dan TPS, deal terbesar, dan risiko teknis.",
-    };
-  }
+function pageTitle(role: DashboardRole, division: DashboardDivision) {
+  if (division === "all") return "Dashboard Eksekutif";
   const name = DASHBOARD_DIVISION_LABELS[division];
-  if (division === "marketing") {
-    return {
-      title:
-        role === "staff" ? "Dashboard kerja Marketing" : "Dashboard Marketing",
-      description:
-        role === "staff"
-          ? "KPI Anda, target kuartal ini, dan yang belum dilaporkan."
-          : "Capaian Hoshin Plan, target kuartal ini, dan progres per PIC.",
-    };
-  }
-  const technical = division === "tps";
-  if (role === "staff") {
-    return {
-      title: `Dashboard kerja ${name}`,
-      description: technical
-        ? "Tugas, POC, posisi stage, dan sertifikasi Anda."
-        : "Pipeline, deal yang harus ditutup, dan lisensi customer Anda.",
-    };
-  }
-  if (role === "spv") {
-    return {
-      title: `Dashboard tim ${name}`,
-      description: technical
-        ? "Beban kerja, POC, aktivitas, dan sertifikasi tim."
-        : "Pipeline per orang, deal yang tertahan, dan renewal tim.",
-    };
-  }
-  return {
-    title: `Dashboard departemen ${name}`,
-    description: technical
-      ? "Hasil POC, waktu per stage, dan kesiapan sertifikasi per brand."
-      : "Pencapaian brand terhadap target, forecast, dan renewal.",
-  };
+  if (role === "staff") return "Pekerjaan Saya";
+  if (role === "spv") return "Dashboard Tim " + name;
+  return "Dashboard " + name;
 }
 
 function DashboardPage() {
@@ -143,11 +112,26 @@ function DashboardPage() {
   // Laporan lengkap berisi angka deal, yang tidak dimiliki Marketing.
   const marketing = division === "marketing";
   const tab: Tab = marketing ? "summary" : (search.tab ?? "summary");
-  const eyebrow =
-    access.length > 1 && !marketing
-      ? `Dashboard · ${teamScopeLabel(teamScope(access, selected))}`
-      : "Dashboard";
-  const { title, description } = pageTitle(role, division);
+  const reportScope = teamScopeLabel(teamScope(access, selected));
+  const { title, description } =
+    tab === "report"
+      ? {
+          title:
+            month === ALL_MONTHS
+              ? "Laporan Seluruh Periode"
+              : "Laporan Bulanan",
+          description: tps
+            ? "Data Anda untuk " + reportScope.replace(/^Semua\b/, "semua")
+            : reportScope,
+        }
+      : {
+          title: pageTitle(role, division),
+          description:
+            role === "staff"
+              ? (canPreview ? "Data Anda di " : "") +
+                DASHBOARD_DIVISION_LABELS[division]
+              : undefined,
+        };
   const scope: DashboardScope = {
     ...parseQuarter(search.quarter, todayJakarta()),
     owner: tps,
@@ -173,9 +157,9 @@ function DashboardPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <PageHeader eyebrow={eyebrow} title={title} description={description} />
+    <div className="@container/dashboard flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PageHeader title={title} description={description} />
         {tab === "summary" ? (
           <QuarterPicker
             value={scope}
@@ -195,7 +179,7 @@ function DashboardPage() {
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 @xl/dashboard:gap-3">
         {marketing ? null : (
           <SegmentedControl
             value={tab}
@@ -211,11 +195,11 @@ function DashboardPage() {
             label="Isi dashboard"
             options={[
               { value: "summary", label: "Ringkasan" },
-              { value: "report", label: "Laporan lengkap" },
+              { value: "report", label: tps ? "Laporan Saya" : "Laporan Tim" },
             ]}
           />
         )}
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 max-sm:contents">
           {tab === "summary" && divisions.length > 1 ? (
             <SegmentedControl
               value={division}
@@ -225,6 +209,7 @@ function DashboardPage() {
                   replace: true,
                 })
               }
+              className="max-sm:order-last"
               label="Divisi"
               options={divisions.map((value) => ({
                 value,
@@ -232,31 +217,43 @@ function DashboardPage() {
               }))}
             />
           ) : null}
-          {canPreview ? (
-            <div className="flex min-w-0 max-w-full items-center gap-3">
-              <span className="hidden text-muted-foreground text-sm sm:inline">
-                Tampilan
-              </span>
-              <SegmentedControl
-                value={role}
-                onChange={(next) =>
-                  void navigate({
-                    search: (prev) => ({
-                      ...prev,
-                      as: next === "executive" ? undefined : next,
-                    }),
-                    replace: true,
-                  })
-                }
-                label="Tampilan dashboard"
-                className="max-w-full overflow-x-auto"
-                options={DASHBOARD_ROLES.map((value) => ({
-                  value,
-                  label: DASHBOARD_ROLE_LABELS[value],
-                }))}
-              />
-            </div>
-          ) : null}
+          {canPreview && (
+            <Select
+              value={role}
+              onValueChange={(next) =>
+                void navigate({
+                  search: (prev) => ({
+                    ...prev,
+                    as:
+                      next === "executive"
+                        ? undefined
+                        : (next as DashboardRole),
+                  }),
+                  replace: true,
+                })
+              }
+            >
+              <SelectTrigger
+                aria-label="Pratinjau peran"
+                className="h-9 gap-2 text-sm"
+              >
+                <SelectValue>
+                  {role === "executive"
+                    ? "Pratinjau peran"
+                    : "Pratinjau " + DASHBOARD_ROLE_LABELS[role]}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {DASHBOARD_ROLES.map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {value === "executive"
+                      ? "Tampilan saya"
+                      : DASHBOARD_ROLE_LABELS[value]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
         </div>
       </div>
 
@@ -270,9 +267,10 @@ function DashboardPage() {
         />
       ) : (
         <ReportView
+          key={tps ?? "team"}
           embedded
           title={title}
-          description={description}
+          description={description ?? ""}
           month={month}
           tps={tps}
           onMonthChange={setMonth}

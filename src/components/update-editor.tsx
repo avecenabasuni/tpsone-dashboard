@@ -7,6 +7,7 @@ import {
 } from "@shared/schemas/intelligence";
 import { STAGES } from "@shared/stages";
 import { useId, useState } from "react";
+import { DateInput } from "@/components/ui/date-input";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import {
@@ -153,13 +154,12 @@ export function UpdateEditor({
       {kind === "activity" && (
         <label className="grid gap-1" htmlFor={`${prefix}-date`}>
           Tanggal aktivitas
-          <Input
+          <DateInput
             id={`${prefix}-date`}
             required
-            type="date"
             max={todayJakarta()}
             value={value}
-            onChange={(e) => setValue(e.target.value)}
+            onValueChange={setValue}
           />
         </label>
       )}
@@ -184,13 +184,12 @@ export function UpdateEditor({
           </label>
           <label className="grid min-w-0 gap-1" htmlFor={`${prefix}-deadline`}>
             Tenggat
-            <Input
+            <DateInput
               id={`${prefix}-deadline`}
-              type="date"
               value={deadline}
-              onChange={(e) => {
-                setDeadline(e.target.value);
-                if (!e.target.value) setTime("");
+              onValueChange={(next) => {
+                setDeadline(next);
+                if (!next) setTime("");
               }}
             />
           </label>

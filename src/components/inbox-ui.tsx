@@ -44,7 +44,7 @@ export function InboxStatus({
   };
   return (
     <Badge variant="secondary" className={colors[tone]}>
-      <span aria-hidden className="size-1.5 rounded-full bg-current" />
+      <span aria-hidden className="size-1.5 rounded-xs bg-current" />
       {children}
     </Badge>
   );

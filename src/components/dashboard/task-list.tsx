@@ -23,10 +23,12 @@ const VISIBLE = 6;
  */
 export function TaskList({
   tasks,
+  owner,
   title = "Yang perlu dikerjakan",
   subtitle,
 }: {
   tasks: TaskItem[];
+  owner?: string;
   title?: string;
   subtitle?: string;
 }) {
@@ -49,7 +51,7 @@ export function TaskList({
         {tasks.length === 0 ? (
           <p className="rounded-xl bg-raised px-4 py-6 text-center text-muted-foreground text-sm">
             Semua project sudah diperbarui dan tidak ada sertifikat yang segera
-            expired.
+            berakhir.
           </p>
         ) : (
           <ul className="flex flex-col gap-1.5">
@@ -69,7 +71,7 @@ export function TaskList({
         {staleCount > staleShown ? (
           <Link
             to="/funnel"
-            search={{ status: "needs_update" }}
+            search={{ status: "needs_update", tps: owner }}
             className="mt-3 inline-flex text-muted-foreground text-sm underline-offset-4 hover:text-foreground hover:underline"
           >
             Lihat semua project tanpa update ({staleCount})
@@ -84,7 +86,7 @@ function TaskRow({ task }: { task: TaskItem }) {
   const Icon = KIND_ICON[task.kind];
   const content = (
     <>
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-raised">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-raised">
         <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
@@ -122,7 +124,11 @@ function TaskRow({ task }: { task: TaskItem }) {
     );
   }
   return (
-    <Link to="/certifications" className={rowClass}>
+    <Link
+      to="/certifications"
+      search={{ certificate: task.certificateId }}
+      className={rowClass}
+    >
       {content}
     </Link>
   );

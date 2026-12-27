@@ -17,6 +17,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleOff,
+  MoreHorizontal,
   Paperclip,
   Pencil,
   Plus,
@@ -27,6 +28,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { activityTypesQueryOptions } from "@/lib/activities";
+import { activityLabel } from "@/lib/activity-label";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import {
@@ -44,6 +46,12 @@ import { ProjectSelect } from "./project-select";
 import { QueryError } from "./query-error";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 import { Skeleton } from "./ui/skeleton";
 import { displayValue, UpdateEditor, UpdateSelect } from "./update-editor";
 
@@ -555,10 +563,16 @@ function ProposalRow({
                   )}
                 {item.automatic && (
                   <div className="flex gap-2 text-xs">
-                    <span>
-                      Batch {item.batch_id?.slice(0, 8)} · Aturan{" "}
-                      {item.policy_revision}
-                    </span>
+                    <details className="min-w-0">
+                      <summary className="cursor-pointer">
+                        Rincian otomatis
+                      </summary>
+                      <span className="break-all">
+                        Batch {item.batch_id ?? "—"}
+                        <br />
+                        Revisi aturan {item.policy_revision}
+                      </span>
+                    </details>
                     {isActivity ? (
                       <Link
                         className="text-primary"
@@ -666,7 +680,10 @@ function ProposalRow({
                           options={{
                             default: "Tipe bawaan",
                             ...Object.fromEntries(
-                              (types.data ?? []).map((t) => [t.id, t.name]),
+                              (types.data ?? []).map((t) => [
+                                t.id,
+                                activityLabel(t.name),
+                              ]),
                             ),
                           }}
                           value={type}
@@ -808,9 +825,9 @@ function ProposalRow({
                     : "Gunakan keputusan terbaru sebagai acuan"}
                 </Button>
               ) : (
-                <IconAction
-                  label="Setujui"
-                  className="size-9"
+                <Button
+                  size="sm"
+                  variant="outline"
                   disabled={
                     pending ||
                     (whatsappActivity && !contributor) ||
@@ -826,8 +843,8 @@ function ProposalRow({
                         })
                   }
                 >
-                  <Check />
-                </IconAction>
+                  <Check /> Setujui
+                </Button>
               )}
               <IconAction
                 label="Ubah"
@@ -838,24 +855,34 @@ function ProposalRow({
               >
                 <Pencil />
               </IconAction>
-              <IconAction
-                label="Tolak usulan"
-                className="size-9 hover:text-destructive"
-                variant="ghost"
-                disabled={pending}
-                onClick={() => review.mutate({ action: "reject" })}
-              >
-                <X />
-              </IconAction>
-              <IconAction
-                label="Tidak relevan"
-                className="size-9 text-muted-foreground"
-                variant="ghost"
-                disabled={pending}
-                onClick={() => review.mutate({ action: "dismiss" })}
-              >
-                <CircleOff />
-              </IconAction>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    disabled={pending}
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Keputusan lain"
+                  >
+                    <MoreHorizontal />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    disabled={pending}
+                    onSelect={() => review.mutate({ action: "reject" })}
+                  >
+                    <X />
+                    Tolak usulan
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={pending}
+                    onSelect={() => review.mutate({ action: "dismiss" })}
+                  >
+                    <CircleOff />
+                    Tidak relevan
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           )}
         </div>

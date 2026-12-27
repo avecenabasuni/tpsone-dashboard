@@ -14,7 +14,6 @@ import {
 import { ActivityQuickAdd } from "@/components/activity-quick-add";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
-import { FilterField } from "@/components/filter-field";
 import { FormDialog } from "@/components/form-dialog";
 import { IconAction } from "@/components/icon-action";
 import {
@@ -26,20 +25,13 @@ import {
 import { ListPagination } from "@/components/list-pagination";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
+import { RecordSearch } from "@/components/record-search";
 import { Button } from "@/components/ui/button";
 import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -56,6 +48,7 @@ import {
   activityTypesQueryOptions,
   useActivityInlineSave,
 } from "@/lib/activities";
+import { activityLabel } from "@/lib/activity-label";
 import { sourceNames } from "@/lib/intelligence";
 import { personnelQueryOptions } from "@/lib/master-data";
 import { canSeeDataOf } from "@/lib/me";
@@ -64,6 +57,7 @@ import { creatableTenants } from "@/lib/tenant-create";
 /** Filter di URL. Nilai kosong atau `all` berarti tanpa filter. */
 const PAGE_SIZE = 20;
 const searchSchema = z.object({
+  q: z.string().trim().min(1).max(200).optional().catch(undefined),
   page: z.number().int().positive().optional().catch(undefined),
   project_id: z.string().max(64).optional(),
   tps: z.string().optional(),
@@ -160,10 +154,13 @@ function ActivitiesPage() {
 
   const setFilter = (key: keyof typeof search, value: string) => {
     navigate({
+      replace: key === "q",
+      resetScroll: false,
       search: (prev) => ({
         ...prev,
         page: undefined,
-        [key]: value === ALL || value === "" ? undefined : value,
+        [key]:
+          (key !== "q" && value === ALL) || value === "" ? undefined : value,
       }),
     });
   };
@@ -174,76 +171,60 @@ function ActivitiesPage() {
         title="Aktivitas"
         actions={
           canCreate ? (
-            <IconAction
-              label="Catat aktivitas"
+            <Button
+              aria-label="Catat aktivitas"
+              className="max-sm:size-10 max-sm:p-0"
               onClick={() => setQuickAddOpen(true)}
             >
               <Plus className="size-5" />
-            </IconAction>
+              <span className="hidden sm:inline">Catat aktivitas</span>
+            </Button>
           ) : null
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <FilterField label="Anggota tim">
-          <Select
-            value={search.tps ?? ALL}
-            onValueChange={(value) => setFilter("tps", value)}
-          >
-            <SelectTrigger aria-label="Filter anggota tim" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>Semua anggota</SelectItem>
-              {(personnel.data ?? [])
-                .filter((person) => canSeeDataOf(me, person.id))
-                .map((person) => (
-                  <SelectItem key={person.id} value={person.id}>
-                    {person.short_name}
-                  </SelectItem>
-                ))}
-            </SelectContent>
-          </Select>
-        </FilterField>
-
-        <FilterField label="Tipe">
-          <Select
-            value={search.type ?? ALL}
-            onValueChange={(value) => setFilter("type", value)}
-          >
-            <SelectTrigger aria-label="Filter tipe" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>Semua tipe</SelectItem>
-              {(types.data ?? []).map((type) => (
-                <SelectItem key={type.id} value={type.id}>
-                  {type.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </FilterField>
-
-        <FilterField label="Dari">
-          <Input
-            type="date"
-            aria-label="Dari tanggal"
-            value={search.from ?? ""}
-            onChange={(event) => setFilter("from", event.target.value)}
-          />
-        </FilterField>
-
-        <FilterField label="Sampai">
-          <Input
-            type="date"
-            aria-label="Sampai tanggal"
-            value={search.to ?? ""}
-            onChange={(event) => setFilter("to", event.target.value)}
-          />
-        </FilterField>
-      </div>
-
+      <RecordSearch
+        value={search.q}
+        label="Cari aktivitas"
+        apply={(next) => setFilter("q", next)}
+        reset={() => void navigate({ search: {} })}
+        fields={[
+          {
+            label: "Anggota tim",
+            value: search.tps,
+            onChange: (next) => setFilter("tps", next),
+            allLabel: "Semua anggota",
+            options: (personnel.data ?? [])
+              .filter((person) => canSeeDataOf(me, person.id))
+              .map((person) => ({
+                value: person.id,
+                label: person.short_name,
+              })),
+          },
+          {
+            label: "Tipe",
+            value: search.type,
+            onChange: (next) => setFilter("type", next),
+            allLabel: "Semua tipe",
+            options: (types.data ?? []).map((type) => ({
+              value: type.id,
+              label: activityLabel(type.name),
+            })),
+          },
+          {
+            label: "Dari",
+            value: search.from,
+            onChange: (next) => setFilter("from", next),
+            type: "date",
+          },
+          {
+            label: "Sampai",
+            value: search.to,
+            onChange: (next) => setFilter("to", next),
+            type: "date",
+          },
+        ]}
+      />
       {search.project_id && (
         <Button
           className="self-start"
@@ -253,6 +234,12 @@ function ActivitiesPage() {
           Tampilkan semua project
         </Button>
       )}
+      {items.length >= ACTIVITY_LIST_LIMIT ? (
+        <p className="text-muted-foreground text-sm">
+          Menampilkan {ACTIVITY_LIST_LIMIT} aktivitas terbaru. Persempit filter
+          tanggal untuk melihat data yang lebih lama.
+        </p>
+      ) : null}
       {activities.isPending ? <Skeleton className="h-64 rounded-xl" /> : null}
       {activities.isError ? (
         <QueryError
@@ -270,7 +257,9 @@ function ActivitiesPage() {
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="font-medium">{activity.type.name}</p>
+                  <p className="font-medium">
+                    {activityLabel(activity.type.name)}
+                  </p>
                   <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground text-xs tabular-nums">
                     <span>{formatTanggal(activity.date)}</span>
                     <span>{activity.personnel.short_name}</span>
@@ -362,15 +351,17 @@ function ActivitiesPage() {
                       className="min-w-36"
                       value={activity.type.id}
                       renderDisplay={(v) =>
-                        types.data?.find((t) => t.id === v)?.name ??
-                        activity.type.name
+                        activityLabel(
+                          types.data?.find((t) => t.id === v)?.name ??
+                            activity.type.name,
+                        )
                       }
                       renderEditor={(props) => (
                         <SelectEditor
                           {...props}
                           options={(types.data ?? []).map((t) => ({
                             value: t.id,
-                            label: t.name,
+                            label: activityLabel(t.name),
                           }))}
                         />
                       )}
@@ -473,12 +464,6 @@ function ActivitiesPage() {
             })
           }
         />
-      ) : null}
-      {page === pageCount && items.length >= ACTIVITY_LIST_LIMIT ? (
-        <p className="text-muted-foreground text-sm">
-          Menampilkan {ACTIVITY_LIST_LIMIT} aktivitas terbaru. Persempit filter
-          tanggal untuk melihat data yang lebih lama.
-        </p>
       ) : null}
 
       {activities.data && activities.data.items.length === 0 ? (

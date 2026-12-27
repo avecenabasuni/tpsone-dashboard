@@ -30,9 +30,12 @@ const endless = [
 ].filter((name) => !WHILE_LOADING.has(name));
 
 describe("animasi yang berjalan terus", () => {
-  it("ditemukan di index.css", () => {
-    expect(endless).toContain("brand-flow");
-    expect(endless).toContain("ai-glow-spin");
+  it("menggerakkan sorotan AI tanpa memutar seluruh gradien", () => {
+    expect(endless).not.toContain("brand-flow");
+    expect(endless).not.toContain("ai-glow-spin");
+    expect(endless).toContain("ai-orbit");
+    expect(endless).not.toContain("login-wave-flow");
+    expect(endless).toContain("route-progress-slide");
   });
 
   it.each(endless)("%s hanya memakai properti ringan", (name) => {

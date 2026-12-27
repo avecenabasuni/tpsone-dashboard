@@ -37,6 +37,26 @@ async function createOk(
   return readJson<CertificationView>(response);
 }
 
+describe("pencarian sertifikasi", () => {
+  it("mencari penerbit sebelum paginasi dan tidak menyertakan catatan staf lain", async () => {
+    const staff = await createTestActor({ role: "staff" });
+    const other = await createTestActor({ role: "staff" });
+    await createOk(other, { issuer: "North Academy" });
+    await createOk(staff, { issuer: "North Academy", date: jakartaOffset(-3) });
+    const match = await createOk(staff, {
+      issuer: "North Academy",
+      date: jakartaOffset(-1),
+    });
+    await createOk(staff, { issuer: "South Academy" });
+    const response = await api("GET", "/certifications?q=nOrTh&limit=1", {
+      cookie: staff.cookie,
+    });
+    const body = await readJson<CertificationListResponse>(response);
+    expect(body.items.map((item) => item.id)).toEqual([match.id]);
+    expect(body.has_more).toBe(true);
+  });
+});
+
 describe("POST /api/certifications", () => {
   it("staff mencatat untuk dirinya sendiri dan expiry_status dihitung", async () => {
     const staff = await createTestActor({ role: "staff" });
