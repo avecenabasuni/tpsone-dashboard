@@ -36,7 +36,10 @@ async fn record_search_respects_scope_literals_and_order(db: PgPool) {
         assert_eq!(items.len(), 1, "{url}");
         assert_eq!(items[0]["id"], expected, "{url}");
     }
-    for (path, expected) in [("activities", "similar"), ("certifications", "cert_similar")] {
+    for (path, expected) in [
+        ("activities", "similar"),
+        ("certifications", "cert_similar"),
+    ] {
         let url = format!("/{path}?q=Rate&limit=1");
         let result = call(&r, "staff", "GET", &url, "tnt_tps1", Value::Null, 200).await;
         assert_eq!(result["items"].as_array().unwrap().len(), 1);
