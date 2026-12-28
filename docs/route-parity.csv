@@ -11,7 +11,7 @@ DELETE /projects/:id/stages/:stageId,o,200,200,matched,404,404,401
 DELETE /saved-views/:id,o,200,200,matched,404,404,401
 DELETE /targets/:id,a,200,200,matched,403,403,401
 DELETE /tenants/:id,a,200,200,matched,400,400,401
-GET /activities,o,200,200,matched,200,200,401
+GET /activities,o,200,200,empty page with no further results,200,200,401
 GET /activity-types,o,200,200,matched,200,200,401
 GET /ai-providers,a,200,200,matched,403,403,401
 GET /certifications,o,200,200,matched,200,200,401

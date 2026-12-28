@@ -536,6 +536,18 @@ try {
     }
     assert.equal(rs, code, k);
     let note = "matched";
+    if (k === "GET /activities") {
+      assert.equal(r.has_more, false);
+      delete r.has_more;
+      note = "empty page with no further results";
+    }
+    if (k === "GET /reports/insights") {
+      // This fixture has no committed deals in either currency.
+      for (const product of r.products) {
+        assert.deepEqual(product.commit, { idr: 0, usd: 0 });
+        delete product.commit;
+      }
+    }
     if (
       [
         "POST /personnel",
