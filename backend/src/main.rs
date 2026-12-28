@@ -152,10 +152,9 @@ async fn boundary(req: Request, next: Next) -> Response {
             res
         })
         .await;
-    res.headers_mut().insert(
-        "cache-control",
-        axum::http::HeaderValue::from_static("no-store"),
-    );
+    res.headers_mut()
+        .entry("cache-control")
+        .or_insert(axum::http::HeaderValue::from_static("no-store"));
     res.headers_mut().insert("x-request-id", rid);
     res
 }
