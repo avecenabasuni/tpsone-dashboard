@@ -215,9 +215,13 @@ pub(crate) async fn deliver(db: &PgPool, config: &MailConfig) -> Result<(), Erro
 }
 
 pub(crate) async fn worker(db: PgPool, mail: Mail) {
-    let Some(config) = mail.config() else { return };
     loop {
-        if deliver(&db, config).await.is_err() {
+        let result = match mail.active(&db).await {
+            Ok(Some(config)) => deliver(&db, &config).await,
+            Ok(None) => Ok(()),
+            Err(error) => Err(error),
+        };
+        if result.is_err() {
             crate::observability::job_failed("mail.outbox", "outbox_failed");
         }
         tokio::time::sleep(Duration::from_secs(60)).await;
@@ -243,6 +247,6 @@ pub(crate) async fn stats(db: &PgPool, mail: &Mail) -> Result<Value, Error> {
     .fetch_one(db)
     .await?;
     Ok(
-        json!({"configured": mail.is_on(), "queued": queued, "failed": failed, "last_sent_at": last_sent_at}),
+        json!({"configured": mail.is_on(db).await?, "queued": queued, "failed": failed, "last_sent_at": last_sent_at}),
     )
 }

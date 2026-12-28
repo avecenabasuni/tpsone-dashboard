@@ -10,6 +10,9 @@ import { selectionKey } from "./tenant-selection";
  */
 export const queryKeys = {
   health: ["health"] as const,
+  system: ["system-status"] as const,
+  integrationAudit: (service: string, page: number) =>
+    ["integration-audit", service, page] as const,
   /** Global (bukan Data_Per_Tenant): provider AI di menu API. */
   aiProviders: ["ai-providers"] as const,
   me: ["me"] as const,
@@ -82,6 +85,7 @@ export const queryKeys = {
     preferences: ["notifications", "preferences"] as const,
   },
   automation: ["automation"] as const,
+  smtp: ["smtp"] as const,
   google: {
     status: ["google", "status"] as const,
     autoScan: ["google", "auto-scan"] as const,

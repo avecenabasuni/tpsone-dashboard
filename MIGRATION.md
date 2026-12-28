@@ -99,12 +99,27 @@ Copy `.env.example` to `.env` for optional integrations. Do not reuse the develo
 
 RADAR can send the Monday summary and important reminders (overdue target close,
 licence, renewal or certification at 30 days or past, overdue POC, escalation) to office
-addresses. It is off until the server has these variables. In the release image
-pass them to the container; in Compose put them in `.env`.
+addresses. Email starts disabled. An administrator can configure SMTP in
+Pengaturan Ã¢â€ â€™ Administrasi Ã¢â€ â€™ Integrasi. Use a DNS hostname and STARTTLS or TLS.
+Saving an active configuration checks the connection and authentication before
+replacing the previous settings. Send a test message separately to verify delivery.
+The API reads the latest settings on demand and the worker picks them up on the
+next batch (normally within one minute). Disabling pauses delivery and preserves
+the configuration. Pending messages can resume when email is enabled again.
+
+Migration 0023 stores the configuration encrypted using a dedicated HKDF context
+derived from `BETTER_AUTH_SECRET`. Preserve this secret when restoring a backup.
+Re-enter the password after changing host, port, security mode or username.
+Removing the username removes authentication. Only administrators may view or
+test settings. The API never returns the password.
+
+Alternatively set these variables on the API container. A nonempty host overrides
+the entire database configuration and locks editing. Removing the override and
+recreating the API restores the saved configuration, including its enabled state.
 
 | Variable                                 | Meaning                                                                                                                    |
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `RADAR_SMTP_HOST`                        | SMTP server. Empty turns email off.                                                                                        |
+| `RADAR_SMTP_HOST`                        | SMTP server. Empty uses saved settings.                                                                                        |
 | `RADAR_SMTP_PORT`                        | Default 587.                                                                                                               |
 | `RADAR_SMTP_SECURITY`                    | `starttls` (default), `tls`, or `none`. `none` is accepted only for `localhost`, `127.0.0.1`, `::1`, `mail` and `mailpit`. |
 | `RADAR_SMTP_USER`, `RADAR_SMTP_PASSWORD` | Both or neither.                                                                                                           |
@@ -116,7 +131,7 @@ variable is wrong. Certificates are checked against the public roots built into
 the binary (webpki-roots), so a mail server with a private certificate authority
 is not accepted.
 
-Restart the API, sign in as an administrator and call
+After changing environment variables, recreate the API container. As an administrator call
 `POST /api/automation/test-email` (the button on the automation settings page).
 The message goes to your own address. `GET /api/automation` shows how many
 messages are queued, how many failed in the last seven days and when the last

@@ -74,6 +74,43 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.15.0",
+    date: "2026-12-28",
+    sections: [
+      {
+        title: "Untuk admin",
+        items: [
+          "Buka Pengaturan → Administrasi → Integrasi untuk mengelola WhatsApp, Email (SMTP), dan API & AI. Tautan lama ke WhatsApp dan API & AI tetap berfungsi.",
+          "Atur pengirim email, uji koneksi SMTP, dan kirim email percobaan tanpa memulai ulang RADAR.",
+          "Periksa konfigurasi Google OAuth, koneksi PostgreSQL, Datadog, dan backup terakhir di Status Sistem.",
+          "Lihat siapa yang mengubah pengaturan atau menguji koneksi di Riwayat Audit. Pilih layanan untuk menyaring aktivitas.",
+        ],
+      },
+      {
+        title: "Perubahan aturan",
+        items: [
+          "Pengaturan SMTP yang ditetapkan di server hanya bisa dilihat dari RADAR.",
+          "Masukkan kembali API key saat mengganti alamat provider AI.",
+        ],
+      },
+      {
+        title: "Perbaikan",
+        items: [
+          "Pengaturan email sebelumnya tetap berlaku jika koneksi SMTP yang baru gagal.",
+          "Uji koneksi AI kini mengenali respons daftar model yang tidak valid.",
+          "Perlindungan login Google dan sesi pengguna diperketat.",
+        ],
+      },
+      {
+        title: "Di balik layar",
+        items: [
+          "Operator dapat memasang dan memperbarui RADAR di Docker VM dengan satu perintah.",
+          "Sebelum upgrade, RADAR membuat backup dan memeriksa hasil pemulihannya. Jika rilis baru gagal, RADAR mencoba kembali ke rilis sebelumnya selama riwayat migrasi masih cocok.",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.14.0",
     date: "2026-12-27",
     sections: [

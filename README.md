@@ -2,6 +2,10 @@
 
 RADAR (sebelumnya TPS One Dashboard) adalah dashboard internal divisi TPS (Technical Product Specialist) dan PS (Product Specialist) Berca. RADAR menggantikan Google Sheets "TPS - Pipeline & Activity Tracking" dan sheet pipeline PS untuk tracking funnel, aktivitas, training/sertifikasi, target, dan laporan per role. Asisten AI di dalamnya menjawab pertanyaan dengan bukti dari database, Gmail, dan Google Calendar, bisa menampilkan grafik, dan hanya menulis setelah pengguna menyetujui usulan.
 
+## Deployment Docker VM
+
+Siapkan `.env.production` sesuai [panduan Docker VM](docs/docker-vm.md), lalu jalankan `./deploy.sh` dari checkout bersih untuk instalasi atau upgrade. Stack ini menggunakan Nginx pada port 8080 dan PostgreSQL 17 dengan volume persisten. Ikuti [checklist go-live](docs/docker-vm.md#checklist-go-live) sebelum membuka akses pengguna.
+
 ## Mulai lokal
 
 Gunakan Node.js 24, npm, dan Docker Compose. Rust stable, Axum, Tokio, SQLx, dan PostgreSQL 17 menjalankan API. React menggunakan klien HTTP TypeScript di `src/lib/api.ts`.

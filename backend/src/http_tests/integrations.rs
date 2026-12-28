@@ -1,10 +1,244 @@
 use super::*;
 
+#[sqlx::test]
+async fn admin_status_provider_recovery_and_safe_audit(db: PgPool) {
+    let r = fixture(&db).await;
+    for path in ["/settings/system", "/settings/integration-audit"] {
+        call(&r, "", "GET", path, "", Value::Null, 401).await;
+        call(&r, "staff", "GET", path, "", Value::Null, 403).await;
+    }
+    let status = call(&r, "admin", "GET", "/settings/system", "", Value::Null, 200).await;
+    assert_eq!(status["backup"]["state"], "none");
+    assert_eq!(status["postgres"], true);
+    assert!(!status.to_string().contains("fixture-only"));
+    let item = call(
+        &r,
+        "admin",
+        "POST",
+        "/ai-providers",
+        "",
+        json!({
+            "name":"Local","model":"chat","kind":"openai_compatible",
+            "base_url":"https://first.invalid","api_key":"provider-fixture-1234"
+        }),
+        201,
+    )
+    .await;
+    let key = item["id"].as_str().unwrap();
+    let path = format!("/ai-providers/{key}");
+    let test = format!("{path}/test");
+    call(&r, "staff", "POST", &test, "", json!({}), 403).await;
+    call(
+        &r,
+        "admin",
+        "PATCH",
+        &path,
+        "",
+        json!({"base_url":"https://second.invalid"}),
+        400,
+    )
+    .await;
+    let (url, sealed): (String, String) =
+        sqlx::query_as("select base_url,api_key_sealed from ai_providers where id=$1")
+            .bind(key)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(url, "https://first.invalid");
+    assert!(!sealed.contains("provider-fixture"));
+    let mock = serve(
+        Router::new()
+            .route(
+                "/broken/models",
+                get(|| async { "<html>provider-fixture-1234</html>" }),
+            )
+            .route(
+                "/denied/models",
+                get(|| async { (StatusCode::UNAUTHORIZED, "provider-fixture-1234") }),
+            )
+            .route(
+                "/redirect/models",
+                get(|| async { axum::response::Redirect::temporary("/ok/models") }),
+            )
+            .route(
+                "/ok/models",
+                get(|h: HeaderMap| async move {
+                    assert_eq!(h["authorization"], "Bearer provider-fixture-1234");
+                    Json(json!({"data":[{"id":"chat"}]}))
+                }),
+            ),
+    )
+    .await;
+    for mode in ["broken", "denied", "redirect", "ok"] {
+        sqlx::query("update ai_providers set base_url=$1 where id=$2")
+            .bind(format!("{mock}/{mode}"))
+            .bind(key)
+            .execute(&db)
+            .await
+            .unwrap();
+        let res = call(&r, "admin", "POST", &test, "", json!({}), 200).await;
+        assert_eq!(res["ok"], mode == "ok");
+        assert!(!res.to_string().contains("provider-fixture"));
+        call(&r, "staff", "GET", "/me", "", Value::Null, 200).await;
+    }
+    let log = call(
+        &r,
+        "admin",
+        "GET",
+        "/settings/integration-audit?service=ai",
+        "",
+        Value::Null,
+        200,
+    )
+    .await;
+    let rows = log["entries"].as_array().unwrap();
+    assert_eq!(rows.len(), 5);
+    assert_eq!(rows.iter().filter(|r| r["ok"] == true).count(), 1);
+    assert_eq!(rows.iter().filter(|r| r["ok"] == false).count(), 3);
+    for private in [
+        "provider-fixture",
+        "…1234",
+        "base_url",
+        "api_key",
+        "changes_json",
+    ] {
+        assert!(!log.to_string().contains(private));
+    }
+    let other = call(
+        &r,
+        "admin",
+        "GET",
+        "/settings/integration-audit?service=smtp",
+        "",
+        Value::Null,
+        200,
+    )
+    .await;
+    assert_eq!(other["entries"], json!([]));
+    call(
+        &r,
+        "admin",
+        "GET",
+        "/settings/integration-audit?page=0",
+        "",
+        Value::Null,
+        400,
+    )
+    .await;
+}
+
 pub(super) async fn serve(r: Router) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, r).await.unwrap() });
     url
+}
+
+// Run only on an isolated Docker network with this test container aliased as "api".
+#[sqlx::test]
+#[ignore = "requires the VM Nginx config on an isolated network"]
+async fn vm_stream_and_gateway(db: PgPool) {
+    use axum::response::sse::{Event, Sse};
+    use std::{sync::Arc, time::Duration};
+    let app = fixture(&db).await;
+    let release = Arc::new(tokio::sync::Notify::new());
+    let wait = release.clone();
+    let provider = serve(Router::new().route(
+        "/chat/completions",
+        post(move || async move {
+            let (tx, rx) = tokio::sync::mpsc::channel::<Result<Event, std::convert::Infallible>>(2);
+            tokio::spawn(async move {
+                tx.send(Ok(
+                    Event::default().data(r#"{"choices":[{"delta":{"content":"first-token"}}]}"#)
+                ))
+                .await
+                .unwrap();
+                wait.notified().await;
+                tx.send(Ok(Event::default().data("[DONE]"))).await.unwrap();
+            });
+            Sse::new(tokio_stream::wrappers::ReceiverStream::new(rx))
+        }),
+    ))
+    .await;
+    let p = call(&app,"admin","POST","/ai-providers","",json!({"name":"Stream","model":"m",
+        "api_key":"local-fixture-only","kind":"openai_compatible","base_url":"https://example.invalid"}),201).await;
+    sqlx::query("update ai_providers set base_url=$1")
+        .bind(provider)
+        .execute(&db)
+        .await
+        .unwrap();
+    call(
+        &app,
+        "admin",
+        "PUT",
+        "/ai-providers/chain",
+        "",
+        json!({"order":[p["id"]],"builtin_fallback":false}),
+        200,
+    )
+    .await;
+    let listener = tokio::net::TcpListener::bind("0.0.0.0:3100").await.unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(12))
+        .build()
+        .unwrap();
+    let mut res = client.post("http://web:8080/api/chat").header("cookie","radar_session=staff")
+        .header("origin",origin())
+        .json(&json!({"thread_id":id(),"message":{"id":"msg","role":"user","parts":[{"type":"text","text":"hello"}]}}))
+        .send().await.unwrap();
+    assert_eq!(res.status(), 200);
+    assert_eq!(res.headers()["cache-control"], "no-store");
+    assert_eq!(res.headers()["x-frame-options"], "DENY");
+    assert!(res.headers().contains_key("content-security-policy"));
+    let mut stream = String::new();
+    while !stream.contains("first-token") {
+        let chunk = res
+            .chunk()
+            .await
+            .unwrap()
+            .expect("SSE closed before first token");
+        stream.push_str(&String::from_utf8_lossy(&chunk));
+    }
+    // The provider cannot finish before the browser-side client sees the first token.
+    release.notify_one();
+    while let Some(chunk) = res.chunk().await.unwrap() {
+        stream.push_str(&String::from_utf8_lossy(&chunk));
+    }
+    assert!(
+        stream.contains("[DONE]") && !stream.contains("errorText"),
+        "{stream}"
+    );
+    let probes = (0..48).map(|_| {
+        client
+            .post("http://web:8080/api/automation/smtp/test")
+            .send()
+    });
+    let replies = futures_util::future::join_all(probes).await;
+    assert!(
+        replies
+            .iter()
+            .any(|r| r.as_ref().is_ok_and(|r| r.status() == 429))
+    );
+    assert_eq!(
+        client
+            .get("http://web:8080/api/ready")
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    assert_eq!(
+        client
+            .post("http://web:8080/api/webhooks/waha")
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        404
+    );
+    server.abort();
 }
 async fn oauth_round_trip(r: &Router, session: Option<&str>) -> Response {
     let (action, code, target) = if session.is_some() {

@@ -284,59 +284,65 @@ pub(super) async fn attempt(
     zdr: bool,
     schema: Option<&Value>,
 ) -> Result<Value, Error> {
-    let mut order: Vec<_> = providers.iter().collect();
-    {
-        let cooldown = COOLDOWN.lock().unwrap();
-        order.sort_by_key(|p| cooldown.get(&p.id).is_some_and(|&d| d > now()));
-    }
-    for (index, p) in order.into_iter().enumerate() {
-        if index > 0 {
-            observability::warn("ai", "retry");
+    // Bound one inference including fallback and schema retries. Do not cancel tool writes.
+    tokio::time::timeout(Duration::from_secs(150), async {
+        let mut order: Vec<_> = providers.iter().collect();
+        {
+            let cooldown = COOLDOWN.lock().unwrap();
+            order.sort_by_key(|p| cooldown.get(&p.id).is_some_and(|&d| d > now()));
         }
-        // Some compatible providers know JSON output but no JSON schemas, and refuse the request.
-        let mut json_only = false;
-        let response = loop {
-            let req = request(p, system, messages, out.is_some(), zdr, schema, json_only)?;
-            let response = observability::outbound_until(
-                observability::provider(&p.kind),
-                "POST",
-                req,
-                Some(Duration::from_secs(30)),
-            )
-            .await;
-            let refused = response
-                .as_ref()
-                .is_ok_and(|r| matches!(r.status().as_u16(), 400 | 422));
-            if json_only || !refused || schema.is_none() || p.kind != "openai_compatible" {
-                break response;
+        for (index, p) in order.into_iter().enumerate() {
+            if index > 0 {
+                observability::warn("ai", "retry");
             }
-            json_only = true;
-        };
-        if let Ok(res) = response {
-            if res.status().is_success() {
-                let mut answer = Answer::default();
-                let result =
-                    observability::operation("ai.response.read", read(res, &mut answer, out)).await;
-                if result.is_ok()
-                    && answer.ended
-                    && (!answer.text.is_empty() || !answer.calls.is_empty())
-                {
-                    COOLDOWN.lock().unwrap().remove(&p.id);
-                    return answer.finish(p);
+            // Some compatible providers know JSON output but no JSON schemas, and refuse the request.
+            let mut json_only = false;
+            let response = loop {
+                let req = request(p, system, messages, out.is_some(), zdr, schema, json_only)?;
+                let response = observability::outbound_until(
+                    observability::provider(&p.kind),
+                    "POST",
+                    req,
+                    Some(Duration::from_secs(30)),
+                )
+                .await;
+                let refused = response
+                    .as_ref()
+                    .is_ok_and(|r| matches!(r.status().as_u16(), 400 | 422));
+                if json_only || !refused || schema.is_none() || p.kind != "openai_compatible" {
+                    break response;
                 }
-                if !answer.text.is_empty() || !answer.calls.is_empty() {
-                    return Err(FAILURE);
+                json_only = true;
+            };
+            if let Ok(res) = response {
+                if res.status().is_success() {
+                    let mut answer = Answer::default();
+                    let result =
+                        observability::operation("ai.response.read", read(res, &mut answer, out))
+                            .await;
+                    if result.is_ok()
+                        && answer.ended
+                        && (!answer.text.is_empty() || !answer.calls.is_empty())
+                    {
+                        COOLDOWN.lock().unwrap().remove(&p.id);
+                        return answer.finish(p);
+                    }
+                    if !answer.text.is_empty() || !answer.calls.is_empty() {
+                        return Err(FAILURE);
+                    }
+                } else if !matches!(res.status().as_u16(), 401 | 403 | 408 | 429 | 500..=599) {
+                    continue;
                 }
-            } else if !matches!(res.status().as_u16(), 401 | 403 | 408 | 429 | 500..=599) {
-                continue;
             }
+            COOLDOWN
+                .lock()
+                .unwrap()
+                .insert(p.id.clone(), now() + 120000);
         }
-        COOLDOWN
-            .lock()
-            .unwrap()
-            .insert(p.id.clone(), now() + 120000);
-    }
-    Err(FAILURE)
+        Err(FAILURE)
+    })
+    .await
+    .map_err(|_| FAILURE)?
 }
 #[cfg(test)]
 mod tests {

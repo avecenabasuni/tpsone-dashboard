@@ -1,0 +1,194 @@
+# Standalone Linux VM stack. Existing external databases use compose.production.yaml.
+name: radar-vm
+x-service: &service
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "4"
+  stop_grace_period: 45s
+  security_opt: [no-new-privileges:true]
+
+services:
+  waha:
+    <<: *service
+    cpus: 1
+    mem_limit: ${RADAR_WAHA_MEMORY:-1g}
+    # Core prints generated credentials on startup, even with its dashboard disabled.
+    logging: {driver: none}
+    profiles: [waha]
+    image: devlikeapro/waha@sha256:10269d02a020472ca6ed6d58a3a7c3a67cae6a551bb45ebdfe3492077121feaf
+    networks: [gateway]
+    environment:
+      WAHA_API_KEY: ${RADAR_WAHA_API_KEY:-}
+      WHATSAPP_HOOK_HMAC_KEY: ${RADAR_WAHA_HMAC:-}
+      WAHA_DASHBOARD_ENABLED: "false"
+      WHATSAPP_SWAGGER_ENABLED: "false"
+      WHATSAPP_DEFAULT_ENGINE: NOWEB
+      WHATSAPP_DOWNLOAD_MEDIA: "false"
+      WHATSAPP_HOOK_URL: http://api:3100/api/webhooks/waha
+      WHATSAPP_HOOK_EVENTS: message,message.edited,message.revoked,session.status
+      WAHA_LOG_LEVEL: warn
+    volumes:
+      - wa_sessions:/app/.sessions
+
+  datadog-agent:
+    image: datadog/agent:7.87.0@sha256:209c46fefbac4d297df8aebeb35ffe81a45a98e83a19a822d6f78b583dace2be
+    <<: *service
+    cpus: 1
+    mem_limit: ${RADAR_AGENT_MEMORY:-1g}
+    networks: [telemetry]
+    environment:
+      DD_API_KEY: ${DD_API_KEY:?Set the Datadog API key}
+      DD_SITE: ${DD_SITE:-datadoghq.com}
+      DD_HOSTNAME: ${DD_HOSTNAME:?Set a unique Datadog hostname}
+      DD_ENV: production
+      DD_APM_ENABLED: "true"
+      DD_OTLP_CONFIG_RECEIVER_PROTOCOLS_HTTP_ENDPOINT: "0.0.0.0:4318"
+      HOST_PROC: /proc
+      DD_LOGS_ENABLED: "true"
+      DD_OTLP_CONFIG_LOGS_ENABLED: "true"
+      DD_PROCESS_CONFIG_PROCESS_COLLECTION_ENABLED: "false"
+      DD_CONTAINER_EXCLUDE: "name:.*"
+    stop_grace_period: 30s
+    volumes:
+      - ./deploy/datadog-health.py:/opt/radar/datadog-health.py:ro
+    healthcheck:
+      test: ["CMD-SHELL", "agent health >/dev/null && agent status -j | python3 /opt/radar/datadog-health.py"]
+      interval: 30s
+      timeout: 12s
+      start_period: 60s
+      retries: 3
+
+  db:
+    <<: *service
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: radar
+      POSTGRES_PASSWORD: ${RADAR_DB_ADMIN_PASSWORD:?Set the database maintenance password}
+      RADAR_DB_PASSWORD: ${RADAR_DB_PASSWORD:?Set the application database password}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/init-db.sh:/docker-entrypoint-initdb.d/10-radar.sh:ro
+    networks: [data]
+    shm_size: 256m
+    mem_limit: ${RADAR_DB_MEMORY:-2g}
+    cpus: 2
+    healthcheck:
+      test: ["CMD-SHELL", "PGPASSWORD=$$RADAR_DB_PASSWORD psql -h 127.0.0.1 -U radar -d radar -XAtqc 'SELECT 1'"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 20s
+
+  api:
+    <<: *service
+    image: radar-api:${RADAR_RELEASE:?Set a unique release tag}
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      labels:
+        org.opencontainers.image.version: ${RADAR_RELEASE}
+        org.opencontainers.image.revision: ${RADAR_REVISION:-unknown}
+    depends_on:
+      db:
+        condition: service_healthy
+      datadog-agent:
+        condition: service_healthy
+    networks: [data, app, telemetry, gateway]
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs: [/tmp]
+    mem_limit: ${RADAR_API_MEMORY:-1g}
+    cpus: 2
+    environment:
+      RADAR_ENV: production
+      DATABASE_URL: postgres://radar:${RADAR_DB_PASSWORD:?Required}@db:5432/radar
+      RADAR_ORIGIN: ${RADAR_ORIGIN:?Set public HTTPS origin}
+      RADAR_INITIAL_ADMIN: ${RADAR_INITIAL_ADMIN:-}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set an independent auth secret}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Set Google OAuth client ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?Set Google OAuth client secret}
+      RADAR_JOBS: ${RADAR_JOBS:-on}
+      RADAR_WHATSAPP: ${RADAR_WHATSAPP:-manual}
+      RADAR_WAHA_API_KEY: ${RADAR_WAHA_API_KEY:-}
+      RADAR_WAHA_HMAC: ${RADAR_WAHA_HMAC:-}
+      AI_PROVIDER_SECRET: ${AI_PROVIDER_SECRET:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      RADAR_SMTP_HOST: ${RADAR_SMTP_HOST:-}
+      RADAR_SMTP_PORT: ${RADAR_SMTP_PORT:-587}
+      RADAR_SMTP_SECURITY: ${RADAR_SMTP_SECURITY:-starttls}
+      RADAR_SMTP_USER: ${RADAR_SMTP_USER:-}
+      RADAR_SMTP_PASSWORD: ${RADAR_SMTP_PASSWORD:-}
+      RADAR_MAIL_FROM: ${RADAR_MAIL_FROM:-}
+      DD_SITE: ${DD_SITE:-datadoghq.com}
+      OTEL_SERVICE_NAME: radar-backend
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://datadog-agent:4318
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=production,service.version=${RADAR_RELEASE}
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/radar", "healthcheck"]
+      interval: 15s
+      timeout: 6s
+      start_period: 30s
+      retries: 4
+
+  web:
+    <<: *service
+    image: radar-web:${RADAR_RELEASE}
+    build:
+      context: .
+      dockerfile: deploy/web.Dockerfile
+      labels:
+        org.opencontainers.image.version: ${RADAR_RELEASE}
+        org.opencontainers.image.revision: ${RADAR_REVISION:-unknown}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${RADAR_BIND_IP:-127.0.0.1}:${RADAR_WEB_PORT:-8080}:8080"
+    networks: [app]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    mem_limit: 256m
+    cpus: 1
+
+  backup:
+    <<: *service
+    image: postgres:17-alpine
+    entrypoint: ["sh", "/opt/radar/backup.sh"]
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [data]
+    mem_limit: 1g
+    cpus: 1
+    stop_grace_period: 5m
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGDATABASE: radar
+      PGPASSWORD: ${RADAR_DB_ADMIN_PASSWORD:?Required}
+      RADAR_BACKUP_DIR: /backups
+      RADAR_BACKUP_HOUR: ${RADAR_BACKUP_HOUR:-1}
+      RADAR_BACKUP_KEEP_DAILY: ${RADAR_BACKUP_KEEP_DAILY:-14}
+      RADAR_BACKUP_KEEP_WEEKLY: ${RADAR_BACKUP_KEEP_WEEKLY:-8}
+    volumes:
+      - ./backend/backup:/opt/radar:ro
+      - ./deploy/restore.sh:/opt/restore.sh:ro
+      - type: bind
+        source: ${RADAR_BACKUP_DIR:?Set the absolute backup directory}
+        target: /backups
+        bind:
+          create_host_path: false
+
+volumes:
+  pgdata:
+  wa_sessions:
+networks:
+  gateway: {}
+  data:
+    internal: true
+  app: {}
+  telemetry: {}

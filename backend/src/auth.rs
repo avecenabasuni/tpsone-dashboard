@@ -51,6 +51,9 @@ fn cipher(ai: bool) -> Result<Aes256Gcm, Error> {
     } else {
         ("BETTER_AUTH_SECRET", "radar/google-token/v1")
     };
+    derive_cipher(name, context)
+}
+fn derive_cipher(name: &str, context: &str) -> Result<Aes256Gcm, Error> {
     let s = config(name)?;
     if s.len() < 32 {
         return Err(CONFIG);
@@ -62,13 +65,23 @@ fn cipher(ai: bool) -> Result<Aes256Gcm, Error> {
     Ok(Aes256Gcm::new((&key).into()))
 }
 pub fn seal(s: &str, ai: bool) -> Result<String, Error> {
+    encrypt(s, cipher(ai)?)
+}
+pub(crate) fn seal_smtp(s: &str) -> Result<String, Error> {
+    encrypt(s, derive_cipher("BETTER_AUTH_SECRET", "radar/smtp/v1")?)
+}
+fn encrypt(s: &str, key: Aes256Gcm) -> Result<String, Error> {
     let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
-    let bytes = cipher(ai)?
-        .encrypt(&nonce, s.as_bytes())
-        .map_err(|_| CONFIG)?;
+    let bytes = key.encrypt(&nonce, s.as_bytes()).map_err(|_| CONFIG)?;
     Ok(format!("v1.{}.{}", B64.encode(nonce), B64.encode(bytes)))
 }
 pub fn open(s: &str, ai: bool) -> Result<String, Error> {
+    decrypt(s, cipher(ai)?)
+}
+pub(crate) fn open_smtp(s: &str) -> Result<String, Error> {
+    decrypt(s, derive_cipher("BETTER_AUTH_SECRET", "radar/smtp/v1")?)
+}
+fn decrypt(s: &str, key: Aes256Gcm) -> Result<String, Error> {
     let (n, data) = s
         .strip_prefix("v1.")
         .and_then(|v| v.split_once('.'))
@@ -77,7 +90,7 @@ pub fn open(s: &str, ai: bool) -> Result<String, Error> {
     if n.len() != 12 {
         return Err(CONFIG);
     }
-    let bytes = cipher(ai)?
+    let bytes = key
         .decrypt(
             Nonce::from_slice(&n),
             B64.decode(data).map_err(|_| CONFIG)?.as_ref(),
@@ -217,6 +230,14 @@ pub async fn google_json(req: reqwest::RequestBuilder) -> Result<Value, Error> {
     .await
     .map_err(|_| UPSTREAM)
 }
+fn oauth_client() -> Result<reqwest::Client, Error> {
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(std::time::Duration::from_secs(5))
+        .build()
+        .map_err(|_| UPSTREAM)
+}
+
 pub async fn exchange(params: &[(&str, &str)]) -> Result<Value, Error> {
     let client = config("GOOGLE_CLIENT_ID")?;
     let secret = config("GOOGLE_CLIENT_SECRET")?;
@@ -225,7 +246,7 @@ pub async fn exchange(params: &[(&str, &str)]) -> Result<Value, Error> {
         ("client_id", client.as_str()),
         ("client_secret", secret.as_str()),
     ]);
-    let req = reqwest::Client::new()
+    let req = oauth_client()?
         .post(endpoint("https://oauth2.googleapis.com/token"))
         .form(&fields)
         .timeout(std::time::Duration::from_secs(20));
@@ -252,6 +273,11 @@ async fn callback(
     h: HeaderMap,
     Query(q): Query<Params>,
 ) -> Result<Response, Error> {
+    if q.get("state").is_none_or(|s| s.is_empty())
+        || session::cookie(&h, "radar_oauth").is_none_or(str::is_empty)
+    {
+        return Err(Error::forbidden());
+    }
     let data:Value=sqlx::query_scalar("delete from verification where id=$1 and identifier=$2 and expires_at>$3 returning value::jsonb").bind(q.get("state")).bind(session::cookie(&h,"radar_oauth")).bind(now()).fetch_optional(&db).await?.ok_or(Error::forbidden())?;
     let fail = |reason: &str| {
         let path = local_path(&data["error"], "/login");
@@ -276,7 +302,7 @@ async fn callback(
     .await?;
     let token = tokens["access_token"].as_str().ok_or(UPSTREAM)?;
     let info = google_json(
-        reqwest::Client::new()
+        oauth_client()?
             .get(endpoint("https://openidconnect.googleapis.com/v1/userinfo"))
             .bearer_auth(token),
     )
@@ -288,7 +314,10 @@ async fn callback(
     {
         return Ok(fail("domain_not_allowed"));
     }
-    let sub = info["sub"].as_str().ok_or(UPSTREAM)?;
+    let sub = info["sub"]
+        .as_str()
+        .filter(|s| !s.trim().is_empty())
+        .ok_or(UPSTREAM)?;
     let linking = data["user"].as_str();
     if let Some(expected) = linking
         && session::load(&db, &h, true).await?.user != expected

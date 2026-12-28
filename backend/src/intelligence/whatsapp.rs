@@ -15,9 +15,8 @@ fn env(k: &str) -> String {
     if let Ok(url) = TEST_GATEWAY.try_with(Clone::clone) {
         match k {
             "RADAR_WAHA_URL" => return url,
-            "RADAR_WAHA_API_KEY" | "RADAR_WAHA_HMAC" => {
-                return "synthetic-test-key-00000000000000".into();
-            }
+            "RADAR_WAHA_API_KEY" => return "synthetic-test-key-00000000000000".into(),
+            "RADAR_WAHA_HMAC" => return "synthetic-test-mac-00000000000000".into(),
             _ => {}
         }
     }
@@ -26,6 +25,14 @@ fn env(k: &str) -> String {
             "RADAR_WAHA_SESSION" => return "default".into(),
             "RADAR_WAHA_URL" => return "http://waha:3000".into(),
             "RADAR_WAHA_API_KEY" | "RADAR_WAHA_HMAC" => {
+                // VM uses environment credentials. Never mix a partial pair with
+                // the generated key volume used by development Compose.
+                if ["RADAR_WAHA_API_KEY", "RADAR_WAHA_HMAC"]
+                    .iter()
+                    .any(|name| std::env::var(name).is_ok_and(|v| !v.is_empty()))
+                {
+                    return std::env::var(k).unwrap_or_default();
+                }
                 let name = if k == "RADAR_WAHA_API_KEY" {
                     "api"
                 } else {
@@ -56,7 +63,9 @@ fn manual() -> bool {
 }
 fn live() -> bool {
     if managed() {
-        return env("RADAR_WAHA_HMAC").len() >= 32 && env("RADAR_WAHA_API_KEY").len() >= 32;
+        let hmac = env("RADAR_WAHA_HMAC");
+        let key = env("RADAR_WAHA_API_KEY");
+        return hmac.len() >= 32 && key.len() >= 32 && hmac != key;
     }
     env("RADAR_WHATSAPP") == "waha"
         && env("RADAR_WAHA_HMAC").len() >= 32

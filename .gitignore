@@ -11,6 +11,9 @@ dist
 .dev.vars*
 .env*
 !.env.example
+!.env.production.example
+*.dump
+*.dump.sha256
 
 # logs and misc
 *.log
@@ -21,3 +24,4 @@ dist-preview
 .tanstack/
 
 /backend/target/
+/.radar-vm/

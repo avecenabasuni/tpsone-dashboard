@@ -23,9 +23,11 @@ mod mail;
 mod notifications;
 mod observability;
 mod preferences;
+mod production;
 mod projects;
 mod reports;
 mod session;
+mod system;
 mod targets;
 use session::Actor;
 type Params = HashMap<String, String>;
@@ -105,20 +107,34 @@ impl IntoResponse for Error {
             .into_response()
     }
 }
+fn invalid_source(headers: &HeaderMap, strict: bool) -> bool {
+    let source = headers.get("origin");
+    let site = headers.get("sec-fetch-site");
+    headers.get_all("origin").iter().count() > 1
+        || source.is_some_and(|o| o != origin().as_str())
+        || site.is_some_and(|s| s != "same-origin" && s != "none")
+        || (strict && source.is_none() && site.is_none_or(|s| s != "same-origin"))
+}
+
 async fn boundary(req: Request, next: Next) -> Response {
     let headers = req.headers();
     let rid = headers
         .get("cf-ray")
         .or_else(|| headers.get("x-request-id"))
+        .filter(|h| {
+            (1..=96).contains(&h.as_bytes().len())
+                && h.as_bytes()
+                    .iter()
+                    .all(|c| c.is_ascii_alphanumeric() || b"._:-".contains(c))
+        })
         .cloned()
         .unwrap_or_else(|| id().parse().unwrap());
     let rejected = !matches!(req.method().as_str(), "GET" | "HEAD" | "OPTIONS")
-        && (headers
-            .get("origin")
-            .is_some_and(|o| o != origin().as_str())
-            || headers
-                .get("sec-fetch-site")
-                .is_some_and(|s| s != "same-origin" && s != "none"));
+        && invalid_source(
+            headers,
+            std::env::var("RADAR_ENV").as_deref() == Ok("production")
+                && req.uri().path() != "/api/webhooks/waha",
+        );
     let mut res = REQUEST_ID
         .scope(rid.to_str().unwrap_or_default().to_owned(), async move {
             if rejected {
@@ -136,6 +152,10 @@ async fn boundary(req: Request, next: Next) -> Response {
             res
         })
         .await;
+    res.headers_mut().insert(
+        "cache-control",
+        axum::http::HeaderValue::from_static("no-store"),
+    );
     res.headers_mut().insert("x-request-id", rid);
     res
 }
@@ -165,6 +185,7 @@ fn app(db: PgPool) -> Router {
 fn app_with_mail(db: PgPool, mail: mail::Mail) -> Router {
     let secured = session::routes()
         .merge(admin::routes())
+        .merge(system::routes())
         .merge(google::routes())
         .merge(intelligence::routes())
         .merge(reports::routes())
@@ -185,14 +206,9 @@ fn app_with_mail(db: PgPool, mail: mail::Mail) -> Router {
             session::authorize,
         ));
     let api = Router::new()
-        .route(
-            "/health",
-            get(|| async {
-                let package: Value =
-                    serde_json::from_str(include_str!("../../package.json")).unwrap();
-                Json(json!({"status":"ok","version":package["version"]}))
-            }),
-        )
+        .route("/health", get(production::ready))
+        .route("/ready", get(production::ready))
+        .route("/live", get(|| async { StatusCode::OK }))
         .merge(auth::routes())
         .merge(intelligence::webhook())
         .merge(secured);
@@ -204,10 +220,29 @@ fn app_with_mail(db: PgPool, mail: mail::Mail) -> Router {
 }
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    if std::env::args().nth(1).as_deref() == Some("healthcheck") {
+        reqwest::Client::new()
+            .get("http://127.0.0.1:3100/api/ready")
+            .timeout(std::time::Duration::from_secs(4))
+            .send()
+            .await?
+            .error_for_status()?;
+        return Ok(());
+    }
+    production::validate()?;
     // Before anything else, so a half finished setup is noticed at once.
     let mail = mail::Mail::new(mail::MailConfig::from_env()?);
+    // Validate the candidate image and its real environment before touching PostgreSQL.
+    if std::env::args().nth(1).as_deref() == Some("check-config") {
+        println!("RADAR configuration accepted");
+        return Ok(());
+    }
     let db = PgPool::connect(&std::env::var("DATABASE_URL")?).await?;
+    if std::env::args().nth(1).as_deref() == Some("check-integrations") {
+        return production::integrations(&db, &mail).await;
+    }
     sqlx::migrate!().run(&db).await?;
+    production::bootstrap(&db).await?;
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3100").await?;
     let (provider, logger) = observability::init()?;
     let worker = tokio::spawn(observability::worker(

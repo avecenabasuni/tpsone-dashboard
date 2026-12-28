@@ -104,20 +104,27 @@ backup() {
     file="$DIR/$name"
     dump "$file" || { rm -f "$file.partial" "$file.partial.done"; fail dump_failed; return 1; }
     rm -f "$file.partial.done"
-    mv "$file.partial" "$file" && (cd "$DIR" && sha256sum "$name" >"$name.sha256") ||
-        { fail write_failed; return 1; }
-    chmod 600 "$file" "$file.sha256"
-    size=$(stat -c %s "$file")
-    restore_matches "$file"
+    size=$(stat -c %s "$file.partial")
+    restore_matches "$file.partial"
     restored=$?
     drop_check || log "The check database could not be dropped."
     if [ "$restored" -ne 0 ]; then
         # The latest one is kept for a look, but never counted as a backup.
         rm -f "$DIR"/radar-????????-??????.dump.unverified
-        mv "$file" "$file.unverified"
-        rm -f "$file.sha256"
+        mv "$file.partial" "$file.unverified"
         fail "$CODE"
         return 1
+    fi
+    # Publish only verified files. A cancelled restore check must not suppress the next run.
+    hash=$(sha256sum "$file.partial") &&
+        printf '%s  %s\n' "${hash%% *}" "$name" >"$file.sha256" &&
+        mv "$file.partial" "$file" || { fail write_failed; return 1; }
+    if [ -n "${RADAR_SNAPSHOT_RELEASE:-}" ]; then
+        case "$RADAR_SNAPSHOT_RELEASE" in *[!A-Za-z0-9_.-]*|.*|-*) return 1 ;; esac
+        archive="$DIR/releases/$RADAR_SNAPSHOT_RELEASE"
+        mkdir -p "$archive" && cp "$file" "$file.sha256" "$archive/" &&
+            (cd "$archive" && sha256sum -c "$name.sha256") || { fail write_failed; return 1; }
+        log "Rollback point: $RADAR_SNAPSHOT_RELEASE $name"
     fi
     record ok "$size" true "" || { log "The backup is complete but could not be recorded."; return 1; }
     prune

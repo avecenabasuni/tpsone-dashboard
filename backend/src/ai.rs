@@ -7,6 +7,7 @@ use std::{
 };
 mod chat;
 mod providers;
+pub(crate) use providers::connectivity;
 use providers::*;
 
 pub fn routes() -> Router<PgPool> {
@@ -28,7 +29,7 @@ fn client() -> Result<reqwest::Client, Error> {
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(90))
-        .connect_timeout(Duration::from_secs(30))
+        .connect_timeout(Duration::from_secs(8))
         .build()
         .map_err(|_| FAILURE)
 }
@@ -58,19 +59,35 @@ async fn usage(
  select jsonb_build_object('month',$1::text,'rows',coalesce(jsonb_agg(to_jsonb(rows) order by cost_usd desc,full_name),'[]'),
  'total',jsonb_build_object('turns',coalesce(sum(turns),0),'input_tokens',coalesce(sum(input_tokens),0),'output_tokens',coalesce(sum(output_tokens),0),'cost_usd',coalesce(sum(cost_usd),0))) from rows"#).bind(month).fetch_one(&db).await?))
 }
+// Catalogues are untrusted and can be much larger than the model list we display.
+async fn catalogue(mut response: reqwest::Response) -> Result<Value, Error> {
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| FAILURE)? {
+        if bytes.len().saturating_add(chunk.len()) > 8_388_608 {
+            return Err(FAILURE);
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    let body: Value = serde_json::from_slice(&bytes).map_err(|_| FAILURE)?;
+    if !body["data"].is_array() || !body["error"].is_null() {
+        return Err(FAILURE);
+    }
+    Ok(body)
+}
+
 async fn models(Extension(a): Extension<Actor>) -> Reply {
     admin(&a)?;
     let req = client()?.get(auth::endpoint(
         "https://openrouter.ai/api/v1/models?supported_parameters=tools",
     ));
-    let body = observability::outbound("openrouter", "GET", req)
-        .await
-        .map_err(|_| FAILURE)?
-        .error_for_status()
-        .map_err(|_| FAILURE)?
-        .json::<Value>()
-        .await
-        .map_err(|_| FAILURE)?;
+    let response =
+        observability::outbound("openrouter", "GET", req.timeout(Duration::from_secs(10)))
+            .await
+            .map_err(|_| FAILURE)?;
+    if !response.status().is_success() {
+        return Err(FAILURE);
+    }
+    let body = catalogue(response).await?;
     let mut rows:Vec<_>=body["data"].as_array().ok_or(FAILURE)?.iter().filter_map(|v|{
  let key=v["id"].as_str()?;
  let price=|k:&str|(v["pricing"][k].as_str().and_then(|s|s.parse::<f64>().ok()).unwrap_or_default()*1e9).round()/1000.;

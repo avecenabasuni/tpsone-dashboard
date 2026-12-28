@@ -178,7 +178,7 @@ async fn preference_view(db: &PgPool, a: &Actor, mail: &mail::Mail) -> Reply {
         "muted": muted,
         "email_digest": digest,
         "email_reminders": reminders,
-        "email_available": mail.is_on(),
+        "email_available": mail.is_on(db).await?,
     })))
 }
 

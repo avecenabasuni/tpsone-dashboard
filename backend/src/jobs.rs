@@ -63,12 +63,14 @@ impl Job {
             Job::Reminders => remind(db).await,
             Job::Digest => {
                 let sent = digest::send(db, now.date()).await?;
-                if mail.is_on() {
+                if mail.is_on(db).await? {
                     mail::queue_digest(db, now.date().week(Weekday::Mon).first_day()).await?;
                 }
                 Ok(sent)
             }
-            Job::ReminderMail if mail.is_on() => mail::queue_reminders(db, now.date()).await,
+            Job::ReminderMail if mail.is_on(db).await? => {
+                mail::queue_reminders(db, now.date()).await
+            }
             Job::ReminderMail => Ok(0),
             Job::Scan => google::nightly(db, now.date(), &|| scan_hours(jakarta())).await,
         }
@@ -123,10 +125,10 @@ async fn worker(db: PgPool, mail: mail::Mail, jobs: &'static [Job]) {
 async fn tick(db: &PgPool, mail: &mail::Mail, now: NaiveDateTime, jobs: &[Job]) {
     for &job in jobs {
         // Not claimed while email is off, so it still runs on the day email is switched on.
-        if job == Job::ReminderMail && !mail.is_on() {
+        let Some(key) = job.due(now) else { continue };
+        if job == Job::ReminderMail && !matches!(mail.is_on(db).await, Ok(true)) {
             continue;
         }
-        let Some(key) = job.due(now) else { continue };
         match claim(db, job, &key).await {
             Ok(false) => continue,
             Err(_) => observability::job_failed(job.name(), "claim_failed"),

@@ -6,13 +6,16 @@ import {
   useChildMatches,
 } from "@tanstack/react-router";
 import {
+  Activity,
+  ArrowLeft,
   Bell,
   Bot,
   Boxes,
   Building2,
   Contact,
   Gauge,
-  MessagesSquare,
+  History,
+  LayoutGrid,
   Package,
   Timer,
   UserRound,
@@ -26,11 +29,14 @@ import { AiSettings } from "@/components/ai-settings";
 import { AutomationSettings } from "@/components/automation-settings";
 import { CustomerSalesMaster } from "@/components/customer-sales-master";
 import { DivisionMaster } from "@/components/division-master";
+import { IntegrationSettings } from "@/components/integration-settings";
 import { NotificationSettings } from "@/components/notification-settings";
 import { PageHeader } from "@/components/page-header";
 import { ProductMaster } from "@/components/product-master";
 import { ProfileSettings } from "@/components/profile-settings";
+import { IntegrationAudit, SystemStatus } from "@/components/system-settings";
 import { ThresholdSettings } from "@/components/threshold-settings";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -55,8 +61,11 @@ const TABS = [
   "automation",
   "api",
   "whatsapp",
+  "integrations",
+  "system",
+  "audit",
 ] as const;
-type SettingsTab = (typeof TABS)[number] | "tenants";
+type SettingsTab = Exclude<(typeof TABS)[number], "whatsapp"> | "tenants";
 
 const TAB_LABELS: Record<SettingsTab, string> = {
   profile: "Profil",
@@ -69,7 +78,9 @@ const TAB_LABELS: Record<SettingsTab, string> = {
   thresholds: "Ambang",
   automation: "Otomasi",
   api: "API & AI",
-  whatsapp: "WhatsApp",
+  integrations: "Integrasi",
+  system: "Status Sistem",
+  audit: "Riwayat Audit",
 };
 
 const tabIcons = {
@@ -83,7 +94,9 @@ const tabIcons = {
   thresholds: Gauge,
   automation: Timer,
   api: Bot,
-  whatsapp: MessagesSquare,
+  integrations: LayoutGrid,
+  system: Activity,
+  audit: History,
 } satisfies Record<SettingsTab, typeof Users>;
 
 const sections: { name: string; tabs: SettingsTab[] }[] = [
@@ -94,8 +107,9 @@ const sections: { name: string; tabs: SettingsTab[] }[] = [
   },
   {
     name: "Operasional",
-    tabs: ["thresholds", "automation", "api", "whatsapp"],
+    tabs: ["thresholds", "automation", "api"],
   },
+  { name: "Administrasi", tabs: ["integrations", "system", "audit"] },
 ];
 const searchSchema = z.object({
   // `targets` = tab lama, sekarang halaman Hoshin Plan.
@@ -137,6 +151,9 @@ function SettingsPage() {
       case "notifications":
         return true;
       case "automation":
+      case "integrations":
+      case "system":
+      case "audit":
         return me.actor.isAdmin;
       case "thresholds":
         return permissions.manageSettings;
@@ -169,10 +186,18 @@ function SettingsPage() {
   const active = child
     ? "tenants"
     : (available.find((key) => key === tab) ?? "profile");
+  const detail =
+    active === "whatsapp" ||
+    (active === "api" && available.includes("integrations"));
+  const selected = detail ? "integrations" : active;
   const groups = sections
     .map((section) => ({
       ...section,
-      tabs: section.tabs.filter((key) => available.includes(key)),
+      tabs: section.tabs.filter(
+        (key) =>
+          available.includes(key) &&
+          !(key === "api" && available.includes("integrations")),
+      ),
     }))
     .filter((section) => section.tabs.length);
   const choose = (value: string) => {
@@ -186,19 +211,25 @@ function SettingsPage() {
       });
     }
   };
+  const aiPanel = (
+    <div className="flex min-w-0 flex-col gap-10">
+      {permissions.manageAiProviders ? <AiProvidersPanel /> : null}
+      {permissions.manageSettings ? <AiSettings /> : null}
+    </div>
+  );
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <PageHeader title="Pengaturan" />
       <Tabs
         orientation="vertical"
-        value={active}
+        value={selected}
         onValueChange={choose}
         className="min-w-0 flex-col gap-5 lg:flex-row lg:gap-8 [&>[data-slot=tabs-content]]:min-w-0"
       >
         <div className="flex flex-col gap-2 lg:w-52 lg:shrink-0">
           <div className="lg:hidden">
-            <Select value={active} onValueChange={choose}>
-              <SelectTrigger aria-label="Bagian pengaturan" className="w-full">
+            <Select value={selected} onValueChange={choose}>
+              <SelectTrigger aria-label="Bagian Pengaturan" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -218,7 +249,7 @@ function SettingsPage() {
             </Select>
           </div>
           <TabsList
-            aria-label="Bagian pengaturan"
+            aria-label="Bagian Pengaturan"
             className="hidden w-full items-stretch gap-1 rounded-xl bg-transparent p-0 lg:flex"
           >
             {groups.map((group) => (
@@ -263,6 +294,48 @@ function SettingsPage() {
             isAdmin={me.actor.role === "admin"}
           />
         </TabsContent>
+        {available.includes("system") && (
+          <TabsContent value="system" className="pt-2">
+            <SystemStatus />
+          </TabsContent>
+        )}
+        {available.includes("audit") && (
+          <TabsContent value="audit" className="pt-2">
+            <IntegrationAudit />
+          </TabsContent>
+        )}
+        {available.includes("integrations") && (
+          <TabsContent value="integrations" className="pt-2">
+            {detail ? (
+              <div className="flex min-w-0 flex-col gap-4">
+                <Button
+                  variant="link"
+                  className="h-auto self-start p-0 has-[>svg]:px-0"
+                  onClick={() => choose("integrations")}
+                  aria-label="Kembali ke Integrasi"
+                >
+                  <ArrowLeft aria-hidden /> Integrasi
+                </Button>
+                {active === "whatsapp" ? (
+                  <WhatsAppSettings
+                    tenants={me.tenants.access.filter((t) =>
+                      holdsDeals(t.division),
+                    )}
+                  />
+                ) : (
+                  aiPanel
+                )}
+              </div>
+            ) : (
+              <IntegrationSettings
+                email={me.actor.email}
+                canViewAi={available.includes("api")}
+                canViewProviders={permissions.manageAiProviders}
+                choose={choose}
+              />
+            )}
+          </TabsContent>
+        )}
         {available.includes("automation") ? (
           <TabsContent value="automation" className="pt-2">
             <AutomationSettings />
@@ -293,19 +366,11 @@ function SettingsPage() {
             <ThresholdSettings />
           </TabsContent>
         ) : null}
-        {available.includes("whatsapp") ? (
-          <TabsContent value="whatsapp" className="pt-2">
-            <WhatsAppSettings
-              tenants={me.tenants.access.filter((t) => holdsDeals(t.division))}
-            />
+        {available.includes("api") && !available.includes("integrations") && (
+          <TabsContent value="api" className="pt-2">
+            {aiPanel}
           </TabsContent>
-        ) : null}
-        {available.includes("api") ? (
-          <TabsContent value="api" className="flex flex-col gap-10 pt-2">
-            {permissions.manageAiProviders ? <AiProvidersPanel /> : null}
-            {permissions.manageSettings ? <AiSettings /> : null}
-          </TabsContent>
-        ) : null}
+        )}
       </Tabs>
     </div>
   );
