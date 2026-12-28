@@ -119,7 +119,7 @@ recreating the API restores the saved configuration, including its enabled state
 
 | Variable                                 | Meaning                                                                                                                    |
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `RADAR_SMTP_HOST`                        | SMTP server. Empty uses saved settings.                                                                                        |
+| `RADAR_SMTP_HOST`                        | SMTP server. Empty uses saved settings.                                                                                    |
 | `RADAR_SMTP_PORT`                        | Default 587.                                                                                                               |
 | `RADAR_SMTP_SECURITY`                    | `starttls` (default), `tls`, or `none`. `none` is accepted only for `localhost`, `127.0.0.1`, `::1`, `mail` and `mailpit`. |
 | `RADAR_SMTP_USER`, `RADAR_SMTP_PASSWORD` | Both or neither.                                                                                                           |

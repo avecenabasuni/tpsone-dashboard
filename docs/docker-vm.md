@@ -41,16 +41,16 @@ API mengirim trace dan log terstruktur ke `http://datadog-agent:4318` di jaringa
 
 ## Operasi harian
 
-| Perintah | Kegunaan |
-| --- | --- |
-| `./deploy.sh check` | Memeriksa konfigurasi lokal, resource, alamat dan port tanpa membangun image. |
-| `./deploy.sh status` | Menampilkan rilis aktif, operasi tertunda, dan container termasuk profil WAHA. |
-| `./deploy.sh history` | Menampilkan riwayat lokal dengan waktu UTC. |
-| `./deploy.sh logs` | Menampilkan hingga 100 baris terakhir per layanan API, web, database dan backup. Redaksi informasi sensitif sebelum membagikan log. |
+| Perintah                   | Kegunaan                                                                                                                                                          |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `./deploy.sh check`        | Memeriksa konfigurasi lokal, resource, alamat dan port tanpa membangun image.                                                                                     |
+| `./deploy.sh status`       | Menampilkan rilis aktif, operasi tertunda, dan container termasuk profil WAHA.                                                                                    |
+| `./deploy.sh history`      | Menampilkan riwayat lokal dengan waktu UTC.                                                                                                                       |
+| `./deploy.sh logs`         | Menampilkan hingga 100 baris terakhir per layanan API, web, database dan backup. Redaksi informasi sensitif sebelum membagikan log.                               |
 | `./deploy.sh integrations` | Menghubungi Google discovery, API WAHA jika dikelola, SMTP aktif dan katalog provider AI utama. Membaca status kesehatan Agent. Tidak mengirim pesan atau prompt. |
-| `./deploy.sh backup` | Membuat backup manual disertai pemeriksaan restore. |
-| `./deploy.sh restart` | Memulai ulang API, web dan backup dengan konfigurasi container yang sudah ada. Untuk perubahan environment gunakan `./deploy.sh`. |
-| `./deploy.sh prune` | Menampilkan tag image yang bisa dibersihkan. Tambahkan `--confirm` hanya setelah meninjau daftar. |
+| `./deploy.sh backup`       | Membuat backup manual disertai pemeriksaan restore.                                                                                                               |
+| `./deploy.sh restart`      | Memulai ulang API, web dan backup dengan konfigurasi container yang sudah ada. Untuk perubahan environment gunakan `./deploy.sh`.                                 |
+| `./deploy.sh prune`        | Menampilkan tag image yang bisa dibersihkan. Tambahkan `--confirm` hanya setelah meninjau daftar.                                                                 |
 
 Pembersihan hanya menyasar tag API dan web yang ID-nya cocok dengan catatan skrip, tidak digunakan container, dan berada di luar rilis aktif serta satu rilis sebelumnya. Arsipkan pasangan image yang masih diperlukan untuk pemulihan lama. Pembersihan tidak menghapus volume, snapshot atau cache build.
 
@@ -58,14 +58,14 @@ Semua layanan memakai `unless-stopped`. Container yang dihentikan manual dapat t
 
 ## Konfigurasi tambahan
 
-| Variabel | Penggunaan |
-| --- | --- |
-| `RADAR_JOBS` | `on` untuk scheduler. Gunakan `off` untuk menghentikan jadwal API. Container backup tetap memiliki jadwal sendiri. |
-| `RADAR_BACKUP_HOUR` | Jam backup 0–23 WIB. |
-| `RADAR_BACKUP_KEEP_DAILY`, `RADAR_BACKUP_KEEP_WEEKLY` | Jumlah hari dan minggu yang disimpan. Nilai 0 hanya untuk retensi mingguan. |
-| `RADAR_SMTP_HOST`, `RADAR_SMTP_PORT`, `RADAR_SMTP_SECURITY` | Override SMTP dari server. Gunakan `starttls` atau `tls` dan port sesuai penyedia. |
-| `RADAR_SMTP_USER`, `RADAR_SMTP_PASSWORD`, `RADAR_MAIL_FROM` | Isi username dan password berpasangan. Alamat pengirim wajib untuk override. |
-| `RADAR_RELEASE` | Khusus skrip lama. Biarkan dikomentari untuk `deploy.sh`. |
+| Variabel                                                    | Penggunaan                                                                                                         |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `RADAR_JOBS`                                                | `on` untuk scheduler. Gunakan `off` untuk menghentikan jadwal API. Container backup tetap memiliki jadwal sendiri. |
+| `RADAR_BACKUP_HOUR`                                         | Jam backup 0–23 WIB.                                                                                               |
+| `RADAR_BACKUP_KEEP_DAILY`, `RADAR_BACKUP_KEEP_WEEKLY`       | Jumlah hari dan minggu yang disimpan. Nilai 0 hanya untuk retensi mingguan.                                        |
+| `RADAR_SMTP_HOST`, `RADAR_SMTP_PORT`, `RADAR_SMTP_SECURITY` | Override SMTP dari server. Gunakan `starttls` atau `tls` dan port sesuai penyedia.                                 |
+| `RADAR_SMTP_USER`, `RADAR_SMTP_PASSWORD`, `RADAR_MAIL_FROM` | Isi username dan password berpasangan. Alamat pengirim wajib untuk override.                                       |
+| `RADAR_RELEASE`                                             | Khusus skrip lama. Biarkan dikomentari untuk `deploy.sh`.                                                          |
 
 ## WhatsApp dengan WAHA
 
@@ -131,15 +131,15 @@ Pada VM pengganti, siapkan checkout, salinan privat `.radar-vm/`, image yang coc
 
 ## Penanganan masalah
 
-| Gejala | Langkah operator |
-| --- | --- |
-| Checkout berubah atau tag sudah dipakai | Simpan perubahan lokal. Pastikan kedua image berasal dari commit yang benar. Jika build parsial meninggalkan tag, periksa ID dan pemakai sebelum mengarsipkan atau mengganti tag tersebut. |
-| Port tidak tersedia | Periksa IP lokal dan pemilik port dengan `ss -ltnp`. Jika port berubah, perbarui tujuan tunnel. |
-| Agent belum sehat | Periksa DNS, akses HTTPS keluar, `DD_SITE`, dan izin API key. Jangan bagikan log Agent mentah. |
-| API tidak sehat | Periksa `./deploy.sh logs`, database, migrasi dan konfigurasi SMTP. `/api/live` hanya memeriksa proses. `/api/ready` dan `/api/health` memberi 503 jika database gagal atau melewati dua detik. |
-| Backup gagal | Periksa ruang Docker dan volume backup, hak tulis, lock dan hasil restore. Jangan melanjutkan upgrade tanpa snapshot yang lolos pemeriksaan. |
-| Login Google gagal | Cocokkan `RADAR_ORIGIN`, redirect URI, domain Workspace dan keaktifan personel. Periksa juga header yang diteruskan tunnel. |
-| Riwayat migrasi berbeda | Pertahankan maintenance. Pilih perbaikan maju atau pemulihan dump yang disetujui. Jangan menjalankan paksa image lama pada skema baru. |
+| Gejala                                  | Langkah operator                                                                                                                                                                                |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Checkout berubah atau tag sudah dipakai | Simpan perubahan lokal. Pastikan kedua image berasal dari commit yang benar. Jika build parsial meninggalkan tag, periksa ID dan pemakai sebelum mengarsipkan atau mengganti tag tersebut.      |
+| Port tidak tersedia                     | Periksa IP lokal dan pemilik port dengan `ss -ltnp`. Jika port berubah, perbarui tujuan tunnel.                                                                                                 |
+| Agent belum sehat                       | Periksa DNS, akses HTTPS keluar, `DD_SITE`, dan izin API key. Jangan bagikan log Agent mentah.                                                                                                  |
+| API tidak sehat                         | Periksa `./deploy.sh logs`, database, migrasi dan konfigurasi SMTP. `/api/live` hanya memeriksa proses. `/api/ready` dan `/api/health` memberi 503 jika database gagal atau melewati dua detik. |
+| Backup gagal                            | Periksa ruang Docker dan volume backup, hak tulis, lock dan hasil restore. Jangan melanjutkan upgrade tanpa snapshot yang lolos pemeriksaan.                                                    |
+| Login Google gagal                      | Cocokkan `RADAR_ORIGIN`, redirect URI, domain Workspace dan keaktifan personel. Periksa juga header yang diteruskan tunnel.                                                                     |
+| Riwayat migrasi berbeda                 | Pertahankan maintenance. Pilih perbaikan maju atau pemulihan dump yang disetujui. Jangan menjalankan paksa image lama pada skema baru.                                                          |
 
 ## Checklist go-live
 
