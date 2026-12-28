@@ -93,7 +93,11 @@
   --canvas-mesh:
     radial-gradient(48% 58% at 0% 0%, rgb(47 107 255 / 0.16), transparent 72%),
     radial-gradient(40% 52% at 100% 0%, rgb(44 161 233 / 0.16), transparent 72%),
-    radial-gradient(52% 60% at 72% 100%, rgb(63 122 222 / 0.14), transparent 72%),
+    radial-gradient(
+      52% 60% at 72% 100%,
+      rgb(63 122 222 / 0.14),
+      transparent 72%
+    ),
     radial-gradient(40% 50% at 0% 100%, rgb(66 172 245 / 0.09), transparent 72%);
   --canvas-contour: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='320'%3E%3Cpath d='M28 0V90C28 120 10 120 10 150V170C10 200 28 200 28 230V320' fill='none' stroke='%230b2a6f' stroke-opacity='0.16'/%3E%3C/svg%3E");
   --canvas-contour-opacity: 0.9;
@@ -206,7 +210,7 @@
   );
   --glass-blur: 24px;
   --glass-saturate: 1.5;
-  --glass-edge: rgb(204 222 255 / 0.10);
+  --glass-edge: rgb(204 222 255 / 0.1);
   --glass-highlight: rgb(231 241 255 / 0.12);
   --glass-sheen: linear-gradient(
     180deg,
@@ -217,11 +221,7 @@
   --card-solid: #0e121b;
   --canvas-mesh:
     radial-gradient(45% 55% at 50% -10%, rgb(29 78 216 / 0.28), transparent 70%),
-    radial-gradient(
-      35% 45% at 100% 100%,
-      rgb(40 87 183 / 0.10),
-      transparent 72%
-    );
+    radial-gradient(35% 45% at 100% 100%, rgb(40 87 183 / 0.1), transparent 72%);
   --canvas-contour: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='320'%3E%3Cpath d='M28 0V90C28 120 10 120 10 150V170C10 200 28 200 28 230V320' fill='none' stroke='%23ffffff' stroke-opacity='0.1'/%3E%3C/svg%3E");
   --canvas-contour-opacity: 0.85;
   --grain-opacity: 0.08;
@@ -230,7 +230,7 @@
   --spectrum-3: #37a8ff;
   --spectrum-4: #9adfff;
   --glow-opacity: 0.55;
-  --hero-surface: rgb(10 14 23 / 0.60);
+  --hero-surface: rgb(10 14 23 / 0.6);
   --hero-foreground: #ffffff;
   --hero-ink: #0e1c33;
   --hero-glow-1: rgb(47 107 255 / 0.26);

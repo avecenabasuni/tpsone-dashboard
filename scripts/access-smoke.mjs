@@ -402,14 +402,15 @@ try {
   releaseReport();
   await stale.waitFor({ state: "hidden" });
   await trend.waitFor();
-  assert.deepEqual(await page.getByRole("radiogroup",{name:"Bulan pada Tren Kinerja"}).getByRole("radio").evaluateAll(nodes=>nodes.map(el=>el.getAttribute("aria-label").split(", ").at(-1))), [
-    "3",
-    "0",
-    "0",
-    "0",
-    "0",
-    "0",
-  ]);
+  assert.deepEqual(
+    await page
+      .getByRole("radiogroup", { name: "Bulan pada Tren Kinerja" })
+      .getByRole("radio")
+      .evaluateAll((nodes) =>
+        nodes.map((el) => el.getAttribute("aria-label").split(", ").at(-1)),
+      ),
+    ["3", "0", "0", "0", "0", "0"],
+  );
   await trend.selectOption("win_rate");
   await page.getByText(/tidak ada deal Won atau Lost/).waitFor();
   assert.equal(periods.length, 2);

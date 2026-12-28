@@ -130,10 +130,10 @@ dihitung untuk pemilik di setiap divisi yang dipilih, tetapi hanya sekali di ang
 
 Dashboard Eksekutif dan Manager PS memakai tiga angka untuk kuartal terpilih.
 
-| Metrik | Cara menghitung |
-| --- | --- |
-| Realisasi Target | Nilai Close Won berdasarkan tanggal realisasi |
-| Proyeksi Commit | Realisasi ditambah nilai deal Commit yang masih terbuka dengan target close di kuartal tersebut |
+| Metrik           | Cara menghitung                                                                                          |
+| ---------------- | -------------------------------------------------------------------------------------------------------- |
+| Realisasi Target | Nilai Close Won berdasarkan tanggal realisasi                                                            |
+| Proyeksi Commit  | Realisasi ditambah nilai deal Commit yang masih terbuka dengan target close di kuartal tersebut          |
 | Potensi Maksimum | Proyeksi Commit ditambah nilai deal In Funnel yang masih terbuka dengan target close di kuartal tersebut |
 
 Ketika ada target, persentase menunjukkan nilai dibagi target kuartal. Tanpa target, Dashboard

@@ -726,15 +726,24 @@ async fn pages_never_skip_notifications_of_the_same_moment(db: PgPool) {
     sql(&db, "insert into projects(id,tenant_id,owner_id,customer_id,created_by,created_at,updated_at,funnel_status,target_close_month)
         values ('late','ps','peer','c','peer',ms(),0,'above_funnel',month(-1));").await;
     run(&r, "reminders").await;
-    sql(&db, "update notifications set created_at=1 where kind='overdue';").await;
+    sql(
+        &db,
+        "update notifications set created_at=1 where kind='overdue';",
+    )
+    .await;
     let first = panel(&r, "peer", "inbox&sort=priority").await;
     assert_eq!(first["items"][0]["kind"], "overdue");
     assert_eq!(first["items"][1]["priority"], "info");
     let cursor = first["next"].as_str().unwrap();
     let second = panel(&r, "peer", &format!("inbox&sort=priority&before={cursor}")).await;
     assert_eq!(second["items"].as_array().unwrap().len(), 30);
-    assert!(second["items"].as_array().unwrap().iter().all(|n|
-        !first["items"].as_array().unwrap().contains(n)));
+    assert!(
+        second["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|n| !first["items"].as_array().unwrap().contains(n))
+    );
     let filtered = panel(&r, "peer", "inbox&priority=attention").await;
     assert_eq!(kinds(&filtered), [("overdue", 1)]);
     assert_eq!(filtered["unread"], 66);

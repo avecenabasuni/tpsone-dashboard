@@ -6,16 +6,16 @@ Panduan ini berlaku untuk teks aplikasi, termasuk tooltip, label aksesibel, dan 
 
 Sebutkan objek yang sedang dikerjakan. Gunakan kata kerja yang menjelaskan hasil tindakan. Pertahankan istilah yang dikenal tim TPS dan PS seperti project, deal, customer, stage, dan funnel. Jangan menerjemahkan nama atau isi yang ditulis pengguna.
 
-| Situasi | Contoh |
-| --- | --- |
-| Membuat data | Tambah project |
-| Menghapus batasan hasil pencarian | Reset filter |
-| Pencarian kosong | Tidak ada project yang cocok. Coba kata kunci lain atau reset filter. |
-| Belum ada data | Belum ada project. Project yang ditangani tim akan muncul di sini. |
-| Perubahan bersamaan | Data berubah. Periksa dan konfirmasikan kembali. |
-| Perlu rekonsiliasi | Periksa kembali catatan ini. Hasil sebelumnya tetap tersimpan. |
-| Konfirmasi | Ubah status funnel? |
-| Sukses | Project berhasil disimpan. |
+| Situasi                           | Contoh                                                                |
+| --------------------------------- | --------------------------------------------------------------------- |
+| Membuat data                      | Tambah project                                                        |
+| Menghapus batasan hasil pencarian | Reset filter                                                          |
+| Pencarian kosong                  | Tidak ada project yang cocok. Coba kata kunci lain atau reset filter. |
+| Belum ada data                    | Belum ada project. Project yang ditangani tim akan muncul di sini.    |
+| Perubahan bersamaan               | Data berubah. Periksa dan konfirmasikan kembali.                      |
+| Perlu rekonsiliasi                | Periksa kembali catatan ini. Hasil sebelumnya tetap tersimpan.        |
+| Konfirmasi                        | Ubah status funnel?                                                   |
+| Sukses                            | Project berhasil disimpan.                                            |
 
 Saat operasi gagal, sebutkan yang gagal dan cara melanjutkan yang benar-benar tersedia. Hanya nyatakan data aman atau tersimpan jika aplikasi dapat memastikannya. Pada konfirmasi penting, tampilkan objek, nilai sekarang, usulan, dan konsekuensinya sebelum tindakan utama.
 
@@ -29,15 +29,15 @@ Saat operasi gagal, sebutkan yang gagal dan cara melanjutkan yang benar-benar te
 
 ## Istilah dan sumber label
 
-| Konsep | Teks tampilan | Sumber |
-| --- | --- | --- |
-| PIC satu deal | PIC Technical (TPS), PIC Commercial (PS) | [Label project](../src/lib/project-labels.ts) |
-| Atribut deal | Nama Project, Divisi Sales, Nilai Deal, Target Close | [Label project](../src/lib/project-labels.ts) |
-| Target close | Mar 2027 dengan badge Q1 dan tooltip Maret 2027 (Q1 FY27) | [TargetClose](../src/components/target-close.tsx) |
-| Status funnel | In Funnel, Commit, Won, Lost | [Status funnel](../shared/funnel-status.ts) |
-| Stage teknis | Assessment, POC, Close Won, Close Lost | [Stage](../shared/stages.ts) |
+| Konsep                       | Teks tampilan                                                               | Sumber                                                  |
+| ---------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------- |
+| PIC satu deal                | PIC Technical (TPS), PIC Commercial (PS)                                    | [Label project](../src/lib/project-labels.ts)           |
+| Atribut deal                 | Nama Project, Divisi Sales, Nilai Deal, Target Close                        | [Label project](../src/lib/project-labels.ts)           |
+| Target close                 | Mar 2027 dengan badge Q1 dan tooltip Maret 2027 (Q1 FY27)                   | [TargetClose](../src/components/target-close.tsx)       |
+| Status funnel                | In Funnel, Commit, Won, Lost                                                | [Status funnel](../shared/funnel-status.ts)             |
+| Stage teknis                 | Assessment, POC, Close Won, Close Lost                                      | [Stage](../shared/stages.ts)                            |
 | Jenis dan status sertifikasi | Pelatihan, Sertifikasi, Terjadwal, Berlangsung, Selesai, Lulus, Tidak Lulus | [Skema sertifikasi](../shared/schemas/certification.ts) |
-| Jenis usulan | Tindak Lanjut, Kendala, Status Funnel, Stage Teknis | [Skema Update Inbox](../shared/schemas/intelligence.ts) |
+| Jenis usulan                 | Tindak Lanjut, Kendala, Status Funnel, Stage Teknis                         | [Skema Update Inbox](../shared/schemas/intelligence.ts) |
 
 Di ruang sempit gunakan TPS dan PS bersama nama PIC. Tampilkan nama peran lengkap saat memilih atau melihat detail. Pertahankan `YYYY-MM` untuk penyimpanan dan `MAR-Q1-FY27` untuk ekspor yang mengikuti sheet PS. Gunakan keterangan kuartal di layar yang membahas periode fiskal.
 

@@ -148,9 +148,7 @@ function TenantList() {
               <Link to="/team">Lihat Struktur Tim</Link>
             </Button>
           ) : null}
-          <Button
-            onClick={() => setNameDialog({ open: true, tenant: null })}
-          >
+          <Button onClick={() => setNameDialog({ open: true, tenant: null })}>
             <Plus aria-hidden />
             Buat tim
           </Button>
@@ -172,7 +170,9 @@ function TenantList() {
             <TableHeader className="hidden md:table-header-group">
               <TableRow>
                 <TableHead>Nama Tim</TableHead>
-                <TableHead className="hidden md:table-cell">Divisi Tim</TableHead>
+                <TableHead className="hidden md:table-cell">
+                  Divisi Tim
+                </TableHead>
                 <TableHead className="hidden md:table-cell">Status</TableHead>
                 <TableHead className="hidden text-right md:table-cell">
                   Anggota Aktif

@@ -285,7 +285,8 @@ export function insights(
       if (row.quarter !== quarter || status === "above_funnel") continue;
       const shares = splitEvenly(value[currency], targetsForDeal.length);
       targetsForDeal.forEach((product, i) => {
-        if (product && status === "commit") product.commit[currency] += shares[i] ?? 0;
+        if (product && status === "commit")
+          product.commit[currency] += shares[i] ?? 0;
         if (product)
           product[status === "won" ? "won" : "forecast"][currency] +=
             shares[i] ?? 0;

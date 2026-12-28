@@ -505,7 +505,9 @@ function ActivitiesPage() {
       )}
       {pageCount > 1 || activities.data?.has_more ? (
         <ListPagination
-          onNextBatch={activities.data?.has_more ? () => changeBatch(batch + 1) : undefined}
+          onNextBatch={
+            activities.data?.has_more ? () => changeBatch(batch + 1) : undefined
+          }
           page={page}
           pageCount={pageCount}
           total={items.length}

@@ -122,7 +122,9 @@ export function ListPagination({
             className="max-sm:size-10"
             label="Halaman berikutnya"
             disabled={page >= pageCount && !onNextBatch}
-            onClick={() => page < pageCount ? onPage(page + 1) : onNextBatch?.()}
+            onClick={() =>
+              page < pageCount ? onPage(page + 1) : onNextBatch?.()
+            }
           >
             <ChevronRight />
           </IconAction>

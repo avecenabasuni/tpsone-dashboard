@@ -10,14 +10,14 @@
 
 Tentukan kapitalisasi berdasarkan **makna teks dalam konteksnya**. Satu komponen dapat memuat beberapa gaya. Terapkan aturan ini pada rancangan, contoh alur, implementasi, dan pengujian UI RADAR.
 
-| Fungsi teks | Gaya | Contoh |
-| --- | --- | --- |
-| Nama halaman, modul, bagian, tab, dan judul modal berupa nama | Title Case | `Struktur Tim`, `Update Inbox`, `Informasi Project`, `Penanggung Jawab`, `Detail Project` |
-| Nama atribut, kolom, filter, metrik, kategori, status bisnis, dan peran yang berdiri sendiri | Title Case | `Jenis Deal`, `Nilai Deal`, `Target Close`, `Win Rate`, `In Funnel`, `Close Won`, `PIC Technical (TPS)` |
-| Tindakan, termasuk tombol dan judul modal berupa tindakan | Sentence case | `Tambah project`, `Edit project`, `Simpan perubahan`, `Buka Keanggotaan Tim` |
-| Instruksi, placeholder, pilihan umum, penjelasan, pertanyaan, notifikasi, dan pesan validasi | Sentence case | `Pilih jenis deal`, `Semua produk`, `Belum ada project`, `Jenis deal wajib dipilih.` |
-| Singkatan dan kode yang ditulis kapital | UPPERCASE | `RADAR AI`, `TPS`, `PS`, `PIC`, `POC`, `BANT`, `KPI`, `IDR`, `USD` |
-| Kata umum yang melanjutkan kalimat dan penanda opsional | lowercase | `jenis deal` dalam `Pilih jenis deal`, `(opsional)` dalam `Nama Project (opsional)` |
+| Fungsi teks                                                                                  | Gaya          | Contoh                                                                                                  |
+| -------------------------------------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------- |
+| Nama halaman, modul, bagian, tab, dan judul modal berupa nama                                | Title Case    | `Struktur Tim`, `Update Inbox`, `Informasi Project`, `Penanggung Jawab`, `Detail Project`               |
+| Nama atribut, kolom, filter, metrik, kategori, status bisnis, dan peran yang berdiri sendiri | Title Case    | `Jenis Deal`, `Nilai Deal`, `Target Close`, `Win Rate`, `In Funnel`, `Close Won`, `PIC Technical (TPS)` |
+| Tindakan, termasuk tombol dan judul modal berupa tindakan                                    | Sentence case | `Tambah project`, `Edit project`, `Simpan perubahan`, `Buka Keanggotaan Tim`                            |
+| Instruksi, placeholder, pilihan umum, penjelasan, pertanyaan, notifikasi, dan pesan validasi | Sentence case | `Pilih jenis deal`, `Semua produk`, `Belum ada project`, `Jenis deal wajib dipilih.`                    |
+| Singkatan dan kode yang ditulis kapital                                                      | UPPERCASE     | `RADAR AI`, `TPS`, `PS`, `PIC`, `POC`, `BANT`, `KPI`, `IDR`, `USD`                                      |
+| Kata umum yang melanjutkan kalimat dan penanda opsional                                      | lowercase     | `jenis deal` dalam `Pilih jenis deal`, `(opsional)` dalam `Nama Project (opsional)`                     |
 
 - Dalam Title Case, kapitalkan kata utama. Kata tugas seperti `dan`, `atau`, `di`, `ke`, `dari`, `per`, `untuk`, dan `yang` tetap kecil kecuali di awal. Dalam sentence case, kapitalkan awal kalimat dan pertahankan nama resmi serta singkatan.
 - Contoh satu filter. Labelnya `Status Funnel`, pilihan umumnya `Semua status funnel`, nilai bisnisnya `In Funnel`, dan petunjuknya `Pilih status funnel`. Bedakan judul metrik `Nilai Deal` dari penjelasan `Nilai deal yang masih aktif`.

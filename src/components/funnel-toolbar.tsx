@@ -49,7 +49,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { funnelText } from "@/lib/status-colors";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import { queryKeys } from "@/lib/query-keys";
@@ -59,6 +58,7 @@ import {
   funnelSavedViewsQueryOptions,
   savedViewsKey,
 } from "@/lib/saved-views";
+import { funnelText } from "@/lib/status-colors";
 import { compactHiddenColumns, FUNNEL_COLUMN_OPTIONS } from "./project-table";
 
 export type FunnelMode = "table" | "kanban";

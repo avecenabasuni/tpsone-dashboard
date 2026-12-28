@@ -6,14 +6,14 @@ Gunakan komponen bersama untuk mempertahankan identitas RADAR di tema terang dan
 
 Gunakan Urbanist dan token tema di [index.css](../src/index.css). Ukuran berikut berlaku pada pengaturan browser standar.
 
-| Fungsi | Ukuran dan bobot | Komponen |
-| --- | --- | --- |
-| Judul halaman | 28 px, naik menjadi 32 px mulai 768 px, bobot 600 | [PageHeader](../src/components/page-header.tsx) |
-| Judul kartu, dialog, dan panel samping | 18 px, bobot 600 | CardTitle, DialogTitle, SheetTitle |
-| Teks antarmuka dan isi tabel | 15 px, bobot dasar 450 | `text-sm` |
-| Label formulir dan tombol | 15 px, bobot 600 | Label, Button |
-| Keterangan dan header tabel | 14 px, bobot 600 untuk header | `text-xs`, TableHead |
-| Input teks | 16 px di HP dan 15 px mulai 768 px | Input, Textarea |
+| Fungsi                                 | Ukuran dan bobot                                  | Komponen                                        |
+| -------------------------------------- | ------------------------------------------------- | ----------------------------------------------- |
+| Judul halaman                          | 28 px, naik menjadi 32 px mulai 768 px, bobot 600 | [PageHeader](../src/components/page-header.tsx) |
+| Judul kartu, dialog, dan panel samping | 18 px, bobot 600                                  | CardTitle, DialogTitle, SheetTitle              |
+| Teks antarmuka dan isi tabel           | 15 px, bobot dasar 450                            | `text-sm`                                       |
+| Label formulir dan tombol              | 15 px, bobot 600                                  | Label, Button                                   |
+| Keterangan dan header tabel            | 14 px, bobot 600 untuk header                     | `text-xs`, TableHead                            |
+| Input teks                             | 16 px di HP dan 15 px mulai 768 px                | Input, Textarea                                 |
 
 Gunakan `page-stack` untuk susunan utama halaman. Jarak antarbagian 16 px dan naik menjadi 24 px mulai 1024 px. Di dalam kartu, `--panel-space` memberi ruang 16 px dan naik menjadi 24 px mulai 640 px. Gunakan 4–8 px untuk label dengan isinya atau aksi yang berhubungan, 12–16 px untuk kelompok bidang, dan 32 px untuk memisahkan kelompok besar seperti navigasi pengaturan dan isinya.
 
@@ -26,11 +26,11 @@ Gunakan `page-stack` untuk susunan utama halaman. Jarak antarbagian 16 px dan na
 
 ## Kontrol dan interaksi
 
-| Situasi | Tombol teks | Tombol ikon | Tinggi |
-| --- | --- | --- | --- |
-| Toolbar dan formulir | default | `icon` | 40 px |
-| Aksi ringkas di tabel dan pagination | `sm` | `icon-sm` | 32 px |
-| Aksi besar dan tombol tutup di HP | `lg` | area sentuh diperluas | 44 px |
+| Situasi                              | Tombol teks | Tombol ikon           | Tinggi |
+| ------------------------------------ | ----------- | --------------------- | ------ |
+| Toolbar dan formulir                 | default     | `icon`                | 40 px  |
+| Aksi ringkas di tabel dan pagination | `sm`        | `icon-sm`             | 32 px  |
+| Aksi besar dan tombol tutup di HP    | `lg`        | area sentuh diperluas | 44 px  |
 
 Gunakan [IconAction](../src/components/icon-action.tsx) untuk menyamakan nama aksesibel dan tooltip. Pertahankan jarak yang cukup di antara target sentuh. Tombol utama menggunakan gradien safir. Untuk aksi destruktif gunakan varian `destructive` yang membedakan warna latar tombol dari warna teks validasi.
 
@@ -42,14 +42,14 @@ Di Funnel, tampilkan produk dan status di baris terpisah. Pasangkan nama TPS dan
 
 Tentukan jumlah kolom terkunci dari lebar konten Funnel. Aksi dan PIC tetap di kiri. Customer ikut terkunci mulai 48 rem dan Produk mulai 68 rem jika ditampilkan. RADAR AI menggunakan panel di atas halaman jika posisi berdampingan menyisakan ruang konten kurang dari 48 rem.
 
-| Komponen | Penyajian | Contoh implementasi |
-| --- | --- | --- |
-| Kartu project | Utamakan customer dan nama project. Tampilkan kedua PIC bersama. Tempatkan tim dan divisi di baris berikutnya. | [ProjectTable](../src/components/project-table.tsx) |
-| Atribut | Gunakan label yang lebih redup dan nilai yang jelas. Biarkan teks panjang membungkus pada layar sempit. | [Detail Project](../src/components/project-drawer.tsx) |
-| Data kosong | Bedakan daftar kosong dari hasil filter kosong. Letakkan tindakan pemulihan di dekat pesan dan gunakan fungsi reset yang sama dengan toolbar. | [EmptyState](../src/components/empty-state.tsx), [Funnel](../src/routes/_authed/funnel.tsx) |
-| Perbandingan | Letakkan nilai awal dan terkini dalam urutan atribut yang sama. Susun vertikal jika ruang terbatas. Pertahankan usulan dan dampak perubahan saat konfirmasi. | [Update Inbox](../src/components/update-inbox.tsx) |
-| Metrik | Gunakan satu sumber label untuk ringkasan, legenda, tooltip, tabel, dan daftar HP. Pertahankan satuan dan mata uang. | [Rekap pelatihan dan sertifikasi](../src/components/cert-recap-chart.tsx) |
-| Aksi | Gunakan tombol teks untuk keputusan utama. Tombol ikon tetap memiliki nama aksesibel yang menjelaskan tindakan. | [Filter Funnel](../src/components/funnel-filters.tsx) |
+| Komponen      | Penyajian                                                                                                                                                    | Contoh implementasi                                                                         |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| Kartu project | Utamakan customer dan nama project. Tampilkan kedua PIC bersama. Tempatkan tim dan divisi di baris berikutnya.                                               | [ProjectTable](../src/components/project-table.tsx)                                         |
+| Atribut       | Gunakan label yang lebih redup dan nilai yang jelas. Biarkan teks panjang membungkus pada layar sempit.                                                      | [Detail Project](../src/components/project-drawer.tsx)                                      |
+| Data kosong   | Bedakan daftar kosong dari hasil filter kosong. Letakkan tindakan pemulihan di dekat pesan dan gunakan fungsi reset yang sama dengan toolbar.                | [EmptyState](../src/components/empty-state.tsx), [Funnel](../src/routes/_authed/funnel.tsx) |
+| Perbandingan  | Letakkan nilai awal dan terkini dalam urutan atribut yang sama. Susun vertikal jika ruang terbatas. Pertahankan usulan dan dampak perubahan saat konfirmasi. | [Update Inbox](../src/components/update-inbox.tsx)                                          |
+| Metrik        | Gunakan satu sumber label untuk ringkasan, legenda, tooltip, tabel, dan daftar HP. Pertahankan satuan dan mata uang.                                         | [Rekap pelatihan dan sertifikasi](../src/components/cert-recap-chart.tsx)                   |
+| Aksi          | Gunakan tombol teks untuk keputusan utama. Tombol ikon tetap memiliki nama aksesibel yang menjelaskan tindakan.                                              | [Filter Funnel](../src/components/funnel-filters.tsx)                                       |
 
 Periksa tampilan terang dan gelap, layar sempit, serta navigasi keyboard. Pastikan baris yang membungkus tetap jelas milik atribut yang mana. Jangan menyembunyikan informasi penting hanya dalam tooltip atau mengandalkan warna untuk menyampaikan status.
 
@@ -72,14 +72,14 @@ Sapphire Glass memakai kanvas biru muda pada tema terang dan hitam kebiruan pada
 
 Kartu memakai `glass-panel bg-card`. Untuk Ringkasan Eksekutif, gunakan `glass-card` pada panel gabungan mulai lebar kontainer 900 px dan pada tiap kartu di bawahnya. Keduanya memakai blur, kilau tepi, dan bayangan yang sama dengan Card. Hindari menumpuk dua lapisan kaca.
 
-| Status | Warna | Token Grafik |
-| --- | --- | --- |
-| Above Funnel | Steel Blue | `--viz-above` |
-| In Funnel | Ocean Blue | `--viz-in` |
-| Commit | Royal Sapphire | `--viz-commit` |
-| Close Won | Emerald | `--viz-won` |
-| Close Lost | Ruby Red | `--viz-lost` |
-| Dropped | Slate Grey | `--viz-dropped` |
+| Status       | Warna          | Token Grafik    |
+| ------------ | -------------- | --------------- |
+| Above Funnel | Steel Blue     | `--viz-above`   |
+| In Funnel    | Ocean Blue     | `--viz-in`      |
+| Commit       | Royal Sapphire | `--viz-commit`  |
+| Close Won    | Emerald        | `--viz-won`     |
+| Close Lost   | Ruby Red       | `--viz-lost`    |
+| Dropped      | Slate Grey     | `--viz-dropped` |
 
 Gunakan [warna status](../src/lib/status-colors.ts) untuk teks, badge, stage, dan hasil POC. Teks memakai nada yang lebih kontras daripada bidang grafik. Pertahankan label dan arsiran Close Lost. Gunakan amber untuk peringatan, merah untuk kesalahan dan tenggat yang terlewat, serta hijau untuk keberhasilan.
 

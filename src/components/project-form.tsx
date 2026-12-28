@@ -62,7 +62,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useDealProducts } from "@/hooks/use-deal-products";
-import { funnelText } from "@/lib/status-colors";
 import { api } from "@/lib/api";
 import { ApiError, errorMessage, unwrap } from "@/lib/api-error";
 import { divisionsQueryOptions } from "@/lib/master-data";
@@ -73,6 +72,7 @@ import {
   projectDetailQueryOptions,
 } from "@/lib/projects";
 import { queryKeys } from "@/lib/query-keys";
+import { funnelText } from "@/lib/status-colors";
 
 import { BantToggleGroup } from "./bant-toggle-group";
 import type { EntityOption } from "./entity-combobox";
