@@ -10,9 +10,9 @@ import {
   ArrowRight,
   Award,
   Folder,
+  Info,
   type LucideIcon,
   Package,
-  Info,
   User,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -415,7 +415,11 @@ function SearchResults({
                 icon={Info}
                 title="Tentang RADAR"
                 onSelect={select(
-                  () => void navigate({ to: "/settings", search: { tab: "about" } }),
+                  () =>
+                    void navigate({
+                      to: "/settings",
+                      search: { tab: "about" },
+                    }),
                 )}
               />
             )}

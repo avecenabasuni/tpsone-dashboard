@@ -19,7 +19,11 @@ services:
       - ./deploy/trial-db.sql:/docker-entrypoint-initdb.d/20-trial.sql:ro
     networks: [data]
     healthcheck:
-      test: ["CMD-SHELL", "PGPASSWORD=$$RADAR_DB_PASSWORD psql -h 127.0.0.1 -U radar -d radar -XAtqc 'SELECT 1'"]
+      test:
+        [
+          "CMD-SHELL",
+          "PGPASSWORD=$$RADAR_DB_PASSWORD psql -h 127.0.0.1 -U radar -d radar -XAtqc 'SELECT 1'",
+        ]
       interval: 4s
       timeout: 4s
       retries: 15
