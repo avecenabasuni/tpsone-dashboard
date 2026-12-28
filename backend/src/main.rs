@@ -29,6 +29,8 @@ mod reports;
 mod session;
 mod system;
 mod targets;
+#[cfg(feature = "trial")]
+mod trial;
 use session::Actor;
 type Params = HashMap<String, String>;
 type Reply = Result<Json<Value>, Error>;
@@ -132,13 +134,19 @@ async fn boundary(req: Request, next: Next) -> Response {
     let rejected = !matches!(req.method().as_str(), "GET" | "HEAD" | "OPTIONS")
         && invalid_source(
             headers,
-            std::env::var("RADAR_ENV").as_deref() == Ok("production")
+            (cfg!(feature = "trial") || std::env::var("RADAR_ENV").as_deref() == Ok("production"))
                 && req.uri().path() != "/api/webhooks/waha",
         );
     let mut res = REQUEST_ID
         .scope(rid.to_str().unwrap_or_default().to_owned(), async move {
             if rejected {
                 return Error::forbidden().into_response();
+            }
+            #[cfg(feature = "trial")]
+            if trial::disabled(&req) {
+                return Error::forbidden()
+                    .fix("Integrasi eksternal dinonaktifkan selama uji coba.")
+                    .into_response();
             }
             let res = next.run(req).await;
             if matches!(res.status().as_u16(), 400 | 413 | 415 | 422)
@@ -228,6 +236,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .error_for_status()?;
         return Ok(());
     }
+    #[cfg(feature = "trial")]
+    trial::validate()?;
+    #[cfg(not(feature = "trial"))]
+    if std::env::var("RADAR_ENV").as_deref() == Ok("trial")
+        || std::env::var_os("RADAR_TRIAL_TAG").is_some()
+    {
+        return Err("Trial requires the dedicated trial image".into());
+    }
     production::validate()?;
     // Before anything else, so a half finished setup is noticed at once.
     let mail = mail::Mail::new(mail::MailConfig::from_env()?);
@@ -237,12 +253,36 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     let db = PgPool::connect(&std::env::var("DATABASE_URL")?).await?;
+    // The trial-only schema is created by postgres on a fresh, separate volume.
+    // Check before migrating, even if the operator points an image at the wrong database.
+    let trial_db: bool = sqlx::query_scalar("SELECT to_regnamespace('radar_trial') IS NOT NULL")
+        .fetch_one(&db)
+        .await?;
+    if trial_db != cfg!(feature = "trial") {
+        return Err("Database and image deployment modes differ".into());
+    }
     if std::env::args().nth(1).as_deref() == Some("check-integrations") {
         return production::integrations(&db, &mail).await;
     }
     sqlx::migrate!().run(&db).await?;
     production::bootstrap(&db).await?;
+    #[cfg(feature = "trial")]
+    trial::bootstrap(&db).await?;
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3100").await?;
+    if cfg!(feature = "trial") {
+        axum::serve(listener, app_with_mail(db, mail))
+            .with_graceful_shutdown(observability::shutdown_signal())
+            .await?;
+        return Ok(());
+    }
+    serve(listener, db, mail).await
+}
+
+async fn serve(
+    listener: tokio::net::TcpListener,
+    db: PgPool,
+    mail: mail::Mail,
+) -> Result<(), Box<dyn std::error::Error>> {
     let (provider, logger) = observability::init()?;
     let worker = tokio::spawn(observability::worker(
         &provider,

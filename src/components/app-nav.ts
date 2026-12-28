@@ -5,7 +5,6 @@ import {
   Award,
   Filter,
   Inbox,
-  Info,
   LayoutDashboard,
   Lightbulb,
   type LucideIcon,
@@ -28,8 +27,7 @@ export type NavItem = {
     | "/suggestions"
     | "/settings"
     | "/google-import"
-    | "/changelog"
-    | "/about";
+    | "/changelog";
   label: string;
   icon: LucideIcon;
   /** Ditampilkan di menu akun, tetap tersedia di pencarian global. */
@@ -59,7 +57,6 @@ export const NAV_ITEMS: NavItem[] = [
     visible: (p) => p.manageSuggestions,
   },
   { to: "/changelog", label: "Catatan Rilis", icon: ScrollText, account: true },
-  { to: "/about", label: "Tentang RADAR", icon: Info, account: true },
 ];
 
 export function visibleNavItems({

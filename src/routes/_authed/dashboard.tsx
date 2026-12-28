@@ -160,7 +160,10 @@ function DashboardPage() {
   const toolbar = (currency: ReactNode) => (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex min-w-0 flex-wrap items-center gap-3">
-        <PageHeader title={title} description={description} />
+        <PageHeader
+          title={title}
+          description={tab === "report" ? undefined : description}
+        />
         {!marketing && (
           <SegmentedControl
             value={tab}

@@ -18,6 +18,8 @@ Kedua PIC mendapat akses ke deal yang sama. Memegang produk yang sama saja tidak
 
 ## Deployment Docker VM
 
+Untuk demo di VM khusus, jalankan `./deploy.sh trial`. [Panduan uji coba](docs/trial.md) menjelaskan akses melalui SSH, akun lokal, serta pilihan data contoh tanpa kredensial production.
+
 Siapkan `.env.production` sesuai [panduan Docker VM](docs/docker-vm.md), lalu jalankan `./deploy.sh` dari checkout bersih untuk instalasi atau upgrade. Stack ini menggunakan Nginx pada port 8080 dan PostgreSQL 17 dengan volume persisten. Ikuti [checklist go-live](docs/docker-vm.md#checklist-go-live) sebelum membuka akses pengguna.
 
 ## Mulai lokal

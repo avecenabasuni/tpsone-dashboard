@@ -2,6 +2,8 @@
 
 Untuk VM Linux baru gunakan `compose.vm.yaml` sendiri. File ini membuat volume PostgreSQL 17 baru. Jangan gunakan untuk mengganti database eksternal yang sudah berisi data. Instalasi dengan PostgreSQL dan reverse proxy eksternal tetap memakai `compose.production.yaml` dan [panduan Agent](opentelemetry.md). Jangan gabungkan kedua file dengan Compose development.
 
+Untuk mencoba aplikasi dengan data fiktif di VM terpisah, ikuti [Uji Coba RADAR](trial.md). Perintah tanpa argumen tetap untuk production.
+
 ## Instalasi baru
 
 Jalankan langsung dari checkout Git bersih pada VM Linux dengan Docker Engine lokal, Compose yang mendukung `up --wait-timeout`, Git, Python 3.9+, util-linux (flock), dan OpenSSL. Aktifkan Docker saat boot. Gunakan direktori, akun operator, dan project Compose `radar-vm` yang sama. Mengganti nama project dapat membuat volume lain. Skrip mengelola satu stack per VM.

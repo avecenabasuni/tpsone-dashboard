@@ -99,7 +99,10 @@ fn decrypt(s: &str, key: Aes256Gcm) -> Result<String, Error> {
     String::from_utf8(bytes).map_err(|_| CONFIG)
 }
 pub fn routes() -> Router<PgPool> {
-    Router::new()
+    let routes = Router::new();
+    #[cfg(feature = "trial")]
+    let routes = routes.route("/auth/sign-in/trial", post(trial::login));
+    routes
         .route("/auth/sign-in/social", post(begin))
         .route("/auth/link-social", post(link))
         .route("/auth/callback/google", get(callback))
@@ -114,7 +117,7 @@ pub fn routes() -> Router<PgPool> {
 fn callback_url() -> String {
     format!("{}/api/auth/callback/google", origin())
 }
-fn cookie(name: &str, value: &str, seconds: u32) -> String {
+pub(crate) fn cookie(name: &str, value: &str, seconds: u32) -> String {
     format!(
         "{name}={value}; HttpOnly; Path=/; SameSite=Lax; Max-Age={seconds}{}",
         if origin().starts_with("https://") {

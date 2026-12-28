@@ -1,0 +1,138 @@
+.login-scene {
+  position: relative;
+  overflow: hidden;
+  grid-row: 1;
+  container-type: size;
+  height: min(53.85vw, 32svh);
+  background: #09255c;
+}
+
+/* The illustration and SVG share a 780 × 900 coordinate system. */
+.login-art {
+  position: absolute;
+  width: 100%;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -52.56%);
+}
+
+.login-caption {
+  display: none;
+}
+
+@media (min-width: 64rem) {
+  .login-scene {
+    grid-column: 2;
+    height: auto;
+  }
+
+  .login-art {
+    width: max(100%, 86.67cqh);
+    top: 80%;
+    transform: translate(-50%, -80%);
+  }
+
+  .login-caption {
+    display: block;
+    position: absolute;
+    inset: auto 0 0;
+    padding: 12cqh 8% 5cqh;
+    color: white;
+    font-size: clamp(1.875rem, 5.4cqw, 3.25rem);
+    line-height: 1.15;
+    background: linear-gradient(transparent, #051b48cc 55%);
+  }
+}
+
+.login-trails path,
+.login-sweep,
+.login-ring,
+.login-beacon {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .login-trails path {
+    stroke-dasharray: 12 110;
+    filter: drop-shadow(0 0 5px currentColor);
+    color: white;
+    animation: login-signal 2.1s ease-out;
+  }
+
+  .login-trails path:nth-child(2) {
+    animation-duration: 1.97s;
+    animation-delay: 0.13s;
+  }
+
+  .login-trails path:nth-child(3) {
+    animation-duration: 1.84s;
+    animation-delay: 0.26s;
+  }
+
+  .login-sweep {
+    animation: login-scan 2.52s ease-in-out 2.08s;
+  }
+
+  .login-ring {
+    fill: none;
+    stroke: #e3ffff;
+    stroke-width: 2.5;
+    animation: login-pulse 2.27s ease-out 2.02s;
+  }
+
+  .login-ring + .login-ring {
+    animation-delay: 2.5s;
+  }
+
+  .login-beacon {
+    filter: drop-shadow(0 0 8px #ffb04a);
+    animation: login-flash 2.7s ease 1.96s;
+  }
+}
+
+@keyframes login-signal {
+  from {
+    stroke-dashoffset: 12;
+    stroke-width: 7;
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  to {
+    stroke-dashoffset: -100;
+    stroke-width: 2;
+  }
+}
+
+@keyframes login-scan {
+  from {
+    transform: rotate(-166deg);
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  to {
+    transform: rotate(5deg);
+  }
+}
+
+@keyframes login-pulse {
+  from {
+    transform: scale(0);
+  }
+  15% {
+    opacity: 0.85;
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@keyframes login-flash {
+  15%,
+  85% {
+    opacity: 1;
+  }
+}

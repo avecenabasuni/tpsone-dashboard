@@ -725,22 +725,6 @@ main :focus-visible:not(section) {
   }
 }
 
-/* Gelombang statis pada panel login. */
-.login-wave-fill-1 {
-  fill: color-mix(in oklch, var(--spectrum-3) 12%, transparent);
-}
-.login-wave-fill-2 {
-  fill: color-mix(in oklch, var(--spectrum-1) 12%, transparent);
-}
-.login-wave-fill-3 {
-  fill: color-mix(in oklch, var(--spectrum-4) 12%, transparent);
-}
-.login-wave-line {
-  fill: none;
-  stroke: color-mix(in oklch, var(--hero-foreground) 18%, transparent);
-  stroke-width: 1.5;
-  vector-effect: non-scaling-stroke;
-}
 /* Include portalled controls, delayed tooltips, toast internals and pseudo-elements. */
 @media (prefers-reduced-motion: reduce) {
   *,
