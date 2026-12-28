@@ -13,3 +13,4 @@
 !deploy/
 deploy/**
 !deploy/nginx.conf
+!deploy/trial.rules

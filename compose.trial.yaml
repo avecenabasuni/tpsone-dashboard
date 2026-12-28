@@ -1,0 +1,78 @@
+# Standalone. Never overlay the production stack.
+x-service: &service
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  db:
+    <<: *service
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: radar
+      POSTGRES_PASSWORD: ${TRIAL_DB_ADMIN:?}
+      RADAR_DB_PASSWORD: ${TRIAL_DB_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/init-db.sh:/docker-entrypoint-initdb.d/10-radar.sh:ro
+      - ./deploy/trial-db.sql:/docker-entrypoint-initdb.d/20-trial.sql:ro
+    networks: [data]
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "PGPASSWORD=$$RADAR_DB_PASSWORD psql -h 127.0.0.1 -U radar -d radar -XAtqc 'SELECT 1'",
+        ]
+      interval: 4s
+      timeout: 4s
+      retries: 15
+
+  api:
+    <<: *service
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: trial
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      RADAR_ENV: trial
+      RADAR_JOBS: "off"
+      RADAR_WHATSAPP: "off"
+      RADAR_ORIGIN: http://${TRIAL_BIND:?}:${TRIAL_PORT:?}
+      RADAR_TRIAL_TAG: ${TRIAL_TAG:?}
+      RADAR_TRIAL_SEED: ${TRIAL_SEED:?}
+      BETTER_AUTH_SECRET: ${TRIAL_SECRET:?}
+      DATABASE_URL: postgres://radar:${TRIAL_DB_PASSWORD:?}@db:5432/radar
+    networks: [data, backend]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/radar", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  web:
+    <<: *service
+    build:
+      context: .
+      dockerfile: deploy/web.Dockerfile
+      args: { VITE_RADAR_TRIAL: "true" }
+    depends_on:
+      api: { condition: service_healthy }
+    ports: ["${TRIAL_BIND:?}:${TRIAL_PORT:?}:8080"]
+    networks: [backend, ingress]
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+networks:
+  data: { internal: true }
+  backend: { internal: true }
+  ingress: {}
+volumes:
+  pgdata: {}

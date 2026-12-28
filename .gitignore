@@ -25,3 +25,4 @@ dist-preview
 
 /backend/target/
 /.radar-vm/
+/.radar-trial.json*

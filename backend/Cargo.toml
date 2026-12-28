@@ -3,6 +3,9 @@ name = "radar"
 version = "1.15.0"
 edition = "2024"
 
+[features]
+trial = []
+
 [dependencies]
 axum = { version = "0.8", features = ["multipart"] }
 tokio = { version = "1", features = ["full"] }

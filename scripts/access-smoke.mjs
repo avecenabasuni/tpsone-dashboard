@@ -223,10 +223,7 @@ try {
     await accountLink("Catatan Rilis").getAttribute("href"),
     "/changelog",
   );
-  assert.equal(
-    await accountLink("Tentang RADAR").getAttribute("href"),
-    "/about",
-  );
+  assert.equal(await accountLink("Tentang RADAR").count(), 0);
   assert.equal(await accountLink("Kelola Saran").count(), 0);
   await page.getByRole("menuitem", { name: "Keluar" }).waitFor();
   await page.keyboard.press("Escape");

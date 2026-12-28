@@ -14,6 +14,7 @@ import {
   Contact,
   Gauge,
   History,
+  Info,
   LayoutGrid,
   Package,
   Timer,
@@ -23,6 +24,7 @@ import {
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
+import { AboutSettings } from "@/components/about-settings";
 import { AiProvidersPanel } from "@/components/ai-providers-panel";
 import { AiSettings } from "@/components/ai-settings";
 import { AutomationSettings } from "@/components/automation-settings";
@@ -52,6 +54,7 @@ import { googleConnectErrorMessage } from "@/lib/google";
 const TABS = [
   "profile",
   "notifications",
+  "about",
   "products",
   "divisions",
   "customers",
@@ -71,6 +74,7 @@ type SettingsTab =
 const TAB_LABELS: Record<SettingsTab, string> = {
   profile: "Profil",
   notifications: "Notifikasi",
+  about: "Tentang RADAR",
   products: "Produk",
   tenants: "Tim dan Anggota",
   customers: "Customer",
@@ -86,6 +90,7 @@ const TAB_LABELS: Record<SettingsTab, string> = {
 const tabIcons = {
   profile: UserRound,
   notifications: Bell,
+  about: Info,
   products: Package,
   tenants: Users,
   customers: Building2,
@@ -99,7 +104,7 @@ const tabIcons = {
 } satisfies Record<SettingsTab, typeof Users>;
 
 const sections: { name: string; tabs: SettingsTab[] }[] = [
-  { name: "Akun", tabs: ["profile", "notifications"] },
+  { name: "Akun", tabs: ["profile", "notifications", "about"] },
   {
     name: "Master Data",
     tabs: ["products", "tenants", "customers", "sales"],
@@ -153,6 +158,7 @@ function SettingsPage() {
         return permissions.manageProducts;
       case "divisions":
         return permissions.manageDivisions;
+      case "about":
       case "profile":
       case "notifications":
         return true;
@@ -306,6 +312,9 @@ function SettingsPage() {
         )}
         <TabsContent value="profile" className="pt-2">
           <ProfileSettings me={me} />
+        </TabsContent>
+        <TabsContent value="about" className="pt-2">
+          <AboutSettings />
         </TabsContent>
         <TabsContent value="notifications" className="pt-2">
           <NotificationSettings

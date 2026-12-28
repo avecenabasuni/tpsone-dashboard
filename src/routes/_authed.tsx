@@ -32,6 +32,7 @@ import { selectionKey, subscribeSelection } from "@/lib/tenant-selection";
 // Panel AI dimuat saat pertama kali dibuka, supaya AI SDK dan Streamdown tidak
 // masuk bundle utama.
 const ChatPanel = lazy(() => import("@/components/chat-panel"));
+const trial = import.meta.env.VITE_RADAR_TRIAL === "true";
 
 // Layout tanpa path untuk semua halaman yang wajib login. Guard memanggil
 // `/api/me` (bukan hanya membaca cookie) supaya akun yang dinonaktifkan juga
@@ -40,7 +41,9 @@ export const Route = createFileRoute("/_authed")({
   beforeLoad: async ({ context, location }) => {
     try {
       const me = await context.queryClient.fetchQuery(meQueryOptions);
-      await context.queryClient.ensureQueryData(googleStatusQueryOptions);
+      if (!trial) {
+        await context.queryClient.ensureQueryData(googleStatusQueryOptions);
+      }
       return { me };
     } catch (error) {
       if (error instanceof UnauthorizedError) {
@@ -128,7 +131,10 @@ function AuthedLayout() {
   // ditutup, jadi percakapan tidak hilang saat pindah halaman.
   const [chatMounted, setChatMounted] = useState(false);
   const chatTrigger = useRef<HTMLElement | null>(null);
-  const { data: google } = useQuery(googleStatusQueryOptions);
+  const { data: google } = useQuery({
+    ...googleStatusQueryOptions,
+    enabled: !trial,
+  });
 
   // Tanpa Tenant_Akses semua halaman diganti Halaman_Belum_Terdaftar. Admin_Global
   // tetap boleh membuka Settings > Tim, supaya bisa membuat atau mengaktifkan
@@ -139,8 +145,8 @@ function AuthedLayout() {
   if (noTenant && !adminTenantPage) {
     return <NoTenantPage me={me} />;
   }
-  // Wajib terhubung untuk semua personnel aktif (Req 10.13).
-  if (google && google.status !== "connected") {
+  // Akun lokal trial tidak memiliki identitas Google Workspace.
+  if (!trial && google && google.status !== "connected") {
     return <ConnectGooglePage me={me} status={google.status} />;
   }
 
@@ -163,6 +169,12 @@ function AuthedLayout() {
             }}
           />
           <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-4 pb-12 md:px-8">
+            {trial && (
+              <p className="mb-4 rounded-lg bg-muted px-4 py-2 text-sm">
+                <strong>Mode Uji Coba</strong> — Gunakan data fiktif. Integrasi
+                eksternal dinonaktifkan.
+              </p>
+            )}
             {/* Only reset local state when the data scope changes. */}
             <div key={scope} className="motion-page">
               <Outlet />

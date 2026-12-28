@@ -10,6 +10,7 @@ import {
   ArrowRight,
   Award,
   Folder,
+  Info,
   type LucideIcon,
   Package,
   User,
@@ -229,9 +230,9 @@ function SearchResults({
         matches(item.label) ||
         (item.to === "/me" && matches("Dashboard Saya")) ||
         (item.to === "/team" && matches("Tim")) ||
-        (item.to === "/about" && matches("About Kontributor")) ||
         (item.to === "/changelog" && matches("Changelog")),
     );
+  const about = matches("Tentang RADAR") || matches("About Kontributor");
   const profile = matches("Profil Saya");
   const options = { enabled, retry: false, staleTime: 30_000 };
   // Hasil dari server sudah difilter. Jangan saring ulang judul tampilan atau
@@ -320,6 +321,7 @@ function SearchResults({
   const certificates = ready ? (certs.data?.items ?? []) : [];
   const failed = ready ? sources.filter((s) => s.query.isError) : [];
   const empty =
+    !about &&
     !profile &&
     ![pages, brands, members, dealsFound, records, certificates].some(
       (items) => items.length,
@@ -396,7 +398,7 @@ function SearchResults({
             })}
           </CommandGroup>
         )}
-        {(pages.length > 0 || profile) && (
+        {(pages.length > 0 || profile || about) && (
           <CommandGroup heading="Halaman">
             {pages.map((item) => (
               <Result
@@ -407,6 +409,20 @@ function SearchResults({
                 onSelect={select(() => void navigate({ to: item.to }))}
               />
             ))}
+            {about && (
+              <Result
+                id="about"
+                icon={Info}
+                title="Tentang RADAR"
+                onSelect={select(
+                  () =>
+                    void navigate({
+                      to: "/settings",
+                      search: { tab: "about" },
+                    }),
+                )}
+              />
+            )}
             {profile && (
               <Result
                 id="profile"

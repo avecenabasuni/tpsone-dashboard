@@ -8,7 +8,8 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { BrandMark } from "@/components/brand-mark";
 import { GoogleMark } from "@/components/login/google-mark";
-import { HeroWaves } from "@/components/login/hero-waves";
+import { LoginScene } from "@/components/login/login-scene";
+import { TrialLogin } from "@/components/login/trial-login";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
@@ -58,72 +59,65 @@ function LoginPage() {
   }
 
   return (
-    <div className="grid min-h-svh lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-      <div className="flex min-h-svh flex-col px-6 py-6 sm:px-10 lg:px-14">
-        <header className="flex items-center gap-3">
+    <div className="grid min-h-svh grid-rows-[auto_1fr] bg-[#fcfdff] text-[#0b2351] lg:grid-cols-[11fr_13fr] lg:grid-rows-1 dark:bg-background dark:text-foreground">
+      <div className="flex min-w-0 flex-col px-6 py-9 sm:px-10 lg:px-14 lg:py-12">
+        <header className="origin-left scale-90">
           <BrandMark />
         </header>
-
-        <main className="flex flex-1 items-center py-12">
-          <div className="mx-auto flex w-full max-w-[400px] flex-col gap-8">
-            <h1 className="font-medium text-[32px] leading-[1.1] tracking-tight">
+        <main className="flex flex-1 items-start pt-16 pb-12 sm:items-center sm:py-12">
+          <div className="mx-auto w-full max-w-[412px] text-[#455a79] dark:text-muted-foreground">
+            <h1 className="mb-4 font-[650] text-[32px] text-[#0b2351] leading-tight tracking-tight lg:text-[40px] dark:text-foreground">
               Masuk ke {APP_NAME}
             </h1>
-
-            {error ? (
-              <Alert variant="destructive" className="rounded-lg">
-                <TriangleAlert />
-                <AlertDescription>
-                  {getLoginErrorMessage(error)}
-                </AlertDescription>
-              </Alert>
-            ) : null}
-
-            <div className="flex flex-col gap-4">
-              <Button
-                variant="outline"
-                size="lg"
-                className="motion-press h-12 w-full gap-3 bg-card text-[15px]"
-                onClick={handleSignIn}
-                disabled={pending}
-              >
-                {pending ? (
-                  <Loader2 className="size-5 motion-safe:animate-spin" />
-                ) : (
-                  <GoogleMark className="size-5" />
-                )}
-                {pending
-                  ? "Mengalihkan ke Google..."
-                  : "Lanjutkan dengan Google"}
-              </Button>
-              <p className="text-muted-foreground text-sm leading-relaxed">
-                Gunakan akun Google Workspace{" "}
-                <span className="font-medium text-foreground">
-                  @berca.co.id
-                </span>{" "}
-                yang terdaftar dan aktif. Belum punya akses? Hubungi admin{" "}
-                {APP_NAME} di tim Anda.
-              </p>
-            </div>
+            {import.meta.env.VITE_RADAR_TRIAL === "true" ? (
+              <TrialLogin returnTo={returnTo} />
+            ) : (
+              <>
+                <p className="text-base leading-6">
+                  Gunakan akun Google Workspace
+                  <br />
+                  @berca.co.id yang terdaftar dan aktif.
+                </p>
+                {error ? (
+                  <Alert variant="destructive" className="mt-5 rounded-lg">
+                    <TriangleAlert />
+                    <AlertDescription>
+                      {getLoginErrorMessage(error)}
+                    </AlertDescription>
+                  </Alert>
+                ) : null}
+                <Button
+                  variant="outline"
+                  size="lg"
+                  className="mt-9 h-[54px] w-full gap-3 rounded-xl border-[#99abc5] bg-white text-base text-[#0b2351] dark:border-input dark:bg-raised dark:text-foreground dark:hover:bg-control-hover"
+                  onClick={handleSignIn}
+                  disabled={pending}
+                  aria-busy={pending}
+                >
+                  {pending ? (
+                    <Loader2 className="size-5 motion-safe:animate-spin" />
+                  ) : (
+                    <GoogleMark className="size-6" />
+                  )}
+                  {pending
+                    ? "Mengalihkan ke Google..."
+                    : "Lanjutkan dengan Google"}
+                </Button>
+                <p className="mt-6 text-xs">
+                  Belum punya akses? Hubungi admin {APP_NAME}.
+                </p>
+              </>
+            )}
           </div>
         </main>
-
-        <footer className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground text-xs">
+        <footer className="flex flex-wrap justify-between gap-2 text-[#455a79] text-xs dark:text-muted-foreground">
           <span>© {new Date().getFullYear()} Berca</span>
           <span className="tabular-nums">
             {APP_NAME} v{APP_VERSION}
           </span>
         </footer>
       </div>
-
-      <div aria-hidden="true" className="hidden p-3 lg:block">
-        <div className="surface-hero relative isolate flex h-full flex-col overflow-hidden rounded-3xl p-12 xl:p-14">
-          <p className="relative z-10 max-w-xl font-medium text-[34px] leading-[1.08] tracking-tight xl:text-[44px]">
-            Pipeline, aktivitas harian, dan laporan tim
-          </p>
-          <HeroWaves />
-        </div>
-      </div>
+      <LoginScene />
     </div>
   );
 }
