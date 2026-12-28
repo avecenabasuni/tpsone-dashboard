@@ -348,7 +348,7 @@ async fn a_night_drafts_a_batch_and_never_repeats_an_item(db: PgPool) {
     let mut counts: Vec<_> = items.iter().map(|i| i["count"].as_i64().unwrap()).collect();
     counts.sort();
     assert_eq!(counts, [1, 2]);
-    assert_eq!(w.count("select count(*) from notifications").await, 1);
+    assert_eq!(w.count("select count(*) from notifications").await, 2);
     let keys: Vec<String> = sqlx::query_scalar("select id from import_candidates")
         .fetch_all(&db)
         .await

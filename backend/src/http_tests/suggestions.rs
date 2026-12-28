@@ -250,7 +250,15 @@ async fn poc_data_suggests_the_next_stage(db: PgPool) {
     assert_eq!(due(&db, "staff").await, wanted);
     run(&r, "reminders").await;
     let list = panel(&r, "staff", "inbox").await;
-    assert_eq!(of(&list, "next_stage")["total"], 2);
+    assert_eq!(kinds(&list), [("next_stage", 1), ("next_stage", 1)]);
+    let mut projects: Vec<_> = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["items"][0]["project"]["id"].as_str().unwrap())
+        .collect();
+    projects.sort();
+    assert_eq!(projects, ["done", "start"]);
     let stage: Option<String> =
         sqlx::query_scalar("select current_stage from projects where id='start'")
             .fetch_one(&db)
