@@ -2,6 +2,7 @@ import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { planOf, StepPlan } from "@/components/ai/step-plan";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({
@@ -43,7 +44,11 @@ function render(step?: object): string {
   const plan = planOf(output(step));
   if (!plan) throw new Error("rencana tidak dikenali");
   const html = renderToStaticMarkup(
-    createElement(StepPlan, { plan, onDraft: vi.fn() }),
+    createElement(
+      TooltipProvider,
+      null,
+      createElement(StepPlan, { plan, onDraft: vi.fn() }),
+    ),
   );
   // Intl memakai spasi yang tidak bisa dipotong di angka ringkas.
   return html.replaceAll("\u00a0", " ");
@@ -61,7 +66,10 @@ describe("kartu langkah AI", () => {
       "?project=deal-1",
       "PIC Sari, Rp 2,8 M, 61 hari tanpa update",
       "Siapkan draf",
-      "Target close September 2026, sudah lewat",
+      "Target close <time",
+      'dateTime="2026-09"',
+      "September 2026 (Q3 FY26)",
+      "</time>, sudah lewat",
     ]) {
       expect(html).toContain(text);
     }
