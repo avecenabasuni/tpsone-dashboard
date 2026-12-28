@@ -46,6 +46,19 @@ try {
   };
   await visit();
   const scene = page.locator(".login-scene");
+  const checkArtwork = async (dark) => {
+    const images = scene.locator("img");
+    await images.evaluateAll((els) =>
+      Promise.all(els.map((el) => el.decode())),
+    );
+    assert.deepEqual(
+      await images.evaluateAll((els) =>
+        els.map((el) => getComputedStyle(el).opacity),
+      ),
+      dark ? ["0", "1"] : ["1", "0"],
+    );
+  };
+  await checkArtwork(false);
   const animations = () =>
     scene.evaluate((el) =>
       el.getAnimations({ subtree: true }).map((a) => a.animationName),
@@ -76,6 +89,11 @@ try {
   ]) {
     await page.setViewportSize({ width, height });
     assert.equal(
+      await scene.evaluate((el) => getComputedStyle(el).maskImage),
+      "none",
+      `The illustration should have a clean edge at ${width}px`,
+    );
+    assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth),
       width,
     );
@@ -87,11 +105,21 @@ try {
     );
     await shot(`Login-${width}`);
   }
+  await page.evaluate(() => localStorage.setItem("theme", "system"));
+  await page.emulateMedia({ colorScheme: "light" });
+  await visit();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.locator("html.dark").waitFor();
+  await scene.evaluate((el) =>
+    Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)),
+  );
+  await checkArtwork(true);
   await page.evaluate(() => localStorage.setItem("theme", "dark"));
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
   await visit("?error=not_registered&returnTo=%2Ffunnel");
   assert.deepEqual(await animations(), []);
   assert.ok(await page.locator("html.dark").count());
+  await checkArtwork(true);
   await page.getByText(/Akun Anda belum terdaftar/).waitFor();
   await shot("Login-error");
   await button.click();
@@ -103,6 +131,14 @@ try {
   release();
   await page.getByText(/Gagal memulai login Google/).waitFor();
   assert.ok(await button.isEnabled());
+  if (process.argv[2]) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await visit();
+    await shot("Login-dark-mobile");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await visit();
+    await shot("Login-dark");
+  }
   assert.deepEqual(errors, []);
   console.log(
     "Login layouts, motion, reduced motion, callback, pending and failure passed",
