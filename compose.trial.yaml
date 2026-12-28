@@ -40,7 +40,7 @@ services:
       RADAR_ENV: trial
       RADAR_JOBS: "off"
       RADAR_WHATSAPP: "off"
-      RADAR_ORIGIN: http://${TRIAL_BIND:?}:${TRIAL_PORT:?}
+      RADAR_ORIGIN: ${TRIAL_ORIGIN:?}
       RADAR_TRIAL_TAG: ${TRIAL_TAG:?}
       RADAR_TRIAL_SEED: ${TRIAL_SEED:?}
       BETTER_AUTH_SECRET: ${TRIAL_SECRET:?}

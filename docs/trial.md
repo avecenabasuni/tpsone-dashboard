@@ -34,8 +34,30 @@ di terminal privat di VM. Sesi berlaku delapan jam. Keluar setelah demo.
 - `./deploy.sh trial --port 8081` memilih port lain. Sesuaikan kedua port di tunnel dan URL.
 - `./deploy.sh trial --bind 10.10.10.50` membuka HTTP di IP privat VM. Batasi akses di
   firewall Nutanix ke VLAN demo tepercaya sebelum deploy. HTTP LAN mengirim kata sandi
-  dan cookie tanpa enkripsi. Gunakan tunnel SSH untuk akses pribadi. Jangan arahkan
-  domain publik, reverse proxy publik atau Cloudflare Tunnel ke trial.
+  dan cookie tanpa enkripsi. Gunakan tunnel SSH untuk akses pribadi. Untuk Cloudflare Tunnel, ikuti langkah berikut.
+
+## Cloudflare Tunnel
+
+Lindungi hostname dengan Cloudflare Access dan batasi pengguna yang boleh masuk.
+Batasi port HTTP VM ke alamat konektor saja. Jika konektor berjalan langsung di VM,
+gunakan loopback saat instalasi baru. Untuk VM lama dengan bind `192.168.2.160`,
+arahkan layanan tunnel ke `http://192.168.2.160:8080` melalui jaringan tepercaya.
+RADAR tidak membuat tunnel atau memeriksa kebijakan Access secara otomatis.
+
+Dari direktori instalasi, ganti domain contoh dengan hostname milikmu.
+
+```sh
+git pull --ff-only
+./deploy.sh trial --origin https://trial.example.com
+```
+
+Buka `https://trial.example.com/login`. Hanya satu origin login yang aktif.
+Gunakan domain HTTPS tanpa port atau path. Cookie sesi memakai Secure.
+Perintah ini menyimpan pilihan sebelum build dan menjalankan kembali trial,
+termasuk setelah stop. Jika build gagal, ulangi deploy setelah memperbaiki penyebabnya.
+Bind, port, kata sandi dan volume lama tetap digunakan. Ulangi dengan domain baru
+untuk menggantinya. Untuk kembali ke HTTP internal, hapus route tunnel dahulu,
+lalu jalankan `./deploy.sh trial --local-origin`.
 
 Gunakan data fiktif saja. Semua pengguna akun ini memiliki hak admin yang sama.
 Jangan masukkan kunci, alamat pelanggan atau berkas asli. Google OAuth, WhatsApp,

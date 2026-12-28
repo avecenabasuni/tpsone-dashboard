@@ -30,6 +30,28 @@ fn tag() -> Result<Vec<u8>, Error> {
         .map_err(|_| Error::forbidden())
 }
 
+fn valid_trial_origin(url: &reqwest::Url) -> bool {
+    match url.scheme() {
+        "http" => url
+            .host_str()
+            .and_then(|h| h.parse::<std::net::Ipv4Addr>().ok())
+            .is_some_and(|ip| ip.is_private() || ip.is_loopback()),
+        "https" => url.port().is_none() && url.domain().is_some_and(|host| {
+            host.len() <= 253
+                && host.rsplit_once('.').is_some_and(|(_, tld)| {
+                    tld.len() >= 2 && tld.bytes().all(|b| b.is_ascii_alphabetic())
+                })
+                && host.split('.').all(|label| {
+                    (1..=63).contains(&label.len())
+                        && !label.starts_with('-')
+                        && !label.ends_with('-')
+                        && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                })
+        }),
+        _ => false,
+    }
+}
+
 pub fn validate() -> Result<(), String> {
     let value = |key: &str| std::env::var(key).unwrap_or_default();
     let url = reqwest::Url::parse(&origin()).map_err(|_| "Invalid trial URL")?;
@@ -39,12 +61,8 @@ pub fn validate() -> Result<(), String> {
         || value("BETTER_AUTH_SECRET").len() < 32
         || !matches!(value("RADAR_TRIAL_SEED").as_str(), "demo" | "empty")
         || !tag().is_ok_and(|bytes| bytes.len() == 32)
-        || url.scheme() != "http"
         || url.origin().ascii_serialization() != origin()
-        || !url
-            .host_str()
-            .and_then(|h| h.parse::<std::net::Ipv4Addr>().ok())
-            .is_some_and(|ip| ip.is_private() || ip.is_loopback())
+        || !valid_trial_origin(&url)
         || [
             "GOOGLE_CLIENT_ID",
             "GOOGLE_CLIENT_SECRET",
