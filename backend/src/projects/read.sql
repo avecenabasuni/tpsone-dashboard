@@ -49,7 +49,7 @@ CROSS JOIN LATERAL (
   SELECT jsonb_agg(jsonb_build_object(
      'tenant',jsonb_build_object('id',t.id,'name',t.name),'division',t.division,
      'owner',jsonb_build_object('id',u.id,'full_name',u.full_name,'short_name',u.short_name),
-     'is_origin',t.id=p.tenant_id,'can_leave',t.id<>p.tenant_id AND NOT p.is_closed AND t.id=ANY($1) AND allowed
+     'is_origin',t.id=p.tenant_id,'can_leave',false
    ) ORDER BY d.joined_at,d.tenant_id) AS divisions,
    bool_or(allowed) AS can_edit,bool_or(allowed AND t.id=p.tenant_id) AS can_delete
   FROM project_divisions d JOIN tenants t ON d.tenant_id=t.id JOIN personnel u ON d.owner_id=u.id

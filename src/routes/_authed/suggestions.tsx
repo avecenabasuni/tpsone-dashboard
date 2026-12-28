@@ -65,7 +65,7 @@ function SuggestionsPage() {
   const list = useQuery(suggestionsQueryOptions(search.status));
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="page-stack">
       <PageHeader title="Kelola Saran" />
 
       <div className="flex max-w-xs flex-col gap-1">
@@ -80,7 +80,7 @@ function SuggestionsPage() {
             })
           }
         >
-          <SelectTrigger aria-label="Filter status" className="w-full">
+          <SelectTrigger aria-label="Filter Status" className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -103,6 +103,16 @@ function SuggestionsPage() {
         <QueryError error={list.error} onRetry={() => void list.refetch()} />
       ) : list.data.length === 0 ? (
         <EmptyState
+          action={
+            search.status && (
+              <Button
+                variant="outline"
+                onClick={() => void navigate({ search: {} })}
+              >
+                Tampilkan semua saran
+              </Button>
+            )
+          }
           description={
             search.status
               ? "Pilih status lain untuk melihat saran."
@@ -177,12 +187,17 @@ function SuggestionCard({ suggestion }: { suggestion: SuggestionView }) {
           <p className="text-muted-foreground text-xs">
             {suggestion.author.full_name} ·{" "}
             {dateTimeFormat.format(new Date(suggestion.created_at))}
-            {multiTenant && suggestion.sender_tenants.length > 0
-              ? ` · Tim: ${suggestion.sender_tenants.map((t) => t.name).join(", ")}`
-              : null}
-            {suggestion.implemented_version
-              ? ` · diterapkan di v${suggestion.implemented_version}`
-              : null}
+            {multiTenant && suggestion.sender_tenants.length > 0 ? (
+              <span className="block">
+                Tim pengirim:{" "}
+                {suggestion.sender_tenants.map((t) => t.name).join(", ")}
+              </span>
+            ) : null}
+            {suggestion.implemented_version ? (
+              <span className="block">
+                Diterapkan di v{suggestion.implemented_version}
+              </span>
+            ) : null}
           </p>
         </div>
         <div className="flex items-center gap-2">

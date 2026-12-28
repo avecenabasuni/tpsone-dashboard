@@ -19,6 +19,8 @@ export const notificationListQuerySchema = z.object({
   tab: z.enum(NOTIFICATION_TABS).optional(),
   /** Kursor `next` dari halaman sebelumnya. */
   before: z.string().optional(),
+  sort: z.enum(["priority", "newest"]).optional(),
+  priority: z.enum(["urgent", "attention", "info"]).optional(),
 });
 
 export const notificationReadSchema = z.union([

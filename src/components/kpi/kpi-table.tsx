@@ -65,7 +65,7 @@ function CheckNote({ count }: { count: number }) {
   return (
     <span className="inline-flex items-center gap-1 text-warning">
       <SearchCheck className="size-3" aria-hidden="true" />
-      Perlu dicek
+      Perlu Dicek
     </span>
   );
 }
@@ -293,7 +293,7 @@ function KpiCard({
 }: Omit<RowProps, "depth"> & { today: string; children?: React.ReactNode }) {
   const { item } = node;
   return (
-    <li className="rounded-2xl bg-card p-4">
+    <li className="record-card">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-muted-foreground text-xs">
           {item.code}
@@ -316,11 +316,11 @@ function KpiCard({
       </p>
       <p className="mt-3 text-sm tabular-nums">
         {formatKpi(node.actual)} dari {formatKpi(node.target)} {item.unit}
-        <span className="text-muted-foreground"> · {percent(node.ratio)}</span>
+        <span className="text-muted-foreground"> ({percent(node.ratio)})</span>
       </p>
       <div className="mt-2 h-2 overflow-hidden bg-muted" aria-hidden="true">
         <div
-          className="h-full rounded-r bg-[var(--viz-seq)]"
+          className="h-full rounded-r bg-activity"
           style={{ width: `${Math.min(1, node.ratio ?? 0) * 100}%` }}
         />
       </div>
@@ -339,6 +339,11 @@ function KpiCard({
             variant="outline"
             className="border-border"
             aria-expanded={open}
+            aria-label={
+              open
+                ? `Tutup turunan ${item.title}`
+                : `Buka ${node.children.length} turunan ${item.title}`
+            }
             onClick={() => onToggle(item.id)}
           >
             {open ? "Tutup turunan" : `${node.children.length} turunan`}

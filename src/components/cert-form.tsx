@@ -213,7 +213,7 @@ export function CertFormDialog({
       });
       onOpenChange(false);
     },
-    onError: (error) => applyServerError(error, setError, FIELDS),
+    onError: (error) => applyServerError(error, setError, FIELDS, true),
   });
 
   return (
@@ -236,7 +236,9 @@ export function CertFormDialog({
       <form
         id="cert-form"
         className="grid gap-4 sm:grid-cols-2"
-        onSubmit={handleSubmit((values) => mutation.mutate(values))}
+        onSubmit={handleSubmit((values) => {
+          if (!mutation.isPending) mutation.mutate(values);
+        })}
       >
         {certification ? (
           // TPS tidak bisa dipindah lewat edit (PATCH tidak menerima personnel_id).
@@ -247,7 +249,7 @@ export function CertFormDialog({
         ) : canPickPersonnel ? (
           <FormField
             id="cf-personnel"
-            label="Anggota tim"
+            label="Anggota Tim"
             error={errors.personnel_id?.message}
             className="sm:col-span-2"
           >
@@ -411,7 +413,7 @@ export function CertFormDialog({
 
         <FormField
           id="cf-expiry"
-          label="Berlaku hingga (opsional)"
+          label="Berlaku Hingga (opsional)"
           error={errors.expiry?.message}
         >
           <Controller
@@ -428,21 +430,35 @@ export function CertFormDialog({
             )}
           />
         </FormField>
+        {errors.root?.server?.message && (
+          <p
+            role="alert"
+            className="col-span-full text-sm text-destructive"
+            ref={(node) => {
+              node?.scrollIntoView({ block: "nearest" });
+            }}
+          >
+            {errors.root.server.message}
+          </p>
+        )}
       </form>
-      <DialogFooter>
+      <DialogFooter className="flex-row flex-wrap justify-end max-sm:[&>button]:px-3">
         <DialogClose asChild>
           <Button type="button" variant="outline">
             Batal
           </Button>
         </DialogClose>
-        <Button type="submit" form="cert-form" disabled={mutation.isPending}>
-          {mutation.isPending
-            ? "Menyimpan..."
-            : certification
-              ? "Simpan perubahan"
-              : kind === "training"
-                ? "Simpan pelatihan"
-                : "Simpan sertifikasi"}
+        <Button
+          type="submit"
+          aria-busy={mutation.isPending}
+          form="cert-form"
+          disabled={mutation.isPending}
+        >
+          {certification
+            ? "Simpan perubahan"
+            : kind === "training"
+              ? "Simpan pelatihan"
+              : "Simpan sertifikasi"}
         </Button>
       </DialogFooter>
     </FormDialog>

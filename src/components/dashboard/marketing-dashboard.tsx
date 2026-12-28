@@ -33,9 +33,9 @@ import { DashboardSkeleton } from "./dashboard-skeleton";
 import { type DashboardLink, KpiStrip } from "./kpi-strip";
 
 const COLORS: Record<KpiStatus, string> = {
-  achieved: "var(--viz-won)",
-  on_track: "var(--chart-1)",
-  behind: "var(--chart-4)",
+  achieved: "var(--positive)",
+  on_track: "var(--activity)",
+  behind: "var(--warning)",
   upcoming: "var(--muted-foreground)",
 };
 const DONUT_ORDER = ["achieved", "on_track", "behind", "upcoming"] as const;
@@ -144,7 +144,7 @@ function Content({
   const quarter = quarterKpis(rows, scope.quarter);
   const reached = quarter.filter((entry) => entry.reached).length;
   const done = monthsDone(scope.year, today);
-  const kinds = own ? "KPI Anda" : "KPI utama";
+  const kinds = own ? "KPI Anda" : "KPI Utama";
   // Pengecualian dihitung dari semua KPI, supaya turunan yang macet ikut terlihat.
   const scoped = own ? rows : all;
   const late = scoped.filter((row) => row.status === "behind").length;
@@ -154,10 +154,10 @@ function Content({
   const check = scoped.filter((row) => row.notes.length > 0).length;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4 @min-[900px]/dashboard:gap-6">
       <KpiStrip
         scope={scope}
-        label="Angka utama Marketing"
+        label="Angka Utama Marketing"
         caption={
           done === 0
             ? `${rows.length} ${kinds} ${scope.year}, belum ada bulan yang selesai`
@@ -171,7 +171,7 @@ function Content({
             link: link({ show: "achieved" }),
           },
           {
-            label: "Sesuai jadwal",
+            label: KPI_STATUS_LABELS.on_track,
             value: String(counts.on_track),
             detail: `${counts.upcoming} belum jatuh tempo`,
             link: link({ show: "on_track" }),
@@ -193,14 +193,14 @@ function Content({
       <AttentionPanel
         items={[
           {
-            label: "KPI tertinggal",
+            label: "KPI Tertinggal",
             count: late,
             detail: own ? "Punya Anda" : "Termasuk KPI turunan",
             icon: TriangleAlert,
             link: link({ show: "behind" }),
           },
           {
-            label: "Belum dilaporkan",
+            label: "Belum Dilaporkan",
             count: unreported,
             detail: "Ada bulan yang belum diisi",
             icon: ClipboardList,
@@ -215,7 +215,7 @@ function Content({
           },
         ]}
       />
-      <div className="grid gap-6 @3xl/dashboard:grid-cols-2">
+      <div className="grid gap-4 @min-[900px]/dashboard:gap-6 @min-[900px]/dashboard:grid-cols-2">
         <DashboardCard
           title={`Target ${quarterLabel(scope)}`}
           subtitle={`${kinds} yang punya target di kuartal ini`}
@@ -240,7 +240,7 @@ function Content({
             subtitle={`${rows.length} ${kinds} ${scope.year}`}
           >
             <DonutChart
-              label="KPI per status"
+              label="KPI per Status"
               unit="KPI"
               onSelect={(show) => void navigate(link({ show }))}
               items={DONUT_ORDER.map((status) => ({
@@ -300,7 +300,7 @@ function QuarterItem({
       </div>
       <span aria-hidden="true" className="block h-2 overflow-hidden bg-muted">
         <span
-          className="block h-full rounded-r bg-[var(--viz-seq)]"
+          className="block h-full rounded-r bg-activity"
           style={{ width: percent(Math.min(1, actual / target)) }}
         />
       </span>

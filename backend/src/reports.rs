@@ -686,6 +686,7 @@ mod tests {
         assert_eq!(i["funnel"][1]["count"], 1);
         assert_eq!(i["products"][0]["won"]["idr"], 200);
         assert_eq!(i["products"][0]["forecast"]["usd"], 100);
+        assert_eq!(i["products"][0]["commit"], i["quarters"][0]["commit"]);
         assert_eq!(i["products"][1]["won"]["idr"], 200);
         // The catalog product "One" counts for the target "Brand-One" through its alias.
         assert_eq!(i["products"][0]["name"], "Brand-One");

@@ -67,7 +67,7 @@ export function ProfileSettings({ me }: { me: MeResponse }) {
       {me.tenants.access.length > 0 ? (
         <Card>
           <CardHeader>
-            <CardTitle>Sertifikasi saya</CardTitle>
+            <CardTitle>Sertifikasi Saya</CardTitle>
           </CardHeader>
           <CardContent>
             <MemberCertifications personnelId={profile.id} compact />
@@ -156,9 +156,9 @@ function ProfileForm({ profile }: { profile: PersonnelView }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Profil saya</CardTitle>
+        <CardTitle>Profil Saya</CardTitle>
         <CardDescription>
-          Nama dan jabatan bisa Anda ubah sendiri. Email, role, atasan, dan tim
+          Nama dan jabatan bisa Anda ubah sendiri. Email, peran, atasan, dan tim
           diatur admin atau manager.
         </CardDescription>
       </CardHeader>
@@ -171,16 +171,18 @@ function ProfileForm({ profile }: { profile: PersonnelView }) {
           }}
         >
           <div className="grid gap-4 sm:grid-cols-2">
-            {field("full_name", "Nama lengkap", 120)}
-            {field("short_name", "Nama panggilan", 40)}
+            {field("full_name", "Nama Lengkap", 120)}
+            {field("short_name", "Nama Panggilan", 40)}
             <div className="sm:col-span-2">
               {field("title", "Jabatan", 120)}
             </div>
           </div>
-          <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2 rounded-xl bg-raised p-4 text-sm">
+          <dl className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-y-2 rounded-xl bg-raised p-4 text-sm">
             <dt className="text-muted-foreground">Email</dt>
-            <dd className="break-all">{profile.email}</dd>
-            <dt className="text-muted-foreground">Role</dt>
+            <dd className="max-sm:mb-2 [overflow-wrap:anywhere]">
+              {profile.email}
+            </dd>
+            <dt className="text-muted-foreground">Peran</dt>
             <dd>{ROLE_LABELS[profile.role]}</dd>
           </dl>
           <div className="flex flex-wrap gap-2">

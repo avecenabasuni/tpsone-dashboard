@@ -16,7 +16,7 @@ export function DealLink({ projectId }: { projectId: string }) {
       to="/funnel"
       search={{ project: projectId }}
       onClick={onNavigate}
-      className="inline-flex items-center gap-0.5 rounded-sm font-medium text-brand text-xs outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="inline-flex items-center gap-0.5 rounded-sm font-medium text-intelligence text-xs outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
       Buka deal
       <ArrowUpRight className="size-3" />

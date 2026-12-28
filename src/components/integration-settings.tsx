@@ -97,7 +97,7 @@ export function IntegrationSettings({
       />
     );
   return (
-    <Card className="gap-0 px-4 sm:px-6">
+    <Card className="gap-0 px-(--panel-space)">
       <header className="hidden pb-5 lg:block">
         <h2 className="font-semibold text-lg">Integrasi</h2>
         <p className="mt-2 text-sm text-muted-foreground">

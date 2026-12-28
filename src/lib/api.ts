@@ -66,8 +66,8 @@ import type {
 } from "@shared/schemas/product";
 import type {
   linkCandidatesQuerySchema,
+  partnerOptionsQuerySchema,
   projectCreateSchema,
-  projectLeaveSchema,
   projectListQuerySchema,
   projectUpdateSchema,
   suggestionDecisionSchema,
@@ -383,6 +383,12 @@ export const api = {
         T.ProjectCreateResponse,
         typeof projectCreateSchema
       >(),
+      participants: {
+        $get: endpoint("GET", "/projects/participants")<
+          (Pick<T.ProjectDivisionView["owner"], "id" | "short_name"> &
+            Pick<T.ProjectDivisionView, "division">)[]
+        >(),
+      },
       summary: {
         $get: endpoint("GET", "/projects/summary")<
           T.FunnelSummary,
@@ -409,6 +415,12 @@ export const api = {
           >(),
         },
       },
+      "partner-options": {
+        $get: endpoint("GET", "/projects/partner-options")<
+          T.ProjectPartnerOption[],
+          typeof partnerOptionsQuerySchema
+        >(),
+      },
       "link-candidates": {
         $get: endpoint("GET", "/projects/link-candidates")<
           T.ProjectLinkCandidate[],
@@ -422,12 +434,6 @@ export const api = {
           typeof projectUpdateSchema
         >(),
         $delete: endpoint("DELETE", "/projects/:id")<Id>(),
-        leave: {
-          $post: endpoint("POST", "/projects/:id/leave")<
-            T.ProjectView,
-            typeof projectLeaveSchema
-          >(),
-        },
         suggestions: {
           $get: endpoint(
             "GET",

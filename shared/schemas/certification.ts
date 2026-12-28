@@ -28,7 +28,7 @@ export const STATUS_LABELS: Record<CertificationStatus, string> = {
   ongoing: "Berlangsung",
   done: "Selesai",
   pass: "Lulus",
-  failed: "Tidak lulus",
+  failed: "Tidak Lulus",
 };
 
 /** Status training yang diizinkan (requirements 8.2). */

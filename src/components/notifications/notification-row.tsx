@@ -26,7 +26,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { useState } from "react";
-import { Badge } from "@/components/ui/badge";
+
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -35,9 +35,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  itemDetail,
   itemName,
-  itemState,
+  notificationAction,
+  notificationCopy,
   notificationTitle,
   relativeTime,
   snoozedText,
@@ -67,6 +67,7 @@ const ICONS: Record<NotificationKind, LucideIcon> = {
 const VISIBLE_ITEMS = 3;
 
 export type NotificationActions = {
+  pending?: ReadonlySet<string>;
   onOpenItem: (view: NotificationView, item: NotificationItem) => void;
   /** Tautan di ringkasan mingguan diikuti. */
   onFollow: (view: NotificationView) => void;
@@ -76,186 +77,196 @@ export type NotificationActions = {
 
 type Props = NotificationActions & {
   teamNames?: ReadonlyMap<string, string>;
+  tone: string;
   view: NotificationView;
   today: string;
   now: number;
 };
 
 export function NotificationRow({
+  tone,
   teamNames,
   view,
   today,
   now,
+  pending,
   onOpenItem,
   onFollow,
   onRead,
   onSnooze,
 }: Props) {
   const [expanded, setExpanded] = useState(false);
+  const saving = pending?.has(view.id) || pending?.has("all");
   const Icon = ICONS[view.kind];
   const unread = view.read_at === null && view.snoozed_until === null;
-  const title = notificationTitle(view);
+
   const shown = expanded ? view.items : view.items.slice(0, VISIBLE_ITEMS);
   const hidden = view.items.length - shown.length;
   const notSent = view.total - view.items.length;
-
+  const single = view.total === 1 ? view.items[0] : undefined;
+  const rows = shown.map((item) => ({
+    item,
+    ...notificationCopy(item, today, view.kind === "escalation"),
+  }));
+  const title = single && rows[0] ? rows[0].title : notificationTitle(view);
   return (
-    <li className="flex flex-col gap-2 rounded-xl bg-raised p-3">
-      <div className="flex items-start gap-3">
-        <Icon
+    <li
+      aria-busy={saving}
+      className="group/notification relative py-2.5 pl-11 max-[360px]:pl-9"
+    >
+      {unread && (
+        <span className="absolute left-0 top-4.5 size-1.5 rounded-full bg-primary">
+          <span className="sr-only">Belum dibaca</span>
+        </span>
+      )}
+      <Icon
+        className={cn(
+          "absolute left-4 top-3 size-[18px] max-[360px]:left-3",
+          tone,
+        )}
+        aria-hidden="true"
+      />
+      <div className="flex items-baseline justify-between gap-2 pb-1">
+        <h4
           className={cn(
-            "mt-0.5 size-5 shrink-0",
-            unread ? "text-primary" : "text-muted-foreground",
+            "min-w-0 text-balance text-[15px] leading-5 [overflow-wrap:anywhere]",
+            unread ? "font-bold" : "font-medium",
           )}
-          aria-hidden="true"
-        />
-        <div className="min-w-0 flex-1">
-          <h3
-            className={cn(
-              "text-sm leading-snug",
-              unread ? "font-semibold" : "font-normal",
-            )}
-          >
-            {title}
-          </h3>
-          <p className="flex flex-wrap items-center gap-x-2 text-muted-foreground text-xs">
-            <time dateTime={new Date(view.at).toISOString()}>
-              {relativeTime(view.at, now)}
-            </time>
-            {view.snoozed_until ? (
-              <span>{snoozedText(view.snoozed_until)}</span>
-            ) : null}
-          </p>
-        </div>
-        {unread ? <Badge variant="outline">Baru</Badge> : null}
+        >
+          {title}
+        </h4>
+        <time
+          className="shrink-0 text-muted-foreground text-xs"
+          dateTime={new Date(view.at).toISOString()}
+        >
+          {relativeTime(view.at, now)}
+        </time>
       </div>
-
-      {view.digest ? (
+      {view.snoozed_until && (
+        <p className="text-muted-foreground text-xs">
+          {snoozedText(view.snoozed_until)}
+        </p>
+      )}
+      {view.digest && (
         <DigestCard digest={view.digest} onFollow={() => onFollow(view)} />
-      ) : null}
-
-      {shown.length > 0 ? (
-        <ul className="flex flex-col">
-          {shown.map((item) => (
-            <ItemButton
-              key={item.id}
-              item={item}
-              teamName={
-                item.project
-                  ? teamNames?.get(item.project.tenant_id)
-                  : undefined
-              }
-              escalation={view.kind === "escalation"}
-              today={today}
-              onOpen={() => onOpenItem(view, item)}
-            />
-          ))}
+      )}
+      {shown.length > 0 && (
+        <ul>
+          {rows.map(({ item, title: itemTitle, body }) => {
+            const team = item.project && teamNames?.get(item.project.tenant_id);
+            return (
+              <li
+                key={item.id}
+                className={cn(
+                  !single && "relative",
+                  "text-[13px] leading-5 [overflow-wrap:anywhere]",
+                )}
+              >
+                {!single && <p className="font-semibold">{itemTitle}</p>}
+                {team && (
+                  <p className="text-muted-foreground text-xs">{team}</p>
+                )}
+                {body && <p className="text-muted-foreground">{body}</p>}
+                {item.excerpt && (
+                  <p className="line-clamp-2">“{item.excerpt}”</p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onOpenItem(view, item)}
+                  className="min-h-10 max-w-[calc(100%-6rem)] text-left font-semibold text-primary before:absolute before:inset-0 before:rounded-md hover:underline focus-visible:before:ring-2 focus-visible:before:ring-ring max-sm:min-h-11"
+                  title={team ? `Buka di tim ${team}` : undefined}
+                  aria-label={`${notificationAction(item)}: ${itemName(item)}${team ? ` di tim ${team}` : ""}`}
+                >
+                  {notificationAction(item)}
+                </button>
+              </li>
+            );
+          })}
         </ul>
-      ) : null}
-
-      {!expanded && hidden > 0 ? (
+      )}
+      {view.items.length > VISIBLE_ITEMS ? (
         <Button
           variant="link"
           size="sm"
           className="h-auto self-start px-2"
-          onClick={() => setExpanded(true)}
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
         >
-          Tampilkan {hidden} lainnya
+          {expanded ? "Tampilkan lebih sedikit" : `Tampilkan ${hidden} lainnya`}
         </Button>
       ) : null}
       {hidden === 0 && notSent > 0 ? (
         <p className="px-2 text-muted-foreground text-xs">
-          Menampilkan {view.items.length} dari {view.total}. Selebihnya ada di
-          Funnel.
+          Menampilkan {view.items.length} dari {view.total} item.
         </p>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-end gap-1">
+      <div
+        className={cn(
+          "relative flex justify-end gap-1",
+          single && "absolute right-0 bottom-2.5",
+          view.digest &&
+            "absolute top-auto right-0 -mt-11 group-has-[details[open]]/notification:static group-has-[details[open]]/notification:mt-0",
+        )}
+      >
         {unread ? (
           <Button
             variant="ghost"
             size="sm"
+            title="Tandai dibaca"
+            className="size-11 px-0 text-muted-foreground sm:size-10"
             aria-label={`Tandai dibaca: ${title}`}
+            disabled={saving}
             onClick={() => onRead(view)}
           >
             <Check />
-            Tandai dibaca
           </Button>
         ) : null}
         {view.snoozed_until ? (
           <Button
             variant="ghost"
             size="sm"
+            title="Tampilkan sekarang"
+            className="size-11 px-0 text-muted-foreground sm:size-10"
             aria-label={`Tampilkan sekarang: ${title}`}
+            disabled={saving}
             onClick={() => onSnooze(view, 0)}
           >
             <Eye />
-            Tampilkan sekarang
           </Button>
         ) : (
-          <SnoozeMenu title={title} onSnooze={(d) => onSnooze(view, d)} />
+          <SnoozeMenu
+            disabled={saving}
+            title={title}
+            onSnooze={(d) => onSnooze(view, d)}
+          />
         )}
       </div>
     </li>
   );
 }
 
-function ItemButton({
-  teamName,
-  item,
-  escalation,
-  today,
-  onOpen,
-}: {
-  teamName?: string;
-  item: NotificationItem;
-  escalation: boolean;
-  today: string;
-  onOpen: () => void;
-}) {
-  const facts = [
-    teamName,
-    itemDetail(item),
-    itemState(item, today),
-    escalation && item.person ? `Pemilik: ${item.person.full_name}` : "",
-  ].filter(Boolean);
-
-  return (
-    <li>
-      <button
-        type="button"
-        onClick={onOpen}
-        className="flex w-full flex-col gap-0.5 rounded-lg px-2 py-1.5 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
-      >
-        <span className="break-words font-medium text-sm">
-          {itemName(item)}
-        </span>
-        <span className="break-words text-muted-foreground text-xs">
-          {facts.join(" · ")}
-        </span>
-        {item.excerpt ? (
-          <span className="line-clamp-2 break-words text-xs">
-            “{item.excerpt}”
-          </span>
-        ) : null}
-      </button>
-    </li>
-  );
-}
-
 function SnoozeMenu({
+  disabled,
   title,
   onSnooze,
 }: {
+  disabled?: boolean;
   title: string;
   onSnooze: (days: SnoozeDays) => void;
 }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label={`Tunda: ${title}`}>
+        <Button
+          disabled={disabled}
+          variant="ghost"
+          size="sm"
+          title="Tunda"
+          className="size-11 px-0 text-muted-foreground sm:size-10"
+          aria-label={`Tunda: ${title}`}
+        >
           <Clock />
-          Tunda
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">

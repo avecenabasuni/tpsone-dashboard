@@ -2,6 +2,7 @@ import type { DealCurrency } from "@shared/schemas/project";
 import type { DashboardDeal } from "@shared/types";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
+import type { ReactNode } from "react";
 import { pickMoney } from "@/components/charts/currency-toggle";
 import { FunnelStatusBadge } from "@/components/funnel-status-badge";
 import { formatCompactMoney } from "@/lib/insights";
@@ -18,7 +19,7 @@ export function DealList({
   deals: readonly DashboardDeal[];
   currency: DealCurrency;
   /** Keterangan yang relevan untuk daftar ini, misalnya target close. */
-  meta: (deal: DashboardDeal) => string;
+  meta: (deal: DashboardDeal) => ReactNode;
 }) {
   return (
     <ul className="flex flex-col gap-1">
@@ -27,17 +28,21 @@ export function DealList({
         const other = currency === "IDR" ? "USD" : "IDR";
         const shown = pickMoney(deal.value, currency) > 0 ? currency : other;
         const value = pickMoney(deal.value, shown);
+        const detail = meta(deal);
         return (
           <li key={deal.id}>
             <Link to="/funnel" search={{ project: deal.id }} className={ROW}>
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium text-sm">
+                <span className="block break-words font-medium text-sm">
                   {deal.customer}
                 </span>
-                <span className="block truncate text-muted-foreground text-xs">
-                  {[deal.products.join(", "), deal.owner, meta(deal)]
-                    .filter(Boolean)
-                    .join(", ")}
+                <span className="block break-words text-muted-foreground text-xs">
+                  {deal.owner}
+                  {deal.owner && detail ? ", " : null}
+                  {detail}
+                </span>
+                <span className="block break-words text-muted-foreground text-xs">
+                  {deal.products.join(", ")}
                 </span>
               </span>
               <FunnelStatusBadge

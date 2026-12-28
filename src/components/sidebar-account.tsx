@@ -6,6 +6,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ChevronsUpDown,
   LogOut,
+  MessageSquarePlus,
   MoonStar,
   SunMedium,
   User,
@@ -22,6 +23,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenuButton, useSidebar } from "@/components/ui/sidebar";
 import { authClient } from "@/lib/auth-client";
+import type { NavItem } from "./app-nav";
 
 function initials(name: string): string {
   return name
@@ -32,7 +34,17 @@ function initials(name: string): string {
     .join("");
 }
 
-export function SidebarAccount({ actor }: { actor: MeResponse["actor"] }) {
+export function SidebarAccount({
+  actor,
+  items,
+  changelogIsNew,
+  onSuggest,
+}: {
+  actor: MeResponse["actor"];
+  items: NavItem[];
+  changelogIsNew: boolean;
+  onSuggest: () => void;
+}) {
   const { state, isMobile, setOpenMobile } = useSidebar();
   const { resolvedTheme, setTheme } = useTheme();
   const queryClient = useQueryClient();
@@ -62,8 +74,14 @@ export function SidebarAccount({ actor }: { actor: MeResponse["actor"] }) {
           aria-label={`Menu pengguna, ${actor.fullName}`}
           className="gap-2 px-2 data-[state=open]:bg-sidebar-accent"
         >
-          <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-gradient font-semibold text-white text-xs">
+          <div className="relative grid size-9 shrink-0 place-items-center rounded-lg bg-brand-gradient font-semibold text-white text-xs">
             {initials(actor.fullName)}
+            {changelogIsNew && (
+              <span
+                aria-hidden="true"
+                className="absolute top-0 right-0 size-2 rounded-full bg-primary ring-2 ring-sidebar"
+              />
+            )}
           </div>
           <span className="flex min-w-0 flex-1 flex-col leading-tight">
             <span className="truncate font-medium text-foreground">
@@ -81,7 +99,7 @@ export function SidebarAccount({ actor }: { actor: MeResponse["actor"] }) {
         side={!isMobile && state === "collapsed" ? "right" : "top"}
         align={isMobile || state === "expanded" ? "start" : "end"}
         sideOffset={8}
-        className="w-60"
+        className="w-60 max-md:[&_[role=menuitem]]:min-h-10"
       >
         <DropdownMenuLabel className="flex flex-col gap-0.5">
           <span className="truncate">{actor.fullName}</span>
@@ -102,6 +120,21 @@ export function SidebarAccount({ actor }: { actor: MeResponse["actor"] }) {
             <User />
             Profil Saya
           </Link>
+        </DropdownMenuItem>
+        {items.map((item) => (
+          <DropdownMenuItem key={item.to} asChild>
+            <Link to={item.to} onClick={() => setOpenMobile(false)}>
+              <item.icon />
+              {item.label}
+              {item.to === "/changelog" && changelogIsNew && (
+                <span className="ml-auto text-primary text-xs">Baru</span>
+              )}
+            </Link>
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuItem onSelect={onSuggest}>
+          <MessageSquarePlus />
+          Kirim saran
         </DropdownMenuItem>
         <DropdownMenuItem
           className="md:hidden"

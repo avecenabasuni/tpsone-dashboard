@@ -16,13 +16,15 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="motion-enter flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-4 sm:gap-x-6">
       <div className="flex min-w-0 flex-col gap-2">
-        <h1 className="font-medium text-[28px] leading-tight tracking-tight md:text-[32px]">
+        <h1 className="font-semibold text-[28px] leading-tight tracking-tight md:text-[32px]">
           {title}
         </h1>
         {description ? (
-          <p className="text-sm text-muted-foreground">{description}</p>
+          <p className="max-w-prose text-sm text-muted-foreground">
+            {description}
+          </p>
         ) : null}
       </div>
       {controls ? (
@@ -31,7 +33,9 @@ export function PageHeader({
         </div>
       ) : null}
       {actions ? (
-        <div className="flex flex-wrap items-center gap-2">{actions}</div>
+        <div className="flex flex-wrap items-center gap-2 [&>[data-button-size=sm]]:h-10 [&>[data-button-size=icon-sm]]:size-10">
+          {actions}
+        </div>
       ) : null}
     </div>
   );
@@ -46,7 +50,7 @@ export function PagePlaceholder({
   description: string;
 }) {
   return (
-    <div className="flex flex-col gap-8">
+    <div className="page-stack">
       <PageHeader title={title} />
       <div className="rounded-xl border border-foreground/15 border-dashed p-10 text-center text-muted-foreground text-sm">
         {description}

@@ -1,16 +1,19 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
+  type SalesPersonCreateInput,
   type SalesPersonRenameInput,
+  salesPersonCreateSchema,
   salesPersonRenameSchema,
 } from "@shared/schemas/sales-person";
 import type { CustomerView, SalesPersonView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Merge, Pencil, Search } from "lucide-react";
+import { Merge, MoreHorizontal, Pencil, Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { FormDialog } from "@/components/form-dialog";
 import { IconAction } from "@/components/icon-action";
+import { PageJump } from "@/components/list-pagination";
 import { QueryError } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,7 +24,20 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -34,6 +50,7 @@ import {
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
+import { divisionsQueryOptions } from "@/lib/master-data";
 import { queryKeys } from "@/lib/query-keys";
 import type { EntityOption } from "./entity-combobox";
 import { applyServerError, FormField } from "./form-field";
@@ -276,12 +293,147 @@ function MergeDialog({
   );
 }
 
+function AddSalesDialog({
+  onClose,
+  onSaved,
+}: {
+  onClose: () => void;
+  onSaved: (name: string) => void;
+}) {
+  const divisions = useQuery(divisionsQueryOptions);
+  const choices = divisions.data?.filter((division) => division.active) ?? [];
+  const client = useQueryClient();
+  const {
+    register,
+    control,
+    handleSubmit,
+    setError,
+    formState: { errors, isDirty },
+  } = useForm({
+    resolver: zodResolver(salesPersonCreateSchema),
+    defaultValues: { name: "", division_id: "" },
+  });
+  const save = useMutation({
+    mutationFn: (json: SalesPersonCreateInput) =>
+      unwrap(api.api["sales-people"].$post({ json })),
+    onError: (error) =>
+      applyServerError(error, setError, ["name", "division_id"] as const),
+    onSuccess: async ({ item, created }) => {
+      await client.invalidateQueries({ queryKey: queryKeys.salesPeople.all });
+      if (created) toast.success("Sales ditambahkan.");
+      else
+        toast.info("Sales dengan nama ini sudah terdaftar di divisi tersebut.");
+      onSaved(item.name);
+    },
+  });
+  return (
+    <FormDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      dirty={isDirty}
+      pending={save.isPending}
+    >
+      <DialogHeader>
+        <DialogTitle>Tambah sales</DialogTitle>
+        <DialogDescription>
+          Masukkan nama sales dan pilih divisi yang aktif.
+        </DialogDescription>
+      </DialogHeader>
+      <form
+        id="add-sales"
+        className="flex flex-col gap-4"
+        onSubmit={handleSubmit((values) => save.mutate(values))}
+      >
+        <FormField
+          id="sales-name"
+          label="Nama Sales"
+          error={errors.name?.message}
+        >
+          <Input id="sales-name" autoFocus {...register("name")} />
+        </FormField>
+        {divisions.isError ? (
+          <QueryError
+            error={divisions.error}
+            onRetry={() => void divisions.refetch()}
+          />
+        ) : divisions.isPending ? (
+          <Skeleton className="h-10" />
+        ) : !choices.length ? (
+          <p>
+            Belum ada divisi sales aktif. Hubungi admin untuk mengaktifkan
+            divisi.
+          </p>
+        ) : (
+          <FormField
+            id="sales-division"
+            label="Divisi Sales"
+            error={errors.division_id?.message}
+          >
+            <Controller
+              control={control}
+              name="division_id"
+              render={({ field }) => (
+                <Select value={field.value} onValueChange={field.onChange}>
+                  <SelectTrigger
+                    id="sales-division"
+                    ref={field.ref}
+                    className="w-full"
+                  >
+                    <SelectValue placeholder="Pilih divisi sales" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {choices.map(({ id, code, name }) => (
+                      <SelectItem key={id} value={id}>
+                        {code === name ? code : [code, name].join(" — ")}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
+          </FormField>
+        )}
+      </form>
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button variant="outline">Batal</Button>
+        </DialogClose>
+        <Button
+          type="submit"
+          form="add-sales"
+          disabled={!choices.length || divisions.isError || save.isPending}
+        >
+          Simpan
+        </Button>
+      </DialogFooter>
+    </FormDialog>
+  );
+}
+
 /**
  * Settings > Master Data > Customer atau Sales (admin): cari, ubah, dan
  * merge. Daftar menampilkan maksimal 20 hasil pencarian.
  */
-export function CustomerSalesMaster({ kind }: { kind: Kind }) {
-  const [input, setInput] = useState("");
+export function CustomerSalesMaster({
+  kind,
+  searchValue = "",
+  page = 1,
+  onSearchChange,
+  onPageChange,
+}: {
+  kind: Kind;
+  searchValue?: string;
+  page?: number;
+  onSearchChange?: (value: string) => void;
+  onPageChange?: (page: number) => void;
+}) {
+  const [adding, setAdding] = useState(false);
+  const [input, setInput] = useState(searchValue);
+  useEffect(() => {
+    if (kind === "customer") setInput(searchValue);
+  }, [kind, searchValue]);
   const q = useDebouncedValue(input.trim(), 300);
   const [renaming, setRenaming] = useState<MasterRow | null>(null);
   const [merging, setMerging] = useState<MasterRow | null>(null);
@@ -299,13 +451,20 @@ export function CustomerSalesMaster({ kind }: { kind: Kind }) {
           ),
   });
 
+  const currentPage = Math.min(
+    page - 1,
+    Math.max(0, Math.ceil((data?.length ?? 0) / 10) - 1),
+  );
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="text-muted-foreground text-sm">
-          Entri baru dibuat lewat form project. Di sini admin bisa mengubah dan
-          menggabungkan data ganda.
-        </p>
+        {kind === "customer" && (
+          <p className="text-muted-foreground text-sm">
+            Entri baru dibuat lewat form project. Di sini admin bisa mengubah
+            dan menggabungkan data ganda.
+          </p>
+        )}
         <div className="relative min-w-0 flex-1 basis-64">
           <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
           <Input
@@ -314,10 +473,29 @@ export function CustomerSalesMaster({ kind }: { kind: Kind }) {
             className="pl-8"
             placeholder={`Cari ${LABELS[kind].noun}...`}
             value={input}
-            onChange={(event) => setInput(event.target.value)}
+            onChange={(event) => {
+              const value = event.target.value;
+              setInput(value);
+              if (kind === "customer") onSearchChange?.(value);
+            }}
           />
         </div>
+        {kind === "sales" && (
+          <Button onClick={() => setAdding(true)}>
+            <Plus aria-hidden />
+            Tambah sales
+          </Button>
+        )}
       </div>
+      {adding && (
+        <AddSalesDialog
+          onClose={() => setAdding(false)}
+          onSaved={(name) => {
+            setInput(name);
+            setAdding(false);
+          }}
+        />
+      )}
       {isPending ? (
         <Skeleton className="h-40" />
       ) : isError ? (
@@ -329,51 +507,106 @@ export function CustomerSalesMaster({ kind }: { kind: Kind }) {
             : `Belum ada ${LABELS[kind].noun}.`}
         </p>
       ) : (
-        <div className="rounded-xl bg-card px-2 pb-2">
-          <Table>
+        <div className="rounded-xl table-surface px-2 pb-2">
+          {kind === "customer" && data.length > 10 ? (
+            <div className="flex justify-between px-3 pt-2 sm:hidden">
+              <PageJump
+                total={data.length}
+                noun="customer"
+                page={currentPage + 1}
+                pageCount={Math.ceil(data.length / 10)}
+                onPage={(next) => onPageChange?.(next)}
+              />
+            </div>
+          ) : null}
+          <Table className="max-sm:table-fixed">
             <TableHeader>
               <TableRow>
                 <TableHead>Nama</TableHead>
                 {kind === "sales" ? (
                   <>
-                    <TableHead>Divisi</TableHead>
-                    <TableHead>Email</TableHead>
+                    <TableHead className="hidden sm:table-cell">
+                      Divisi Sales
+                    </TableHead>
+                    <TableHead className="hidden sm:table-cell">
+                      Email
+                    </TableHead>
                   </>
                 ) : null}
-                <TableHead className="w-40" />
+                <TableHead className="w-16 sm:w-40" />
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell>{row.name}</TableCell>
+              {data.map((row, index) => (
+                <TableRow
+                  key={row.id}
+                  className={
+                    kind === "customer" &&
+                    (index < currentPage * 10 ||
+                      index >= (currentPage + 1) * 10)
+                      ? "hidden sm:table-row"
+                      : undefined
+                  }
+                >
+                  <TableCell className="whitespace-normal [overflow-wrap:anywhere]">
+                    {row.name}
+                    {kind === "sales" ? (
+                      <div className="mt-1 text-xs text-muted-foreground sm:hidden">
+                        {row.divisionCode}
+                        <br />
+                        {row.email ?? "Belum diisi"}
+                      </div>
+                    ) : null}
+                  </TableCell>
                   {kind === "sales" ? (
                     <>
-                      <TableCell>
+                      <TableCell className="hidden sm:table-cell">
                         <Badge variant="outline" className="font-mono">
                           {row.divisionCode}
                         </Badge>
                       </TableCell>
-                      <TableCell className="text-muted-foreground">
+                      <TableCell className="hidden text-muted-foreground sm:table-cell">
                         {row.email ?? "Belum diisi"}
                       </TableCell>
                     </>
                   ) : null}
                   <TableCell className="text-right">
-                    <IconAction
-                      variant="ghost"
-                      label="Ubah"
-                      onClick={() => setRenaming(row)}
-                    >
-                      <Pencil />
-                    </IconAction>
-                    <IconAction
-                      variant="ghost"
-                      label="Gabungkan"
-                      onClick={() => setMerging(row)}
-                    >
-                      <Merge />
-                    </IconAction>
+                    <div className="sm:hidden">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <IconAction
+                            variant="ghost"
+                            label={`Aksi untuk ${row.name}`}
+                          >
+                            <MoreHorizontal />
+                          </IconAction>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onSelect={() => setRenaming(row)}>
+                            Ubah
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => setMerging(row)}>
+                            Gabungkan
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                    <div className="hidden sm:block">
+                      <IconAction
+                        variant="ghost"
+                        label="Ubah"
+                        onClick={() => setRenaming(row)}
+                      >
+                        <Pencil />
+                      </IconAction>
+                      <IconAction
+                        variant="ghost"
+                        label="Gabungkan"
+                        onClick={() => setMerging(row)}
+                      >
+                        <Merge />
+                      </IconAction>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}

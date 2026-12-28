@@ -219,30 +219,28 @@ async fn remind(db: &PgPool) -> Result<i64, Error> {
     )))
     .execute(&mut *tx)
     .await?;
-    let groups: Vec<(String, String, i64)> = sqlx::query_as(
-        "select personnel_id,kind,count(*) from due group by personnel_id,kind order by 1,2",
+    // One inbox entry per occurrence. Keep muted reminders for the escalation check.
+    let added: i64 = sqlx::query_scalar(
+        "with fresh as materialized (
+            select d.*, case when not (d.kind = any(coalesce(p.muted,'{}')))
+                             then gen_random_uuid()::text end as nid
+            from due d left join notification_preferences p using (personnel_id)
+         ), sent as (
+            insert into notifications(id,personnel_id,kind,created_at)
+            select nid,personnel_id,kind,$1 from fresh where nid is not null returning id
+         ), saved as (
+            insert into reminders(id,personnel_id,kind,subject,milestone,notification_id,created_at)
+            select gen_random_uuid()::text,f.personnel_id,f.kind,f.subject,f.milestone,s.id,$1
+            from fresh f left join sent s on f.nid=s.id
+            on conflict(personnel_id,kind,subject,milestone) do update set resolved_at=null,
+                notification_id=excluded.notification_id,created_at=excluded.created_at,
+                escalation_id=null,escalated_at=null
+            returning id
+         ) select count(*) from saved",
     )
-    .fetch_all(&mut *tx)
+    .bind(time)
+    .fetch_one(&mut *tx)
     .await?;
-    let mut added = 0;
-    for (person, kind, count) in groups {
-        let target = notifications::open(&mut tx, &person, &kind).await?;
-        sqlx::query(
-            "insert into reminders(id,personnel_id,kind,subject,milestone,notification_id,created_at)
-             select gen_random_uuid()::text,personnel_id,kind,subject,milestone,$3,$4 from due
-             where personnel_id=$1 and kind=$2
-             on conflict(personnel_id,kind,subject,milestone) do update set resolved_at=null,
-               notification_id=excluded.notification_id,created_at=excluded.created_at,
-               escalation_id=null,escalated_at=null",
-        )
-        .bind(&person)
-        .bind(&kind)
-        .bind(target)
-        .bind(time)
-        .execute(&mut *tx)
-        .await?;
-        added += count;
-    }
     escalate(&mut tx, time).await?;
     sqlx::query("delete from reminders where resolved_at<$1")
         .bind(time - KEEP)
@@ -269,28 +267,30 @@ async fn escalate_days(conn: &mut sqlx::PgConnection) -> Result<i64, Error> {
 /// certificates count only in their last 30 days: before that there is nothing to be late with.
 async fn escalate(tx: &mut sqlx::PgConnection, time: i64) -> Result<(), Error> {
     let days = escalate_days(&mut *tx).await?;
-    let late: Vec<(String, Vec<String>)> = sqlx::query_as(
-        "select s.id,array_agg(r.id) from reminders r
-         join personnel p on p.id=r.personnel_id
-         join personnel s on s.id=p.supervisor_id and s.active
-         where r.resolved_at is null and r.escalated_at is null and r.created_at<=$1 and r.kind=any($2)
-         and r.kind not in ('next_stage','dq','follow_up')
-         and (r.kind not in ('license','renewal','certification') or r.milestone !~ '^(60|90):')
-         group by s.id",
+    sqlx::query(
+        "with late as materialized (
+            select r.id, s.id as supervisor,
+                   case when not ('escalation' = any(coalesce(pref.muted,'{}')))
+                        then gen_random_uuid()::text end as nid
+            from reminders r
+            join personnel p on p.id=r.personnel_id
+            join personnel s on s.id=p.supervisor_id and s.active
+            left join notification_preferences pref on pref.personnel_id=s.id
+            where r.resolved_at is null and r.escalated_at is null and r.created_at<=$1 and r.kind=any($2)
+            and r.kind not in ('next_stage','dq','follow_up')
+            and (r.kind not in ('license','renewal','certification') or r.milestone !~ '^(60|90):')
+         ), sent as (
+            insert into notifications(id,personnel_id,kind,created_at)
+            select nid,supervisor,'escalation',$3 from late where nid is not null returning id
+         )
+         update reminders r set escalation_id=s.id,escalated_at=$3
+         from late l left join sent s on l.nid=s.id where r.id=l.id",
     )
     .bind(time - days * 24 * 3_600_000)
     .bind(notifications::RULES)
-    .fetch_all(&mut *tx)
+    .bind(time)
+    .execute(tx)
     .await?;
-    for (supervisor, items) in late {
-        let target = notifications::open(&mut *tx, &supervisor, "escalation").await?;
-        sqlx::query("update reminders set escalation_id=$2,escalated_at=$3 where id=any($1)")
-            .bind(items)
-            .bind(target)
-            .bind(time)
-            .execute(&mut *tx)
-            .await?;
-    }
     Ok(())
 }
 

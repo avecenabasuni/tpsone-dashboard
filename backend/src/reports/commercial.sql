@@ -15,13 +15,46 @@ WITH period AS (
     FROM project_divisions d JOIN tenants t ON t.id = d.tenant_id
     WHERE d.tenant_id = ANY($1) AND d.owner_id IN (SELECT radar_people($2))
 ), deals AS (
-    SELECT p.id, p.tenant_id AS origin, p.customer_id, p.funnel_status, p.deal_type, p.deal_value,
+    SELECT p.id, p.created_at, p.tenant_id AS origin, p.customer_id, p.funnel_status, p.deal_type, p.deal_value,
            p.license_end, NOT p.is_closed AS open, nullif(p.target_close_month, '') AS target_month,
            nullif(btrim(p.deal_reg), '') AS deal_reg, nullif(btrim(p.distributor), '') AS distributor,
            won.date AS won_on
     FROM projects p
     LEFT JOIN project_stages won ON won.project_id = p.id AND won.stage = 'close_won'
     WHERE p.deleted_at IS NULL AND p.id IN (SELECT project_id FROM links)
+), windows AS (
+    SELECT (extract(epoch FROM (prev_from::timestamp AT TIME ZONE 'Asia/Jakarta')) * 1000)::bigint AS first_ms,
+           (extract(epoch FROM (q_from::timestamp AT TIME ZONE 'Asia/Jakarta')) * 1000)::bigint AS current_ms,
+           (extract(epoch FROM (q_to::timestamp AT TIME ZONE 'Asia/Jakarta')) * 1000)::bigint AS end_ms
+    FROM period
+), edits AS MATERIALIZED (
+    -- Use the same visible, distinct projects as the dashboard, including shared deals only once.
+    SELECT d.id, a.at, a.changes_json::jsonb AS change
+    FROM deals d JOIN audit_log a ON a.entity = 'project' AND a.entity_id = d.id
+    CROSS JOIN windows
+    WHERE a.action = 'update' AND a.at >= first_ms AND a.at < end_ms
+), movements AS (
+    SELECT id, created_at >= current_ms AS selected, 'created' AS kind
+    FROM deals CROSS JOIN windows WHERE created_at >= first_ms AND created_at < end_ms
+    UNION ALL
+    SELECT id, at >= current_ms, kind
+    FROM edits CROSS JOIN windows
+    CROSS JOIN LATERAL (VALUES
+        (CASE WHEN jsonb_typeof(change#>'{before,deal_value}') = 'number'
+               AND jsonb_typeof(change#>'{after,deal_value}') = 'number'
+               AND change#>>'{before,deal_currency}' IS NOT DISTINCT FROM change#>>'{after,deal_currency}'
+              THEN CASE WHEN change#>'{before,deal_value}' < change#>'{after,deal_value}' THEN 'increased'
+                        WHEN change#>'{before,deal_value}' > change#>'{after,deal_value}' THEN 'decreased' END END),
+        (CASE WHEN nullif(change#>>'{before,target_close_month}', '') IS NOT NULL
+               AND nullif(change#>>'{after,target_close_month}', '') IS NOT NULL
+               AND change#>>'{before,target_close_month}' <> change#>>'{after,target_close_month}' THEN 'shifted' END)
+    ) changes(kind)
+    WHERE kind IS NOT NULL AND change->>'applied' IS DISTINCT FROM 'false'
+), counts AS (
+    SELECT k, jsonb_build_array(count(DISTINCT id) FILTER (WHERE selected),
+                                count(DISTINCT id) FILTER (WHERE NOT selected)) AS totals
+    FROM (VALUES ('created'), ('increased'), ('decreased'), ('shifted')) keys(k)
+    LEFT JOIN movements ON kind = k GROUP BY k
 ), flagged AS MATERIALIZED (
     SELECT d.*,
            coalesce(open AND target_month >= month_from AND target_month < month_to, false) AS closing,
@@ -123,7 +156,7 @@ WITH period AS (
      FROM valued WHERE open ORDER BY n LIMIT 8)
 ), cards AS (
     SELECT k.list, k.n, jsonb_build_object(
-        'id', v.id, 'customer', c.name, 'owner', o.short_name,
+        'id', v.id, 'customer', c.name, 'owner', o.short_name, 'pics', o.pics,
         'products', coalesce((SELECT jsonb_agg(DISTINCT r.name) FROM project_products pp
                               JOIN products r ON r.id = pp.product_id WHERE pp.project_id = v.id), '[]'),
         'funnel_status', v.funnel_status, 'target_close_month', v.target_month,
@@ -132,8 +165,11 @@ WITH period AS (
     FROM picks k JOIN valued v USING (id) JOIN customers c ON c.id = v.customer_id
     CROSS JOIN LATERAL (
         -- The originating team names the deal when it is among the selected ones.
-        SELECT p.short_name FROM links l JOIN personnel p ON p.id = l.owner_id
-        WHERE l.project_id = v.id ORDER BY (l.tenant_id = v.origin) DESC, l.tenant_id LIMIT 1
+        SELECT (array_agg(p.short_name ORDER BY (l.tenant_id = v.origin) DESC, l.tenant_id))[1] AS short_name,
+               jsonb_agg(jsonb_build_object('division', l.division, 'name', p.short_name)
+                         ORDER BY l.division DESC, l.tenant_id) AS pics
+        FROM links l JOIN personnel p ON p.id = l.owner_id
+        WHERE l.project_id = v.id
     ) o
 ), lists AS (
     SELECT list, jsonb_agg(card ORDER BY n) AS items FROM cards GROUP BY list
@@ -149,6 +185,7 @@ WITH period AS (
 )
 SELECT jsonb_build_object(
     'year', $3::bigint, 'quarter', $4::bigint,
+    'movements', (SELECT jsonb_object_agg(k, totals) FROM counts),
     'usd_idr_rate', (SELECT usd_idr FROM target_rates WHERE year = $3),
     'kpi', (SELECT jsonb_object_agg(key, jsonb_build_object('count', count, 'value', value))
             FROM sections WHERE section = 'kpi'),

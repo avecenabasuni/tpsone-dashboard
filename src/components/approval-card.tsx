@@ -41,9 +41,9 @@ const addStageInputSchema = z.object({
 });
 
 const KIND_LABELS: Record<string, string> = {
-  add_stage: "Usulan stage",
+  add_stage: "Usulan Stage",
   update_project: "Ubah deal",
-  create_project: "Deal baru",
+  create_project: "Deal Baru",
   log_activity: "Catat aktivitas",
   add_comment: "Tambah komentar",
 };
@@ -65,7 +65,7 @@ export function ActionCard({
 }: ActionCardProps) {
   const name = toolNameOf(part);
   const preview = parsePreview(part.input);
-  const kind = KIND_LABELS[name] ?? "Usulan aksi";
+  const kind = KIND_LABELS[name] ?? "Usulan Aksi";
   const downgraded =
     AUTO_WRITE_TOOLS.has(name) &&
     (part.state === "approval-requested" ||
@@ -87,16 +87,16 @@ export function ActionCard({
   return (
     <section
       aria-label={kind}
-      className="min-w-0 overflow-hidden rounded-xl border border-brand/20 bg-raised text-sm"
+      className="min-w-0 overflow-hidden rounded-xl border border-intelligence/20 bg-raised text-sm"
     >
       <header className="flex items-center gap-2.5 border-b border-border/60 px-3.5 py-2.5">
-        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-brand/10 text-brand">
+        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-intelligence/10 text-intelligence">
           <Icon className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="font-medium text-xs text-brand">{kind}</p>
+          <p className="font-medium text-xs text-intelligence">{kind}</p>
           <p className="truncate font-medium">
-            {preview?.title ?? preview?.customer ?? "Detail aksi"}
+            {preview?.title ?? preview?.customer ?? "Detail Aksi"}
           </p>
         </div>
         <StateTag part={part} />
@@ -158,7 +158,7 @@ function StateTag({ part }: { part: ToolUIPart }) {
           Gagal
         </span>
       ) : (
-        <span className={cn(base, "bg-positive/15 text-positive")}>
+        <span className={cn(base, "bg-positive/8 text-positive")}>
           Tersimpan
         </span>
       );
@@ -206,7 +206,7 @@ function PreviewBody({
                 </span>
                 <ArrowRight
                   aria-label="menjadi"
-                  className="size-3.5 shrink-0 text-brand"
+                  className="size-3.5 shrink-0 text-intelligence"
                 />
                 <span className="font-medium">{formatValue(change.after)}</span>
               </p>
@@ -375,7 +375,7 @@ function ProjectSummary({
           value={project.products.map((p) => p.name).join(", ") || "—"}
         />
         <KeyValueRow
-          label="Stage saat ini"
+          label="Stage Saat Ini"
           value={
             project.current_stage
               ? stageOf(project.current_stage).label

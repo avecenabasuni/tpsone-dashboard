@@ -18,7 +18,14 @@ WITH config AS (
     AND EXISTS(SELECT FROM project_divisions d JOIN tenants dt ON dt.id=d.tenant_id
       WHERE d.project_id=p.id AND d.tenant_id=ANY($1) AND d.owner_id IN (SELECT radar_people($2))
         AND ($3::jsonb->>'team' IS NULL OR dt.division=$3->>'team'))
+    -- Older saved views and dashboard links use "tps" for any owner, including PS.
     AND ($3::jsonb->>'tps' IS NULL OR EXISTS(SELECT FROM project_divisions d WHERE d.project_id=p.id AND d.owner_id=$3->>'tps'))
+    AND ($3->>'tps_owner' IS NULL OR EXISTS(
+      SELECT FROM project_divisions d JOIN tenants dt ON dt.id=d.tenant_id
+      WHERE d.project_id=p.id AND dt.division='tps' AND d.owner_id=$3->>'tps_owner'))
+    AND ($3->>'ps_owner' IS NULL OR EXISTS(
+      SELECT FROM project_divisions d JOIN tenants dt ON dt.id=d.tenant_id
+      WHERE d.project_id=p.id AND dt.division='ps' AND d.owner_id=$3->>'ps_owner'))
     AND ($3->>'division' IS NULL OR p.sales_division_id=$3->>'division')
     AND ($3->>'stage' IS NULL OR p.current_stage=$3->>'stage')
     AND ($3->>'funnel_status' IS NULL OR p.funnel_status=$3->>'funnel_status')

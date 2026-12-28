@@ -28,7 +28,7 @@ const STATUS_COLOR: Record<FunnelStatus, string> = {
   commit: "var(--viz-commit)",
   won: "var(--viz-won)",
   lost: "var(--viz-lost)",
-  dropped: "var(--muted-foreground)",
+  dropped: "var(--viz-dropped)",
 };
 
 function topProducts(summary: FunnelSummary, currency: DealCurrency) {
@@ -92,12 +92,12 @@ export const FunnelCharts = memo(function FunnelCharts({
       </p>
       <Card className="min-w-0 gap-4 py-5">
         <ReportCardHeader
-          title="Status deal"
+          title="Status Deal"
           subtitle="Pilih status untuk mengubah filter hasil"
         />
         <CardContent>
           <DonutChart
-            label="Jumlah deal per status"
+            label="Jumlah Deal per Status"
             unit="deal"
             selected={filters.funnel_status}
             onSelect={(status) => toggle("funnel_status", status)}
@@ -114,7 +114,7 @@ export const FunnelCharts = memo(function FunnelCharts({
       </Card>
       <Card className="min-w-0 gap-4 py-5 lg:col-span-2">
         <ReportCardHeader
-          title="Produk teratas"
+          title="Produk Teratas"
           subtitle={
             summary.usd_idr_rate
               ? `Nilai deal per produk, kurs Rp${formatNumber(summary.usd_idr_rate)} atau kurs khusus brand`
@@ -131,7 +131,7 @@ export const FunnelCharts = memo(function FunnelCharts({
           ) : (
             <div className="flex flex-col gap-2">
               <BarList
-                label="Nilai deal per produk"
+                label="Nilai Deal per Produk"
                 className="gap-x-6 sm:grid sm:auto-cols-fr sm:grid-flow-col sm:grid-rows-4"
                 selected={filters.product}
                 onSelect={(id) => toggle("product", id)}

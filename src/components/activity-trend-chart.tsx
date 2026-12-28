@@ -17,7 +17,7 @@ import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { weekLabel } from "@/lib/week-label";
 
 const config = {
-  total: { label: "Aktivitas", color: "var(--viz-seq)" },
+  total: { label: "Aktivitas", color: "var(--activity)" },
 } satisfies ChartConfig;
 
 /** Satu bulan paling banyak 6 minggu (dipotong di batas bulan). */
@@ -67,7 +67,8 @@ export function ActivityTrendChart({
           radius={0}
           maxBarSize={28}
           isAnimationActive={!reducedMotion}
-          animationDuration={640}
+          animationBegin={0}
+          animationDuration={160}
           animationEasing="ease-out"
         >
           {showLabels ? (

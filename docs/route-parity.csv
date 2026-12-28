@@ -86,7 +86,7 @@ POST /products,a,201,201,matched,400,400,401
 POST /projects,x,200,200,matched,400,400,401
 POST /projects/:id/attachments,o,201,201,matched,404,404,401
 POST /projects/:id/comments,o,201,201,matched,400,400,401
-POST /projects/:id/leave,x,201,201,matched,400,400,401
+POST /projects/:id/leave,x,201,409,shared deal cannot split,400,409,401
 POST /projects/:id/stages,o,201,201,matched,400,400,401
 POST /projects/bulk,o,200,200,matched,400,400,401
 POST /projects/import/commit,o,200,200,matched,400,400,401

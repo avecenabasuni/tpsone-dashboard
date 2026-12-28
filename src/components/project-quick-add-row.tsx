@@ -1,3 +1,4 @@
+import { LINK_REQUIRED } from "@shared/schemas/project";
 import type { MeResponse } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -10,6 +11,8 @@ import {
   type SalesOption,
 } from "@/components/master-comboboxes";
 import { ProductCombobox } from "@/components/product-picker";
+import { PartnerPicker, useProjectPartner } from "@/components/project-partner";
+import { TenantField } from "@/components/tenant-field";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -20,11 +23,20 @@ import {
 } from "@/components/ui/select";
 import { useDealProducts } from "@/hooks/use-deal-products";
 import { api } from "@/lib/api";
-import { toastApiError, unwrap } from "@/lib/api-error";
-import { personnelQueryOptions } from "@/lib/master-data";
-import { canAssignTo } from "@/lib/me";
+import { ApiError, toastApiError, unwrap } from "@/lib/api-error";
+import { PIC_LABELS } from "@/lib/project-labels";
+import { linkCandidatesQueryOptions } from "@/lib/projects";
 import { queryKeys } from "@/lib/query-keys";
-import { useTenantField } from "@/lib/tenant-create";
+import { QueryError } from "./query-error";
+
+export type QuickProjectDraft = {
+  customer: EntityOption;
+  sales: SalesOption | null;
+  ownerId: string;
+  tenantId: string;
+  productId: string;
+  money: MoneyValue;
+};
 
 /**
  * Form "Tambah baris" di atas tabel Funnel (desktop), dibuka dari tombol di
@@ -41,7 +53,7 @@ export function ProjectQuickAddRow({
 }: {
   me: MeResponse;
   onClose: () => void;
-  onOpenFullForm: () => void;
+  onOpenFullForm: (draft: QuickProjectDraft) => void;
 }) {
   const queryClient = useQueryClient();
   const formRef = useRef<HTMLFormElement>(null);
@@ -53,15 +65,7 @@ export function ProjectQuickAddRow({
       )
       ?.focus();
   }, []);
-  const tenantField = useTenantField(me, "deals");
-  const tenantId = tenantField.tenantId ?? undefined;
   const canPickOwner = me.permissions.manageTeamRecords;
-  const { data: personnel = [] } = useQuery(
-    personnelQueryOptions(false, tenantId),
-  );
-  const staff = personnel.filter(
-    (person) => person.role === "staff" && canAssignTo(me, person.id),
-  );
   const [ownerId, setOwnerId] = useState<string>(
     canPickOwner ? "" : me.actor.personnelId,
   );
@@ -74,12 +78,54 @@ export function ProjectQuickAddRow({
   });
   const [conflict, setConflict] = useState(false);
 
-  const owner = personnel.find((person) => person.id === ownerId);
-  const dealProducts = useDealProducts(tenantId, owner);
+  const dealProducts = useDealProducts(
+    me,
+    ownerId,
+    productId ? [productId] : [],
+  );
+  const { tenantId, productIds, staff, personnelQuery } = dealProducts;
+  const technical =
+    me.tenants.access.find((t) => t.id === tenantId)?.division === "tps";
+  const canCheck =
+    !!tenantId && !!ownerId && !!customer && productIds.length === 1;
+  const matches = useQuery({
+    ...linkCandidatesQueryOptions({
+      tenantId,
+      ownerId,
+      productIds,
+      customerId: customer?.id ?? "",
+    }),
+    enabled: canCheck,
+  });
+  const needsReview = canCheck && (conflict || !!matches.data?.length);
+  const partner = useProjectPartner(
+    tenantId,
+    ownerId,
+    productIds,
+    !needsReview,
+  );
+  const ownerLabel = !tenantId
+    ? "PIC Tim Asal"
+    : technical
+      ? PIC_LABELS.tps
+      : PIC_LABELS.ps;
   const teamHasNoProducts =
     dealProducts.query.isSuccess && dealProducts.team.length === 0;
   const ready =
-    ownerId !== "" && customer !== null && productId !== "" && sales !== null;
+    !!tenantId &&
+    dealProducts.ownerValid &&
+    productIds.length === 1 &&
+    !personnelQuery.isError &&
+    !dealProducts.query.isError &&
+    !partner.failed &&
+    !needsReview &&
+    matches.isSuccess &&
+    !matches.isFetching &&
+    ownerId !== "" &&
+    customer !== null &&
+    productId !== "" &&
+    sales !== null &&
+    !!partner.partner;
 
   const reset = () => {
     setCustomer(null);
@@ -92,31 +138,19 @@ export function ProjectQuickAddRow({
   const create = useMutation({
     mutationFn: async () => {
       if (!customer || !sales) return null;
-      const candidates = await unwrap(
-        api.api.projects["link-candidates"].$get({
-          query: {
-            customer_id: customer.id,
-            product_ids: productId,
-            ...(tenantId ? { tenant_id: tenantId } : {}),
-          },
-        }),
-      );
-      if (candidates.length > 0) {
-        setConflict(true);
-        return null;
-      }
       return unwrap(
         api.api.projects.$post({
           json: {
             tenant_id: tenantId,
             owner_id: canPickOwner ? ownerId : undefined,
+            partner: partner.partner,
             customer_id: customer.id,
-            product_ids: [productId],
+            product_ids: productIds,
             sales_person_id: sales.id,
             sales_division_id: sales.divisionId,
             deal_value: money.amount,
             deal_currency: money.currency,
-            link: "new",
+            link: "none",
           },
         }),
       );
@@ -130,7 +164,16 @@ export function ProjectQuickAddRow({
         queryClient.invalidateQueries({ queryKey: queryKeys.personnel.all }),
       ]);
     },
-    onError: toastApiError,
+    onError: (error) => {
+      if (error instanceof ApiError && error.fields?.partner)
+        void partner.retry();
+      if (error instanceof ApiError && error.fields?.link === LINK_REQUIRED) {
+        setConflict(true);
+        void matches.refetch();
+        return;
+      }
+      toastApiError(error);
+    },
   });
 
   // Satu simpan per klik/Enter walau dipanggil dua kali di tick yang sama.
@@ -149,7 +192,7 @@ export function ProjectQuickAddRow({
     <form
       ref={formRef}
       aria-label="Tambah project cepat"
-      className="motion-enter flex flex-col gap-2 rounded-xl border border-dashed p-3"
+      className="flex flex-col gap-2 rounded-xl border border-dashed p-3"
       onKeyDown={(event) => {
         // Esc di dropdown yang terbuka (portal) tidak boleh menutup form.
         if (
@@ -165,50 +208,7 @@ export function ProjectQuickAddRow({
         submit();
       }}
     >
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] items-center gap-2">
-        {tenantField.visible ? (
-          <Select
-            value={tenantField.tenantId ?? undefined}
-            onValueChange={(next) => {
-              tenantField.setTenantId(next);
-              setOwnerId(canPickOwner ? "" : me.actor.personnelId);
-              setProductId("");
-              setConflict(false);
-            }}
-          >
-            <SelectTrigger className="h-9 w-full" aria-label="Tim">
-              <SelectValue placeholder="Tim" />
-            </SelectTrigger>
-            <SelectContent>
-              {tenantField.options.map((tenant) => (
-                <SelectItem key={tenant.id} value={tenant.id}>
-                  {tenant.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : null}
-        {canPickOwner ? (
-          <Select
-            value={ownerId}
-            onValueChange={(next) => {
-              setOwnerId(next);
-              setProductId("");
-              setConflict(false);
-            }}
-          >
-            <SelectTrigger className="h-9 w-full" aria-label="Pemilik">
-              <SelectValue placeholder="Pemilik" />
-            </SelectTrigger>
-            <SelectContent>
-              {staff.map((person) => (
-                <SelectItem key={person.id} value={person.id}>
-                  {person.full_name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : null}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] items-end gap-2 [&>*]:min-w-0">
         <CustomerCombobox
           value={customer}
           onChange={(option) => {
@@ -217,21 +217,65 @@ export function ProjectQuickAddRow({
           }}
         />
         <ProductCombobox
-          groups={[
-            { heading: "Produk saya", products: dealProducts.mine },
-            {
-              heading: "Produk lain di tim (otomatis ditambahkan ke pemilik)",
-              products: dealProducts.others,
-            },
-          ]}
+          groups={[{ heading: "Produk Aktif", products: dealProducts.team }]}
           value={productId}
           onChange={(next) => {
             setProductId(next);
             setConflict(false);
           }}
-          disabled={ownerId === "" || teamHasNoProducts}
-          placeholder={teamHasNoProducts ? "Tim belum punya produk" : "Produk"}
+          disabled={!dealProducts.query.isSuccess || teamHasNoProducts}
+          placeholder={
+            teamHasNoProducts ? "Tim belum punya produk" : "Pilih produk"
+          }
         />
+        {canPickOwner ? (
+          <Select
+            value={dealProducts.ownerValid ? ownerId : ""}
+            onValueChange={(next) => {
+              setOwnerId(next);
+              setConflict(false);
+            }}
+          >
+            <SelectTrigger className="w-full" aria-label={ownerLabel}>
+              <SelectValue placeholder={ownerLabel} />
+            </SelectTrigger>
+            <SelectContent>
+              {staff.map((person) => (
+                <SelectItem key={person.id} value={person.id}>
+                  {person.caption}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : (
+          <span className="text-sm">
+            {me.actor.fullName} {tenantId && (technical ? "(TPS)" : "(PS)")}
+          </span>
+        )}
+        {dealProducts.options.length > 1 && (
+          <TenantField
+            id="quick-team"
+            required
+            value={tenantId ?? null}
+            options={dealProducts.options}
+            onChange={(id) => {
+              dealProducts.chooseTeam(id);
+              setConflict(false);
+            }}
+          />
+        )}
+        {!needsReview && (
+          <PartnerPicker
+            state={partner}
+            label={
+              !tenantId
+                ? "PIC Pasangan"
+                : technical
+                  ? PIC_LABELS.ps
+                  : PIC_LABELS.tps
+            }
+          />
+        )}
         <SalesCombobox
           value={sales}
           onChange={(next) => {
@@ -243,7 +287,7 @@ export function ProjectQuickAddRow({
           className="col-span-2 min-w-0 [&_input]:min-w-0"
           autoFocus={false}
           commitOnBlur={false}
-          label="Deal value"
+          label="Nilai Deal"
           value={money}
           onChange={setMoney}
           // Enter di kolom nilai menyimpan baris; keluar fokus tidak.
@@ -251,16 +295,54 @@ export function ProjectQuickAddRow({
           onCancel={() => undefined}
         />
       </div>
-      {conflict ? (
+
+      {dealProducts.query.isError && (
+        <QueryError
+          error={dealProducts.query.error}
+          onRetry={() => void dealProducts.query.refetch()}
+        />
+      )}
+      {personnelQuery.isError && (
+        <QueryError
+          error={personnelQuery.error}
+          onRetry={() => void personnelQuery.refetch()}
+        />
+      )}
+      {productId && personnelQuery.isSuccess && !staff.length && (
+        <p role="status" className="text-sm">
+          Tidak ada PIC yang tersedia. Pilih produk lain.
+        </p>
+      )}
+      {dealProducts.added.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          Saat disimpan, produk ini akan ditambahkan ke produk PIC.
+        </p>
+      )}
+      {canCheck && matches.isError && (
+        <QueryError
+          error={matches.error}
+          onRetry={() => void matches.refetch()}
+        />
+      )}
+      {needsReview && customer && tenantId ? (
         <p className="flex flex-wrap items-center gap-2 text-sm" role="alert">
-          Deal yang sama sudah ada di divisi lain. Pakai form lengkap untuk
-          memilih bergabung atau membuat deal terpisah.
+          Ada deal serupa di divisi lain. Periksa apakah tim Anda perlu
+          bergabung atau membuat project terpisah.
           <Button
             type="button"
             variant="outline"
             size="sm"
             className="border-border"
-            onClick={onOpenFullForm}
+            onClick={() =>
+              onOpenFullForm({
+                customer,
+                sales,
+                tenantId,
+                ownerId,
+                productId,
+                money,
+              })
+            }
           >
             Buka form lengkap
           </Button>

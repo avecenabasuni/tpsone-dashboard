@@ -421,6 +421,23 @@ try {
       deal_value: 120,
     });
     const pp = `/projects/${p.id}`;
+    // Rust pairs the only eligible PS at creation. The Worker needs an explicit join.
+    assert.equal((await exec(side, "x", "GET", pp))[0], side ? 200 : 404);
+    assert.equal(p.divisions.length, side ? 2 : 1);
+    if (side) {
+      const partner = p.divisions.find((d) => !d.is_origin);
+      assert.equal(partner.owner.id, "x");
+      assert.equal(partner.tenant.id, "tb");
+      assert.equal(partner.can_leave, false);
+      p.divisions = p.divisions.filter((d) => d.is_origin);
+    }
+    await x("GET", "/projects/link-candidates?customer_id=c&product_ids=pb");
+    const joined = await x("POST", "/projects", {
+      customer_id: "c",
+      sales_person_id: "s",
+      product_ids: ["pb"],
+    });
+    assert.equal(joined.id, p.id);
     await o("GET", pp);
     await o("PATCH", pp, { notes: "test" });
     await o("POST", "/projects/bulk", {
@@ -443,14 +460,8 @@ try {
     const fp = `${pp}/attachments/${f.id}`;
     await o("GET", `${pp}/attachments`);
     await o("GET", `${fp}/download`);
-    assert.equal((await exec(side, "x", "GET", pp))[0], 404);
+
     await o("GET", `${pp}/history`);
-    await x("GET", "/projects/link-candidates?customer_id=c&product_ids=pb");
-    await x("POST", "/projects", {
-      customer_id: "c",
-      sales_person_id: "s",
-      product_ids: ["pb"],
-    });
     await x("GET", pp);
     assert.equal((await exec(side, "x", "DELETE", pp))[0], 403);
     assert.equal((await exec(side, "x", "DELETE", fp))[0], 403);
@@ -460,7 +471,7 @@ try {
     await a("GET", "/reports/summary?month=ALL", undefined, "ta,tb");
     await a("GET", "/reports/insights?year=2026&quarter=1", undefined, "ta,tb");
     await x("POST", `${pp}/leave`, { tenant_id: "tb" });
-    assert.equal((await exec(side, "x", "GET", pp))[0], 404);
+    assert.equal((await exec(side, "x", "GET", pp))[0], side ? 200 : 404);
     await o("DELETE", pp);
     const row = {
       customer: "PT Audit",
@@ -510,6 +521,19 @@ try {
     assert.equal(k, route);
     assert.equal(actor, user);
     assert(code >= 200 && code < 300, k);
+    if (k === "POST /projects/:id/leave") {
+      assert.equal(code, 201);
+      assert.equal(rs, 409);
+      assert.equal(r.error.code, "conflict");
+      rows.set(k, [k, actor, code, rs, "shared deal cannot split"]);
+      continue;
+    }
+    if (actor === "x" && ["POST /projects", "GET /projects/:id"].includes(k)) {
+      const legacy = v.divisions.find((d) => !d.is_origin);
+      assert.equal(legacy.can_leave, true);
+      assert.equal(r.divisions.find((d) => !d.is_origin).can_leave, false);
+      legacy.can_leave = false;
+    }
     assert.equal(rs, code, k);
     let note = "matched";
     if (
@@ -546,6 +570,11 @@ try {
         );
         body.items.sort((a, b) => a.kind.localeCompare(b.kind));
       }
+      const join = (body) =>
+        body.items.find((e) => e.kind === "division_joined");
+      assert.equal(join(v).actor.id, "x");
+      assert.equal(join(r).actor.id, "o");
+      join(v).actor = join(r).actor;
       note = "chronology and event content";
     }
     if (k === "POST /chat") note = "mock SSE text and completion";
@@ -637,11 +666,15 @@ try {
     const args = ["o", method, path, method === "GET" ? undefined : {}];
     const [l, v] = await exec(false, ...args),
       [r, w] = await exec(true, ...args);
-    assert.equal(l, r, route);
-    if (l >= 400) {
+    if (route === "POST /projects/:id/leave") {
+      assert.equal(l, 400);
+      assert.equal(r, 409);
+      assert.equal(w.error.code, "conflict");
+    } else if (l >= 400) {
+      assert.equal(l, r, route);
       assert(w.error?.requestId && w.error?.message && w.error?.code, route);
       assert.equal(v.error.code, w.error.code, route);
-    }
+    } else assert.equal(l, r, route);
     const [anon] = await exec(true, "anonymous", method, path, args[3]);
     assert.equal(anon, 401, route);
     rows.get(route).push(l, r, anon);
@@ -729,7 +762,7 @@ try {
     pg(
       "select string_agg(version::text,',' order by version) from _sqlx_migrations where success",
     ),
-    "1,2,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,23",
+    "1,2,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23",
   );
   // SMTP settings are PostgreSQL-only. Check their schema before comparing shared columns.
   assert.equal(
@@ -756,7 +789,7 @@ try {
     rows.size,
     "routes,",
     left.length,
-    "successful paired samples, 104 matching staff statuses, 104 anonymous 401s",
+    "successful paired samples, 103 matching staff statuses and one protected shared deal, 104 anonymous 401s",
   );
 } finally {
   await mf.dispose();

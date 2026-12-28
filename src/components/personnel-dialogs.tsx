@@ -144,7 +144,7 @@ function SupervisorSelect({
             .filter((person) => person.role === group)
             .map((person) => (
               <SelectItem key={person.id} value={person.id}>
-                {person.full_name} · {ROLE_LABELS[person.role]}
+                {person.full_name} ({ROLE_LABELS[person.role]})
               </SelectItem>
             )),
         )}
@@ -241,7 +241,7 @@ export function PersonnelCreateDialog({
       <DialogHeader>
         <DialogTitle>Tambah anggota tim</DialogTitle>
         <DialogDescription>
-          Hanya email @berca.co.id yang terdaftar di sini yang bisa login.
+          Isi identitas dan peran, lalu pilih tim dan produk.
         </DialogDescription>
       </DialogHeader>
       <form
@@ -259,35 +259,22 @@ export function PersonnelCreateDialog({
       >
         <FormField
           id="pc-full-name"
-          label="Nama lengkap"
+          label="Nama Lengkap"
           error={errors.full_name?.message}
         >
           <Input id="pc-full-name" autoFocus {...register("full_name")} />
         </FormField>
         <FormField
           id="pc-short-name"
-          label="Nama panggilan"
+          label="Nama Panggilan"
           error={errors.short_name?.message}
         >
           <Input id="pc-short-name" {...register("short_name")} />
         </FormField>
         <FormField
-          id="pc-whatsapp"
-          label="Nomor WhatsApp (opsional)"
-          hint="Hanya admin yang dapat melihat nomor ini. RADAR memakainya untuk mengenali pengirim pesan."
-          error={errors.whatsapp_number?.message}
-        >
-          <Input
-            id="pc-whatsapp"
-            type="tel"
-            autoComplete="off"
-            placeholder="0812 3456 7890"
-            {...register("whatsapp_number")}
-          />
-        </FormField>
-        <FormField
           id="pc-email"
           label="Email"
+          hint="Login memerlukan email @berca.co.id yang terdaftar."
           error={errors.email?.message}
           className="sm:col-span-2"
         >
@@ -297,13 +284,6 @@ export function PersonnelCreateDialog({
             placeholder="nama@berca.co.id"
             {...register("email")}
           />
-        </FormField>
-        <FormField
-          id="pc-title"
-          label="Jabatan (opsional)"
-          error={errors.title?.message}
-        >
-          <Input id="pc-title" {...register("title")} />
         </FormField>
         <FormField
           id="pc-role"
@@ -326,9 +306,10 @@ export function PersonnelCreateDialog({
             )}
           />
         </FormField>
+        <h3 className="font-medium sm:col-span-2">Penugasan</h3>
         <FormField
           id="pc-supervisor"
-          label="Atasan langsung"
+          label="Atasan Langsung"
           error={errors.supervisor_id?.message}
           className="sm:col-span-2"
         >
@@ -381,7 +362,7 @@ export function PersonnelCreateDialog({
         <FormField
           label={
             tenantId !== undefined && role === "staff"
-              ? "Produk yang dipegang"
+              ? "Produk yang Dipegang"
               : "Produk (opsional)"
           }
           error={errors.product_ids?.message}
@@ -431,8 +412,29 @@ export function PersonnelCreateDialog({
             />
           )}
         </FormField>
+        <FormField
+          id="pc-title"
+          label="Jabatan (opsional)"
+          error={errors.title?.message}
+        >
+          <Input id="pc-title" {...register("title")} />
+        </FormField>
+        <FormField
+          id="pc-whatsapp"
+          label="Nomor WhatsApp (opsional)"
+          hint="Hanya admin yang dapat melihat nomor ini. RADAR memakainya untuk mengenali pengirim pesan."
+          error={errors.whatsapp_number?.message}
+        >
+          <Input
+            id="pc-whatsapp"
+            type="tel"
+            autoComplete="off"
+            placeholder="0812 3456 7890"
+            {...register("whatsapp_number")}
+          />
+        </FormField>
       </form>
-      <DialogFooter>
+      <DialogFooter className="flex-row flex-wrap justify-end max-sm:[&>button]:px-3">
         <DialogClose asChild>
           <Button type="button" variant="outline">
             Batal
@@ -539,14 +541,14 @@ export function PersonnelEditDialog({
       >
         <FormField
           id="pe-full-name"
-          label="Nama lengkap"
+          label="Nama Lengkap"
           error={errors.full_name?.message}
         >
           <Input id="pe-full-name" {...register("full_name")} />
         </FormField>
         <FormField
           id="pe-short-name"
-          label="Nama panggilan"
+          label="Nama Panggilan"
           error={errors.short_name?.message}
         >
           <Input id="pe-short-name" {...register("short_name")} />
@@ -614,7 +616,7 @@ export function PersonnelEditDialog({
         </FormField>
         <FormField
           id="pe-supervisor"
-          label="Atasan langsung"
+          label="Atasan Langsung"
           error={errors.supervisor_id?.message}
           className="sm:col-span-2"
         >

@@ -78,6 +78,21 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-28",
     sections: [
       {
+        title: "Funnel dan aktivitas",
+        items: [
+          "Setiap deal baru memiliki PIC Technical (TPS) dan PIC Commercial (PS). Keduanya berbagi satu project, nilai deal, dan riwayat perubahan.",
+          "Saat menambah project, RADAR mencocokkan produk dan PIC dengan tim yang tersedia. Pilih tim atau PIC pasangan jika ada beberapa pilihan.",
+          "Buka setiap pengingat secara terpisah, urutkan notifikasi berdasarkan prioritas, atau pilih tingkat prioritas yang ingin dilihat.",
+        ],
+      },
+      {
+        title: "Tampilan dan navigasi",
+        items: [
+          "Gunakan filter di layar kecil untuk menelusuri Funnel, aktivitas, dan laporan. Tampilan Dashboard dan grafik juga disesuaikan untuk ponsel.",
+          "Buka Tentang RADAR dari menu akun atau pencarian untuk melihat informasi aplikasi dan tim yang berkontribusi.",
+        ],
+      },
+      {
         title: "Untuk admin",
         items: [
           "Buka Pengaturan → Administrasi → Integrasi untuk mengelola WhatsApp, Email (SMTP), dan API & AI. Tautan lama ke WhatsApp dan API & AI tetap berfungsi.",
@@ -117,7 +132,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         title: "Pencarian dan navigasi",
         items: [
-          "Tekan Ctrl+K atau ⌘K untuk mencari halaman, customer, project, produk, anggota tim, sertifikasi, dan aktivitas sesuai hak akses Anda.",
+          "Ketuk ikon kaca pembesar di bilah atas untuk mencari di RADAR. Dengan papan ketik, tekan Ctrl+K atau ⌘K.",
           "Sebelum Anda mengetik, RADAR menampilkan halaman yang baru dibuka dan saran dari aktivitas Anda di tim yang dipilih.",
           "Di Aktivitas dan Sertifikasi, hasil pencarian diperbarui saat Anda mengetik. Buka Filter untuk mempersempit hasil atau hapus filter aktif satu per satu.",
         ],
@@ -143,7 +158,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         title: "Perubahan aturan",
         items: [
           "Untuk mengirim pesan ke RADAR AI, pilih Tanya RADAR AI atau tekan Ctrl+J. Percakapan dibuka di panel kanan.",
-          "Profil Saya dan Keluar pindah ke menu akun di bagian bawah sidebar kiri.",
+          "Klik nama Anda di bagian bawah sidebar untuk membuka Profil Saya, Pengaturan, Catatan Rilis, Kirim saran, atau Keluar. Kelola Saran juga tersedia di sana jika Anda punya izin.",
           "Filter tanggal menggunakan format dd/mm/yyyy. Pemilih periode bulanan tetap memakai bulan dan tahun.",
         ],
       },

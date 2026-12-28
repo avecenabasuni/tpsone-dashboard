@@ -71,7 +71,9 @@ function DivisionDialog({
           )
         : unwrap(api.api.divisions.$post({ json: values })),
     onSuccess: async () => {
-      toast.success(division ? "Divisi diperbarui." : "Divisi ditambahkan.");
+      toast.success(
+        division ? "Divisi sales diperbarui." : "Divisi sales ditambahkan.",
+      );
       await queryClient.invalidateQueries({
         queryKey: queryKeys.divisions.all,
       });
@@ -89,9 +91,11 @@ function DivisionDialog({
       pending={mutation.isPending}
     >
       <DialogHeader>
-        <DialogTitle>{division ? "Edit divisi" : "Tambah divisi"}</DialogTitle>
+        <DialogTitle>
+          {division ? "Edit divisi sales" : "Tambah divisi sales"}
+        </DialogTitle>
         <DialogDescription>
-          Divisi sales dipakai untuk sales dan project.
+          Divisi ini mengelompokkan sales dan project yang mereka tangani.
         </DialogDescription>
       </DialogHeader>
       <form
@@ -156,26 +160,25 @@ export function DivisionMaster() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="text-muted-foreground text-sm">
-          Divisi nonaktif tidak muncul sebagai pilihan sales baru.
+          Hanya divisi aktif yang bisa dipilih saat menambahkan sales.
         </p>
-        <IconAction
-          label="Tambah divisi"
+        <Button
           onClick={() => {
             setEditing(null);
             setDialogOpen(true);
           }}
         >
-          <Plus />
-        </IconAction>
+          <Plus aria-hidden /> Tambah divisi
+        </Button>
       </div>
       {isPending ? (
         <Skeleton className="h-40" />
       ) : isError ? (
         <QueryError error={error} onRetry={() => void refetch()} />
       ) : (
-        <div className="rounded-xl bg-card px-2 pb-2">
+        <div className="rounded-xl table-surface px-2 pb-2">
           <Table>
             <TableHeader>
               <TableRow>
@@ -195,17 +198,23 @@ export function DivisionMaster() {
                   </TableCell>
                   <TableCell>{division.name}</TableCell>
                   <TableCell>
-                    <Switch
-                      checked={division.active}
-                      disabled={toggleMutation.isPending}
-                      onCheckedChange={() => toggleMutation.mutate(division)}
-                      aria-label={`Status aktif ${division.code}`}
-                    />
+                    <label
+                      htmlFor={`division-active-${division.id}`}
+                      className="flex min-h-11 min-w-11 items-center"
+                    >
+                      <Switch
+                        id={`division-active-${division.id}`}
+                        checked={division.active}
+                        disabled={toggleMutation.isPending}
+                        onCheckedChange={() => toggleMutation.mutate(division)}
+                        aria-label={`Status aktif ${division.code}`}
+                      />
+                    </label>
                   </TableCell>
                   <TableCell>
                     <IconAction
                       variant="ghost"
-                      label="Ubah divisi"
+                      label="Edit divisi sales"
                       onClick={() => {
                         setEditing(division);
                         setDialogOpen(true);

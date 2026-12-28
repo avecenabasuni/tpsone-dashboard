@@ -434,8 +434,8 @@ fn resolve(lookup: &Lookups, a: &Actor, raw: &Value) -> Result<Resolved, Error> 
         .position(|k| *k == v["funnel_status"])
         .map(|i| {
             [
-                "Above funnel",
-                "In funnel",
+                "Above Funnel",
+                "In Funnel",
                 "Commit",
                 "Won",
                 "Lost",
@@ -575,7 +575,8 @@ async fn commit_row(
         v["customer_id"] = json!(customer);
         v["sales_person_id"] = json!(sales);
         v["sales_division_id"] = json!(row.division);
-        v["link"] = json!("new");
+        // A match from the other division must be resolved in the Funnel, not duplicated.
+        v["link"] = json!("none");
         write::insert(&mut tx, a, v).await?
     };
     tx.commit().await?;

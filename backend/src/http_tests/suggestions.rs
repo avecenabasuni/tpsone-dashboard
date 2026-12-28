@@ -34,6 +34,7 @@ fn accept(draft: &Value) -> Value {
 }
 
 const WON: &str = r#"
+    insert into personnel_products(personnel_id,product_id,tenant_id) values ('staff','pt','tnt_tps1');
     insert into projects(id,tenant_id,owner_id,customer_id,created_by,created_at,updated_at,funnel_status,current_stage,is_closed,
         license_end,sales_person_id,deal_value,deal_currency,distributor) values
     ('won','ps','peer','c','peer',1,0,'won','close_won',true,day(45),'s',500,'USD','Distri');

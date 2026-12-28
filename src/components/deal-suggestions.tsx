@@ -1,5 +1,4 @@
 import { todayJakarta } from "@shared/dates";
-import { formatTargetClose } from "@shared/deal-fields";
 import { formatDealValue, formatTanggal } from "@shared/format";
 import { LINK_REQUIRED } from "@shared/schemas/project";
 import { stageOf } from "@shared/stages";
@@ -14,6 +13,7 @@ import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { IconAction } from "@/components/icon-action";
 import { QueryError } from "@/components/query-error";
+import { TargetClose } from "@/components/target-close";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import {
@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { api } from "@/lib/api";
 import { ApiError, toastApiError, unwrap } from "@/lib/api-error";
+import { PROJECT_LABELS } from "@/lib/project-labels";
 import { projectSuggestionsQueryOptions, renewalBody } from "@/lib/projects";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -57,7 +58,7 @@ export function DealSuggestions({
       : null;
   if (items.length === 0 && !renews && !renewed_by && !undo) return null;
   return (
-    <section aria-label="Saran untuk deal ini" className="flex flex-col gap-3">
+    <section aria-label="Saran untuk Deal Ini" className="flex flex-col gap-3">
       {items.map((item) =>
         item.kind === "renewal" ? (
           <RenewalCard
@@ -225,9 +226,9 @@ function RenewalCard({
                 <Button
                   variant="outline"
                   disabled={busy}
-                  aria-label="Opsi renewal"
+                  aria-label="Opsi Renewal"
                 >
-                  Opsi renewal <ChevronDown />
+                  Opsi Renewal <ChevronDown />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -250,7 +251,7 @@ function RenewalCard({
       }
     >
       {draft ? (
-        <Disclosure label="Rincian renewal">
+        <Disclosure label="Rincian Renewal">
           <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2">
             <Detail label="Produk">
               {draft.products.map((product) => product.name).join(", ") ||
@@ -262,8 +263,8 @@ function RenewalCard({
             {draft.distributor ? (
               <Detail label="Distributor">{draft.distributor}</Detail>
             ) : null}
-            <Detail label="Target close">
-              {formatTargetClose(draft.target_close_month)}
+            <Detail label={PROJECT_LABELS.target_close_month}>
+              <TargetClose value={draft.target_close_month} />
             </Detail>
             <Detail label="Masuk ke">
               {draft.owner.short_name} ({draft.tenant.name})

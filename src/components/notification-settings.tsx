@@ -22,7 +22,7 @@ const EMAILS = [
   },
   {
     field: "email_reminders",
-    label: "Pengingat penting",
+    label: "Pengingat Penting",
     description:
       "Target close yang lewat, lisensi dan sertifikat dalam 30 hari, POC lewat tenggat, dan eskalasi. Paling banyak satu email per hari kerja.",
   },
@@ -85,7 +85,7 @@ export function NotificationSettings({
   return (
     <div className="flex w-full flex-col gap-6">
       <section className="flex flex-col gap-3">
-        <h2 className="font-medium">Notifikasi saya</h2>
+        <h2 className="font-medium">Notifikasi Saya</h2>
         <p className="text-muted-foreground text-sm">
           Pengingat deal yang dimatikan tetap diteruskan ke atasan bila tidak
           ditindak.

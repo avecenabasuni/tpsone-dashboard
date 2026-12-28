@@ -44,6 +44,36 @@ export function formatTargetClose(value: string): string {
   return `${MONTHS[month - 1]}-Q${quarterOf(month)}-FY${fy}`;
 }
 
+const monthLabel = new Intl.DateTimeFormat("id-ID", {
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+/** Bulan untuk UI. Ekspor tetap mengikuti format sheet PS di formatTargetClose. */
+export function targetCloseLabel(value: string): string {
+  return TARGET_CLOSE_PATTERN.test(value)
+    ? monthLabel.format(new Date(`${value}-01T00:00:00Z`))
+    : value;
+}
+
+const fullMonthLabel = new Intl.DateTimeFormat("id-ID", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+export function targetClosePeriod(value: string) {
+  const match = TARGET_CLOSE_PATTERN.exec(value);
+  if (!match) return null;
+  const quarter = `Q${quarterOf(Number(match[2]))}`;
+  const month = fullMonthLabel.format(new Date(`${value}-01T00:00:00Z`));
+  return {
+    quarter,
+    description: `${month} (${quarter} FY${value.slice(2, 4)})`,
+  };
+}
+
 /** Kuartal target close, mis. `2026-Q4`, untuk filter dan pengelompokan. */
 export function targetCloseQuarter(value: string): string | null {
   const match = TARGET_CLOSE_PATTERN.exec(value);

@@ -1,5 +1,6 @@
 // Kontrol tambahan Funnel: mode Tabel/Kanban, pilihan kolom, tampilan
 // tersimpan, dan bulk edit deal terpilih.
+
 import {
   DEAL_TYPE_LABELS,
   DEAL_TYPES,
@@ -28,6 +29,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { ActionHint, IconAction } from "@/components/icon-action";
+import { TargetClose } from "@/components/target-close";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -47,6 +49,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { funnelText } from "@/lib/status-colors";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import { queryKeys } from "@/lib/query-keys";
@@ -112,13 +115,8 @@ export function ColumnChooser({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-h-96 overflow-y-auto">
-        <DropdownMenuItem onSelect={() => onChange(compactHiddenColumns("ps"))}>
-          Ringkas untuk PS
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={() => onChange(compactHiddenColumns("tps"))}
-        >
-          Ringkas untuk TPS
+        <DropdownMenuItem onSelect={() => onChange(compactHiddenColumns())}>
+          Ringkas TPS dan PS
         </DropdownMenuItem>
         {hidden.length > 0 ? (
           <DropdownMenuItem onSelect={() => onChange([])}>
@@ -197,7 +195,7 @@ export function SavedViewsMenu({
           autoFocus
           className="h-10 w-48"
           placeholder="Nama tampilan"
-          aria-label="Nama tampilan"
+          aria-label="Nama Tampilan"
           maxLength={60}
           value={name}
           onChange={(event) => setName(event.target.value)}
@@ -206,7 +204,9 @@ export function SavedViewsMenu({
           }}
         />
         <Button type="submit" disabled={!name.trim() || create.isPending}>
-          {create.isPending ? <Loader2 className="animate-spin" /> : null}
+          {create.isPending ? (
+            <Loader2 className="motion-safe:animate-spin" />
+          ) : null}
           Simpan
         </Button>
         <IconAction
@@ -225,7 +225,7 @@ export function SavedViewsMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <IconAction
-          label="Tampilan tersimpan"
+          label="Tampilan Tersimpan"
           variant="outline"
           className="border-border"
         >
@@ -234,7 +234,7 @@ export function SavedViewsMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
         <DropdownMenuLabel className="font-normal text-muted-foreground text-xs">
-          Tampilan tersimpan (filter, kolom, mode)
+          Tampilan Tersimpan (filter, kolom, mode)
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         {items.length === 0 ? (
@@ -252,7 +252,8 @@ export function SavedViewsMenu({
               </DropdownMenuItem>
               <IconAction
                 variant="ghost"
-                className="size-8 shrink-0 text-muted-foreground hover:text-destructive"
+                size="icon-sm"
+                className="text-muted-foreground hover:text-destructive"
                 label={`Hapus tampilan ${view.name}`}
                 onClick={() => remove.mutate(view)}
               >
@@ -330,26 +331,26 @@ export function BulkEditBar({
   return (
     <section
       aria-label="Ubah deal terpilih"
-      className="motion-enter flex flex-wrap items-center gap-2 rounded-2xl bg-card p-2 shadow-soft"
+      className="flex flex-wrap items-center gap-2 rounded-2xl glass-panel bg-card p-2 shadow-soft"
     >
       <span className="px-2 font-medium text-sm tabular-nums">
         {ids.length} deal dipilih
       </span>
       <Select value={status} onValueChange={setStatus}>
-        <SelectTrigger className="h-9 w-40" aria-label="Status funnel baru">
+        <SelectTrigger className="h-9 w-40" aria-label="Status Funnel Baru">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={KEEP}>Status tetap</SelectItem>
           {FUNNEL_STATUSES.map((s) => (
             <SelectItem key={s} value={s}>
-              {FUNNEL_STATUS_LABELS[s]}
+              <span className={funnelText[s]}>{FUNNEL_STATUS_LABELS[s]}</span>
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
       <Select value={dealType} onValueChange={setDealType}>
-        <SelectTrigger className="h-9 w-40" aria-label="Jenis deal baru">
+        <SelectTrigger className="h-9 w-40" aria-label="Jenis Deal Baru">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -362,17 +363,20 @@ export function BulkEditBar({
           <SelectItem value={CLEAR}>Kosongkan jenis</SelectItem>
         </SelectContent>
       </Select>
-      <Input
-        type="month"
-        className="h-9 w-40"
-        aria-label="Target close baru"
-        value={targetClose}
-        onChange={(event) => setTargetClose(event.target.value)}
-      />
+      <div className="flex items-center gap-1.5">
+        <Input
+          type="month"
+          className="h-9 w-40"
+          aria-label="Target Close Baru"
+          value={targetClose}
+          onChange={(event) => setTargetClose(event.target.value)}
+        />
+        {targetClose && <TargetClose value={targetClose} quarterOnly />}
+      </div>
       <Input
         className="h-9 w-44"
         placeholder="Distributor"
-        aria-label="Distributor baru"
+        aria-label="Distributor Baru"
         maxLength={100}
         value={distributor}
         onChange={(event) => setDistributor(event.target.value)}
@@ -382,7 +386,9 @@ export function BulkEditBar({
         disabled={!ready || apply.isPending}
         onClick={() => apply.mutate()}
       >
-        {apply.isPending ? <Loader2 className="animate-spin" /> : null}
+        {apply.isPending ? (
+          <Loader2 className="motion-safe:animate-spin" />
+        ) : null}
         Terapkan
       </Button>
       <Button size="sm" variant="ghost" onClick={onClear}>

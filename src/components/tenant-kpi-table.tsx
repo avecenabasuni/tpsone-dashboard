@@ -39,7 +39,7 @@ export function TenantKpiTable({
             <TableHead className="text-right">POC</TableHead>
             <TableHead className="text-right">Bundle</TableHead>
             <TableHead className="text-right">Pipeline</TableHead>
-            <TableHead className="text-right">Win rate</TableHead>
+            <TableHead className="text-right">Win Rate</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -62,8 +62,11 @@ export function TenantKpiTable({
                 {kpi.bundle}
               </TableCell>
               <TableCell className="text-right tabular-nums whitespace-nowrap">
-                {kpi.pipeline_count} ({formatRupiah(kpi.pipeline_value_idr)} ·{" "}
-                {formatUsd(kpi.pipeline_value_usd)})
+                {kpi.pipeline_count} deal
+                <span className="block text-muted-foreground text-xs">
+                  {formatRupiah(kpi.pipeline_value_idr)} dan{" "}
+                  {formatUsd(kpi.pipeline_value_usd)}
+                </span>
               </TableCell>
               <TableCell className="text-right tabular-nums">
                 {winRateText(kpi.win_rate)}
@@ -78,7 +81,7 @@ export function TenantKpiTable({
   return (
     <Card className="min-w-0">
       <ReportCardHeader
-        title="KPI per tim"
+        title="KPI per Tim"
         subtitle="Rincian kartu KPI di atas untuk tiap tim terpilih"
       />
       <CardContent>{table}</CardContent>

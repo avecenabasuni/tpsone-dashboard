@@ -71,7 +71,7 @@ export function SystemStatus() {
       ? datadog.lastFailure
       : null;
   return (
-    <Card className="gap-0 px-4 sm:px-6">
+    <Card className="gap-0 px-(--panel-space)">
       <header className="flex flex-wrap items-center justify-between gap-3 pb-5">
         <div>
           <h2 className="font-semibold text-lg">Status Sistem</h2>
@@ -174,7 +174,7 @@ export function IntegrationAudit() {
     staleTime: 0,
   });
   return (
-    <Card className="gap-0 px-4 sm:px-6">
+    <Card className="gap-0 px-(--panel-space)">
       <header className="flex flex-wrap items-end justify-between gap-4 pb-5">
         <div>
           <h2 className="font-semibold text-lg">Riwayat Audit</h2>

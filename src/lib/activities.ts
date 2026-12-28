@@ -10,6 +10,7 @@ import { queryKeys } from "./query-keys";
 export type ActivityFilters = {
   q?: string;
   limit?: string;
+  offset?: string;
   project_id?: string;
   tps?: string;
   type?: string;

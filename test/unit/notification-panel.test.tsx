@@ -50,11 +50,29 @@ describe("daftar notifikasi", () => {
 
   it("menandai yang belum dibaca dengan label, bukan hanya warna", () => {
     const unread = render({ items: [view()] });
-    expect(unread).toContain(">Baru<");
+    expect(unread).toContain(">Belum dibaca<");
     expect(unread).toContain("Tandai dibaca");
     const read = render({ items: [view({ read_at: 1 })] });
-    expect(read).not.toContain(">Baru<");
+    expect(read).not.toContain(">Belum dibaca<");
     expect(read).not.toContain("Tandai dibaca");
+  });
+
+  it("memisahkan lisensi kedaluwarsa dari lisensi mendatang meskipun yang mendatang lebih baru", () => {
+    const license = (id: string, due: string) =>
+      view({
+        kind: "license",
+        id,
+        items: [item({ kind: "license", id, due })],
+      });
+    const html = render({
+      items: [license("future", "2027-01-02"), license("past", "2026-12-01")],
+    });
+    expect(html).toContain("Mendesak");
+    expect(html).toContain("Lisensi Globex kedaluwarsa");
+    expect(html.indexOf("Lisensi Globex kedaluwarsa")).toBeLessThan(
+      html.indexOf("Perlu Perhatian"),
+    );
+    expect(html).toContain("Buka project");
   });
 
   it("memuat tiga item dulu dan menyebut yang tidak dikirim", () => {
@@ -64,7 +82,7 @@ describe("daftar notifikasi", () => {
     );
     expect(
       render({ items: [view({ items: items.slice(0, 2), total: 9 })] }),
-    ).toContain("Menampilkan 2 dari 9.");
+    ).toContain("Menampilkan 2 dari 9 item.");
   });
 
   it("menampilkan nama tim tujuan hanya jika ada di daftar akses", () => {
@@ -82,8 +100,11 @@ describe("daftar notifikasi", () => {
     const html = render({
       items: [view({ kind: "escalation", items: [item({ person })] })],
     });
-    expect(html).toContain("1 hal di tim Anda belum ditindak");
-    expect(html).toContain("Pemilik: Sari Contoh");
+    expect(html).toContain("Deal Globex perlu ditindaklanjuti");
+    expect(html).toContain(
+      "Deal yang ditangani Sari Contoh telah melewati target close Oktober 2026.",
+    );
+    expect(html).not.toContain(" · ");
   });
 
   it("menawarkan memunculkan lagi yang ditunda dan memuat halaman berikutnya", () => {

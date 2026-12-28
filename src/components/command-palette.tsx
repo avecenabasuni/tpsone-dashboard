@@ -1,4 +1,5 @@
 import { formatDealValue, formatTanggal } from "@shared/format";
+import { FUNNEL_STATUS_LABELS } from "@shared/funnel-status";
 import { STATUS_LABELS } from "@shared/schemas/certification";
 import { stageOf } from "@shared/stages";
 import type { MeResponse, ProjectView } from "@shared/types";
@@ -13,7 +14,7 @@ import {
   Package,
   User,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { visibleNavItems } from "@/components/app-nav";
 import { positionLabel } from "@/components/org-chart";
 import {
@@ -28,6 +29,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { OverlayReturnTarget } from "@/hooks/use-overlay-focus";
 import { activitiesQueryOptions } from "@/lib/activities";
 import { activityLabel } from "@/lib/activity-label";
 import { api } from "@/lib/api";
@@ -77,6 +79,7 @@ export function CommandPalette({
   const [position, setPosition] = useState(initial);
   const [selection, setSelection] = useState("");
   const [detail, setDetail] = useState<SearchDetail | null>(null);
+  const returnTarget = useRef(null);
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey)) {
@@ -85,7 +88,7 @@ export function CommandPalette({
         if (
           !open &&
           document.querySelector(
-            '[role="dialog"], [role="alertdialog"], [aria-modal="true"]',
+            '[role="dialog"]:not([data-state="closed"]), [role="alertdialog"]:not([data-state="closed"]), [aria-modal="true"]:not([data-state="closed"])',
           )
         )
           return;
@@ -102,39 +105,43 @@ export function CommandPalette({
   }, [open, onOpenChange]);
 
   return (
-    <>
-      <CommandDialog
-        open={open}
-        selection={selection}
-        onSelectionChange={setSelection}
-        onOpenChange={(next) => {
-          if (!next) {
-            setPosition(initial);
-            setSelection("");
-          }
-          onOpenChange(next);
-        }}
-        title="Pencarian global"
-        description="Cari halaman, customer, project, produk, anggota tim, sertifikasi, atau aktivitas."
-        shouldFilter={false}
-      >
-        <SearchResults
-          me={me}
-          recentPages={visits.filter((p) => p !== page)}
-          position={position}
-          restore={setSelection}
-          close={() => {
-            setPosition(initial);
-            setSelection("");
-            onOpenChange(false);
+    <OverlayReturnTarget value={returnTarget}>
+      {/* Replace the palette immediately so the sheet owns Escape and focus. */}
+      {!detail && (
+        <CommandDialog
+          open={open}
+          selection={selection}
+          onSelectionChange={setSelection}
+          onOpenChange={(next) => {
+            if (!next) {
+              setPosition(initial);
+              setSelection("");
+            }
+            onOpenChange(next);
           }}
-          show={(next, saved) => {
-            setPosition(saved);
-            setDetail(next);
-            onOpenChange(false);
-          }}
-        />
-      </CommandDialog>
+          title="Pencarian Global"
+          description="Cari halaman, customer, project, produk, anggota tim, sertifikasi, atau aktivitas."
+          shouldFilter={false}
+        >
+          <SearchResults
+            open={open}
+            me={me}
+            recentPages={visits.filter((p) => p !== page)}
+            position={position}
+            restore={setSelection}
+            close={() => {
+              setPosition(initial);
+              setSelection("");
+              onOpenChange(false);
+            }}
+            show={(next, saved) => {
+              setPosition(saved);
+              setDetail(next);
+              onOpenChange(false);
+            }}
+          />
+        </CommandDialog>
+      )}
       {detail && (
         <SearchDetailSheet
           detail={detail}
@@ -149,11 +156,12 @@ export function CommandPalette({
           }}
         />
       )}
-    </>
+    </OverlayReturnTarget>
   );
 }
 
 function SearchResults({
+  open,
   recentPages,
   me,
   close,
@@ -161,6 +169,7 @@ function SearchResults({
   position,
   restore,
 }: {
+  open: boolean;
   recentPages: string[];
   restore: (value: string) => void;
   me: MeResponse;
@@ -172,6 +181,19 @@ function SearchResults({
   const [query, setQuery] = useState(position.query);
   const [allBrands, setAllBrands] = useState(position.brands);
   const [allMembers, setAllMembers] = useState(position.members);
+  // A shortcut during the exit animation reuses the existing input. Reset it
+  // on re-entry only, leaving the outgoing results intact until then.
+  const wasOpen = useRef(open);
+  const input = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (open && !wasOpen.current) {
+      setQuery(position.query);
+      setAllBrands(position.brands);
+      setAllMembers(position.members);
+      input.current?.focus({ preventScroll: true });
+    }
+    wasOpen.current = open;
+  }, [open, position]);
   function inspect(detail: SearchDetail, selected: string) {
     show(detail, { query, brands: allBrands, members: allMembers, selected });
   }
@@ -207,6 +229,7 @@ function SearchResults({
         matches(item.label) ||
         (item.to === "/me" && matches("Dashboard Saya")) ||
         (item.to === "/team" && matches("Tim")) ||
+        (item.to === "/about" && matches("About Kontributor")) ||
         (item.to === "/changelog" && matches("Changelog")),
     );
   const profile = matches("Profil Saya");
@@ -311,6 +334,7 @@ function SearchResults({
   return (
     <>
       <CommandInput
+        ref={input}
         placeholder="Cari di RADAR…"
         aria-label="Cari di RADAR"
         maxLength={200}
@@ -321,9 +345,9 @@ function SearchResults({
           setAllMembers(false);
         }}
       />
-      <CommandList className="max-h-[min(60dvh,28rem)] overscroll-contain">
+      <CommandList className="min-h-11 max-h-[min(60dvh,28rem)] overscroll-contain">
         {recent.length > 0 && (
-          <CommandGroup heading="Baru dibuka">
+          <CommandGroup heading="Baru Dibuka">
             {recent.map((item) => (
               <Result
                 key={item.to}
@@ -336,7 +360,7 @@ function SearchResults({
           </CommandGroup>
         )}
         {suggestions.length > 0 && (
-          <CommandGroup heading="Dari aktivitas Anda">
+          <CommandGroup heading="Dari Aktivitas Anda">
             {suggestions.map((item) => {
               const projectId = deals && item.project_name && item.project_id;
               const id = "recent-" + item.id;
@@ -354,7 +378,7 @@ function SearchResults({
                     projectId ? "Funnel" : "Aktivitas",
                     activityLabel(item.type.name),
                     item.tenant.name,
-                  ].join(" · ")}
+                  ].join(", ")}
                   date={formatTanggal(item.date)}
                   onSelect={
                     projectId
@@ -400,7 +424,7 @@ function SearchResults({
           </CommandGroup>
         )}
         {dealsFound.length > 0 && (
-          <CommandGroup heading="Customer dan project">
+          <CommandGroup heading="Customer dan Project">
             {dealsFound.slice(0, PREVIEW).map((p) => (
               <Result
                 key={p.id}
@@ -426,7 +450,7 @@ function SearchResults({
           </CommandGroup>
         )}
         {brands.length > 0 && (
-          <CommandGroup heading="Produk dan brand">
+          <CommandGroup heading="Produk dan Brand">
             {brands.slice(0, allBrands ? undefined : PREVIEW).map((p) => (
               <Result
                 key={p.value}
@@ -452,7 +476,7 @@ function SearchResults({
           </CommandGroup>
         )}
         {members.length > 0 && (
-          <CommandGroup heading="Anggota tim">
+          <CommandGroup heading="Anggota Tim">
             {members.slice(0, allMembers ? undefined : PREVIEW).map((p) => (
               <Result
                 key={p.id}
@@ -474,7 +498,7 @@ function SearchResults({
           </CommandGroup>
         )}
         {certificates.length > 0 && (
-          <CommandGroup heading="Sertifikasi dan pelatihan">
+          <CommandGroup heading="Sertifikasi dan Pelatihan">
             {certificates.slice(0, PREVIEW).map((c) => (
               <Result
                 key={c.id}
@@ -574,6 +598,8 @@ function SearchResults({
 function projectDescription(p: ProjectView) {
   return [
     p.project_name ? p.customer.name : undefined,
+    p.tenant.name,
+    FUNNEL_STATUS_LABELS[p.funnel_status],
     p.owner.short_name,
     formatDealValue(p.deal_value, p.deal_currency),
     p.products.map((product) => product.name).join(", "),

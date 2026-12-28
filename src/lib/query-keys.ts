@@ -81,7 +81,8 @@ export const queryKeys = {
     all: ["notifications"] as const,
     count: ["notifications", "count"] as const,
     lists: ["notifications", "list"] as const,
-    list: (tab: string) => ["notifications", "list", tab] as const,
+    list: (tab: string, sort: string, priority?: string) =>
+      ["notifications", "list", tab, sort, priority] as const,
     preferences: ["notifications", "preferences"] as const,
   },
   automation: ["automation"] as const,
@@ -160,6 +161,9 @@ export const queryKeys = {
     },
     list: (filters: Record<string, unknown>) =>
       [selectionKey(), "projects", "list", filters] as const,
+    get participants() {
+      return [selectionKey(), "projects", "participants"] as const;
+    },
     summary: (filters: Record<string, unknown>) =>
       [selectionKey(), "projects", "summary", filters] as const,
     detail: (id: string) => [selectionKey(), "projects", "detail", id] as const,

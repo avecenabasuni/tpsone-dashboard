@@ -29,6 +29,7 @@ import type {
 } from "../shared/types";
 import {
   commercial,
+  dealQuarter,
   funnelSummary,
   insights,
   technical,
@@ -359,7 +360,11 @@ function nextStepsFixture(
   body: Record<string, unknown>,
 ): Response | null {
   const own = path.match(/^\/api\/projects\/([^/]+)\/next-steps$/)?.[1];
-  const visible = projects.filter((x) => matchProject(x, ids, filters.tps));
+  const visible = projects.filter(
+    (x) =>
+      matchProject(x, ids, filters.tps) &&
+      matchesOwners(x, filters.tps_owner, filters.ps_owner),
+  );
   if (own || path === "/api/next-steps") {
     const deals = own
       ? visible.filter((x) => x.id === own)
@@ -427,8 +432,8 @@ const projects: ProjectDetailView[] = months.flatMap((month, mi) =>
       const chosen = j % 5 === 0 ? held.slice(0, 2) : [held[j % held.length]];
       const sales = salesDivisions[(ti + j) % salesDivisions.length];
       const score = ((j % 4) + 1) * 25;
-      const partner = teams[2 + (j % 4)];
-      const shared = ti < 2 && j % 7 === 0;
+      const partnerIndex = ti < 2 ? 2 + ti + 2 * (j % 2) : ti % 2;
+      const partner = teams[partnerIndex];
       const stageKeys: StageKey[] = [
         ...STAGES.filter(
           (s) =>
@@ -491,17 +496,13 @@ const projects: ProjectDetailView[] = months.flatMap((month, mi) =>
             is_origin: true,
             can_leave: false,
           },
-          ...(shared
-            ? [
-                {
-                  tenant: partner,
-                  division: partner.division,
-                  owner: staff[(2 + (j % 4)) * 4],
-                  is_origin: false,
-                  can_leave: false,
-                },
-              ]
-            : []),
+          {
+            tenant: partner,
+            division: partner.division,
+            owner: staff[partnerIndex * 4 + (j % 4)],
+            is_origin: false,
+            can_leave: false,
+          },
         ],
         first_activity: date < last ? date : last,
         last_update: last,
@@ -846,6 +847,17 @@ function report(url: URL, ids: string[]): ReportSummary {
     },
   };
 }
+function matchesOwners(
+  p: ProjectView,
+  tps?: string | null,
+  ps?: string | null,
+) {
+  return (
+    (!tps ||
+      p.divisions.some((d) => d.division === "tps" && d.owner.id === tps)) &&
+    (!ps || p.divisions.some((d) => d.division === "ps" && d.owner.id === ps))
+  );
+}
 function filteredProjects(url: URL, ids: string[]) {
   const q = url.searchParams;
   const owner = q.get("tps") || undefined;
@@ -854,7 +866,14 @@ function filteredProjects(url: URL, ids: string[]) {
   )?.brand_key;
   return projects.filter(
     (p) =>
-      matchProject(p, ids, owner) &&
+      matchProject(p, ids) &&
+      (!owner || p.divisions.some((d) => d.owner.id === owner)) &&
+      matchesOwners(p, q.get("tps_owner"), q.get("ps_owner")) &&
+      (!q.get("shared") || p.divisions.length > 1) &&
+      (!q.get("team") ||
+        p.divisions.some(
+          (d) => ids.includes(d.tenant.id) && d.division === q.get("team"),
+        )) &&
       (!q.get("q") ||
         p.customer.name.toLowerCase().includes(q.get("q")!.toLowerCase()) ||
         (p.project_name ?? "")
@@ -868,6 +887,10 @@ function filteredProjects(url: URL, ids: string[]) {
       (!q.get("division") || p.sales_division?.id === q.get("division")) &&
       (!q.get("stage") || p.current_stage === q.get("stage")) &&
       (!q.get("funnel_status") || p.funnel_status === q.get("funnel_status")) &&
+      (!q.get("closed_quarter") ||
+        dealQuarter(p.closed_on) === q.get("closed_quarter")) &&
+      (!q.get("target_quarter") ||
+        dealQuarter(p.target_close_month) === q.get("target_quarter")) &&
       (q.get("status") !== "open" || !p.is_closed) &&
       (q.get("status") !== "closed" || p.is_closed) &&
       (q.get("status") !== "needs_update" || p.is_stale),
@@ -1212,7 +1235,58 @@ globalThis.fetch = async (input, init) => {
     );
   if (p === "/api/projects/summary")
     return Response.json(funnelSummary(filteredProjects(url, ids)));
+  if (p === "/api/projects/participants") {
+    const options = new Map();
+    for (const project of projects) {
+      if (!matchProject(project, ids)) continue;
+      for (const { division, owner } of project.divisions) {
+        options.set(`${division}:${owner.id}`, {
+          division,
+          id: owner.id,
+          short_name: owner.short_name,
+        });
+      }
+    }
+    return Response.json(
+      [...options.values()].sort((a, b) =>
+        a.short_name.localeCompare(b.short_name),
+      ),
+    );
+  }
   if (p === "/api/projects") return Response.json(projectList(url, ids));
+  if (p === "/api/projects/partner-options") {
+    const origin = teams.find((t) => t.id === q.get("tenant_id"));
+    const brands = (q.get("product_ids") ?? "")
+      .split(",")
+      .map((id) => products.find((p) => p.id === id)?.brand_key);
+    return Response.json(
+      teams
+        .filter(
+          (t) =>
+            t.division !== origin?.division &&
+            brands.every((brand) =>
+              products.some(
+                (p) => p.tenant.id === t.id && p.brand_key === brand,
+              ),
+            ),
+        )
+        .flatMap((t) =>
+          staff
+            .filter(
+              (p) =>
+                p.memberships.some((m) => m.tenant.id === t.id) &&
+                p.id !== q.get("owner_id"),
+            )
+            .map((p) => ({
+              tenant_id: t.id,
+              tenant_name: t.name,
+              owner_id: p.id,
+              full_name: p.full_name,
+              division: t.division,
+            })),
+        ),
+    );
+  }
   if (p === "/api/projects/link-candidates") return Response.json([]);
   const projectCollection = p.match(
     /^\/api\/projects\/([^/]+)\/(history|comments|attachments)$/,
@@ -1265,32 +1339,35 @@ globalThis.fetch = async (input, init) => {
   if (p === "/api/activity-types") return Response.json(activityTypes);
   const searchTerm = q.get("q")?.trim().toLowerCase();
   const limit = Math.min(200, Math.max(1, Number(q.get("limit")) || 200));
-  if (p === "/api/activities")
+  if (p === "/api/activities") {
+    const offset = Number(q.get("offset")) || 0;
+    const matches = activities
+      .filter(
+        (a) =>
+          ids.includes(a.tenant.id) &&
+          (!searchTerm ||
+            [
+              a.summary,
+              a.type.name,
+              a.personnel.full_name,
+              a.personnel.short_name,
+              a.project_name,
+            ]
+              .join(" ")
+              .toLowerCase()
+              .includes(searchTerm)) &&
+          (!q.get("project_id") || a.project_id === q.get("project_id")) &&
+          (!q.get("tps") || a.personnel.id === q.get("tps")) &&
+          (!q.get("type") || a.type.id === q.get("type")) &&
+          (!q.get("from") || a.date >= q.get("from")!) &&
+          (!q.get("to") || a.date <= q.get("to")!),
+      )
+      .sort((a, b) => b.date.localeCompare(a.date));
     return Response.json({
-      items: activities
-        .filter(
-          (a) =>
-            ids.includes(a.tenant.id) &&
-            (!searchTerm ||
-              [
-                a.summary,
-                a.type.name,
-                a.personnel.full_name,
-                a.personnel.short_name,
-                a.project_name,
-              ]
-                .join(" ")
-                .toLowerCase()
-                .includes(searchTerm)) &&
-            (!q.get("project_id") || a.project_id === q.get("project_id")) &&
-            (!q.get("tps") || a.personnel.id === q.get("tps")) &&
-            (!q.get("type") || a.type.id === q.get("type")) &&
-            (!q.get("from") || a.date >= q.get("from")!) &&
-            (!q.get("to") || a.date <= q.get("to")!),
-        )
-        .sort((a, b) => b.date.localeCompare(a.date))
-        .slice(0, limit),
+      items: matches.slice(offset, offset + limit),
+      has_more: matches.length > offset + limit,
     });
+  }
   if (p === "/api/certifications") {
     const offset = Number(q.get("offset")) || 0;
     const items = certifications.filter(

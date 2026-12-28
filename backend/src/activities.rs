@@ -24,7 +24,7 @@ and ($8::text is null or a.type=$8) and ($9::text is null or a.date>=$9)
 and ($10::text is null or a.date<=$10)
 and ($11::text is null or linked.id=$11)
 and ($12::text is null or strpos(lower(concat_ws(' ',a.summary,coalesce(k.name,a.type),p.full_name,p.short_name,linked.name)),lower($12))>0)
-order by a.date desc,a.created_at desc,a.id limit $13"#;
+order by a.date desc,a.created_at desc,a.id limit $13 offset $14"#;
 async fn views(
     db: &mut sqlx::PgConnection,
     a: &Actor,
@@ -32,6 +32,13 @@ async fn views(
     q: &Params,
 ) -> Result<Vec<Value>, Error> {
     let (term, limit) = list_search(q)?;
+    let offset = q.get("offset").map_or(Ok(0), |value| {
+        value
+            .parse::<i32>()
+            .ok()
+            .filter(|n| *n >= 0)
+            .ok_or(Error::field("offset", "Nilai tidak valid."))
+    })?;
     Ok(observability::database(
         "SELECT activities",
         sqlx::query_scalar(VIEW)
@@ -47,7 +54,8 @@ async fn views(
             .bind(q.get("to"))
             .bind(q.get("project_id"))
             .bind(term)
-            .bind(limit as i64)
+            .bind((limit + 1) as i64)
+            .bind(offset as i64)
             .fetch_all(db),
     )
     .await?)
@@ -75,14 +83,17 @@ pub(crate) async fn list(
             "Tanggal akhir harus sama atau sesudah tanggal awal.",
         ));
     }
-    let items = views(
+    let mut items = views(
         &mut *observability::operation("db.connection.acquire", db.acquire()).await?,
         &a,
         None,
         &q,
     )
     .await?;
-    Ok(Json(json!({"items":items})))
+    let (_, limit) = list_search(&q)?;
+    let has_more = items.len() > limit;
+    items.truncate(limit);
+    Ok(Json(json!({"items":items, "has_more":has_more})))
 }
 async fn validate(tx: &mut sqlx::PgConnection, v: &mut Value, create: bool) -> Result<(), Error> {
     if !create

@@ -24,17 +24,16 @@ export function DigestCard({
   const period = gaps[0] ? gapPeriod(gaps[0].month) : "";
 
   return (
-    <div className="flex flex-col gap-3">
-      <dl className="grid grid-cols-3 gap-2 text-center">
-        <Figure label="Deal baru" value={last_week.created} />
-        <Figure label="Close Won" value={last_week.won} />
-        <Figure label="Aktivitas" value={last_week.activities} />
-      </dl>
-      <p className="-mt-2 text-center text-muted-foreground text-xs">
-        Angka minggu lalu
+    <div className="flex flex-col">
+      <p className="text-[13px] text-muted-foreground">
+        Minggu sebelumnya tercatat {formatNumber(last_week.created)} deal baru,{" "}
+        {formatNumber(last_week.won)} deal Close Won, dan{" "}
+        {formatNumber(last_week.activities)} aktivitas.
       </p>
-
-      <Disclosure label="Lihat rincian">
+      <Disclosure
+        className="[&>summary]:w-fit [&>summary]:text-primary"
+        label="Lihat rincian"
+      >
         <div className="mt-2 flex flex-col gap-3">
           {divisions && divisions.length > 0 ? (
             <DivisionTable
@@ -43,7 +42,7 @@ export function DigestCard({
               onFollow={onFollow}
             />
           ) : rows.length > 0 ? (
-            <Section title="Perlu perhatian">
+            <Section title="Perlu Perhatian">
               <ul>
                 {rows.map(({ key, label, count, link }) => (
                   <li key={key}>
@@ -64,7 +63,7 @@ export function DigestCard({
           ) : null}
 
           {gaps.length > 0 ? (
-            <Section title={`Gap brand terbesar, ${period}`}>
+            <Section title={`Gap Brand Terbesar, ${period}`}>
               <ul>
                 {gaps.map((gap) => (
                   <li key={gap.brand}>
@@ -89,7 +88,7 @@ export function DigestCard({
           ) : null}
 
           {people && people.length > 0 ? (
-            <Section title="Paling banyak menunggu">
+            <Section title="Deal yang Perlu Ditindaklanjuti">
               <ul>
                 {people.map((person) => (
                   <li key={person.id}>
@@ -105,14 +104,14 @@ export function DigestCard({
                       <span className="text-muted-foreground text-xs">
                         {[
                           person.stale > 0
-                            ? `${person.stale} perlu diupdate`
+                            ? `${person.stale} perlu diperbarui`
                             : "",
                           person.overdue > 0
                             ? `${person.overdue} lewat target`
                             : "",
                         ]
                           .filter(Boolean)
-                          .join(" · ")}
+                          .join(", ")}
                       </span>
                     </Link>
                   </li>
@@ -122,22 +121,11 @@ export function DigestCard({
           ) : null}
 
           <p className="px-2 text-muted-foreground text-xs">
-            Angka mencakup semua tim Anda. Funnel mengikuti lingkup data yang
+            Ringkasan mencakup semua tim Anda. Funnel hanya menampilkan tim yang
             dipilih.
           </p>
         </div>
       </Disclosure>
-    </div>
-  );
-}
-
-function Figure({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="flex flex-col-reverse rounded-lg bg-muted px-2 py-2">
-      <dt className="text-muted-foreground text-xs">{label}</dt>
-      <dd className="font-semibold text-lg tabular-nums">
-        {formatNumber(value)}
-      </dd>
     </div>
   );
 }
@@ -164,7 +152,7 @@ function DivisionTable({
   onFollow: () => void;
 }) {
   return (
-    <Section title="Perlu perhatian">
+    <Section title="Perlu Perhatian">
       <table className="w-full text-sm">
         <thead>
           <tr className="text-muted-foreground text-xs">

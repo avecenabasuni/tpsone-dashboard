@@ -10,7 +10,6 @@ import {
   ArrowLeft,
   Bell,
   Bot,
-  Boxes,
   Building2,
   Contact,
   Gauge,
@@ -65,14 +64,15 @@ const TABS = [
   "system",
   "audit",
 ] as const;
-type SettingsTab = Exclude<(typeof TABS)[number], "whatsapp"> | "tenants";
+type SettingsTab =
+  | Exclude<(typeof TABS)[number], "whatsapp" | "divisions">
+  | "tenants";
 
 const TAB_LABELS: Record<SettingsTab, string> = {
   profile: "Profil",
   notifications: "Notifikasi",
   products: "Produk",
-  divisions: "Divisi",
-  tenants: "Keanggotaan Tim",
+  tenants: "Tim dan Anggota",
   customers: "Customer",
   sales: "Sales",
   thresholds: "Ambang",
@@ -87,7 +87,6 @@ const tabIcons = {
   profile: UserRound,
   notifications: Bell,
   products: Package,
-  divisions: Boxes,
   tenants: Users,
   customers: Building2,
   sales: Contact,
@@ -103,7 +102,7 @@ const sections: { name: string; tabs: SettingsTab[] }[] = [
   { name: "Akun", tabs: ["profile", "notifications"] },
   {
     name: "Master Data",
-    tabs: ["products", "divisions", "tenants", "customers", "sales"],
+    tabs: ["products", "tenants", "customers", "sales"],
   },
   {
     name: "Operasional",
@@ -119,6 +118,8 @@ const searchSchema = z.object({
     .catch(undefined),
   // Kode error dari redirect Better Auth setelah connect Google (`?error=<code>`).
   error: z.string().max(100).optional().catch(undefined),
+  customerSearch: z.string().max(200).optional().catch(undefined),
+  customerPage: z.coerce.number().int().min(1).optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/_authed/settings")({
@@ -133,7 +134,12 @@ export const Route = createFileRoute("/_authed/settings")({
 
 function SettingsPage() {
   const { me } = Route.useRouteContext();
-  const { tab, error: connectError } = Route.useSearch();
+  const {
+    tab,
+    error: connectError,
+    customerSearch,
+    customerPage,
+  } = Route.useSearch();
   const navigate = Route.useNavigate();
   const childMatches = useChildMatches();
   const { permissions } = me;
@@ -186,16 +192,24 @@ function SettingsPage() {
   const active = child
     ? "tenants"
     : (available.find((key) => key === tab) ?? "profile");
+  // Preserve bookmarked service URLs while keeping Integrasi selected.
   const detail =
     active === "whatsapp" ||
     (active === "api" && available.includes("integrations"));
-  const selected = detail ? "integrations" : active;
+  const canListSales = available.includes("sales");
+  const canManageDivisions = available.includes("divisions");
+  const selected = detail
+    ? "integrations"
+    : active === "divisions"
+      ? "sales"
+      : active;
   const groups = sections
     .map((section) => ({
       ...section,
       tabs: section.tabs.filter(
         (key) =>
-          available.includes(key) &&
+          (available.includes(key) ||
+            (key === "sales" && canManageDivisions)) &&
           !(key === "api" && available.includes("integrations")),
       ),
     }))
@@ -206,7 +220,12 @@ function SettingsPage() {
     } else {
       void navigate({
         to: "/settings",
-        search: { tab: value as (typeof TABS)[number] },
+        search: {
+          tab:
+            value === "sales" && !canListSales
+              ? "divisions"
+              : (value as (typeof TABS)[number]),
+        },
         replace: true,
       });
     }
@@ -218,7 +237,7 @@ function SettingsPage() {
     </div>
   );
   return (
-    <div className="flex min-w-0 flex-col gap-5">
+    <div className="page-stack">
       <PageHeader title="Pengaturan" />
       <Tabs
         orientation="vertical"
@@ -235,7 +254,7 @@ function SettingsPage() {
               <SelectContent>
                 {groups.map((group) => (
                   <SelectGroup key={group.name}>
-                    <SelectLabel className="font-semibold uppercase tracking-wider text-muted-foreground">
+                    <SelectLabel className="font-semibold text-muted-foreground">
                       {group.name}
                     </SelectLabel>
                     {group.tabs.map((key) => (
@@ -250,7 +269,7 @@ function SettingsPage() {
           </div>
           <TabsList
             aria-label="Bagian Pengaturan"
-            className="hidden w-full items-stretch gap-1 rounded-xl bg-transparent p-0 lg:flex"
+            className="hidden w-full items-stretch gap-1 bg-transparent p-0 ring-0 lg:flex"
           >
             {groups.map((group) => (
               <fieldset
@@ -259,7 +278,7 @@ function SettingsPage() {
                 className="flex flex-col gap-0.5 border-t border-border pt-3 mt-2 first:mt-0 first:border-0 first:pt-0"
               >
                 {groups.length > 1 && (
-                  <span className="px-3 py-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <span className="px-3 py-1 text-xs font-semibold text-muted-foreground">
                     {group.name}
                   </span>
                 )}
@@ -269,7 +288,7 @@ function SettingsPage() {
                     <TabsTrigger
                       key={key}
                       value={key}
-                      className="h-10 w-full flex-none gap-3 rounded-lg text-foreground dark:text-foreground"
+                      className="h-10 w-full flex-none gap-3 rounded-lg text-foreground transition-colors data-[state=inactive]:hover:bg-control-hover data-[state=active]:hover:brightness-110"
                     >
                       <Icon aria-hidden />
                       {TAB_LABELS[key]}
@@ -346,19 +365,59 @@ function SettingsPage() {
             <ProductMaster />
           </TabsContent>
         ) : null}
-        {available.includes("divisions") ? (
-          <TabsContent value="divisions" className="pt-2">
-            <DivisionMaster />
-          </TabsContent>
-        ) : null}
         {available.includes("customers") ? (
           <TabsContent value="customers" className="pt-2">
-            <CustomerSalesMaster kind="customer" />
+            <CustomerSalesMaster
+              kind="customer"
+              searchValue={customerSearch ?? ""}
+              page={customerPage ?? 1}
+              onSearchChange={(value) =>
+                void navigate({
+                  search: (prev) => ({
+                    ...prev,
+                    customerSearch: value || undefined,
+                    customerPage: undefined,
+                  }),
+                  resetScroll: false,
+                  replace: true,
+                })
+              }
+              onPageChange={(page) =>
+                void navigate({
+                  search: (prev) => ({
+                    ...prev,
+                    customerPage: page > 1 ? page : undefined,
+                  }),
+                })
+              }
+            />
           </TabsContent>
         ) : null}
-        {available.includes("sales") ? (
+        {canListSales || canManageDivisions ? (
           <TabsContent value="sales" className="pt-2">
-            <CustomerSalesMaster kind="sales" />
+            <Tabs value={active} onValueChange={choose} className="gap-4">
+              <TabsList
+                aria-label="Data Sales"
+                className="max-w-full flex-row! h-12!"
+              >
+                {canListSales && (
+                  <TabsTrigger value="sales">Daftar Sales</TabsTrigger>
+                )}
+                {canManageDivisions && (
+                  <TabsTrigger value="divisions">Divisi Sales</TabsTrigger>
+                )}
+              </TabsList>
+              {canListSales && (
+                <TabsContent value="sales">
+                  <CustomerSalesMaster kind="sales" />
+                </TabsContent>
+              )}
+              {canManageDivisions && (
+                <TabsContent value="divisions">
+                  <DivisionMaster />
+                </TabsContent>
+              )}
+            </Tabs>
           </TabsContent>
         ) : null}
         {available.includes("thresholds") ? (

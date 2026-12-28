@@ -90,16 +90,16 @@ const DELETE_COUNT_LABELS: {
   label: string;
 }[] = [
   { key: "projects", label: "Project (termasuk yang sudah dihapus)" },
-  { key: "project_stages", label: "Riwayat stage" },
-  { key: "project_comments", label: "Komentar deal" },
-  { key: "project_attachments", label: "Lampiran deal (file ikut dihapus)" },
+  { key: "project_stages", label: "Riwayat Stage" },
+  { key: "project_comments", label: "Komentar Deal" },
+  { key: "project_attachments", label: "Lampiran Deal (file ikut dihapus)" },
   { key: "activities", label: "Aktivitas" },
-  { key: "evidence", label: "Bukti aktivitas" },
+  { key: "evidence", label: "Bukti Aktivitas" },
   { key: "products", label: "Produk" },
-  { key: "personnel_products", label: "Penugasan produk" },
+  { key: "personnel_products", label: "Penugasan Produk" },
   { key: "kpis", label: "KPI Hoshin Plan Marketing dan capaiannya" },
   { key: "memberships", label: "Keanggotaan" },
-  { key: "audit_log", label: "Entri audit" },
+  { key: "audit_log", label: "Entri Audit" },
 ];
 
 function TenantsPage() {
@@ -139,19 +139,21 @@ function TenantList() {
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Keanggotaan Tim</h2>
-        <div className="flex items-center gap-2">
+        <h2 className="sr-only md:not-sr-only md:text-lg md:font-semibold">
+          Tim dan Anggota
+        </h2>
+        <div className="flex flex-wrap items-center gap-2">
           {me.tenants.access.length ? (
-            <Button asChild size="sm" variant="outline">
-              <Link to="/team">Struktur Tim</Link>
+            <Button asChild variant="outline">
+              <Link to="/team">Lihat Struktur Tim</Link>
             </Button>
           ) : null}
-          <IconAction
-            label="Buat tim"
+          <Button
             onClick={() => setNameDialog({ open: true, tenant: null })}
           >
-            <Plus />
-          </IconAction>
+            <Plus aria-hidden />
+            Buat tim
+          </Button>
         </div>
       </div>
 
@@ -165,15 +167,15 @@ function TenantList() {
           description="Buat tim pertama untuk mulai mengelola anggota."
         />
       ) : (
-        <div className="rounded-xl bg-card px-2 pb-2">
+        <div className="rounded-xl table-surface px-2 pb-2">
           <Table className="max-md:table-fixed">
-            <TableHeader>
+            <TableHeader className="hidden md:table-header-group">
               <TableRow>
-                <TableHead>Nama</TableHead>
-                <TableHead className="hidden md:table-cell">Divisi</TableHead>
+                <TableHead>Nama Tim</TableHead>
+                <TableHead className="hidden md:table-cell">Divisi Tim</TableHead>
                 <TableHead className="hidden md:table-cell">Status</TableHead>
                 <TableHead className="hidden text-right md:table-cell">
-                  Anggota aktif
+                  Anggota Aktif
                 </TableHead>
                 <TableHead className="w-16">
                   <span className="sr-only">Aksi</span>
@@ -192,7 +194,13 @@ function TenantList() {
                       {tenant.name}
                     </Link>
                     <div className="mt-1 flex flex-wrap gap-x-3 text-muted-foreground text-xs font-normal md:hidden">
-                      <span>{TENANT_DIVISION_LABELS[tenant.division]}</span>
+                      {tenant.name !==
+                        TENANT_DIVISION_LABELS[tenant.division] &&
+                        !tenant.name.startsWith(
+                          `${TENANT_DIVISION_LABELS[tenant.division]} `,
+                        ) && (
+                          <span>{TENANT_DIVISION_LABELS[tenant.division]}</span>
+                        )}
                       <span>
                         {numberFormat.format(tenant.active_member_count)}{" "}
                         anggota aktif
@@ -204,9 +212,7 @@ function TenantList() {
                             ? ""
                             : ` sejak ${dateFormat.format(tenant.archived_at)}`}
                         </span>
-                      ) : (
-                        <span>Aktif</span>
-                      )}
+                      ) : null}
                     </div>
                   </TableCell>
                   <TableCell className="hidden md:table-cell">
@@ -229,7 +235,7 @@ function TenantList() {
                   <TableCell className="hidden text-right tabular-nums md:table-cell">
                     {numberFormat.format(tenant.active_member_count)}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="max-md:w-16">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <IconAction
@@ -397,7 +403,7 @@ function TenantNameDialog({
         </FormField>
         <FormField
           id="tenant-division"
-          label="Divisi"
+          label="Divisi Tim"
           error={errors.division?.message}
         >
           <Controller
@@ -407,7 +413,7 @@ function TenantNameDialog({
               <SegmentedControl
                 value={field.value ?? "tps"}
                 onChange={field.onChange}
-                label="Divisi tim"
+                label="Divisi Tim"
                 size="default"
                 options={TEAM_DIVISIONS.map((division) => ({
                   value: division,
@@ -515,9 +521,9 @@ function ReactivateDialog({
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Nama</TableHead>
+                    <TableHead>Nama Tim</TableHead>
                     <TableHead>Aktif di tim</TableHead>
-                    <TableHead className="text-right">Project open</TableHead>
+                    <TableHead className="text-right">Project Open</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -649,7 +655,7 @@ function DeleteDialog({
           />
         ) : (
           <div className="flex flex-col gap-4">
-            <div className="rounded-xl bg-card px-2 pb-2">
+            <div className="rounded-xl table-surface px-2 pb-2">
               <Table>
                 <TableBody>
                   {DELETE_COUNT_LABELS.map(({ key, label }) => {

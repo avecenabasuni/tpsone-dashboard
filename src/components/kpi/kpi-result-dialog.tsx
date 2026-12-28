@@ -194,7 +194,7 @@ export function KpiResultDialog({
           </div>
           {item.measurement ? (
             <div className="flex flex-col gap-1 rounded-xl bg-raised p-3 text-sm">
-              <span className="font-medium">Cara ukur</span>
+              <span className="font-medium">Cara Ukur</span>
               <p className="max-h-32 overflow-y-auto whitespace-pre-line text-muted-foreground">
                 {item.measurement}
               </p>
@@ -202,7 +202,7 @@ export function KpiResultDialog({
           ) : null}
           <FormField
             id={`${id}-evidence`}
-            label="Link bukti"
+            label="Link Bukti"
             error={errors.evidence}
             hint={`Satu link per baris, maksimal ${KPI_EVIDENCE_MAX}. Contoh: link post, folder foto, atau daftar hadir.`}
           >

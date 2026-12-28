@@ -66,11 +66,11 @@ WITH mine AS MATERIALIZED (
                             WHERE b.state = 'ok' AND b.started_at > m.milestone::bigint)
         ELSE d.subject IS NOT NULL AND team.tenant_id IS NOT NULL END
 ), visible AS MATERIALIZED (
-    SELECT n.*, (SELECT count(*) FROM live l WHERE l.nid = n.id) AS total,
+    SELECT n.*, l.state, CASE WHEN l.nid IS NULL THEN 0 ELSE 1 END AS total,
            coalesce(n.snoozed_until > $4, false) AS snoozed,
            -- A snoozed notification returns to the top when its time is up.
            greatest(n.created_at, CASE WHEN n.snoozed_until <= $4 THEN n.snoozed_until END) AS at
-    FROM notifications n
+    FROM notifications n LEFT JOIN live l ON l.nid = n.id
     WHERE n.personnel_id = $1
       AND CASE WHEN n.kind = 'digest' THEN
               -- The figures are stored, so a summary wider than the person's current role stays hidden.
@@ -78,5 +78,5 @@ WITH mine AS MATERIALIZED (
                   WHEN 'company' THEN $3->>'role' <> 'team'
                   WHEN 'team' THEN $3->>'role' <> 'team' OR jsonb_array_length($3->'ids') > 1
                   ELSE true END
-          ELSE EXISTS (SELECT FROM live l WHERE l.nid = n.id) END
+          ELSE l.nid IS NOT NULL END
 )

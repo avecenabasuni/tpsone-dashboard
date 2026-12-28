@@ -102,7 +102,7 @@ export function UpdateEditor({
                     r.status === "open" &&
                     (r.kind === "action" || r.kind === "blocker"),
                 )
-                .map((r) => [r.id, `${updateKinds[r.kind]} · ${r.summary}`]),
+                .map((r) => [r.id, `${updateKinds[r.kind]}: ${r.summary}`]),
             )
           : null;
   const valid = !options || Object.hasOwn(options, value);
@@ -125,7 +125,7 @@ export function UpdateEditor({
     >
       {!fixedKind && (
         <UpdateSelect
-          label="Jenis usulan"
+          label="Jenis Usulan"
           options={updateKinds}
           value={kind}
           onChange={(id) => {
@@ -153,7 +153,7 @@ export function UpdateEditor({
       )}
       {kind === "activity" && (
         <label className="grid gap-1" htmlFor={`${prefix}-date`}>
-          Tanggal aktivitas
+          Tanggal Aktivitas
           <DateInput
             id={`${prefix}-date`}
             required
@@ -165,7 +165,7 @@ export function UpdateEditor({
       )}
       <Textarea
         required
-        aria-label="Ringkasan update"
+        aria-label="Ringkasan Update"
         placeholder="Ringkasan update"
         maxLength={2000}
         value={summary}
@@ -174,7 +174,7 @@ export function UpdateEditor({
       {tracked && (
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="grid min-w-0 gap-1" htmlFor={`${prefix}-assignee`}>
-            Penanggung jawab
+            Penanggung Jawab
             <Input
               id={`${prefix}-assignee`}
               value={assignee}
@@ -194,7 +194,7 @@ export function UpdateEditor({
             />
           </label>
           <label className="grid min-w-0 gap-1" htmlFor={prefix + "-time"}>
-            Jam tenggat (WIB)
+            Jam Tenggat (WIB)
             <Input
               id={prefix + "-time"}
               type="time"
@@ -209,13 +209,10 @@ export function UpdateEditor({
         <Button
           size="sm"
           type="submit"
+          aria-busy={pending}
           disabled={pending || !valid || !summary.trim()}
         >
-          {pending
-            ? "Menyimpan..."
-            : initial
-              ? "Simpan perubahan"
-              : "Ajukan untuk ditinjau"}
+          {initial ? "Simpan perubahan" : "Ajukan untuk ditinjau"}
         </Button>
         <Button
           size="sm"

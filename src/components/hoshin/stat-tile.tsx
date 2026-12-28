@@ -11,7 +11,7 @@ export function StatTile({
   note: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
+    <div className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-1.5">
       <span className="text-sm text-muted-foreground leading-tight">
         {label}
       </span>
@@ -27,7 +27,7 @@ export function StatTile({
 
 export function PlanSummary({ children }: { children: ReactNode }) {
   return (
-    <div className="grid grid-cols-2 gap-x-4 gap-y-5 rounded-xl bg-card p-4 sm:p-5 lg:grid-cols-4 lg:gap-6 lg:px-6">
+    <div className="grid grid-cols-2 gap-x-4 gap-y-5 rounded-xl glass-panel bg-card p-4 sm:p-5 lg:grid-cols-4 lg:gap-6 lg:px-6">
       {children}
     </div>
   );

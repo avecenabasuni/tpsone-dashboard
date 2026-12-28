@@ -52,6 +52,8 @@ export function DonutChart<K extends string>({
                 paddingAngle={slices.length > 1 ? 2 : 0}
                 stroke="none"
                 isAnimationActive={!reducedMotion}
+                animationBegin={0}
+                animationDuration={160}
                 onClick={(_, index) => {
                   const slice = slices[index];
                   if (slice) onSelect?.(slice.key);

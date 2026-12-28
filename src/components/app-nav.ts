@@ -5,6 +5,7 @@ import {
   Award,
   Filter,
   Inbox,
+  Info,
   LayoutDashboard,
   Lightbulb,
   type LucideIcon,
@@ -27,9 +28,12 @@ export type NavItem = {
     | "/suggestions"
     | "/settings"
     | "/google-import"
-    | "/changelog";
+    | "/changelog"
+    | "/about";
   label: string;
   icon: LucideIcon;
+  /** Ditampilkan di menu akun, tetap tersedia di pencarian global. */
+  account?: boolean;
   /** Menu hanya tampil jika fungsi ini mengembalikan true. */
   visible?: (permissions: Permissions) => boolean;
   /** Isinya deal, jadi tidak berguna bagi orang yang hanya di tim Marketing. */
@@ -46,15 +50,16 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/google-import", label: "Update Inbox", icon: Inbox },
   { to: "/hoshin", label: "Hoshin Plan", icon: Target },
   { to: "/team", label: "Struktur Tim", icon: Users },
+  { to: "/settings", label: "Pengaturan", icon: Settings, account: true },
   {
     to: "/suggestions",
     label: "Kelola Saran",
     icon: Lightbulb,
+    account: true,
     visible: (p) => p.manageSuggestions,
   },
-  // Semua user: minimal tab Profil. Tab lain mengikuti izin.
-  { to: "/settings", label: "Pengaturan", icon: Settings },
-  { to: "/changelog", label: "Catatan Rilis", icon: ScrollText },
+  { to: "/changelog", label: "Catatan Rilis", icon: ScrollText, account: true },
+  { to: "/about", label: "Tentang RADAR", icon: Info, account: true },
 ];
 
 export function visibleNavItems({
@@ -63,6 +68,7 @@ export function visibleNavItems({
 }: Pick<MeResponse, "permissions" | "tenants">): NavItem[] {
   const deals = worksWithDeals(access);
   return NAV_ITEMS.filter(
-    (item) => (item.visible?.(permissions) ?? true) && (deals || !item.deals),
+    (item) =>
+      (!item.visible || item.visible(permissions)) && (deals || !item.deals),
   );
 }

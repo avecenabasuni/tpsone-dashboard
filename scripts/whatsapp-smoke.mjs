@@ -62,6 +62,7 @@ try {
     console.error(e.message);
   });
   let managed = true;
+  let proposals = [];
   let status = "ABSENT";
   let linked = false;
   await page.route("**/api/**", (route) => {
@@ -105,7 +106,12 @@ try {
         "/api/me": me,
         "/api/google-import/batches": { items: [] },
         "/api/google/status": { status: "connected" },
-        "/api/intelligence": { projects, items: [], records: [], total: 0 },
+        "/api/intelligence": {
+          projects,
+          items: proposals,
+          records: [],
+          total: proposals.length,
+        },
         "/api/intelligence/whatsapp": {
           available: true,
           live: true,
@@ -144,7 +150,7 @@ try {
   await click("Aktifkan WhatsApp");
   await page.getByRole("combobox", { name: "Grup WhatsApp" }).click();
   await page.getByRole("option", { name: "Proyek Demo" }).click();
-  await page.getByRole("combobox", { name: "Project untuk grup" }).click();
+  await page.getByRole("combobox", { name: "Project untuk Grup" }).click();
   await page.getByRole("option").filter({ hasText: "Migrasi Cloud" }).click();
   await checkWidth();
   await click("Izinkan grup");
@@ -158,21 +164,77 @@ try {
   posts.length = 0;
   await page.setViewportSize({ width: 1200, height: 840 });
   await page.goto("/google-import");
-  await btn("Usulan baru").waitFor();
+  await btn("Tambah usulan").waitFor();
   await checkWidth();
   await snapshot("inbox");
   await page.setViewportSize({ width: 375, height: 812 });
   await checkWidth();
   await snapshot("inbox-mobile");
   assert.equal(await btn("Berikutnya").count(), 0);
-  const statusFilter = page.getByRole("combobox", { name: "Filter status" });
+  const statusFilter = page.getByRole("combobox", { name: "Filter Status" });
   await statusFilter.click();
   await page.getByRole("option", { name: "Semua status" }).click();
   await click("Reset filter");
   await page.getByText("Tidak ada usulan yang perlu ditinjau").waitFor();
-  assert.equal(await statusFilter.textContent(), "Perlu ditinjau");
-  await click("Usulan baru");
+  assert.equal(await statusFilter.textContent(), "Perlu Ditinjau");
+  await click("Tambah usulan");
   await click("Batal");
+  const current = {
+    customer_id: "customer-demo",
+    funnel_revision: 2,
+    funnel_status: "in_funnel",
+    current_stage: "poc",
+  };
+  proposals = [
+    {
+      id: "proposal-demo",
+      version: 1,
+      project_id: "p0",
+      tenant_id: team.id,
+      source: "whatsapp",
+      kind: "funnel_status",
+      summary: "Konfirmasi komitmen customer.",
+      value: "commit",
+      status: "pending",
+      created_at: Date.now(),
+      evidence: [],
+      baseline: {
+        ...current,
+        funnel_revision: 1,
+        funnel_status: "above_funnel",
+        current_stage: "presentation",
+      },
+      current,
+      automatic: false,
+    },
+  ];
+  await click("Muat ulang");
+  const review = page.getByRole("list", { name: "Daftar Usulan" });
+  for (const value of [
+    "Saat Diusulkan",
+    "Above Funnel",
+    "Sekarang",
+    "In Funnel",
+    "POC",
+    "Commit",
+  ])
+    await review.getByText(value, { exact: true }).waitFor();
+  assert.ok(!(await review.textContent()).includes(" · "));
+  await checkWidth();
+  const postCount = posts.length;
+  await click("Tinjau nanti");
+  assert.equal(await btn("Setujui").count(), 0);
+  await checkWidth();
+  await click("Tinjau sekarang");
+  assert.equal(posts.length, postCount);
+  await click("Setujui");
+  const dialog = page.getByRole("alertdialog", { name: "Ubah status funnel?" });
+  await dialog.getByText("Commit", { exact: true }).waitFor();
+  await dialog.getByText("In Funnel", { exact: true }).waitFor();
+  await checkWidth();
+  await dialog.getByRole("button", { name: "Batal" }).click();
+  assert.equal(posts.length, postCount);
+  proposals = [];
   await page.getByRole("tab", { name: "Google" }).click();
   await page.getByText("Belum ada hasil pindai").waitFor();
   await checkWidth();
@@ -196,8 +258,8 @@ try {
   const settingsLink = page.getByRole("link", { name: "Pengaturan WhatsApp" });
   await settingsLink.click();
   await click("Pengaturan WhatsApp");
-  await page.getByRole("combobox", { name: "Mode pemrosesan" }).click();
-  await page.getByRole("option", { name: "Rutinitas otomatis" }).click();
+  await page.getByRole("combobox", { name: "Mode Pemrosesan" }).click();
+  await page.getByRole("option", { name: "Rutinitas Otomatis" }).click();
   assert.equal(await btn("Simpan mode").isDisabled(), true);
   await page
     .getByRole("checkbox", { name: /Izinkan pencatatan otomatis/ })
@@ -209,15 +271,15 @@ try {
   await click("Batal");
   await click("Pengaturan WhatsApp");
   await click("Tambah grup");
-  await page.getByLabel("ID grup WhatsApp").fill("123-456@g.us");
-  await page.getByRole("combobox", { name: "Project untuk grup" }).click();
+  await page.getByLabel("ID Grup WhatsApp").fill("123-456@g.us");
+  await page.getByRole("combobox", { name: "Project untuk Grup" }).click();
   await page.getByRole("option").filter({ hasText: "Migrasi Cloud" }).click();
   await click("Izinkan grup");
   await btn("Tambah grup").waitFor();
   await btn("Kelola").first().click();
   await page
     .locator("summary")
-    .filter({ hasText: "Rutinitas otomatis" })
+    .filter({ hasText: "Rutinitas Otomatis" })
     .first()
     .click();
   await page.getByPlaceholder("Identitas persis pengirim").first().fill("Dina");
@@ -246,11 +308,11 @@ try {
         );
       }),
     );
-    await page.getByRole("combobox", { name: "Grup tujuan" }).click();
+    await page.getByRole("combobox", { name: "Grup Tujuan" }).click();
     assert.equal(await page.getByRole("option").count(), 2);
     await page.getByRole("option").first().click();
     await page
-      .getByRole("textbox", { name: "Ekspor pesan JSON atau teks" })
+      .getByRole("textbox", { name: "Ekspor Pesan JSON atau Teks" })
       .fill(raw);
     await click("Tinjau pesan");
   }
@@ -260,7 +322,7 @@ try {
   await page.getByRole("checkbox", { name: /Saya memiliki izin/ }).waitFor();
   await click("Kembali");
   await page
-    .getByRole("textbox", { name: "Ekspor pesan JSON atau teks" })
+    .getByRole("textbox", { name: "Ekspor Pesan JSON atau Teks" })
     .fill("format salah");
   await click("Tinjau pesan");
   await page
@@ -268,9 +330,9 @@ try {
     .filter({ hasText: /Format tidak didukung/ })
     .waitFor();
   await page
-    .getByRole("textbox", { name: "Ekspor pesan JSON atau teks" })
+    .getByRole("textbox", { name: "Ekspor Pesan JSON atau Teks" })
     .fill(raw);
-  await page.getByText("Format JSON dan koreksi").click();
+  await page.getByText("Format JSON dan Koreksi").click();
   await click("Konversi teks ke JSON");
   await page.waitForFunction(() =>
     document.querySelector("[role=dialog] textarea")?.value.startsWith("["),

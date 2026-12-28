@@ -88,7 +88,7 @@ function LoginPage() {
                 disabled={pending}
               >
                 {pending ? (
-                  <Loader2 className="size-5 animate-spin" />
+                  <Loader2 className="size-5 motion-safe:animate-spin" />
                 ) : (
                   <GoogleMark className="size-5" />
                 )}

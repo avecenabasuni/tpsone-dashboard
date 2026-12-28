@@ -31,7 +31,7 @@ export function FunnelNextSteps({
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
         <IconAction
-          label="Saran tindak lanjut"
+          label="Saran Tindak Lanjut"
           variant="outline"
           className="border-border"
         >
@@ -40,7 +40,7 @@ export function FunnelNextSteps({
       </SheetTrigger>
       <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
         <SheetHeader>
-          <SheetTitle>Saran tindak lanjut</SheetTitle>
+          <SheetTitle>Saran Tindak Lanjut</SheetTitle>
           <SheetDescription className="wrap-anywhere">
             Filter hasil untuk saran AI: {scope}.
           </SheetDescription>

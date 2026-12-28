@@ -36,6 +36,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
 import { FormDialog } from "@/components/form-dialog";
+import { TargetClose } from "@/components/target-close";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
@@ -61,19 +62,18 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useDealProducts } from "@/hooks/use-deal-products";
+import { funnelText } from "@/lib/status-colors";
 import { api } from "@/lib/api";
-import { ApiError, errorMessage, toastApiError, unwrap } from "@/lib/api-error";
-import {
-  divisionsQueryOptions,
-  personnelQueryOptions,
-} from "@/lib/master-data";
+import { ApiError, errorMessage, unwrap } from "@/lib/api-error";
+import { divisionsQueryOptions } from "@/lib/master-data";
 import { canAssignTo } from "@/lib/me";
+import { PIC_LABELS, PROJECT_LABELS } from "@/lib/project-labels";
 import {
   linkCandidatesQueryOptions,
   projectDetailQueryOptions,
 } from "@/lib/projects";
 import { queryKeys } from "@/lib/query-keys";
-import { useTenantField } from "@/lib/tenant-create";
+
 import { BantToggleGroup } from "./bant-toggle-group";
 import type { EntityOption } from "./entity-combobox";
 import { applyServerError, FormField } from "./form-field";
@@ -81,6 +81,8 @@ import { CustomerCombobox, SalesCombobox } from "./master-comboboxes";
 import { MoneyInput } from "./money-input";
 import { ProductMultiPicker } from "./product-picker";
 import { type LinkChoice, ProjectLinkChoice } from "./project-link-choice";
+import { PartnerPicker, useProjectPartner } from "./project-partner";
+import type { QuickProjectDraft } from "./project-quick-add-row";
 import { QueryError } from "./query-error";
 import { StageMultiSelect } from "./stage-multi-select";
 import { TenantField } from "./tenant-field";
@@ -88,7 +90,9 @@ import { TenantField } from "./tenant-field";
 type FormInput = z.input<typeof projectCreateSchema>;
 type FormOutput = z.output<typeof projectCreateSchema>;
 
+const validateProject = zodResolver(projectCreateSchema);
 const NONE = "__none__";
+
 /** Pilihan status "Ikuti stage" (project baru): status diturunkan dari stage. */
 const FOLLOW_STAGES = "__follow__";
 
@@ -174,6 +178,8 @@ function defaultsFor(
 export function ProjectFormDialog({
   open,
   onOpenChange,
+  quickDraft,
+  onSaved,
   project,
   renewal = null,
   me,
@@ -182,6 +188,8 @@ export function ProjectFormDialog({
   onOpenChange: (open: boolean) => void;
   /** `null` untuk project baru. */
   project: ProjectView | null;
+  quickDraft?: QuickProjectDraft;
+  onSaved?: () => void;
   /** Isian awal project baru yang melanjutkan deal Close Won. */
   renewal?: RenewalDraft | null;
   me: MeResponse;
@@ -192,7 +200,6 @@ export function ProjectFormDialog({
     ...projectDetailQueryOptions(project?.id ?? ""),
     enabled: open && project !== null,
   });
-
   if (open && project !== null && !detail.data) {
     return (
       <Dialog open onOpenChange={onOpenChange}>
@@ -210,9 +217,10 @@ export function ProjectFormDialog({
       </Dialog>
     );
   }
-
   return (
     <ProjectFormContent
+      quickDraft={quickDraft}
+      onSaved={onSaved}
       open={open}
       onOpenChange={onOpenChange}
       project={detail.data ?? null}
@@ -225,6 +233,8 @@ export function ProjectFormDialog({
 function ProjectFormContent({
   open,
   onOpenChange,
+  quickDraft,
+  onSaved,
   project,
   renewal,
   me,
@@ -232,33 +242,40 @@ function ProjectFormContent({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   project: ProjectDetailView | null;
+  quickDraft?: QuickProjectDraft;
+  onSaved?: () => void;
   renewal: RenewalDraft | null;
   me: MeResponse;
 }) {
   const queryClient = useQueryClient();
-  const canPickOwner = me.permissions.manageTeamRecords;
+  const origin = project?.divisions.find((d) => d.is_origin);
+  const canPickOwner =
+    me.permissions.manageTeamRecords &&
+    (!project ||
+      (canAssignTo(me, project.owner.id) &&
+        me.tenants.access.some((team) => team.id === project.tenant.id)));
   const selfId = me.actor.personnelId;
-  // Field_Tenant hanya di form tambah. Opsi pemilik dan produk dimuat untuk
-  // Tenant yang dipilih di field itu.
-  const tenantField = useTenantField(me, "deals");
-  const createTenantId = project
-    ? undefined
-    : (renewal?.tenant.id ?? tenantField.tenantId ?? undefined);
-  const { data: personnel = [] } = useQuery({
-    ...personnelQueryOptions(false, createTenantId),
-    enabled: open,
-  });
   const { data: divisions = [] } = useQuery({
     ...divisionsQueryOptions,
     enabled: open,
   });
-  const staffOptions = personnel.filter(
-    (p) => p.role === "staff" && canAssignTo(me, p.id),
-  );
   const defaultOwner = project?.owner.id ?? (canPickOwner ? "" : selfId);
 
   const form = useForm<FormInput, unknown, FormOutput>({
-    resolver: zodResolver(projectCreateSchema),
+    // Saat bergabung hanya identitas deal yang dipakai. Isian detail tetap
+    // tersimpan di form jika pengguna kembali memilih project baru.
+    resolver: (values, context, options) =>
+      validateProject(
+        joining
+          ? {
+              customer_id: values.customer_id,
+              product_ids: values.product_ids,
+              owner_id: values.owner_id,
+            }
+          : values,
+        context,
+        options,
+      ),
     defaultValues: defaultsFor(project, defaultOwner, renewal),
   });
   const { control, handleSubmit, reset, setError, setValue, register } = form;
@@ -269,7 +286,23 @@ function ProjectFormContent({
 
   useEffect(() => {
     if (!open) return;
-    reset(defaultsFor(project, defaultOwner, renewal));
+    const defaults = defaultsFor(project, defaultOwner, renewal);
+    if (quickDraft) {
+      reset({
+        ...defaults,
+        customer_id: quickDraft.customer.id,
+        owner_id: quickDraft.ownerId,
+        product_ids: [quickDraft.productId],
+        sales_person_id: quickDraft.sales?.id ?? "",
+        sales_division_id: quickDraft.sales?.divisionId ?? null,
+        deal_value: quickDraft.money.amount,
+        deal_currency: quickDraft.money.currency,
+      });
+      setCustomer(quickDraft.customer);
+      setSales(quickDraft.sales);
+      return;
+    }
+    reset(defaults);
     const source = project ?? renewal;
     setCustomer(
       source ? { id: source.customer.id, label: source.customer.name } : null,
@@ -283,39 +316,81 @@ function ProjectFormContent({
           }
         : null,
     );
-  }, [open, project, renewal, defaultOwner, reset]);
+  }, [open, project, renewal, quickDraft, defaultOwner, reset]);
 
   const ownerId = useWatch({ control, name: "owner_id" }) ?? "";
   const customerId = useWatch({ control, name: "customer_id" }) ?? "";
-  const productIds = useWatch({ control, name: "product_ids" }) ?? [];
+
+  const selection = useWatch({ control, name: "product_ids" }) ?? [];
+  const dealProducts = useDealProducts(
+    me,
+    ownerId,
+    selection,
+    project?.tenant.id ?? renewal?.tenant.id,
+    open,
+    quickDraft,
+  );
+  const {
+    personnelQuery,
+    staff: staffOptions,
+    productIds,
+    added: addedProducts,
+    tenantId: team,
+  } = dealProducts;
+  const createTenantId = project ? undefined : team;
+  const showTeam = dealProducts.options.length > 1;
+  const canCheck =
+    open &&
+    !project &&
+    !!createTenantId &&
+    !!ownerId &&
+    !!customerId &&
+    productIds.length > 0;
 
   // Deal yang sama di divisi lain (hanya saat menambah project).
   const candidatesQuery = useQuery({
     ...linkCandidatesQueryOptions({
+      ownerId,
       tenantId: createTenantId,
       customerId,
       productIds,
     }),
-    // Tim tujuan harus sudah dipilih: kandidat bergantung pada divisi tim itu.
-    enabled:
-      open &&
-      !project &&
-      (!tenantField.visible || createTenantId !== undefined) &&
-      customerId !== "" &&
-      productIds.length > 0,
+    enabled: canCheck,
   });
-  const candidates = project ? [] : (candidatesQuery.data ?? []);
+  const candidates = canCheck ? (candidatesQuery.data ?? []) : [];
   // Selama kandidat dicek atau gagal dicek, simpan ditahan: tanpa daftar
   // kandidat, pengguna tidak tahu apakah deal akan digabung.
   const checkingCandidates =
-    !project && candidatesQuery.fetchStatus === "fetching";
-  const candidatesFailed = !project && candidatesQuery.isError;
-  const [linkChoice, setLinkChoice] = useState<LinkChoice | null>(null);
+    canCheck && (candidatesQuery.isPending || candidatesQuery.isFetching);
+  const candidatesFailed = canCheck && candidatesQuery.isError;
+
+  // Konfirmasi hanya berlaku untuk kombinasi yang benar-benar ditinjau.
+  const linkScope = JSON.stringify([
+    createTenantId,
+    ownerId,
+    customerId,
+    [...productIds].sort(),
+    candidates.map((candidate) => candidate.id).sort(),
+  ]);
+  const [decision, setDecision] = useState<{
+    scope: string;
+    choice: LinkChoice | null;
+  } | null>(null);
+  const linkChoice = decision?.scope === linkScope ? decision.choice : null;
   const [linkError, setLinkError] = useState<string | undefined>();
+
+  useEffect(() => {
+    if (!open || (decision && decision.scope !== linkScope)) {
+      setDecision(null);
+      setLinkError(undefined);
+    }
+  }, [decision, linkScope, open]);
+
   // Pemilih customer, produk, dan sales tidak memakai input native.
   // Pastikan pesan validasi terlihat walau pengguna sedang di akhir form.
   const submitCount = form.formState.submitCount;
   const errorFields = Object.keys(errors).join(",");
+
   useEffect(() => {
     if (!linkError && (!submitCount || !errorFields)) return;
     const root = formRef.current;
@@ -326,30 +401,13 @@ function ProjectFormContent({
     const field = root.querySelector('[role="alert"]')?.parentElement;
     field?.scrollIntoView({ block: "nearest" });
   }, [submitCount, linkError, errorFields]);
-  const candidateKey = candidates.map((c) => c.id).join(",");
-  // Pilihan disesuaikan saat kandidat berubah: satu kandidat = gabung secara
-  // default, lebih dari satu = pengguna wajib memilih.
-  useEffect(() => {
-    const ids = candidateKey === "" ? [] : candidateKey.split(",");
-    if (ids.length === 0) setLinkError(undefined);
-    setLinkChoice((current) => {
-      if (ids.length === 0) return null;
-      if (current === "new" || (current !== null && ids.includes(current))) {
-        return current;
-      }
-      return ids.length === 1 ? (ids[0] ?? null) : null;
-    });
-  }, [candidateKey]);
+  const targetClose = useWatch({ control, name: "target_close_month" });
   const currency = useWatch({ control, name: "deal_currency" }) ?? "IDR";
   const bant = useWatch({
     control,
     name: ["bant_budget", "bant_authority", "bant_need", "bant_timeline"],
   });
 
-  const dealProducts = useDealProducts(
-    project?.tenant.id ?? createTenantId,
-    personnel.find((p) => p.id === ownerId),
-  );
   // Produk lama project yang sudah nonaktif: boleh dipertahankan, tidak bisa
   // dipilih ulang setelah dilepas.
   const teamIds = new Set(dealProducts.team.map((p) => p.id));
@@ -357,18 +415,56 @@ function ProjectFormContent({
     (p) => !teamIds.has(p.id) && productIds.includes(p.id),
   );
   const productGroups = [
-    { heading: "Produk di project ini", products: legacy },
-    { heading: "Produk saya", products: dealProducts.mine },
-    { heading: "Produk lain di tim", products: dealProducts.others },
+    { heading: "Produk di Project Ini", products: legacy },
+    {
+      heading: canPickOwner ? "Produk PIC" : "Produk Saya",
+      products: dealProducts.mine,
+    },
+    {
+      heading:
+        project || renewal
+          ? ownerId
+            ? "Produk Lain di Tim"
+            : "Produk Tim"
+          : "Produk Aktif",
+      products: dealProducts.others,
+    },
   ];
+  const match = candidates.find((candidate) => candidate.id === linkChoice);
+  const joining: boolean = !!match;
+  const choosingDeal = candidates.length > 0 && !linkChoice;
+
+  const technical =
+    (origin?.division ??
+      me.tenants.access.find((t) => t.id === team)?.division) === "tps";
+  const assigned = project?.divisions.find((d) => !d.is_origin);
+  const ownerLabel = !team
+    ? "PIC Tim Asal"
+    : technical
+      ? PIC_LABELS.tps
+      : PIC_LABELS.ps;
+  const partnerLabel = !team
+    ? "PIC Pasangan"
+    : technical
+      ? PIC_LABELS.ps
+      : PIC_LABELS.tps;
+  const needsPartner = !assigned && !joining && !choosingDeal;
+  const partner = useProjectPartner(
+    team,
+    ownerId,
+    productIds,
+    open && needsPartner,
+  );
 
   const mutation = useMutation({
     mutationFn: async (values: FormOutput) => {
       const { link: _link, ...fields } = values;
       // Status hanya dikirim bila diubah di form; selain itu mengikuti stage.
-      const statusTouched = form.formState.dirtyFields.funnel_status === true;
+      const statusTouched = form.getFieldState("funnel_status").isDirty;
       const body = {
         ...fields,
+        product_ids: productIds,
+        partner: needsPartner ? partner.partner : undefined,
         owner_id: canPickOwner ? fields.owner_id : undefined,
         funnel_status: statusTouched ? fields.funnel_status : undefined,
       };
@@ -384,19 +480,25 @@ function ProjectFormContent({
       return unwrap(
         api.api.projects.$post({
           json: {
-            ...body,
+            ...(joining
+              ? {
+                  customer_id: fields.customer_id,
+                  product_ids: productIds,
+                  owner_id: body.owner_id,
+                }
+              : body),
             tenant_id: createTenantId,
             renewal_of: renewal?.renewal_of,
-            link: linkChoice ?? "auto",
+            // Recheck if the other team created a match since the last lookup.
+            link: linkChoice ?? "none",
           },
         }),
       );
     },
     onSuccess: async (saved) => {
-      const origin = saved.divisions.find((division) => division.is_origin);
       toast.success(
         saved.joined
-          ? `Tim Anda bergabung ke deal ${saved.customer.name}${origin ? ` milik ${origin.tenant.name}` : ""}.`
+          ? `Tim Anda bergabung ke deal bersama ${saved.customer.name}.`
           : project
             ? `Project ${saved.customer.name} diperbarui.`
             : `Project ${saved.customer.name} dibuat.`,
@@ -406,41 +508,32 @@ function ProjectFormContent({
         queryClient.invalidateQueries({ queryKey: queryKeys.projects.all }),
         queryClient.invalidateQueries({ queryKey: queryKeys.personnel.all }),
       ]);
+      onSaved?.();
       onOpenChange(false);
     },
     onError: (error) => {
+      if (error instanceof ApiError && error.fields?.partner) {
+        void partner.retry();
+        setError("root.server", { message: error.fields.partner });
+        return;
+      }
       // Kandidat pasangan berubah sejak form dibuka: muat ulang pilihannya.
       if (error instanceof ApiError && error.fields?.link !== undefined) {
         void candidatesQuery.refetch();
+        setDecision({ scope: linkScope, choice: null });
         setLinkError(
           error.fields.link === LINK_REQUIRED
             ? "Pilih deal yang mau digabung, atau buat deal terpisah."
             : error.fields.link,
         );
-        toastApiError(error);
         return;
       }
-      // Konflik stage (409) menjelaskan alasannya di toast, bukan di field.
-      if (error instanceof ApiError && error.status === 409) {
-        toastApiError(error);
-        return;
-      }
-      applyServerError(error, setError, FIELDS);
+      applyServerError(error, setError, FIELDS, true);
     },
   });
 
-  const joining =
-    !project &&
-    linkChoice !== null &&
-    linkChoice !== "new" &&
-    candidates.some((candidate) => candidate.id === linkChoice);
-
   const submit = handleSubmit((values) => {
-    if (checkingCandidates || candidatesFailed) return;
-    if (!project && candidates.length > 1 && linkChoice === null) {
-      setLinkError("Pilih deal yang mau digabung, atau buat deal terpisah.");
-      return;
-    }
+    if (pendingAction) return;
     // Sales hanya wajib bila project baru benar-benar dibuat.
     if (!joining && !values.sales_person_id) {
       setError("sales_person_id", { message: "Sales wajib dipilih." });
@@ -448,11 +541,39 @@ function ProjectFormContent({
     }
     mutation.mutate(values);
   });
-
   const teamHasNoProducts =
     dealProducts.query.isSuccess &&
     dealProducts.team.length === 0 &&
     legacy.length === 0;
+
+  function nextAction() {
+    if (mutation.isPending) return "Menyimpan…";
+    if (!customerId) return "Pilih customer";
+    if (teamHasNoProducts) return "Tim belum punya produk aktif";
+    if (dealProducts.query.isError) return "Coba muat ulang produk";
+    if (dealProducts.query.isPending) return "Memuat produk…";
+    if (!selection.length) return "Pilih produk";
+    if (dealProducts.incompatible) return "Periksa pilihan produk";
+    if (!project && personnelQuery.isPending) return "Memuat PIC…";
+    if ((!project || canPickOwner) && personnelQuery.isError)
+      return "Coba muat ulang daftar PIC";
+    if (canPickOwner && personnelQuery.isSuccess && !staffOptions.length)
+      return "Tim belum punya PIC aktif";
+    if (!ownerId || !dealProducts.ownerValid) return "Pilih PIC yang sesuai";
+    if (!team) return "Pilih tim";
+    if (checkingCandidates) return "Mengecek deal…";
+    if (candidatesFailed) return "Coba lagi pengecekan deal";
+    if (choosingDeal) return "Tentukan deal yang sesuai";
+    if (needsPartner && partner.failed) return "Coba muat ulang daftar PIC";
+    if (needsPartner && !partner.partner) {
+      if (partner.ready && !partner.options.length)
+        return partner.loading ? "Mencari PIC…" : "PIC pasangan belum tersedia";
+      return `Pilih ${partnerLabel}`;
+    }
+    if (!joining && !sales) return "Pilih sales";
+    return null;
+  }
+  const pendingAction = nextAction();
 
   return (
     <FormDialog
@@ -470,91 +591,23 @@ function ProjectFormContent({
               ? `Renewal ${renewal.customer.name}`
               : "Tambah project"}
         </DialogTitle>
-        <DialogDescription className={renewal ? undefined : "sr-only"}>
+        <DialogDescription>
           {renewal
             ? `Isian awal diambil dari deal sebelumnya. Deal ini akan masuk ke ${renewal.tenant.name}.`
-            : "Customer dan sales bisa dicari atau ditambahkan langsung."}
+            : "Kolom bertanda * wajib diisi."}
         </DialogDescription>
       </DialogHeader>
       <form
         ref={formRef}
         id="project-form"
-        className="grid min-h-0 gap-3 overflow-y-auto overscroll-contain px-5 py-1 sm:grid-cols-2 sm:gap-4 sm:px-6 [&>*]:min-w-0"
+        className="grid min-h-0 content-start gap-3 overflow-y-auto overscroll-contain px-5 py-1 sm:grid-cols-2 sm:gap-4 sm:px-6 [&>*]:min-w-0"
         onSubmit={submit}
       >
-        {canPickOwner || (!project && !renewal && tenantField.visible) ? (
-          <h3 className="font-semibold sm:col-span-2">Penanggung jawab</h3>
-        ) : null}
-        {!project && !renewal && tenantField.visible ? (
-          <TenantField
-            id="pf-tenant"
-            value={tenantField.tenantId}
-            options={tenantField.options}
-            className={canPickOwner ? undefined : "sm:col-span-2"}
-            onChange={(next) => {
-              if (next === tenantField.tenantId) return;
-              tenantField.setTenantId(next);
-              // Pemilik dan produk milik Tenant sebelumnya tidak berlaku.
-              setValue("owner_id", defaultOwner, { shouldDirty: true });
-              setValue("product_ids", [], { shouldDirty: true });
-            }}
-          />
-        ) : null}
-
-        {canPickOwner ? (
-          <FormField
-            id="pf-owner"
-            label="Pemilik"
-            error={
-              errors.owner_id && !ownerId
-                ? "Pilih pemilik project."
-                : errors.owner_id?.message
-            }
-            className={
-              !project && !renewal && tenantField.visible
-                ? undefined
-                : "sm:col-span-2"
-            }
-          >
-            <Controller
-              control={control}
-              name="owner_id"
-              render={({ field }) => (
-                <Select
-                  value={field.value ?? ""}
-                  onValueChange={(next) => {
-                    field.onChange(next);
-                    // Produk baru wajib dipegang pemilik baru.
-                    if (!project) setValue("product_ids", []);
-                  }}
-                >
-                  <SelectTrigger
-                    id="pf-owner"
-                    aria-invalid={!!errors.owner_id}
-                    className="w-full"
-                  >
-                    <SelectValue placeholder="Pilih pemilik" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {staffOptions.map((person) => (
-                      <SelectItem key={person.id} value={person.id}>
-                        {person.full_name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-          </FormField>
-        ) : null}
-
-        <h3 className="font-semibold first:mt-0 sm:col-span-2 mt-2">
-          {renewal ? "Produk renewal" : "Customer dan produk"}
-        </h3>
         {renewal ? null : (
           <FormField
             id="pf-customer"
             label="Customer"
+            required
             error={errors.customer_id?.message}
           >
             <CustomerCombobox
@@ -571,25 +624,19 @@ function ProjectFormContent({
             />
           </FormField>
         )}
-
         <FormField
           label="Produk"
-          error={ownerId ? errors.product_ids?.message : undefined}
+          required
+          error={
+            dealProducts.incompatible
+              ? "Tidak ada tim yang menangani semua produk ini. Hapus salah satu produk atau buat project terpisah."
+              : errors.product_ids?.message
+          }
           id="pf-products"
           className={renewal ? "sm:col-span-2" : undefined}
         >
-          {ownerId === "" ? (
-            <Button
-              id="pf-products"
-              type="button"
-              variant="outline"
-              className="justify-start rounded-lg border-input font-normal"
-              disabled
-            >
-              Pilih pemilik dulu
-            </Button>
-          ) : dealProducts.query.isPending ? (
-            <Skeleton className="h-40" />
+          {dealProducts.query.isPending ? (
+            <Skeleton className="h-10" />
           ) : dealProducts.query.isError ? (
             <QueryError
               error={dealProducts.query.error}
@@ -626,29 +673,129 @@ function ProjectFormContent({
             />
           )}
         </FormField>
-
+        {canPickOwner ? (
+          <FormField
+            id="pf-owner"
+            label={ownerLabel}
+            required
+            error={
+              errors.owner_id && !ownerId
+                ? "Pilih PIC."
+                : errors.owner_id?.message
+            }
+            hint={
+              !project &&
+              ownerId &&
+              personnelQuery.isSuccess &&
+              addedProducts.length > 0
+                ? `Saat disimpan, ${addedProducts.map((p) => p.name).join(", ")} akan ditambahkan ke produk PIC ini.`
+                : undefined
+            }
+          >
+            {personnelQuery.isError ? (
+              <QueryError
+                error={personnelQuery.error}
+                onRetry={() => void personnelQuery.refetch()}
+              />
+            ) : personnelQuery.isPending ? (
+              <Skeleton className="h-10" />
+            ) : !staffOptions.length ? (
+              <p role="status" className="text-muted-foreground text-sm">
+                Belum ada staf yang bisa dipilih di tim ini.
+              </p>
+            ) : (
+              <Controller
+                control={control}
+                name="owner_id"
+                render={({ field }) => (
+                  <Select
+                    value={dealProducts.ownerValid ? (field.value ?? "") : ""}
+                    onValueChange={field.onChange}
+                  >
+                    <SelectTrigger
+                      id="pf-owner"
+                      aria-required="true"
+                      aria-invalid={!!errors.owner_id}
+                      className="w-full"
+                    >
+                      <SelectValue placeholder="Pilih PIC" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {staffOptions.map((person) => (
+                        <SelectItem key={person.id} value={person.id}>
+                          {person.caption}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            )}
+          </FormField>
+        ) : (
+          <div className="flex flex-col gap-1.5 text-sm">
+            <p className="font-semibold leading-snug">{ownerLabel}</p>
+            {personnelQuery.isError && !project && (
+              <QueryError
+                error={personnelQuery.error}
+                onRetry={() => void personnelQuery.refetch()}
+              />
+            )}
+            {!dealProducts.ownerValid &&
+              personnelQuery.isSuccess &&
+              selection.length > 0 && (
+                <p role="alert">Pilih produk dari tim Anda.</p>
+              )}
+            <p className="flex min-h-10 items-center [overflow-wrap:anywhere]">
+              {origin?.owner.full_name ??
+                renewal?.owner.full_name ??
+                me.actor.fullName}
+            </p>
+            {!project &&
+              personnelQuery.isSuccess &&
+              addedProducts.length > 0 && (
+                <p className="text-muted-foreground text-xs">
+                  {addedProducts.map((p) => p.name).join(", ")} akan ditambahkan
+                  ke produk Anda.
+                </p>
+              )}
+          </div>
+        )}
+        {showTeam && (
+          <TenantField
+            id="pf-tenant"
+            required
+            className="sm:col-span-2"
+            value={team ?? null}
+            options={dealProducts.options}
+            onChange={dealProducts.chooseTeam}
+          />
+        )}
+        {needsPartner ? (
+          <PartnerPicker state={partner} label={partnerLabel} />
+        ) : (
+          <div className="flex flex-col gap-1.5 text-sm">
+            <p className="font-semibold leading-snug">{partnerLabel}</p>
+            <p className="flex min-h-10 items-center [overflow-wrap:anywhere]">
+              {assigned?.owner.full_name ??
+                match?.owner_short_name ??
+                "Pilih deal di bawah"}
+            </p>
+          </div>
+        )}
         <ProjectLinkChoice
           candidates={candidates}
           value={linkChoice}
           onChange={(next) => {
-            setLinkChoice(next);
+            setDecision({ scope: linkScope, choice: next });
             setLinkError(undefined);
           }}
           error={linkError}
         />
-        {!joining && (
-          <FormField
-            id="pf-project-name"
-            label="Nama project (opsional)"
-            error={errors.project_name?.message}
-            className="sm:col-span-2"
-          >
-            <Input
-              id="pf-project-name"
-              maxLength={PROJECT_NAME_MAX}
-              {...register("project_name")}
-            />
-          </FormField>
+        {linkError && !candidates.length && !candidatesFailed && (
+          <p role="alert" className="text-destructive text-xs sm:col-span-2">
+            {linkError}
+          </p>
         )}
         {candidatesFailed ? (
           <Alert variant="destructive" className="sm:col-span-2">
@@ -666,411 +813,504 @@ function ProjectFormContent({
             </AlertDescription>
           </Alert>
         ) : null}
-
-        <h3 className="mt-2 font-semibold sm:col-span-2">Nilai dan target</h3>
-
-        <FormField
-          id="pf-deal"
-          label="Nilai deal"
-          error={errors.deal_value?.message ?? errors.deal_currency?.message}
-        >
-          <div className="flex gap-2">
-            <Controller
-              control={control}
-              name="deal_currency"
-              render={({ field }) => (
-                <ToggleGroup
-                  type="single"
-                  variant="outline"
-                  size="sm"
-                  value={field.value ?? "IDR"}
-                  onValueChange={(next) => {
-                    // Klik ulang item aktif mengirim "", jadi diabaikan.
-                    if (next === "IDR" || next === "USD") field.onChange(next);
-                  }}
-                  aria-label="Mata uang deal"
-                  className="h-10"
-                >
-                  <ToggleGroupItem value="IDR">Rp</ToggleGroupItem>
-                  <ToggleGroupItem value="USD">US$</ToggleGroupItem>
-                </ToggleGroup>
-              )}
-            />
-            <div className="min-w-0 flex-1">
-              <Controller
-                control={control}
-                name="deal_value"
-                render={({ field }) => (
-                  <MoneyInput
-                    id="pf-deal"
-                    value={field.value}
-                    onChange={field.onChange}
-                    onBlur={field.onBlur}
-                    currency={currency}
-                    invalid={errors.deal_value !== undefined}
-                  />
-                )}
-              />
-            </div>
-          </div>
-        </FormField>
-
-        <FormField
-          id="pf-target-close"
-          label="Target close"
-          error={errors.target_close_month?.message}
-        >
-          <Input
-            id="pf-target-close"
-            type="month"
-            {...register("target_close_month", {
-              setValueAs: (v: string | null) => (v ? v : null),
-            })}
-          />
-        </FormField>
-
-        <h3 className="mt-2 font-semibold sm:col-span-2">Sales dan status</h3>
-        <FormField
-          id="pf-sales"
-          label="Sales"
-          error={errors.sales_person_id?.message}
-        >
-          <SalesCombobox
-            id="pf-sales"
-            value={sales}
-            onChange={(option) => {
-              setSales(option);
-              setValue("sales_person_id", option?.id ?? "", {
-                shouldDirty: true,
-                shouldValidate: form.formState.isSubmitted,
-              });
-              // Divisi project mengikuti divisi sales, tetap bisa diubah.
-              if (option) setValue("sales_division_id", option.divisionId);
-            }}
-          />
-        </FormField>
-
-        <FormField
-          id="pf-division"
-          label="Divisi"
-          error={errors.sales_division_id?.message}
-        >
-          <Controller
-            control={control}
-            name="sales_division_id"
-            render={({ field }) => (
-              <Select
-                value={field.value ?? NONE}
-                onValueChange={(next) =>
-                  field.onChange(next === NONE ? null : next)
-                }
-              >
-                <SelectTrigger id="pf-division" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Tanpa divisi</SelectItem>
-                  {divisions.map((division) => (
-                    <SelectItem key={division.id} value={division.id}>
-                      {division.code}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          />
-        </FormField>
-
-        <FormField
-          id="pf-stages"
-          label="Stage"
-          error={errors.stage_keys?.message}
-          hint={
-            project
-              ? "Stage yang dihapus tetap tercatat di Riwayat perubahan."
-              : undefined
-          }
-          className="sm:col-span-2"
-        >
-          <Controller
-            control={control}
-            name="stage_keys"
-            render={({ field }) => (
-              <StageMultiSelect
-                id="pf-stages"
-                value={field.value ?? []}
-                onChange={field.onChange}
-                invalid={errors.stage_keys !== undefined}
-              />
-            )}
-          />
-        </FormField>
-
-        <FormField
-          id="pf-status"
-          label="Status funnel"
-          error={errors.funnel_status?.message}
-          hint={
-            project ? "Perubahan status berlaku untuk TPS dan PS." : undefined
-          }
-        >
-          <Controller
-            control={control}
-            name="funnel_status"
-            render={({ field }) => (
-              <Select
-                value={field.value ?? FOLLOW_STAGES}
-                onValueChange={(next) =>
-                  field.onChange(
-                    next === FOLLOW_STAGES ? undefined : (next as FunnelStatus),
-                  )
-                }
-              >
-                <SelectTrigger id="pf-status" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {project ? null : (
-                    <SelectItem value={FOLLOW_STAGES}>Ikuti stage</SelectItem>
-                  )}
-                  {FUNNEL_STATUSES.map((status) => (
-                    <SelectItem key={status} value={status}>
-                      {FUNNEL_STATUS_LABELS[status]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          />
-        </FormField>
-
-        <FormField
-          id="pf-deal-type"
-          label="Jenis deal"
-          error={errors.deal_type?.message}
-        >
-          <Controller
-            control={control}
-            name="deal_type"
-            render={({ field }) => (
-              <Select
-                value={field.value ?? NONE}
-                onValueChange={(next) =>
-                  field.onChange(next === NONE ? null : (next as DealType))
-                }
-              >
-                <SelectTrigger id="pf-deal-type" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Belum diisi</SelectItem>
-                  {DEAL_TYPES.map((type) => (
-                    <SelectItem key={type} value={type}>
-                      {DEAL_TYPE_LABELS[type]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          />
-        </FormField>
-
-        <Disclosure
-          label="BANT dan POC"
-          className="sm:col-span-2"
-          open={Boolean(
-            errors.bant_budget ||
-              errors.bant_authority ||
-              errors.bant_need ||
-              errors.bant_timeline ||
-              errors.poc_start ||
-              errors.poc_end ||
-              errors.poc_result ||
-              project?.poc_start ||
-              project?.poc_result,
-          )}
-        >
-          <div className="mt-3 grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5 sm:col-span-2">
-              <BantToggleGroup
-                value={{
-                  bant_budget: bant[0] ?? 0,
-                  bant_authority: bant[1] ?? 0,
-                  bant_need: bant[2] ?? 0,
-                  bant_timeline: bant[3] ?? 0,
+        {!joining && !choosingDeal && (
+          <>
+            <FormField
+              id="pf-sales"
+              label="Sales"
+              required
+              error={errors.sales_person_id?.message}
+            >
+              <SalesCombobox
+                id="pf-sales"
+                value={sales}
+                invalid={!!errors.sales_person_id}
+                onChange={(option) => {
+                  setSales(option);
+                  setValue("sales_person_id", option?.id ?? "", {
+                    shouldDirty: true,
+                    shouldValidate: form.formState.isSubmitted,
+                  });
+                  // Project baru mengikuti divisi sales. Edit tetap mendukung koreksi.
+                  setValue("sales_division_id", option?.divisionId ?? null, {
+                    shouldDirty: true,
+                  });
                 }}
-                onChange={(key: BantKey, score) =>
-                  setValue(key, score, { shouldDirty: true })
-                }
               />
-              {errors.bant_budget ||
-              errors.bant_authority ||
-              errors.bant_need ||
-              errors.bant_timeline ? (
-                <p role="alert" className="text-destructive text-xs">
-                  {errors.bant_budget?.message ??
-                    errors.bant_authority?.message ??
-                    errors.bant_need?.message ??
-                    errors.bant_timeline?.message}
-                </p>
-              ) : null}
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
-              <FormField
-                id="pf-poc-start"
-                label="Mulai POC"
-                error={errors.poc_start?.message}
-              >
+            </FormField>
+            <FormField
+              id="pf-division"
+              label={PROJECT_LABELS.sales_division_id}
+              error={errors.sales_division_id?.message}
+            >
+              {!project && !renewal ? (
+                <output
+                  id="pf-division"
+                  className="flex min-h-10 items-center text-sm text-muted-foreground"
+                >
+                  {sales?.hint ?? "Mengikuti sales"}
+                </output>
+              ) : (
                 <Controller
                   control={control}
-                  name="poc_start"
+                  name="sales_division_id"
                   render={({ field }) => (
-                    <DateInput
-                      id="pf-poc-start"
-                      value={field.value ?? ""}
-                      onValueChange={(value) => field.onChange(value || null)}
-                      onBlur={field.onBlur}
-                      ref={field.ref}
-                    />
+                    <Select
+                      value={field.value ?? NONE}
+                      onValueChange={(next) =>
+                        field.onChange(next === NONE ? null : next)
+                      }
+                    >
+                      <SelectTrigger id="pf-division" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NONE}>Tanpa divisi</SelectItem>
+                        {divisions.map((division) => (
+                          <SelectItem key={division.id} value={division.id}>
+                            {division.code}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   )}
                 />
-              </FormField>
-              <FormField
-                id="pf-poc-end"
-                label="Selesai POC"
-                error={errors.poc_end?.message}
-              >
-                <Controller
-                  control={control}
-                  name="poc_end"
-                  render={({ field }) => (
-                    <DateInput
-                      id="pf-poc-end"
-                      value={field.value ?? ""}
-                      onValueChange={(value) => field.onChange(value || null)}
-                      onBlur={field.onBlur}
-                      ref={field.ref}
-                    />
+              )}
+            </FormField>
+            <FormField
+              id="pf-project-name"
+              label={PROJECT_LABELS.project_name}
+              className="sm:col-span-2"
+              hint="Opsional. Gunakan nama untuk membedakan project serupa."
+              error={errors.project_name?.message}
+            >
+              <Input
+                id="pf-project-name"
+                maxLength={PROJECT_NAME_MAX}
+                {...register("project_name")}
+              />
+            </FormField>
+            <div className="border-t pt-3 sm:col-span-2">
+              <h3 className="text-muted-foreground text-xs font-medium">
+                Detail Tambahan (opsional)
+              </h3>
+              <div className="divide-y">
+                <Disclosure
+                  label="Jenis Deal dan Catatan"
+                  open={Boolean(
+                    project || renewal || errors.deal_type || errors.notes,
                   )}
-                />
-              </FormField>
+                >
+                  <div className="grid gap-4 pt-2 pb-4 sm:grid-cols-2 [&>*]:min-w-0">
+                    <FormField
+                      className="sm:col-span-2"
+                      id="pf-deal-type"
+                      label={PROJECT_LABELS.deal_type}
+                      error={errors.deal_type?.message}
+                    >
+                      <Controller
+                        control={control}
+                        name="deal_type"
+                        render={({ field }) => (
+                          <Select
+                            value={field.value ?? NONE}
+                            onValueChange={(next) =>
+                              field.onChange(
+                                next === NONE ? null : (next as DealType),
+                              )
+                            }
+                          >
+                            <SelectTrigger id="pf-deal-type" className="w-full">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value={NONE}>Belum diisi</SelectItem>
+                              {DEAL_TYPES.map((type) => (
+                                <SelectItem key={type} value={type}>
+                                  {DEAL_TYPE_LABELS[type]}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
+                      />
+                    </FormField>
+                    <FormField
+                      id="pf-notes"
+                      label="Catatan"
+                      error={errors.notes?.message}
+                      className="sm:col-span-2"
+                    >
+                      <Textarea
+                        id="pf-notes"
+                        rows={3}
+                        maxLength={NOTES_MAX}
+                        {...register("notes")}
+                      />
+                    </FormField>
+                  </div>
+                </Disclosure>
+                <Disclosure
+                  label="Nilai, Target Close, Stage, dan Status"
+                  open={Boolean(
+                    project ||
+                      renewal ||
+                      errors.deal_value ||
+                      errors.deal_currency ||
+                      errors.target_close_month ||
+                      errors.stage_keys ||
+                      errors.funnel_status,
+                  )}
+                >
+                  <div className="grid gap-4 pt-2 pb-4 sm:grid-cols-2 [&>*]:min-w-0">
+                    <FormField
+                      id="pf-deal"
+                      label={PROJECT_LABELS.deal_value}
+                      error={
+                        errors.deal_value?.message ??
+                        errors.deal_currency?.message
+                      }
+                    >
+                      <div className="flex gap-2">
+                        <Controller
+                          control={control}
+                          name="deal_currency"
+                          render={({ field }) => (
+                            <ToggleGroup
+                              type="single"
+                              variant="outline"
+                              size="sm"
+                              value={field.value ?? "IDR"}
+                              onValueChange={(next) => {
+                                // Klik ulang item aktif mengirim "", jadi diabaikan.
+                                if (next === "IDR" || next === "USD")
+                                  field.onChange(next);
+                              }}
+                              aria-label="Mata Uang Deal"
+                              className="h-10"
+                            >
+                              <ToggleGroupItem value="IDR">Rp</ToggleGroupItem>
+                              <ToggleGroupItem value="USD">US$</ToggleGroupItem>
+                            </ToggleGroup>
+                          )}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <Controller
+                            control={control}
+                            name="deal_value"
+                            render={({ field }) => (
+                              <MoneyInput
+                                id="pf-deal"
+                                value={field.value}
+                                onChange={field.onChange}
+                                onBlur={field.onBlur}
+                                currency={currency}
+                                invalid={errors.deal_value !== undefined}
+                              />
+                            )}
+                          />
+                        </div>
+                      </div>
+                    </FormField>
+                    <FormField
+                      id="pf-target-close"
+                      label={PROJECT_LABELS.target_close_month}
+                      error={errors.target_close_month?.message}
+                    >
+                      <div className="flex items-center gap-2">
+                        <Input
+                          id="pf-target-close"
+                          type="month"
+                          {...register("target_close_month", {
+                            setValueAs: (v: string | null) => (v ? v : null),
+                          })}
+                        />
+                        {targetClose && (
+                          <TargetClose value={targetClose} quarterOnly />
+                        )}
+                      </div>
+                    </FormField>
+                    <FormField
+                      id="pf-stages"
+                      label="Stage"
+                      error={errors.stage_keys?.message}
+                      hint={
+                        project
+                          ? "Stage yang dihapus tetap tercatat di Riwayat Perubahan."
+                          : undefined
+                      }
+                    >
+                      <Controller
+                        control={control}
+                        name="stage_keys"
+                        render={({ field }) => (
+                          <StageMultiSelect
+                            id="pf-stages"
+                            value={field.value ?? []}
+                            onChange={field.onChange}
+                            invalid={errors.stage_keys !== undefined}
+                          />
+                        )}
+                      />
+                    </FormField>
+                    <FormField
+                      id="pf-status"
+                      label={PROJECT_LABELS.funnel_status}
+                      error={errors.funnel_status?.message}
+                      hint={
+                        project
+                          ? "Perubahan status berlaku untuk TPS dan PS."
+                          : undefined
+                      }
+                    >
+                      <Controller
+                        control={control}
+                        name="funnel_status"
+                        render={({ field }) => (
+                          <Select
+                            value={field.value ?? FOLLOW_STAGES}
+                            onValueChange={(next) =>
+                              field.onChange(
+                                next === FOLLOW_STAGES
+                                  ? undefined
+                                  : (next as FunnelStatus),
+                              )
+                            }
+                          >
+                            <SelectTrigger id="pf-status" className="w-full">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {project ? null : (
+                                <SelectItem value={FOLLOW_STAGES}>
+                                  Ikuti stage
+                                </SelectItem>
+                              )}
+                              {FUNNEL_STATUSES.map((status) => (
+                                <SelectItem key={status} value={status}>
+                                  <span className={funnelText[status]}>
+                                    {FUNNEL_STATUS_LABELS[status]}
+                                  </span>
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
+                      />
+                    </FormField>
+                  </div>
+                </Disclosure>
+                <Disclosure
+                  label="BANT dan POC"
+                  open={Boolean(
+                    errors.bant_budget ||
+                      errors.bant_authority ||
+                      errors.bant_need ||
+                      errors.bant_timeline ||
+                      errors.poc_start ||
+                      errors.poc_end ||
+                      errors.poc_result ||
+                      project?.poc_start ||
+                      project?.poc_result,
+                  )}
+                >
+                  <div className="grid gap-4 pt-2 pb-4 sm:grid-cols-2 [&>*]:min-w-0">
+                    <div className="flex flex-col gap-1.5 sm:col-span-2">
+                      <BantToggleGroup
+                        value={{
+                          bant_budget: bant[0] ?? 0,
+                          bant_authority: bant[1] ?? 0,
+                          bant_need: bant[2] ?? 0,
+                          bant_timeline: bant[3] ?? 0,
+                        }}
+                        onChange={(key: BantKey, score) =>
+                          setValue(key, score, { shouldDirty: true })
+                        }
+                      />
+                      {errors.bant_budget ||
+                      errors.bant_authority ||
+                      errors.bant_need ||
+                      errors.bant_timeline ? (
+                        <p role="alert" className="text-destructive text-xs">
+                          {errors.bant_budget?.message ??
+                            errors.bant_authority?.message ??
+                            errors.bant_need?.message ??
+                            errors.bant_timeline?.message}
+                        </p>
+                      ) : null}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
+                      <FormField
+                        id="pf-poc-start"
+                        label="Mulai POC"
+                        error={errors.poc_start?.message}
+                      >
+                        <Controller
+                          control={control}
+                          name="poc_start"
+                          render={({ field }) => (
+                            <DateInput
+                              id="pf-poc-start"
+                              value={field.value ?? ""}
+                              onValueChange={(value) =>
+                                field.onChange(value || null)
+                              }
+                              onBlur={field.onBlur}
+                              ref={field.ref}
+                            />
+                          )}
+                        />
+                      </FormField>
+                      <FormField
+                        id="pf-poc-end"
+                        label="Selesai POC"
+                        error={errors.poc_end?.message}
+                      >
+                        <Controller
+                          control={control}
+                          name="poc_end"
+                          render={({ field }) => (
+                            <DateInput
+                              id="pf-poc-end"
+                              value={field.value ?? ""}
+                              onValueChange={(value) =>
+                                field.onChange(value || null)
+                              }
+                              onBlur={field.onBlur}
+                              ref={field.ref}
+                            />
+                          )}
+                        />
+                      </FormField>
+                    </div>
+                    <FormField
+                      id="pf-poc-result"
+                      label={PROJECT_LABELS.poc_result}
+                      error={errors.poc_result?.message}
+                    >
+                      <Controller
+                        control={control}
+                        name="poc_result"
+                        render={({ field }) => (
+                          <Select
+                            value={field.value ?? NONE}
+                            onValueChange={(next) =>
+                              field.onChange(
+                                next === NONE ? null : (next as PocResult),
+                              )
+                            }
+                          >
+                            <SelectTrigger
+                              id="pf-poc-result"
+                              className="w-full"
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value={NONE}>
+                                Belum ada hasil
+                              </SelectItem>
+                              {POC_RESULTS.map((result) => (
+                                <SelectItem key={result} value={result}>
+                                  {POC_RESULT_LABELS[result]}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
+                      />
+                    </FormField>
+                  </div>
+                </Disclosure>
+                <Disclosure
+                  label="Distributor, Registrasi, dan Lisensi"
+                  open={Boolean(
+                    errors.distributor ||
+                      errors.deal_reg ||
+                      errors.license_end ||
+                      project?.distributor ||
+                      project?.deal_reg ||
+                      project?.license_end ||
+                      renewal,
+                  )}
+                >
+                  <div className="grid gap-4 pt-2 pb-4 sm:grid-cols-2 [&>*]:min-w-0">
+                    <FormField
+                      id="pf-distributor"
+                      label="Distributor"
+                      error={errors.distributor?.message}
+                    >
+                      <Input
+                        id="pf-distributor"
+                        list="pf-distributor-options"
+                        maxLength={DISTRIBUTOR_MAX}
+                        autoComplete="off"
+                        {...register("distributor")}
+                      />
+                      <datalist id="pf-distributor-options">
+                        {DISTRIBUTOR_SUGGESTIONS.map((name) => (
+                          <option key={name} value={name} />
+                        ))}
+                      </datalist>
+                    </FormField>
+                    <FormField
+                      id="pf-deal-reg"
+                      label="Registrasi Deal"
+                      error={errors.deal_reg?.message}
+                    >
+                      <Input
+                        id="pf-deal-reg"
+                        maxLength={DEAL_REG_MAX}
+                        autoComplete="off"
+                        {...register("deal_reg")}
+                      />
+                    </FormField>
+                    <FormField
+                      id="pf-license-end"
+                      label={PROJECT_LABELS.license_end}
+                      error={errors.license_end?.message}
+                    >
+                      <Controller
+                        control={control}
+                        name="license_end"
+                        render={({ field }) => (
+                          <DateInput
+                            id="pf-license-end"
+                            value={field.value ?? ""}
+                            onValueChange={(value) =>
+                              field.onChange(value || null)
+                            }
+                            onBlur={field.onBlur}
+                            ref={field.ref}
+                          />
+                        )}
+                      />
+                    </FormField>
+                  </div>
+                </Disclosure>
+              </div>
             </div>
-
-            <FormField
-              id="pf-poc-result"
-              label="Status POC"
-              error={errors.poc_result?.message}
-            >
-              <Controller
-                control={control}
-                name="poc_result"
-                render={({ field }) => (
-                  <Select
-                    value={field.value ?? NONE}
-                    onValueChange={(next) =>
-                      field.onChange(next === NONE ? null : (next as PocResult))
-                    }
-                  >
-                    <SelectTrigger id="pf-poc-result" className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={NONE}>Belum ada hasil</SelectItem>
-                      {POC_RESULTS.map((result) => (
-                        <SelectItem key={result} value={result}>
-                          {POC_RESULT_LABELS[result]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </FormField>
-          </div>
-        </Disclosure>
-        <Disclosure
-          label="Distributor, registrasi, dan lisensi"
-          className="sm:col-span-2"
-          open={Boolean(
-            errors.distributor ||
-              errors.deal_reg ||
-              errors.license_end ||
-              project?.distributor ||
-              project?.deal_reg ||
-              project?.license_end ||
-              renewal,
-          )}
-        >
-          <div className="mt-3 grid gap-4 sm:grid-cols-2">
-            <FormField
-              id="pf-distributor"
-              label="Distributor"
-              error={errors.distributor?.message}
-            >
-              <Input
-                id="pf-distributor"
-                list="pf-distributor-options"
-                maxLength={DISTRIBUTOR_MAX}
-                autoComplete="off"
-                {...register("distributor")}
-              />
-              <datalist id="pf-distributor-options">
-                {DISTRIBUTOR_SUGGESTIONS.map((name) => (
-                  <option key={name} value={name} />
-                ))}
-              </datalist>
-            </FormField>
-
-            <FormField
-              id="pf-deal-reg"
-              label="Registrasi deal"
-              error={errors.deal_reg?.message}
-            >
-              <Input
-                id="pf-deal-reg"
-                maxLength={DEAL_REG_MAX}
-                autoComplete="off"
-                {...register("deal_reg")}
-              />
-            </FormField>
-
-            <FormField
-              id="pf-license-end"
-              label="Lisensi berakhir"
-              error={errors.license_end?.message}
-            >
-              <Controller
-                control={control}
-                name="license_end"
-                render={({ field }) => (
-                  <DateInput
-                    id="pf-license-end"
-                    value={field.value ?? ""}
-                    onValueChange={(value) => field.onChange(value || null)}
-                    onBlur={field.onBlur}
-                    ref={field.ref}
-                  />
-                )}
-              />
-            </FormField>
-          </div>
-        </Disclosure>
-        <FormField
-          id="pf-notes"
-          label="Catatan"
-          error={errors.notes?.message}
-          className="sm:col-span-2"
-        >
-          <Textarea
-            id="pf-notes"
-            rows={3}
-            maxLength={NOTES_MAX}
-            {...register("notes")}
-          />
-        </FormField>
+          </>
+        )}
+        {errors.root?.server?.message && (
+          <p
+            role="alert"
+            className="col-span-full text-sm text-destructive"
+            ref={(node) => {
+              node?.scrollIntoView({ block: "nearest" });
+            }}
+          >
+            {errors.root.server.message}
+          </p>
+        )}
       </form>
-      <DialogFooter className="flex-row justify-end px-5 pb-5 sm:px-6">
+      <DialogFooter className="flex-row flex-wrap items-center justify-end border-t px-5 py-3 max-sm:[&>button]:px-3 sm:px-6">
+        <span
+          role="status"
+          className="mr-auto text-muted-foreground text-xs empty:hidden max-sm:w-full"
+        >
+          {pendingAction}
+        </span>
         <DialogClose asChild>
           <Button type="button" variant="outline">
             Batal
@@ -1078,25 +1318,17 @@ function ProjectFormContent({
         </DialogClose>
         <Button
           type="submit"
+          aria-busy={mutation.isPending}
           form="project-form"
-          disabled={
-            mutation.isPending ||
-            teamHasNoProducts ||
-            checkingCandidates ||
-            candidatesFailed
-          }
+          disabled={!!pendingAction}
         >
-          {mutation.isPending
-            ? "Menyimpan..."
-            : checkingCandidates
-              ? "Mengecek deal yang sama..."
-              : joining
-                ? "Gabung ke deal"
-                : project
-                  ? "Simpan perubahan"
-                  : renewal
-                    ? "Buat renewal"
-                    : "Simpan project"}
+          {joining
+            ? "Gabung ke deal"
+            : project
+              ? "Simpan perubahan"
+              : renewal
+                ? "Buat renewal"
+                : "Simpan project"}
         </Button>
       </DialogFooter>
     </FormDialog>

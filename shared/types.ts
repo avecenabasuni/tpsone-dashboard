@@ -344,6 +344,14 @@ export type ProjectStageView = {
 };
 
 /** Satu divisi (Tenant) yang ikut sebuah deal, dengan owner-nya. */
+export type ProjectPartnerOption = {
+  tenant_id: string;
+  tenant_name: string;
+  division: TenantDivision;
+  owner_id: string;
+  full_name: string;
+};
+
 export type ProjectDivisionView = {
   tenant: TenantRef;
   division: TenantDivision;
@@ -544,6 +552,7 @@ export type ActivityTypeView = {
 
 /** Respons `GET /api/activities`. */
 export type ActivityListResponse = {
+  has_more?: boolean;
   items: ActivityView[];
 };
 
@@ -861,6 +870,7 @@ export type InsightsResponse = {
     name: string;
     target: MoneyPair;
     won: MoneyPair;
+    commit?: MoneyPair;
     forecast: MoneyPair;
   }[];
   /** Komposisi deal open. */
@@ -1009,6 +1019,7 @@ export type DashboardDeal = {
   id: string;
   customer: string;
   owner: string;
+  pics?: { division: TenantDivision; name: string }[];
   products: string[];
   funnel_status: FunnelStatus;
   target_close_month: string | null;
@@ -1025,6 +1036,11 @@ export type DashboardPerson = {
 
 /** Respons `GET /api/reports/commercial`: sisi lisensi dan finansial (PS). */
 export type CommercialReport = {
+  /** Project unik per kategori, kuartal terpilih lalu kuartal sebelumnya. */
+  movements?: Record<
+    "created" | "increased" | "decreased" | "shifted",
+    [number, number]
+  >;
   year: number;
   quarter: number;
   usd_idr_rate: number | null;
@@ -1286,14 +1302,16 @@ export type NotificationDigest = {
   divisions?: { division: "ps" | "tps"; counts: DigestCounts }[];
 };
 
+export type NotificationPriority = "urgent" | "attention" | "info";
 export type NotificationView = {
+  priority?: NotificationPriority;
   id: string;
   kind: NotificationKind;
   /** Waktu tampil (epoch ms). */
   at: number;
   read_at: number | null;
   snoozed_until: number | null;
-  /** Jumlah item yang masih perlu tindakan; `items` berisi paling banyak 20. */
+  /** Satu item per notifikasi, nol untuk ringkasan. Server lama dapat mengirim kelompok. */
   total: number;
   items: NotificationItem[];
   digest: NotificationDigest | null;

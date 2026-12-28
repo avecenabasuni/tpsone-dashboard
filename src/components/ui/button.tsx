@@ -5,19 +5,18 @@ import type * as React from "react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-[color,background-color,box-shadow,transform,filter] duration-150 ease-enterprise motion-press disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-semibold transition-[color,background-color,border-color,filter] duration-120 ease-enterprise motion-press disabled:pointer-events-none disabled:opacity-50 aria-busy:opacity-80 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 control-focus aria-invalid:border-destructive",
   {
     variants: {
       variant: {
         default:
           "bg-brand-gradient text-white shadow-[0_8px_22px_-10px_var(--brand-shadow)] hover:brightness-110 hover:shadow-[0_10px_26px_-8px_var(--brand-shadow)]",
-        destructive:
-          "bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
+        destructive: "bg-danger-fill text-white hover:brightness-95",
         outline:
-          "border border-transparent bg-raised text-foreground hover:border-border hover:bg-raised/80",
+          "border border-input bg-raised text-foreground hover:border-foreground/45 hover:bg-control-hover",
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-        ghost: "hover:bg-raised hover:text-foreground",
+          "bg-secondary text-secondary-foreground dark:ring-1 dark:ring-inset dark:ring-input hover:bg-control-hover",
+        ghost: "hover:bg-control-hover hover:text-foreground",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
@@ -25,6 +24,7 @@ const buttonVariants = cva(
         sm: "h-8 rounded-md gap-1.5 px-3.5 has-[>svg]:px-3",
         lg: "h-11 px-6 has-[>svg]:px-5",
         icon: "size-10",
+        "icon-sm": "size-8 rounded-md",
       },
     },
     defaultVariants: {
@@ -49,6 +49,7 @@ function Button({
   return (
     <Comp
       data-slot="button"
+      data-button-size={size ?? "default"}
       className={cn(buttonVariants({ variant, size }), className)}
       {...props}
     />

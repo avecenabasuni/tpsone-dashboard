@@ -63,7 +63,7 @@ export function MyProductsCard({
   return (
     <Card className="max-w-xl">
       <CardHeader>
-        <CardTitle>Produk yang saya pegang</CardTitle>
+        <CardTitle>Produk yang Saya Pegang</CardTitle>
         <CardDescription>
           Centang produk yang Anda tangani. Produk yang belum ada bisa
           ditambahkan sendiri.

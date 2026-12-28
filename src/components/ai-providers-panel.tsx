@@ -4,11 +4,7 @@
 // bisa jadi cadangan terakhir. Server tetap menegakkan izin admin.
 import { AI_PROVIDER_KIND_LABELS, DEFAULT_BASE_URL } from "@shared/ai-provider";
 import { MAX_PROVIDER_CHAIN } from "@shared/schemas/ai-provider";
-import type {
-  AiProvidersResponse,
-  AiProviderTestResult,
-  AiProviderView,
-} from "@shared/types";
+import type { AiProvidersResponse, AiProviderView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDown,
@@ -123,7 +119,7 @@ export function AiProvidersPanel() {
       <div className="flex items-start justify-between gap-3">
         <div className="flex max-w-2xl flex-col gap-1">
           <h2 id="ai-providers-h" className="font-medium text-lg">
-            Urutan provider AI
+            Urutan Provider AI
           </h2>
           <p className="text-muted-foreground text-sm">
             Jika satu provider gagal, RADAR mencoba provider berikutnya.
@@ -152,11 +148,11 @@ export function AiProvidersPanel() {
           className="flex flex-col gap-3"
           aria-busy={saveChain.isPending || undefined}
         >
-          <legend className="sr-only">Urutan failover</legend>
+          <legend className="sr-only">Urutan Failover</legend>
           {active && active.length > 0 ? (
             <ol className="flex flex-col gap-3">
               {active.map((provider, index) => (
-                <li key={provider.id}>
+                <li key={`${provider.id}:${provider.updated_at}`}>
                   <ProviderCard
                     provider={provider}
                     position={index + 1}
@@ -208,7 +204,7 @@ export function AiProvidersPanel() {
               </h3>
               {inactive.map((provider) => (
                 <ProviderCard
-                  key={provider.id}
+                  key={`${provider.id}:${provider.updated_at}`}
                   provider={provider}
                   position={null}
                   enableBlocked={chainFull}
@@ -327,7 +323,6 @@ function ProviderCard({
   onDelete: () => void;
 }) {
   const switchId = useId();
-  const [result, setResult] = useState<AiProviderTestResult | null>(null);
   const test = useMutation({
     mutationFn: () =>
       unwrap(
@@ -335,9 +330,14 @@ function ProviderCard({
           param: { id: provider.id },
         }),
       ),
-    onSuccess: setResult,
-    onError: toastApiError,
   });
+  const result = test.isError
+    ? {
+        ok: false,
+        message:
+          "Tes koneksi gagal. Periksa koneksi jaringan dan pengaturan provider, lalu coba lagi.",
+      }
+    : test.data;
   const baseUrl = provider.base_url ?? DEFAULT_BASE_URL[provider.kind] ?? "—";
   const enabled = position !== null;
 
@@ -376,7 +376,8 @@ function ProviderCard({
                 <IconAction
                   type="button"
                   variant="outline"
-                  className="size-8 border-border"
+                  size="icon-sm"
+                  className="border-border"
                   label={`Naikkan ${provider.name}`}
                   disabled={isFirst}
                   onClick={() => onMove(-1)}
@@ -386,7 +387,8 @@ function ProviderCard({
                 <IconAction
                   type="button"
                   variant="outline"
-                  className="size-8 border-border"
+                  size="icon-sm"
+                  className="border-border"
                   label={`Turunkan ${provider.name}`}
                   disabled={isLast}
                   onClick={() => onMove(1)}
@@ -415,7 +417,7 @@ function ProviderCard({
             <dd className="break-all">{provider.model}</dd>
           </div>
           <div className="flex flex-col gap-0.5">
-            <dt className="text-muted-foreground text-xs">API key</dt>
+            <dt className="text-muted-foreground text-xs">API Key</dt>
             <dd className="flex items-center gap-1.5 tabular-nums">
               <KeyRound
                 className="size-3.5 text-muted-foreground"
@@ -450,6 +452,11 @@ function ProviderCard({
             <Trash2 />
           </IconAction>
         </div>
+        {test.isPending && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Menguji koneksi ke {provider.name}…
+          </p>
+        )}
         {result ? (
           <div
             role="status"
@@ -469,7 +476,18 @@ function ProviderCard({
                 aria-hidden="true"
               />
             )}
-            <span>{result.message}</span>
+            <div className="min-w-0 [overflow-wrap:anywhere]">
+              <p>{result.message}</p>
+              {!result.ok && (
+                <button
+                  type="button"
+                  onClick={() => test.mutate()}
+                  className="control-focus min-h-10 font-semibold text-primary hover:underline"
+                >
+                  Coba lagi
+                </button>
+              )}
+            </div>
           </div>
         ) : null}
       </CardContent>

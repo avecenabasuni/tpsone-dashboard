@@ -15,7 +15,7 @@ export function InboxAvatar({ name }: { name: string }) {
   return (
     <span
       aria-hidden
-      className="grid size-10 shrink-0 place-items-center rounded-2xl bg-primary/10 font-bold text-primary text-sm dark:text-blue-200"
+      className="grid size-10 shrink-0 place-items-center rounded-2xl bg-activity/10 font-bold text-activity text-sm"
     >
       {name
         .trim()
@@ -35,10 +35,8 @@ export function InboxStatus({
   children: ReactNode;
 }) {
   const colors = {
-    positive:
-      "bg-emerald-100/80 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200",
-    warning:
-      "bg-amber-100/80 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
+    positive: "bg-positive/8 text-positive",
+    warning: "bg-warning/8 text-warning",
     danger: "bg-destructive/10 text-destructive",
     neutral: "bg-muted text-muted-foreground",
   };

@@ -49,7 +49,7 @@ function MonthTable({
 }) {
   return (
     <Table className="table-fixed">
-      <caption className="sr-only">Target dan capaian per bulan</caption>
+      <caption className="sr-only">Target dan Capaian per Bulan</caption>
       <TableHeader>
         <TableRow>
           <TableHead className="px-2">Bulan</TableHead>
@@ -148,7 +148,7 @@ export function KpiDetailDialog({
       <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader className="text-left">
           <DialogDescription>
-            {item.code} · {item.category} · {item.year}
+            {item.category} {item.year} ({item.code})
           </DialogDescription>
           <DialogTitle className="text-lg leading-snug">
             {item.title}
@@ -162,7 +162,7 @@ export function KpiDetailDialog({
         </DialogHeader>
         {node.notes.length > 0 ? (
           <Alert>
-            <AlertTitle>Perlu dicek</AlertTitle>
+            <AlertTitle>Perlu Dicek</AlertTitle>
             <AlertDescription>
               {node.notes.map((note) => (
                 <p key={note}>{note}</p>
@@ -179,7 +179,7 @@ export function KpiDetailDialog({
           <div className="flex flex-col gap-4 sm:col-span-2">
             <Text label="Objective">{item.objective}</Text>
             <Text label="Goal">{item.goal}</Text>
-            <Text label="Cara ukur">{item.measurement}</Text>
+            <Text label="Cara Ukur">{item.measurement}</Text>
           </div>
         </dl>
         <MonthTable node={node} onReport={onReport} />

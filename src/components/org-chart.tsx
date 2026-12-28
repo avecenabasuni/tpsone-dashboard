@@ -60,7 +60,9 @@ function OrgBranch({
           </span>
         </span>
         <span className="flex min-w-0 flex-col text-muted-foreground text-xs md:text-sm">
-          {teams.length ? <span>{teams.join(", ")}</span> : null}
+          {teams.length ? (
+            <span className="[overflow-wrap:anywhere]">{teams.join(", ")}</span>
+          ) : null}
           {person.role === "staff" && products.length ? (
             <span className="text-xs [overflow-wrap:anywhere]">
               {products.join(", ")}
@@ -95,7 +97,10 @@ function OrgBranch({
       {reports.length > 0 && open ? (
         <ul
           id={listId}
-          className="ml-3 border-l border-border pl-1 sm:ml-5 sm:pl-4"
+          className={cn(
+            "border-l border-border pl-1 sm:ml-5 sm:pl-4",
+            depth < 2 ? "ml-2" : "ml-0",
+          )}
         >
           {reports.map((child) => (
             <OrgBranch
@@ -122,8 +127,8 @@ export function OrgChart({
   const tree = buildOrgTree(people);
   return (
     <ul
-      aria-label="Struktur organisasi"
-      className="divide-y rounded-xl bg-card p-3 sm:p-4"
+      aria-label="Struktur Organisasi"
+      className="divide-y rounded-xl glass-panel bg-card p-3 sm:p-4"
     >
       {tree.map((node) => (
         <OrgBranch

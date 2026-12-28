@@ -9,15 +9,15 @@ describe("heatStyle", () => {
     });
   });
 
-  it("nilai maksimum memakai P = 90 dan teks putih", () => {
+  it("nilai maksimum memakai P = 90 dan teks sesuai tema", () => {
     const style = heatStyle(10, 10);
     expect(style.background).toBe(
-      "color-mix(in oklch, var(--viz-seq) 90%, transparent)",
+      "color-mix(in srgb, var(--heat-peak) 90%, var(--card-solid))",
     );
-    expect(style.color).toBe("white");
+    expect(style.color).toBe("var(--foreground)");
   });
 
-  it("nilai kecil memakai teks gelap", () => {
+  it("nilai kecil memakai teks sesuai tema", () => {
     const style = heatStyle(1, 10);
     expect(style.background).toContain("20%");
     expect(style.color).toBe("var(--foreground)");

@@ -37,12 +37,15 @@ import {
   ViewModeToggle,
 } from "@/components/funnel-toolbar";
 import { IconAction } from "@/components/icon-action";
-import { ListPagination } from "@/components/list-pagination";
+import { ListPagination, PageJump } from "@/components/list-pagination";
 import { PageHeader } from "@/components/page-header";
 import { ProjectDrawer } from "@/components/project-drawer";
 import { ProjectFormDialog } from "@/components/project-form";
 import { ProjectImportDialog } from "@/components/project-import-dialog";
-import { ProjectQuickAddRow } from "@/components/project-quick-add-row";
+import {
+  ProjectQuickAddRow,
+  type QuickProjectDraft,
+} from "@/components/project-quick-add-row";
 import {
   compactHiddenColumns,
   ProjectTable,
@@ -50,17 +53,16 @@ import {
 } from "@/components/project-table";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ListSkeleton } from "@/components/ui/skeleton";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { useWideScreen } from "@/hooks/use-wide-screen";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import {
   brandOptions,
   divisionsQueryOptions,
-  personnelQueryOptions,
   productsQueryOptions,
 } from "@/lib/master-data";
-import { canSeeDataOf } from "@/lib/me";
 import {
   type FunnelFilters,
   PROJECT_TABS,
@@ -76,11 +78,14 @@ import {
 } from "@/lib/saved-views";
 import { nextSearchQuery } from "@/lib/search-sync";
 import { creatableTenants } from "@/lib/tenant-create";
+import { funnelText } from "@/lib/status-colors";
 import { cn } from "@/lib/utils";
 
 // Semua filter, sort, dan project yang dibuka disimpan di URL.
 const searchSchema = z.object({
   tps: z.string().max(64).optional().catch(undefined),
+  tps_owner: z.string().max(64).optional().catch(undefined),
+  ps_owner: z.string().max(64).optional().catch(undefined),
   product: z.string().max(64).optional().catch(undefined),
   division: z.string().max(64).optional().catch(undefined),
   status: z.enum(PROJECT_STATUSES).optional().catch(undefined),
@@ -99,9 +104,14 @@ const searchSchema = z.object({
     .catch(undefined),
   team: z.enum(TENANT_DIVISIONS).optional().catch(undefined),
   focus: z.enum(PROJECT_FOCUSES).optional().catch(undefined),
-  shared: z.literal("1").optional().catch(undefined),
+  shared: z
+    .union([z.literal(1), z.literal("1")])
+    .transform(() => "1" as const)
+    .optional()
+    .catch(undefined),
   q: z.string().max(200).optional().catch(undefined),
   sort: z.enum(PROJECT_SORTS).optional().catch(undefined),
+  page_size: z.literal(10).optional().catch(undefined),
   page: z.number().int().min(1).optional().catch(undefined),
   project: z.string().max(64).optional().catch(undefined),
   tab: z.enum(PROJECT_TABS).optional().catch(undefined),
@@ -128,7 +138,7 @@ const TARGET_QUARTER_OPTIONS = (() => {
 const STATUS_LABELS: Record<ProjectStatus, string> = {
   open: "Open",
   closed: "Closed",
-  needs_update: "Perlu diupdate",
+  needs_update: "Perlu Diupdate",
 };
 
 function FunnelPage() {
@@ -143,6 +153,7 @@ function FunnelPage() {
     tab,
     mode: modeParam,
     column,
+    page_size,
     ...listSearch
   } = search;
   const [viewport, setViewport] = useState<HTMLElement | null>(null);
@@ -153,18 +164,7 @@ function FunnelPage() {
   const mode: FunnelMode = modeParam ?? "table";
   const activeColumn = column ?? search.funnel_status ?? FUNNEL_STATUSES[0];
   const [chosenColumns, setHiddenColumnsState] = useState(readHiddenColumns);
-  const divisionsInView = TENANT_DIVISIONS.filter((division) =>
-    me.tenants.access.some(
-      (team) =>
-        team.division === division && me.tenants.selected.includes(team.id),
-    ),
-  );
-  const hiddenColumns =
-    chosenColumns ??
-    compactHiddenColumns(
-      search.team ??
-        (divisionsInView.length === 1 ? divisionsInView[0] : undefined),
-    );
+  const hiddenColumns = chosenColumns ?? compactHiddenColumns();
   const setHiddenColumns = (next: string[]) => {
     setHiddenColumnsState(next);
     writeHiddenColumns(next);
@@ -187,8 +187,16 @@ function FunnelPage() {
     hidden_columns: hiddenColumns,
     mode,
   };
-  const projectsQuery = useQuery(projectsQueryOptions(filters));
-  const { data: personnel = [] } = useQuery(personnelQueryOptions(false));
+  const wide = useWideScreen();
+  // Keep shared page links stable when opened on a different screen.
+  const batch = page_size ?? (!wide && !search.page ? 10 : undefined);
+  const projectsQuery = useQuery(
+    projectsQueryOptions({ ...filters, page_size: batch }),
+  );
+  const { data: participants = [] } = useQuery({
+    queryKey: queryKeys.projects.participants,
+    queryFn: () => unwrap(api.api.projects.participants.$get()),
+  });
   const { data: products = [] } = useQuery(productsQueryOptions(false));
   const { data: divisions = [] } = useQuery(divisionsQueryOptions);
 
@@ -196,9 +204,17 @@ function FunnelPage() {
     me.tenants.access.some((team) => team.division === division),
   );
 
+  const owners = (role: "tps" | "ps") =>
+    participants
+      .filter((p) => p.division === role)
+      .map((p) => ({ value: p.id, label: p.short_name }));
   const filterOptions: FunnelFilterOptions = {
-    tps: personnel
-      .filter((p) => p.role === "staff" && canSeeDataOf(me, p.id))
+    tps_owner: owners("tps"),
+    ps_owner: owners("ps"),
+    // Keep the label for legacy links without offering a third owner picker.
+    tps: participants
+      .filter((p) => p.id === search.tps)
+      .slice(0, 1)
       .map((p) => ({ value: p.id, label: p.short_name })),
     product: brandOptions(products, search.product),
     division: divisions.map((d) => ({ value: d.id, label: d.code })),
@@ -213,6 +229,7 @@ function FunnelPage() {
     funnel_status: FUNNEL_STATUSES.map((status) => ({
       value: status,
       label: FUNNEL_STATUS_LABELS[status],
+      color: funnelText[status],
     })),
     deal_type: DEAL_TYPES.map((type) => ({
       value: type,
@@ -230,7 +247,7 @@ function FunnelPage() {
       value: focus,
       label: PROJECT_FOCUS_LABELS[focus],
     })),
-    shared: [{ value: "1", label: "Deal bersama TPS–PS" }],
+    shared: [{ value: "1", label: "Deal Bersama TPS–PS" }],
   };
   const resultScope = funnelResultScope(filters, filterOptions);
 
@@ -241,6 +258,7 @@ function FunnelPage() {
   const saveInline = useProjectInlineSave();
   const canCreate = creatableTenants(me, "deals").length > 0;
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [quickDraft, setQuickDraft] = useState<QuickProjectDraft>();
   const [deleting, setDeleting] = useState<ProjectView | null>(null);
 
   // Pencarian customer di-debounce sebelum masuk ke URL.
@@ -273,10 +291,11 @@ function FunnelPage() {
       search: (prev) => ({
         ...prev,
         ...patch,
+        page_size: undefined,
         column:
           prev.mode === "kanban"
             ? (prev.column ?? prev.funnel_status ?? FUNNEL_STATUSES[0])
-            : undefined,
+            : prev.column,
         page: undefined,
       }),
     });
@@ -301,8 +320,28 @@ function FunnelPage() {
   const pageCount = data
     ? Math.max(1, Math.ceil(data.total / data.page_size))
     : 1;
+  const changePage = (next: number) =>
+    void navigate({
+      search: (prev) => ({
+        ...prev,
+        page: next === 1 ? undefined : next,
+        page_size: next === 1 ? undefined : batch,
+      }),
+    });
+  const resetFilters = () => {
+    setQInput("");
+    void navigate({
+      search: {
+        sort: search.sort,
+        mode: modeParam,
+        column: search.column ?? (mode === "kanban" ? activeColumn : undefined),
+      },
+    });
+  };
   const hasFilters =
     search.tps ||
+    search.tps_owner ||
+    search.ps_owner ||
     search.product ||
     search.division ||
     search.status ||
@@ -320,7 +359,7 @@ function FunnelPage() {
     // Tinggi minimum: di layar pendek tabel tetap kebagian ruang, halaman yang di-scroll.
     <div
       className={cn(
-        "flex flex-col gap-5 lg:h-[calc(100svh-9rem)]",
+        "@container/funnel page-stack lg:h-[calc(100svh-9rem)]",
         chartsVisible ? "lg:min-h-[61rem]" : "lg:min-h-[39rem]",
       )}
     >
@@ -332,6 +371,8 @@ function FunnelPage() {
               label={chartsVisible ? "Sembunyikan grafik" : "Tampilkan grafik"}
               variant="outline"
               className="border-border aria-pressed:border-primary/40 aria-pressed:text-primary"
+              aria-expanded={chartsVisible}
+              aria-controls={chartsVisible ? "funnel-charts" : undefined}
               aria-pressed={chartsVisible}
               onClick={toggleCharts}
             >
@@ -355,13 +396,15 @@ function FunnelPage() {
             />
             {canCreate ? (
               <Button
+                aria-label="Tambah project"
+                className="max-sm:size-10 max-sm:p-0"
                 onClick={() => {
                   setEditing(null);
                   setFormOpen(true);
                 }}
               >
                 <Plus className="size-5" />
-                Tambah project
+                <span className="hidden sm:inline">Tambah project</span>
               </Button>
             ) : null}
           </>
@@ -376,25 +419,18 @@ function FunnelPage() {
           qInput={qInput}
           onQInputChange={setQInput}
           onFilterChange={setFilter}
-          onClearAll={() => {
-            setQInput("");
-            void navigate({
-              search: {
-                sort: search.sort,
-                mode: modeParam,
-                column: mode === "kanban" ? activeColumn : undefined,
-              },
-            });
-          }}
+          onClearAll={resetFilters}
         />
       </div>
 
       {chartsVisible ? (
-        <FunnelCharts
-          scope={resultScope}
-          filters={filters}
-          onFilterChange={setFilter}
-        />
+        <div id="funnel-charts" className="motion-fade min-w-0 shrink-0">
+          <FunnelCharts
+            scope={resultScope}
+            filters={filters}
+            onFilterChange={setFilter}
+          />
+        </div>
       ) : null}
 
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
@@ -406,7 +442,7 @@ function FunnelPage() {
                 search: (prev) => ({
                   ...prev,
                   mode: next === "table" ? undefined : next,
-                  column: next === "kanban" ? activeColumn : undefined,
+                  column: activeColumn,
                 }),
               })
             }
@@ -423,6 +459,28 @@ function FunnelPage() {
             </Button>
           ) : null}
         </div>
+        {mode === "table" && projectsQuery.isFetching && (
+          <span
+            role="status"
+            className={
+              projectsQuery.isPending
+                ? "h-10 w-32 lg:hidden"
+                : "text-sm text-muted-foreground"
+            }
+          >
+            {!projectsQuery.isPending && "Memperbarui project…"}
+          </span>
+        )}
+        {!wide && mode === "table" && data && data.total > 0 && (
+          <PageJump
+            total={data.total}
+            noun="project"
+            page={page}
+            pageCount={pageCount}
+            disabled={projectsQuery.isPlaceholderData}
+            onPage={changePage}
+          />
+        )}
         <div className="hidden items-center gap-2 lg:flex">
           {mode === "table" ? <TableScrollButtons viewport={viewport} /> : null}
           {mode === "table" ? (
@@ -450,7 +508,8 @@ function FunnelPage() {
           <ProjectQuickAddRow
             me={me}
             onClose={() => setQuickAddOpen(false)}
-            onOpenFullForm={() => {
+            onOpenFullForm={(draft) => {
+              setQuickDraft(draft);
               setEditing(null);
               setFormOpen(true);
             }}
@@ -473,11 +532,7 @@ function FunnelPage() {
           }
         />
       ) : projectsQuery.isPending ? (
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-10" />
-          <Skeleton className="h-10" />
-          <Skeleton className="h-10" />
-        </div>
+        <ListSkeleton kind="project" />
       ) : projectsQuery.isError ? (
         <QueryError
           error={projectsQuery.error}
@@ -485,12 +540,19 @@ function FunnelPage() {
         />
       ) : data && data.items.length === 0 ? (
         <EmptyState
+          action={
+            hasFilters ? (
+              <Button variant="outline" onClick={resetFilters}>
+                Reset filter
+              </Button>
+            ) : undefined
+          }
           title={
             hasFilters ? "Tidak ada project yang cocok" : "Belum ada project"
           }
           description={
             hasFilters
-              ? "Ubah atau reset filter untuk melihat project lain."
+              ? "Coba kata kunci lain atau reset filter."
               : "Project yang ditangani tim akan muncul di sini."
           }
         />
@@ -544,14 +606,7 @@ function FunnelPage() {
             pageCount={pageCount}
             total={data.total}
             noun="project"
-            onPage={(next) =>
-              void navigate({
-                search: (prev) => ({
-                  ...prev,
-                  page: next === 1 ? undefined : next,
-                }),
-              })
-            }
+            onPage={changePage}
           />
         </>
       ) : null}
@@ -603,10 +658,15 @@ function FunnelPage() {
         me={me}
       />
       <ProjectFormDialog
+        quickDraft={quickDraft}
+        onSaved={quickDraft ? () => setQuickAddOpen(false) : undefined}
         open={formOpen}
         onOpenChange={(open) => {
           setFormOpen(open);
-          if (!open) setRenewal(null);
+          if (!open) {
+            setRenewal(null);
+            setQuickDraft(undefined);
+          }
         }}
         project={editing}
         renewal={renewal}

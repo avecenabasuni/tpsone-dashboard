@@ -37,16 +37,16 @@ export function BarList({
   const width = (value: number) => `${(value / max) * 100}%`;
   return (
     <ol aria-label={label} className={cn("flex flex-col gap-1", className)}>
-      {items.map((item, index) => {
+      {items.map((item) => {
         const content = (
           <>
-            <span className="flex items-baseline justify-between gap-3 text-sm">
-              <span className="min-w-0 truncate">
+            <span className="flex flex-col gap-0.5 text-sm min-[390px]:flex-row min-[390px]:items-baseline min-[390px]:justify-between min-[390px]:gap-3">
+              <span className="min-w-0 break-words">
                 {item.label}
                 {item.note ? (
                   <span className="text-muted-foreground text-xs">
                     {" "}
-                    · {item.note}
+                    ({item.note})
                   </span>
                 ) : null}
               </span>
@@ -54,10 +54,7 @@ export function BarList({
             </span>
             <span aria-hidden="true" className="relative block h-2">
               <span className="absolute inset-0 overflow-hidden bg-muted">
-                <span
-                  className="motion-grow-x flex h-full"
-                  style={{ ["--enter-delay" as string]: `${index * 40}ms` }}
-                >
+                <span className="motion-grow-x flex h-full">
                   <span
                     className="h-full rounded-r bg-[var(--viz-seq)]"
                     style={{ width: width(item.value) }}

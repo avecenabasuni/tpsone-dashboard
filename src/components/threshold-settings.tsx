@@ -68,7 +68,7 @@ export function ThresholdSettings() {
       className="flex w-full flex-col gap-4"
       onSubmit={handleSubmit((values) => mutation.mutate(values))}
     >
-      <h2 className="font-medium">Ambang peringatan organisasi</h2>
+      <h2 className="font-medium">Ambang Peringatan Organisasi</h2>
       <p className="text-muted-foreground text-sm">
         Project open yang belum diupdate lebih dari jumlah hari ini, dan POC
         aktif yang lebih lama dari batas ini, ditandai merah di Funnel.
@@ -76,7 +76,7 @@ export function ThresholdSettings() {
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1">
           <label className="font-medium text-sm" htmlFor="stale-days">
-            Ambang project perlu diupdate (hari)
+            Ambang Project Perlu Diupdate (hari)
           </label>
           <Input
             id="stale-days"
@@ -94,7 +94,7 @@ export function ThresholdSettings() {
         </div>
         <div className="flex flex-col gap-1">
           <label className="font-medium text-sm" htmlFor="poc-warn-days">
-            Ambang POC terlalu lama (hari)
+            Ambang POC Terlalu Lama (hari)
           </label>
           <Input
             id="poc-warn-days"

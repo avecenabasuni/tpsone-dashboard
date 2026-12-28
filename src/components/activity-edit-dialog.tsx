@@ -102,7 +102,7 @@ export function ActivityEditDialog({
       });
       onOpenChange(false);
     },
-    onError: (error) => applyServerError(error, setError, FIELDS),
+    onError: (error) => applyServerError(error, setError, FIELDS, true),
   });
 
   return (
@@ -122,7 +122,9 @@ export function ActivityEditDialog({
       <form
         id="activity-edit-form"
         className="grid gap-4 sm:grid-cols-2"
-        onSubmit={handleSubmit((values) => mutation.mutate(values))}
+        onSubmit={handleSubmit((values) => {
+          if (!mutation.isPending) mutation.mutate(values);
+        })}
       >
         <FormField id="ae-type" label="Tipe" error={errors.type_id?.message}>
           <ActivityTypeCombobox
@@ -176,6 +178,17 @@ export function ActivityEditDialog({
         >
           <Textarea id="ae-summary" rows={4} {...register("summary")} />
         </FormField>
+        {errors.root?.server?.message && (
+          <p
+            role="alert"
+            className="col-span-full text-sm text-destructive"
+            ref={(node) => {
+              node?.scrollIntoView({ block: "nearest" });
+            }}
+          >
+            {errors.root.server.message}
+          </p>
+        )}
       </form>
       <DialogFooter>
         <DialogClose asChild>
@@ -185,10 +198,11 @@ export function ActivityEditDialog({
         </DialogClose>
         <Button
           type="submit"
+          aria-busy={mutation.isPending}
           form="activity-edit-form"
           disabled={mutation.isPending}
         >
-          {mutation.isPending ? "Menyimpan..." : "Simpan"}
+          Simpan
         </Button>
       </DialogFooter>
     </FormDialog>

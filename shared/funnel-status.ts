@@ -28,8 +28,8 @@ export const FUNNEL_STATUSES = [
 export type FunnelStatus = (typeof FUNNEL_STATUSES)[number];
 
 export const FUNNEL_STATUS_LABELS: Record<FunnelStatus, string> = {
-  above_funnel: "Above funnel",
-  in_funnel: "In funnel",
+  above_funnel: "Above Funnel",
+  in_funnel: "In Funnel",
   commit: "Commit",
   won: "Won",
   lost: "Lost",

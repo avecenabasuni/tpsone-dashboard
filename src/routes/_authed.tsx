@@ -5,15 +5,25 @@ import {
   redirect,
   useRouterState,
 } from "@tanstack/react-router";
-import { lazy, Suspense, useRef, useState, useSyncExternalStore } from "react";
+import {
+  lazy,
+  Suspense,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { CommandPalette } from "@/components/command-palette";
 import { ConnectGooglePage } from "@/components/connect-google-page";
 import { NoTenantPage } from "@/components/no-tenant-page";
 import { RouteProgress } from "@/components/route-progress";
 import { Topbar } from "@/components/topbar";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useChatDocked } from "@/hooks/use-chat-docked";
+import { focusDestination } from "@/hooks/use-overlay-focus";
 import { googleStatusQueryOptions } from "@/lib/google";
 import { loginDestination } from "@/lib/login-destination";
 import { meQueryOptions, UnauthorizedError } from "@/lib/me";
@@ -54,10 +64,64 @@ function sidebarDefaultOpen(): boolean {
   return document.cookie.split("; ").includes("sidebar_state=true");
 }
 
+function ChatPending({ onClose }: { onClose: () => void }) {
+  const wide = useChatDocked();
+  useLayoutEffect(() => {
+    if (!wide) return;
+    function handleEscape(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [wide, onClose]);
+  const status = (
+    <p role="status" className="p-4 text-sm text-muted-foreground">
+      Memuat RADAR AI…
+    </p>
+  );
+  return wide ? (
+    <aside
+      id="radar-ai"
+      className="sticky top-0 h-svh w-96 shrink-0 border-l glass-panel bg-card"
+    >
+      {status}
+    </aside>
+  ) : (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent id="radar-ai" aria-describedby={undefined}>
+        <DialogTitle className="sr-only">RADAR AI</DialogTitle>
+        {status}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function AuthedLayout() {
   const { me } = Route.useRouteContext();
   const selection = useSyncExternalStore(subscribeSelection, selectionKey);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const committed = useRouterState({
+    select: (s) => s.matches.at(-1)?.pathname,
+  });
+  const previous = useRef(committed);
+  useLayoutEffect(() => {
+    if (
+      previous.current &&
+      committed &&
+      previous.current !== committed &&
+      !document.querySelector('[role="dialog"][data-state="open"]')
+    )
+      focusDestination();
+    previous.current = committed;
+  }, [committed]);
+  const scope = JSON.stringify([
+    selection,
+    me.actor.personnelId,
+    me.actor.role,
+    me.permissions,
+    me.tenants.access,
+    me.org,
+  ]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   // Tetap ter-mount setelah dibuka sekali; ChatPanel hanya disembunyikan saat
@@ -99,16 +163,26 @@ function AuthedLayout() {
             }}
           />
           <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-4 pb-12 md:px-8">
-            {/* key: halaman dipasang ulang saat Pilihan_Tenant berubah, supaya
-                query key (yang diawali selectionKey) dihitung ulang; pathname
-                ikut di key supaya fade motion-page berjalan tiap pindah halaman. */}
-            <div key={`${selection}:${pathname}`} className="motion-page">
+            {/* Only reset local state when the data scope changes. */}
+            <div key={scope} className="motion-page">
               <Outlet />
             </div>
           </main>
         </SidebarInset>
         {chatMounted ? (
-          <Suspense fallback={null}>
+          <Suspense
+            key={scope}
+            fallback={
+              chatOpen ? (
+                <ChatPending
+                  onClose={() => {
+                    setChatOpen(false);
+                    chatTrigger.current?.focus({ preventScroll: true });
+                  }}
+                />
+              ) : null
+            }
+          >
             <ChatPanel
               open={chatOpen}
               triggerRef={chatTrigger}
@@ -117,7 +191,7 @@ function AuthedLayout() {
           </Suspense>
         ) : null}
         <CommandPalette
-          key={JSON.stringify([me.actor.personnelId, selection])}
+          key={scope}
           pathname={pathname}
           me={me}
           open={paletteOpen}

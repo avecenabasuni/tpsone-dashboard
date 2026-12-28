@@ -2,6 +2,8 @@
 
 Implementation record for the 26 December 2026 audit, based on `c3cc9cb`. The selected layout is A from the editable audit document. The shell retains Enterprise Glass, Urbanist, sapphire, the brand gradient and both themes. The scope is the frontend and its regression checks. No application API, database schema, server access rule or formula was changed.
 
+The current [RADAR capitalization rules](../AGENTS.md#kapitalisasi-teks-antarmuka) supersede the casing guidance recorded in this audit.
+
 ## Delivery by phase
 
 Each phase builds on the preceding phase. “Retained” identifies intentional behavior, including review gates. Checks below distinguish browser evidence from source inspection.

@@ -1,4 +1,5 @@
 // Synthetic notification fixtures for the standalone UI preview. Never imported by production.
+import { todayJakarta } from "../shared/dates";
 import type { NotificationTab } from "../shared/schemas/notification";
 import {
   type AutomationView,
@@ -9,6 +10,7 @@ import {
   type NotificationPreferences,
   type NotificationView,
 } from "../shared/types";
+import { priorityOf } from "../src/lib/notification-text";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -140,10 +142,34 @@ const items: NotificationView[] = [
   ]),
 ];
 
-function list(tab: NotificationTab): NotificationList {
+const individual = items.flatMap((view) =>
+  view.items.length <= 1
+    ? [view]
+    : view.items.map((item) => ({
+        ...view,
+        id: `${view.id}-${item.id}`,
+        items: [item],
+        total: 1,
+      })),
+);
+function list(
+  tab: NotificationTab,
+  query = new URLSearchParams(),
+): NotificationList {
+  const items = individual.map((view) => ({
+    ...view,
+    priority: priorityOf(view, todayJakarta()),
+  }));
   const unread = items.filter((item) => item.read_at === null);
   const shown = { inbox: items, unread, snoozed: [] }[tab];
-  return { unread: unread.length, snoozed: 0, items: shown, next: null };
+  return {
+    unread: unread.length,
+    snoozed: 0,
+    items: shown.filter(
+      (v) => !query.has("priority") || v.priority === query.get("priority"),
+    ),
+    next: null,
+  };
 }
 
 const automation: AutomationView = {
@@ -187,7 +213,7 @@ const automation: AutomationView = {
 export function notificationFixture(path: string, query: URLSearchParams) {
   switch (path) {
     case "/api/notifications":
-      return list((query.get("tab") ?? "inbox") as NotificationTab);
+      return list((query.get("tab") ?? "inbox") as NotificationTab, query);
     case "/api/notifications/count":
       return { unread: list("unread").items.length };
     case "/api/notifications/preferences":
@@ -206,6 +232,18 @@ export function notificationFixture(path: string, query: URLSearchParams) {
       } satisfies GoogleAutoScan;
     case "/api/automation":
       return automation;
+    case "/api/automation/smtp":
+      return {
+        source: "database",
+        enabled: true,
+        host: "smtp.example.com",
+        port: 587,
+        security: "starttls",
+        username: "radar@example.com",
+        hasPassword: true,
+        from: "RADAR <radar@example.com>",
+        revision: 1,
+      };
     default:
       return undefined;
   }

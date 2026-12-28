@@ -74,7 +74,7 @@ export function FunnelExportButton({
           aria-busy={busy || undefined}
         >
           {busy ? (
-            <Loader2 className="animate-spin" />
+            <Loader2 className="motion-safe:animate-spin" />
           ) : onImport ? (
             <Ellipsis className="size-5" />
           ) : (

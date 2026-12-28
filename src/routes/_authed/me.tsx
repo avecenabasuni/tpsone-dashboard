@@ -10,6 +10,7 @@ import {
 
 const searchSchema = z.object({
   month: z.string().optional(),
+  queue: z.enum(["stale", "poc", "certs"]).optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/_authed/me")({
@@ -18,7 +19,12 @@ export const Route = createFileRoute("/_authed/me")({
   // terakhir yang dipilih di halaman ini.
   beforeLoad: ({ search }) => {
     const month = search.month ? undefined : monthToRestore("me");
-    if (month) throw redirect({ to: "/me", search: { month }, replace: true });
+    if (month)
+      throw redirect({
+        to: "/me",
+        search: { ...search, month },
+        replace: true,
+      });
   },
   component: MyDashboardPage,
 });
@@ -37,6 +43,14 @@ function MyDashboardPage() {
       description={me.actor.fullName}
       month={month}
       tps={me.actor.personnelId}
+      queue={search.queue}
+      onQueueChange={(queue) =>
+        navigate({
+          search: (prev) => ({ ...prev, queue }),
+          replace: true,
+          resetScroll: false,
+        })
+      }
       onMonthChange={(month) => {
         // Dicatat sebelum navigasi: `beforeLoad` membaca catatan ini saat URL
         // kembali tanpa `month` (pilih bulan berjalan).

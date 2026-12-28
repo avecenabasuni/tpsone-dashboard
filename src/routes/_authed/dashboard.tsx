@@ -1,7 +1,7 @@
 import { todayJakarta } from "@shared/dates";
 import { holdsDeals } from "@shared/tenant";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { useEffect, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useSyncExternalStore } from "react";
 import { z } from "zod";
 import { CommercialDashboard } from "@/components/dashboard/commercial-dashboard";
 import { ExecutiveDashboard } from "@/components/dashboard/executive-dashboard";
@@ -49,6 +49,7 @@ type Tab = (typeof TABS)[number];
 
 const searchSchema = z.object({
   month: z.string().optional(),
+  queue: z.enum(["stale", "poc", "certs"]).optional().catch(undefined),
   /** Kuartal Ringkasan, misalnya `2027-Q1`. */
   quarter: z
     .string()
@@ -84,8 +85,8 @@ function pageTitle(role: DashboardRole, division: DashboardDivision) {
   if (division === "all") return "Dashboard Eksekutif";
   const name = DASHBOARD_DIVISION_LABELS[division];
   if (role === "staff") return "Pekerjaan Saya";
-  if (role === "spv") return "Dashboard Tim " + name;
-  return "Dashboard " + name;
+  if (role === "spv") return `Dashboard Tim ${name}`;
+  return `Dashboard ${name}`;
 }
 
 function DashboardPage() {
@@ -121,7 +122,7 @@ function DashboardPage() {
               ? "Laporan Seluruh Periode"
               : "Laporan Bulanan",
           description: tps
-            ? "Data Anda untuk " + reportScope.replace(/^Semua\b/, "semua")
+            ? `Data Anda untuk ${reportScope.replace(/^Semua\b/, "semua")}`
             : reportScope,
         }
       : {
@@ -156,31 +157,11 @@ function DashboardPage() {
     });
   };
 
-  return (
-    <div className="@container/dashboard flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+  const toolbar = (currency: ReactNode) => (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-3">
         <PageHeader title={title} description={description} />
-        {tab === "summary" ? (
-          <QuarterPicker
-            value={scope}
-            onChange={(next) =>
-              void navigate({
-                search: (prev) => ({ ...prev, quarter: quarterKey(next) }),
-              })
-            }
-            className="w-full sm:w-auto"
-          />
-        ) : (
-          <MonthPicker
-            value={month}
-            onChange={setMonth}
-            className="w-full sm:w-auto"
-          />
-        )}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 @xl/dashboard:gap-3">
-        {marketing ? null : (
+        {!marketing && (
           <SegmentedControl
             value={tab}
             onChange={(next) =>
@@ -192,114 +173,165 @@ function DashboardPage() {
                 replace: true,
               })
             }
-            label="Isi dashboard"
+            label="Isi Dashboard"
             options={[
               { value: "summary", label: "Ringkasan" },
-              { value: "report", label: tps ? "Laporan Saya" : "Laporan Tim" },
+              {
+                value: "report",
+                label: tps ? "Laporan Saya" : "Laporan Tim",
+              },
             ]}
           />
         )}
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 max-sm:contents">
-          {tab === "summary" && divisions.length > 1 ? (
-            <SegmentedControl
-              value={division}
-              onChange={(view) =>
-                void navigate({
-                  search: (prev) => ({ ...prev, view }),
-                  replace: true,
-                })
-              }
-              className="max-sm:order-last"
-              label="Divisi"
-              options={divisions.map((value) => ({
-                value,
-                label: DASHBOARD_DIVISION_LABELS[value],
-              }))}
-            />
-          ) : null}
-          {canPreview && (
-            <Select
-              value={role}
-              onValueChange={(next) =>
-                void navigate({
-                  search: (prev) => ({
-                    ...prev,
-                    as:
-                      next === "executive"
-                        ? undefined
-                        : (next as DashboardRole),
-                  }),
-                  replace: true,
-                })
-              }
-            >
-              <SelectTrigger
-                aria-label="Pratinjau peran"
-                className="h-9 gap-2 text-sm"
-              >
-                <SelectValue>
-                  {role === "executive"
-                    ? "Pratinjau peran"
-                    : "Pratinjau " + DASHBOARD_ROLE_LABELS[role]}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {DASHBOARD_ROLES.map((value) => (
-                  <SelectItem key={value} value={value}>
-                    {value === "executive"
-                      ? "Tampilan saya"
-                      : DASHBOARD_ROLE_LABELS[value]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-        </div>
       </div>
+      <div className="flex min-w-0 flex-wrap items-center gap-2 @min-[900px]/dashboard:ml-auto @min-[900px]/dashboard:justify-end">
+        {tab === "summary" && divisions.length > 1 && (
+          <Select
+            value={division}
+            onValueChange={(view) =>
+              void navigate({
+                search: (prev) => ({
+                  ...prev,
+                  view: view as DashboardDivision,
+                }),
+                replace: true,
+              })
+            }
+          >
+            <SelectTrigger aria-label="Divisi" className="h-10 gap-2 text-sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {divisions.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {DASHBOARD_DIVISION_LABELS[value]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        {canPreview && (
+          <Select
+            value={role}
+            onValueChange={(next) =>
+              void navigate({
+                search: (prev) => ({
+                  ...prev,
+                  as:
+                    next === "executive" ? undefined : (next as DashboardRole),
+                }),
+                replace: true,
+              })
+            }
+          >
+            <SelectTrigger
+              aria-label="Pratinjau Peran"
+              className="h-10 gap-2 text-sm"
+            >
+              <SelectValue>
+                {role === "executive"
+                  ? "Pratinjau Peran"
+                  : `Pratinjau ${DASHBOARD_ROLE_LABELS[role]}`}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {DASHBOARD_ROLES.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {value === "executive"
+                    ? "Tampilan Saya"
+                    : DASHBOARD_ROLE_LABELS[value]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        {tab === "report" ? (
+          <MonthPicker
+            value={month}
+            onChange={setMonth}
+            className="w-full sm:w-auto"
+          />
+        ) : (
+          <QuarterPicker
+            value={scope}
+            onChange={(next) =>
+              void navigate({
+                search: (prev) => ({ ...prev, quarter: quarterKey(next) }),
+              })
+            }
+            className="gap-0 rounded-lg bg-raised ring-1 ring-inset ring-input [&_button]:border-none [&_button]:bg-transparent [&_button]:shadow-none [&_[role=combobox]]:min-w-0 [&_[role=combobox]]:px-1"
+          />
+        )}
 
-      {tab === "summary" ? (
-        <Summary
-          key={`${role}-${division}`}
-          role={role}
-          division={division}
+        {currency}
+      </div>
+    </div>
+  );
+  return (
+    <div className="@container/dashboard page-stack">
+      {tab === "summary" && division === "all" ? (
+        <ExecutiveDashboard
           scope={scope}
           admin={me.actor.role === "admin"}
+          toolbar={toolbar}
         />
       ) : (
-        <ReportView
-          key={tps ?? "team"}
-          embedded
-          title={title}
-          description={description ?? ""}
-          month={month}
-          tps={tps}
-          onMonthChange={setMonth}
-        />
+        <>
+          {tab === "report" || division !== "ps" ? toolbar(null) : null}
+          {tab === "summary" ? (
+            <Summary
+              key={`${role}-${division}`}
+              role={role}
+              toolbar={toolbar}
+              division={division}
+              scope={scope}
+            />
+          ) : (
+            <ReportView
+              key={tps ?? "team"}
+              embedded
+              title={title}
+              description={description ?? ""}
+              month={month}
+              tps={tps}
+              queue={search.queue}
+              onQueueChange={(queue) =>
+                void navigate({
+                  search: (prev) => ({ ...prev, queue }),
+                  resetScroll: false,
+                  replace: true,
+                })
+              }
+              onMonthChange={setMonth}
+            />
+          )}
+        </>
       )}
     </div>
   );
 }
 
 function Summary({
+  toolbar,
   role,
   division,
   scope,
-  admin,
 }: {
   role: DashboardRole;
   division: DashboardDivision;
+  toolbar: (currency: ReactNode) => ReactNode;
   scope: DashboardScope;
-  admin: boolean;
 }) {
   if (division === "all") {
-    return <ExecutiveDashboard scope={scope} admin={admin} />;
+    return null;
   }
   if (division === "marketing") {
     return <MarketingDashboard role={role} scope={scope} />;
   }
-  const Division = division === "ps" ? CommercialDashboard : TechnicalDashboard;
-  // GM dan Admin yang memilih satu divisi melihat susunan Manager divisi itu.
-  return (
-    <Division role={role === "executive" ? "manager" : role} scope={scope} />
+  const divisionRole = role === "executive" ? "manager" : role;
+  return division === "ps" ? (
+    <CommercialDashboard role={divisionRole} scope={scope} toolbar={toolbar} />
+  ) : (
+    <TechnicalDashboard role={divisionRole} scope={scope} />
   );
 }

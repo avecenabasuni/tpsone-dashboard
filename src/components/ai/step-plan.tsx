@@ -1,5 +1,6 @@
 // Rencana kerja dari tool `show_steps`: urutan langkah bernomor. AI hanya
 // menulis tindakan dan alasannya; data deal diisi server dari database.
+
 import { formatTanggal } from "@shared/format";
 import { STAGE_KEYS, STAGES, type StageKey, stageOf } from "@shared/stages";
 import { Link } from "@tanstack/react-router";
@@ -16,10 +17,10 @@ import {
 import { type ReactNode, useContext, useId, useState } from "react";
 import { z } from "zod";
 import { ChatNavigateContext } from "@/components/ai/deal-link";
+import { TargetClose } from "@/components/target-close";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatCompactMoney } from "@/lib/insights";
-import { monthLabel } from "@/lib/report-month";
 import { cn } from "@/lib/utils";
 
 const dealSchema = z.object({
@@ -75,9 +76,9 @@ const PRIORITIES: Record<
     marker: "bg-brand text-brand-foreground",
   },
   week: {
-    label: "Minggu ini",
+    label: "Minggu Ini",
     icon: CalendarDays,
-    marker: "bg-brand/10 text-brand ring-1 ring-brand/30",
+    marker: "bg-intelligence/10 text-intelligence ring-1 ring-intelligence/30",
   },
   later: {
     label: "Nanti",
@@ -107,7 +108,7 @@ export function StepPlan({
       <div className="flex items-start gap-2">
         <ListChecks
           aria-hidden="true"
-          className="mt-0.5 size-4 shrink-0 text-brand"
+          className="mt-0.5 size-4 shrink-0 text-intelligence"
         />
         <h3 id={id} className="min-w-0 flex-1 font-medium">
           {plan.title}
@@ -242,7 +243,7 @@ function DealCard({ deal }: { deal: Deal }) {
       to="/funnel"
       search={{ project: deal.id }}
       onClick={onNavigate}
-      className="group/deal flex min-w-0 flex-col gap-2 rounded-xl border bg-raised p-3 text-xs outline-none transition-colors hover:border-brand/40 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="group/deal flex min-w-0 flex-col gap-2 rounded-xl border bg-raised p-3 text-xs outline-none transition-colors hover:border-intelligence/40 focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
       <span className="flex items-start gap-2">
         <span className="min-w-0 flex-1">
@@ -253,7 +254,7 @@ function DealCard({ deal }: { deal: Deal }) {
         </span>
         <ArrowUpRight
           aria-hidden="true"
-          className="mt-0.5 size-3.5 shrink-0 text-muted-foreground transition-colors group-hover/deal:text-brand"
+          className="mt-0.5 size-3.5 shrink-0 text-muted-foreground transition-colors group-hover/deal:text-intelligence"
         />
       </span>
       <StageBar stage={deal.current_stage ?? null} />
@@ -267,7 +268,7 @@ function DealCard({ deal }: { deal: Deal }) {
       ) : null}
       {target ? (
         <Deadline late={deal.target_close_overdue}>
-          Target close {monthLabel(target)}
+          Target close <TargetClose value={target} />
         </Deadline>
       ) : null}
     </Link>
@@ -306,7 +307,7 @@ function StageBar({ stage }: { stage: StageKey | null }) {
             key={item.key}
             className={cn(
               "h-1.5 flex-1 rounded-sm",
-              item.order <= order ? "bg-brand-bright" : "bg-muted",
+              item.order <= order ? "bg-intelligence" : "bg-muted",
             )}
           />
         ))}

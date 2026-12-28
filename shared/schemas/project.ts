@@ -197,7 +197,8 @@ const funnelStatusSchema = z.enum(FUNNEL_STATUSES, {
 
 /**
  * Pasangan deal saat create: `auto` (default) bergabung ke satu-satunya deal
- * yang cocok di divisi lain, `new` selalu membuat deal terpisah, atau ID
+ * yang cocok di divisi lain, `none` menolak bila ada kandidat,
+ * `new` selalu membuat deal terpisah, atau ID
  * project kandidat yang dipilih pengguna.
  */
 const linkSchema = z.union([
@@ -209,9 +210,15 @@ const linkSchema = z.union([
 /** Kode di `fields.link` pada 409 saat kandidat pasangan lebih dari satu. */
 export const LINK_REQUIRED = "link_required";
 
+const partnerSchema = z.object({
+  tenant_id: idSchema("Tim pasangan tidak valid."),
+  owner_id: idSchema("PIC pasangan tidak valid."),
+});
+
 /** Body `POST /api/projects`. */
 export const projectCreateSchema = z
   .object({
+    partner: partnerSchema.optional(),
     /** Deal Close Won yang dilanjutkan project ini. */
     renewal_of: idSchema("Deal asal tidak valid.").optional(),
     /**
@@ -261,6 +268,7 @@ export const projectCreateSchema = z
 /** Body `PATCH /api/projects/:id`. Semua field opsional, minimal satu dikirim. */
 export const projectUpdateSchema = z
   .object({
+    partner: partnerSchema.optional(),
     project_name: projectFields.project_name.optional(),
     customer_id: projectFields.customer_id.optional(),
     owner_id: projectFields.owner_id.optional(),
@@ -328,19 +336,21 @@ export const PROJECT_FOCUSES = [
 ] as const;
 export type ProjectFocus = (typeof PROJECT_FOCUSES)[number];
 export const PROJECT_FOCUS_LABELS: Record<ProjectFocus, string> = {
-  overdue: "Lewat target close",
-  no_deal_reg: "Belum ada deal reg",
-  license: "Lisensi segera berakhir",
-  poc: "POC perlu perhatian",
-  no_value: "Nilai belum diisi",
-  no_target_close: "Target close belum diisi",
-  no_deal_type: "Jenis deal belum diisi",
-  no_distributor: "Distributor belum diisi",
+  overdue: "Lewat Target Close",
+  no_deal_reg: "Belum Ada Deal Reg",
+  license: "Lisensi Segera Berakhir",
+  poc: "POC Perlu Perhatian",
+  no_value: "Nilai Belum Diisi",
+  no_target_close: "Target Close Belum Diisi",
+  no_deal_type: "Jenis Deal Belum Diisi",
+  no_distributor: "Distributor Belum Diisi",
 };
 
 /** Query `GET /api/projects`. */
 export const projectListQuerySchema = z.object({
-  tps: idSchema("Filter TPS tidak valid.").optional(),
+  tps: idSchema("Filter pemilik tidak valid.").optional(),
+  tps_owner: idSchema("Filter TPS tidak valid.").optional(),
+  ps_owner: idSchema("Filter PS tidak valid.").optional(),
   product: idSchema("Filter produk tidak valid.").optional(),
   division: idSchema("Filter divisi tidak valid.").optional(),
   status: z
@@ -396,6 +406,7 @@ export type ProjectListQuery = z.output<typeof projectListQuerySchema>;
 
 /** Query `GET /api/projects/link-candidates`: deal yang cocok di divisi lain. */
 export const linkCandidatesQuerySchema = z.object({
+  owner_id: projectFields.owner_id.optional(),
   tenant_id: idSchema("Tim tidak valid.").optional(),
   customer_id: projectFields.customer_id,
   /** ID produk dipisah koma. */
@@ -407,6 +418,9 @@ export const linkCandidatesQuerySchema = z.object({
     .pipe(productIdsSchema),
 });
 export type LinkCandidatesQuery = z.infer<typeof linkCandidatesQuerySchema>;
+export const partnerOptionsQuerySchema = linkCandidatesQuerySchema
+  .omit({ customer_id: true })
+  .extend({ owner_id: projectFields.owner_id });
 
 /** Body `PUT /api/projects/:id/suggestions/:kind`: tolak saran, atau tampilkan lagi. */
 export const suggestionDecisionSchema = z.object({ dismissed: z.boolean() });

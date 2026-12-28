@@ -1,9 +1,16 @@
+import { FUNNEL_STATUS_LABELS } from "@shared/funnel-status";
 import type { StageKey } from "@shared/stages";
 
 /** Kelompok stage di laporan (header grup tabel breakdown dan fase di grafik Funnel). */
 export const BREAKDOWN_GROUPS = [
-  { label: "Above funnel", keys: ["presentation", "demo_solution"] },
-  { label: "In funnel", keys: ["sizing", "assessment", "poc"] },
+  {
+    label: FUNNEL_STATUS_LABELS.above_funnel,
+    keys: ["presentation", "demo_solution"],
+  },
+  {
+    label: FUNNEL_STATUS_LABELS.in_funnel,
+    keys: ["sizing", "assessment", "poc"],
+  },
   { label: "Commit", keys: ["tech_proposal"] },
   { label: "Final", keys: ["close_won", "close_lost"] },
 ] as const satisfies readonly { label: string; keys: readonly StageKey[] }[];

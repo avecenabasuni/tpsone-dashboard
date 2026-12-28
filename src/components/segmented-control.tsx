@@ -1,20 +1,13 @@
-import { ToggleGroup as ToggleGroupPrimitive } from "radix-ui";
-import { useLayoutEffect, useRef, useState } from "react";
+import { RadioGroup } from "radix-ui";
 import { cn } from "@/lib/utils";
 
-type Thumb = { x: number; width: number };
-
-/**
- * Pilihan tunggal dengan penanda aktif yang bergeser ke item
- * aktif. Dibangun di atas Radix ToggleGroup, jadi navigasi keyboard (panah,
- * Tab) dan atribut ARIA tetap dari Radix.
- */
+// Keep the fill and its text together, including when options wrap on mobile.
 export function SegmentedControl<T extends string>({
   value,
   onChange,
   options,
   label,
-  size = "sm",
+  size = "default",
   className,
 }: {
   value: T;
@@ -24,66 +17,54 @@ export function SegmentedControl<T extends string>({
   size?: "sm" | "default";
   className?: string;
 }) {
-  const rootRef = useRef<HTMLDivElement>(null);
-  const [thumb, setThumb] = useState<Thumb | null>(null);
-
-  // Posisi thumb diukur dari item aktif; diukur ulang saat lebar berubah
-  // (font selesai dimuat, layar diputar).
-  useLayoutEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
-    const measure = () => {
-      const active = root.querySelector<HTMLElement>(
-        `[data-segment="${CSS.escape(value)}"]`,
-      );
-      setThumb(
-        active ? { x: active.offsetLeft, width: active.offsetWidth } : null,
-      );
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(root);
-    return () => observer.disconnect();
-  }, [value]);
-
   return (
-    <ToggleGroupPrimitive.Root
-      ref={rootRef}
-      type="single"
+    <RadioGroup.Root
+      orientation="horizontal"
       value={value}
       onValueChange={(next) => {
         if (next) onChange(next as T);
       }}
       aria-label={label}
+      onKeyDownCapture={(event) => {
+        // Radix defers focus until after keydown. A quick keyup can then
+        // leave focus on an unchecked option. Commit both in this key event.
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+          return;
+        const step =
+          event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+        if (!step) return;
+        const radios = Array.from(
+          event.currentTarget.querySelectorAll<HTMLButtonElement>(
+            '[role="radio"]',
+          ),
+        );
+        const index = radios.findIndex((item) => item === event.target);
+        if (index < 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const next = radios[(index + step + radios.length) % radios.length];
+        next?.focus();
+        next?.click();
+      }}
       className={cn(
-        "relative isolate inline-flex w-fit items-center rounded-lg bg-raised p-1",
+        "relative isolate inline-flex w-fit items-center rounded-lg bg-raised p-1 ring-1 ring-inset ring-input",
         size === "sm" ? "h-9" : "h-10",
         className,
       )}
     >
-      {thumb ? (
-        <span
-          aria-hidden="true"
-          className="absolute inset-y-1 left-0 -z-10 rounded-sm bg-brand-gradient transition-[transform,width] duration-240 ease-enterprise motion-reduce:transition-none"
-          style={{
-            width: thumb.width,
-            transform: `translateX(${thumb.x}px)`,
-          }}
-        />
-      ) : null}
       {options.map((option) => (
-        <ToggleGroupPrimitive.Item
+        <RadioGroup.Item
           key={option.value}
           value={option.value}
           data-segment={option.value}
           className={cn(
-            "relative h-full whitespace-nowrap rounded-sm px-2 sm:px-3 font-medium text-muted-foreground outline-none transition-colors duration-240 ease-enterprise data-[state=off]:hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=on]:text-brand-foreground",
-            size === "sm" ? "text-xs" : "px-3 text-sm sm:px-4",
+            "relative min-h-7 h-full whitespace-nowrap rounded-sm px-2 sm:px-3 font-medium text-muted-foreground control-focus data-[state=unchecked]:hover:text-foreground data-[state=checked]:bg-brand-gradient data-[state=checked]:text-brand-foreground",
+            size === "sm" ? "text-xs" : "text-sm",
           )}
         >
           {option.label}
-        </ToggleGroupPrimitive.Item>
+        </RadioGroup.Item>
       ))}
-    </ToggleGroupPrimitive.Root>
+    </RadioGroup.Root>
   );
 }

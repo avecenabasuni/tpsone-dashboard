@@ -115,6 +115,12 @@ export const activityParamSchema = idParamSchema;
 /** Query `GET /api/activities`. Tanggal dan filter opsional. */
 export const activityListQuerySchema = z.object({
   ...listSearchFields,
+  offset: z
+    .string()
+    .regex(/^\d+$/)
+    .transform(Number)
+    .pipe(z.int().max(2147483647))
+    .optional(),
   project_id: z.string().min(1).max(64).optional(),
   tps: z.string().trim().max(64).optional(),
   type: z.string().trim().max(64).optional(),

@@ -1,4 +1,4 @@
-import { toJakartaDate } from "@shared/dates";
+import { isIsoDate, toJakartaDate } from "@shared/dates";
 import { formatTanggal } from "@shared/format";
 import {
   type DraftFields,
@@ -25,12 +25,13 @@ import {
   RotateCcw,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { activityTypesQueryOptions } from "@/lib/activities";
 import { activityLabel } from "@/lib/activity-label";
 import { api } from "@/lib/api";
-import { toastApiError, unwrap } from "@/lib/api-error";
+import { apiErrorToastMessage, unwrap } from "@/lib/api-error";
 import {
   compactTime,
   intelligenceOptions,
@@ -52,7 +53,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
-import { Skeleton } from "./ui/skeleton";
+import { ListSkeleton } from "./ui/skeleton";
 import { displayValue, UpdateEditor, UpdateSelect } from "./update-editor";
 
 const reasons: Record<string, string> = {
@@ -69,6 +70,10 @@ const reasons: Record<string, string> = {
   funnel: "Perubahan funnel perlu persetujuan.",
   review: "Perlu peninjauan.",
 };
+
+function reviewKey(item: Proposal) {
+  return JSON.stringify([item.tenant_id, item.id, item.version]);
+}
 
 export function UpdateInbox() {
   const navigate = useNavigate({ from: "/google-import" });
@@ -102,12 +107,15 @@ export function UpdateInbox() {
       offset: String(offset),
     }),
   );
-  if (query.isError)
-    return (
-      <QueryError error={query.error} onRetry={() => void query.refetch()} />
-    );
-  if (query.isPending) return <Skeleton className="h-56 rounded-2xl" />;
-  const { items, projects, records } = query.data;
+  // Keep the filter triggers mounted while replacing the results. Never
+  // carry evidence or actions from the previous query into the new list.
+  const { items = [], projects = [], records = [] } = query.data ?? {};
+  const [later, setLater] = useState<Set<string>>(() => new Set());
+  const deferred = (item: Proposal) => later.has(reviewKey(item));
+  const ordered = [
+    ...items.filter((item) => !deferred(item)),
+    ...items.filter(deferred),
+  ];
   const hasFilters =
     !!project || status !== "active" || source !== "all" || kind !== "all";
   const byId = new Map(projects.map((p) => [scopeKey(p), p]));
@@ -123,12 +131,13 @@ export function UpdateInbox() {
     (p) => p.can_edit && (!project || p.id === project),
   );
   return (
-    <div className="motion-enter flex min-w-0 flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <div className="grid min-w-0 basis-full grid-cols-2 gap-2 lg:flex-1 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <ProjectSelect
             projects={[...unique.values()]}
-            label="Filter project"
+            label="Filter Project"
+            fallback={query.isPending ? "Memuat project…" : undefined}
             empty="Semua project"
             value={project}
             onChange={(id) => {
@@ -138,7 +147,7 @@ export function UpdateInbox() {
           />
 
           <UpdateSelect
-            label="Filter sumber"
+            label="Filter Sumber"
             options={{ all: "Semua sumber", ...updateSources }}
             value={source}
             onChange={(value) => {
@@ -147,12 +156,12 @@ export function UpdateInbox() {
           />
 
           <UpdateSelect
-            label="Filter status"
+            label="Filter Status"
             options={{
-              active: "Perlu ditinjau",
+              active: "Perlu Ditinjau",
               all: "Semua status",
-              reconcile: "Perlu rekonsiliasi",
-              automatic: "Riwayat otomatis",
+              reconcile: "Perlu Rekonsiliasi",
+              automatic: "Riwayat Otomatis",
               ...updateStatuses,
             }}
             value={status}
@@ -162,7 +171,7 @@ export function UpdateInbox() {
           />
 
           <UpdateSelect
-            label="Filter jenis"
+            label="Filter Jenis"
             options={{ all: "Semua jenis", ...updateKinds }}
             value={kind}
             onChange={(value) => {
@@ -171,10 +180,10 @@ export function UpdateInbox() {
           />
         </div>
         <span className="sr-only" aria-live="polite">
-          {items.length} usulan ditampilkan
+          {query.isSuccess && `${items.length} usulan ditampilkan`}
         </span>
         <div className="ml-auto flex items-center gap-2">
-          {hasFilters && !adding && (
+          {hasFilters && !adding && items.length > 0 && (
             <IconAction
               label="Reset filter"
               variant="ghost"
@@ -194,7 +203,7 @@ export function UpdateInbox() {
             />
           </IconAction>
           {!!editable.length && !adding && (
-            <IconAction label="Usulan baru" onClick={() => setAdding(true)}>
+            <IconAction label="Tambah usulan" onClick={() => setAdding(true)}>
               <Plus />
             </IconAction>
           )}
@@ -212,9 +221,20 @@ export function UpdateInbox() {
           }}
         />
       )}
-      {items.length === 0 ? (
+      {query.isError ? (
+        <QueryError error={query.error} onRetry={() => void query.refetch()} />
+      ) : query.isPending ? (
+        <ListSkeleton kind="usulan" />
+      ) : items.length === 0 ? (
         adding ? null : (
           <EmptyState
+            action={
+              hasFilters || offset ? (
+                <Button variant="outline" onClick={() => reset()}>
+                  Reset filter
+                </Button>
+              ) : undefined
+            }
             title={
               hasFilters || offset
                 ? "Tidak ada usulan untuk filter ini"
@@ -222,17 +242,32 @@ export function UpdateInbox() {
             }
             description={
               hasFilters || offset
-                ? "Ubah filter atau kembali ke daftar sebelumnya."
+                ? "Coba filter lain atau kembali ke daftar usulan."
                 : "Pilih Semua status untuk melihat riwayat usulan."
             }
           />
         )
       ) : (
         <InboxPanel>
-          <ul aria-label="Daftar usulan" className="min-w-0 divide-y">
-            {items.map((item) => (
+          {items.length > 1 && (
+            <p className="hidden border-b px-5 py-2 text-muted-foreground text-xs sm:block">
+              Saat nama project atau tombol Tinjau sekarang mendapat fokus,
+              tekan J untuk usulan berikutnya atau K untuk sebelumnya.
+            </p>
+          )}
+          <ul aria-label="Daftar Usulan" className="min-w-0 divide-y">
+            {ordered.map((item) => (
               <ProposalRow
-                key={`${item.id}:${item.version}`}
+                key={reviewKey(item)}
+                deferred={deferred(item)}
+                toggleDeferred={() =>
+                  setLater((previous) => {
+                    const next = new Set(previous);
+                    const key = reviewKey(item);
+                    if (!next.delete(key)) next.add(key);
+                    return next;
+                  })
+                }
                 item={item}
                 showPending={status !== "active"}
                 project={byId.get(`${item.tenant_id}:${item.project_id}`)}
@@ -246,7 +281,7 @@ export function UpdateInbox() {
           </ul>
         </InboxPanel>
       )}
-      {(offset > 0 || query.data.has_more) && (
+      {query.data && (offset > 0 || query.data.has_more) && (
         <div className="flex items-center justify-between gap-2">
           <IconAction
             label="Usulan sebelumnya"
@@ -321,14 +356,18 @@ function NewUpdate({
       toast.success("Usulan siap ditinjau.");
       onDone(input.target.id);
     },
-    onError: toastApiError,
   });
   return (
-    <section className="grid gap-3 rounded-2xl bg-card p-4">
-      <h2 className="font-medium">Usulan baru</h2>
+    <section className="grid gap-3 record-card">
+      <h2 className="font-medium">Usulan Baru</h2>
+      {mutation.isError && (
+        <p role="alert" className="text-sm text-destructive">
+          {apiErrorToastMessage(mutation.error)}
+        </p>
+      )}
       <ProjectSelect
         value={id}
-        label="Project usulan"
+        label="Project Usulan"
         onChange={setId}
         projects={projects.map((p) => ({ ...p, id: scopeKey(p) }))}
         disabled={mutation.isPending}
@@ -357,16 +396,51 @@ function NewUpdate({
   );
 }
 
-function snapshot(state: Proposal["current"]) {
-  return `Customer ${state.customer_id ?? "—"} · Funnel ${displayValue("funnel_status", state.funnel_status)} · Stage ${displayValue("stage", state.current_stage)}`;
+function ReviewField({ label, value }: { label: string; value: string }) {
+  return (
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 [overflow-wrap:anywhere]">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="font-medium">{value}</span>
+    </span>
+  );
+}
+
+function ProjectSnapshot({
+  state,
+  title,
+}: {
+  state: Proposal["current"];
+  title: string;
+}) {
+  return (
+    <span className="grid min-w-0 gap-1">
+      <span className="font-semibold">{title}</span>
+      <ReviewField
+        label="ID Customer"
+        value={state.customer_id ?? "Belum diisi"}
+      />
+      <ReviewField
+        label={updateKinds.funnel_status}
+        value={displayValue("funnel_status", state.funnel_status)}
+      />
+      <ReviewField
+        label={updateKinds.stage}
+        value={displayValue("stage", state.current_stage)}
+      />
+    </span>
+  );
 }
 
 function ProposalRow({
+  deferred,
+  toggleDeferred,
   item,
   showPending,
   project,
   records,
 }: {
+  deferred: boolean;
+  toggleDeferred: () => void;
   item: Proposal;
   showPending: boolean;
   project?: ProjectOption;
@@ -374,6 +448,8 @@ function ProposalRow({
 }) {
   const client = useQueryClient();
   const [editing, setEditing] = useState(false);
+  const mobile = useIsMobile();
+  const [decisions, setDecisions] = useState(false);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [type, setType] = useState("default");
@@ -396,6 +472,7 @@ function ProposalRow({
     ...activityTypesQueryOptions,
     enabled: Boolean(editable && isActivity),
   });
+  const row = useRef<HTMLLIElement>(null);
   const review = useMutation({
     mutationFn: (input: Omit<ReviewUpdate, "version">) =>
       unwrap(
@@ -427,19 +504,97 @@ function ProposalRow({
         toast.error("Project berubah. Tinjau konflik sebelum melanjutkan.");
       else toast.success(updateStatuses[status] ?? "Usulan diperbarui.");
     },
-    onError: toastApiError,
-    onSettled: async () => {
+    onSettled: async (_, error) => {
       setConfirm(false);
+      if (error) return;
+      const current = row.current;
+      const neighbor =
+        current?.nextElementSibling ?? current?.previousElementSibling;
+      const restore =
+        current?.contains(document.activeElement) ||
+        document.activeElement === document.body;
       await refreshProjectData(client);
+      requestAnimationFrame(() => {
+        if (!restore || document.activeElement !== document.body) return;
+        const target = current?.isConnected ? current : neighbor;
+        const action =
+          target?.querySelector<HTMLElement>("button:enabled, a[href]") ??
+          document.querySelector<HTMLElement>('main [aria-label="Muat ulang"]');
+        action?.focus({ preventScroll: true });
+        action?.scrollIntoView({ block: "nearest" });
+      });
     },
   });
   const pending = review.isPending;
+  function changeQueue() {
+    const current = row.current;
+    const next = !deferred && current?.nextElementSibling;
+    toggleDeferred();
+    requestAnimationFrame(() => {
+      const target = next || current;
+      target?.querySelector<HTMLElement>("[data-review-link]")?.focus();
+    });
+  }
+  function navigateReview(event: React.KeyboardEvent<HTMLElement>) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+      return;
+    if (event.key !== "j" && event.key !== "k") return;
+    const target = event.target as HTMLElement;
+    if (!target.hasAttribute("data-review-link")) return;
+    const sibling =
+      event.key === "j"
+        ? row.current?.nextElementSibling
+        : row.current?.previousElementSibling;
+    const next = sibling?.querySelector<HTMLElement>("[data-review-link]");
+    if (next) {
+      event.preventDefault();
+      next.focus();
+      next.scrollIntoView({ block: "nearest" });
+    }
+  }
+  if (deferred && editable)
+    return (
+      <li
+        ref={row}
+        onKeyDown={navigateReview}
+        className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5"
+      >
+        <div className="grid min-w-0 flex-1 basis-40 gap-1">
+          <span className="font-semibold">{project?.label}</span>
+          <span className="line-clamp-2 text-muted-foreground">
+            {item.summary}
+          </span>
+          <span className="text-muted-foreground text-xs">
+            Ditunda sampai Anda meninggalkan Update Inbox atau memuat ulang
+            halaman.
+          </span>
+        </div>
+        <Button
+          data-review-link=""
+          variant="outline"
+          size="sm"
+          onClick={changeQueue}
+        >
+          Tinjau sekarang
+        </Button>
+      </li>
+    );
   const linked = records.find((r) => r.id === item.value);
   const activityDate =
     item.value ||
     toJakartaDate(item.evidence[0]?.occurred_at ?? item.created_at);
   return (
-    <li className="min-w-0 px-4 py-3 sm:px-5 sm:py-4">
+    <li
+      ref={row}
+      onKeyDown={navigateReview}
+      aria-busy={pending}
+      className="min-w-0 px-4 py-3 sm:px-5 sm:py-4 aria-busy:bg-raised"
+    >
+      {review.isError && (
+        <p role="alert" className="mb-2 text-sm text-destructive">
+          {apiErrorToastMessage(review.error)}
+        </p>
+      )}
       <div className="grid min-w-0 items-center gap-x-5 gap-y-2 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div className="flex min-w-0 items-start gap-3">
           <div className="hidden sm:block">
@@ -449,6 +604,7 @@ function ProposalRow({
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <Link
+                  data-review-link=""
                   className="font-semibold text-base hover:underline"
                   to="/funnel"
                   search={{ project: item.project_id }}
@@ -470,13 +626,16 @@ function ProposalRow({
                     {updateStatuses[item.status]}
                   </InboxStatus>
                 )}
+                {critical && editable && item.status !== "conflict" && (
+                  <InboxStatus tone="warning">Perubahan Penting</InboxStatus>
+                )}
                 {item.processing_mode && (
                   <Badge variant="outline">
                     {item.automatic
                       ? "Otomatis"
                       : item.processing_mode === "shadow"
                         ? "Draf"
-                        : "Perlu tinjauan"}
+                        : "Perlu Tinjauan"}
                   </Badge>
                 )}
               </div>
@@ -495,7 +654,10 @@ function ProposalRow({
                 initial={item}
                 records={records}
                 pending={pending}
-                onCancel={() => setEditing(false)}
+                onCancel={() => {
+                  review.reset();
+                  setEditing(false);
+                }}
                 onSave={(data) => review.mutate({ ...data, action: "edit" })}
               />
             ) : (
@@ -517,29 +679,52 @@ function ProposalRow({
                     )}
                   </div>
                 )}
-                {item.kind === "resolution" && (
-                  <p>
-                    Item terkait ·{" "}
-                    {linked
-                      ? `${linked.summary} · ${linked.assignee ?? "Belum ditugaskan"} · ${linked.deadline ?? "Tanpa tenggat"}${linked.deadline_time ? " " + linked.deadline_time + " WIB" : ""} · ${linked.status === "open" ? "Terbuka" : "Selesai"}`
-                      : "Pilih item terbuka melalui Ubah"}
-                  </p>
-                )}
+                {item.kind === "resolution" &&
+                  (linked ? (
+                    <div className="grid gap-1">
+                      <ReviewField
+                        label="Item Terkait"
+                        value={linked.summary}
+                      />
+                      <div className="flex flex-wrap gap-x-4 text-muted-foreground text-xs">
+                        <span>{linked.assignee ?? "Belum ditugaskan"}</span>
+                        <span>
+                          {linked.deadline
+                            ? `Tenggat ${formatTanggal(linked.deadline)}${linked.deadline_time ? ` pukul ${linked.deadline_time} WIB` : ""}`
+                            : "Tanpa tenggat"}
+                        </span>
+                        <span>
+                          {linked.status === "open" ? "Terbuka" : "Selesai"}
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <p>
+                      Pilih Ubah untuk menentukan item yang akan diselesaikan.
+                    </p>
+                  ))}
                 {critical && (
-                  <p className="font-medium">
-                    {updateKinds[item.kind]} yang diusulkan ·{" "}
-                    {displayValue(item.kind, item.value)}
-                  </p>
-                )}
-                {critical && (
-                  <div className="rounded-xl bg-raised p-3">
-                    <p>Saat diusulkan · {snapshot(item.baseline)}</p>
-                    <p>Sekarang · {snapshot(item.current)}</p>
+                  <div className="grid gap-3 rounded-xl bg-raised p-3 text-sm">
+                    <ReviewField
+                      label={
+                        item.kind === "stage"
+                          ? "Usulan Stage Teknis"
+                          : "Usulan Status Funnel"
+                      }
+                      value={displayValue(item.kind, item.value)}
+                    />
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <ProjectSnapshot
+                        title="Saat Diusulkan"
+                        state={item.baseline}
+                      />
+                      <ProjectSnapshot title="Sekarang" state={item.current} />
+                    </div>
                     {!!item.current.decision_at && (
-                      <p>
-                        Keputusan terakhir ·{" "}
-                        {updateTime(item.current.decision_at)}
-                      </p>
+                      <ReviewField
+                        label="Keputusan Terakhir"
+                        value={updateTime(item.current.decision_at)}
+                      />
                     )}
                   </div>
                 )}
@@ -565,7 +750,7 @@ function ProposalRow({
                   <div className="flex gap-2 text-xs">
                     <details className="min-w-0">
                       <summary className="cursor-pointer">
-                        Rincian otomatis
+                        Rincian Otomatis
                       </summary>
                       <span className="break-all">
                         Batch {item.batch_id ?? "—"}
@@ -575,7 +760,7 @@ function ProposalRow({
                     </details>
                     {isActivity ? (
                       <Link
-                        className="text-primary"
+                        className="text-activity"
                         to="/activities"
                         search={{ project_id: item.project_id }}
                       >
@@ -603,9 +788,13 @@ function ProposalRow({
                   </Button>
                 )}
                 {item.reconciliation && (
-                  <Badge variant="destructive">
-                    Perlu rekonsiliasi · hasil sebelumnya tetap tersimpan
-                  </Badge>
+                  <div>
+                    <Badge variant="destructive">Perlu Rekonsiliasi</Badge>
+                    <p>
+                      Periksa kembali catatan ini. Hasil sebelumnya tetap
+                      tersimpan.
+                    </p>
+                  </div>
                 )}
                 {item.reason && (
                   <p className="text-muted-foreground">{item.reason}</p>
@@ -613,25 +802,28 @@ function ProposalRow({
                 {editable && item.sender_conflict && (
                   <p className="text-destructive">
                     Identitas pengirim berubah atau bertentangan dengan data
-                    personnel. Periksa bukti sebelum memilih pelaksana.
+                    personel. Periksa bukti sebelum memilih pelaksana.
                   </p>
                 )}
                 {editable && item.speaker && (
-                  <p>Pengirim · {item.speaker.label}</p>
+                  <ReviewField label="Pengirim" value={item.speaker.label} />
                 )}
                 {editable && !isActivity && item.suggested && (
-                  <p>Personel terkait · {item.suggested.label}</p>
+                  <ReviewField
+                    label="Personel Terkait"
+                    value={item.suggested.label}
+                  />
                 )}
                 {editable && whatsappActivity && (
                   <div className="grid gap-2">
-                    <span>
-                      Pelaksana aktivitas
-                      {item.reported_contributor
-                        ? " · " + item.reported_contributor
-                        : ""}
-                    </span>
+                    <span>Pelaksana Aktivitas</span>
+                    {item.reported_contributor && (
+                      <span className="text-muted-foreground text-sm">
+                        Nama dalam pesan WhatsApp: {item.reported_contributor}
+                      </span>
+                    )}
                     <UpdateSelect
-                      label="Pelaksana aktivitas"
+                      label="Pelaksana Aktivitas"
                       options={{
                         none: "Pilih pelaksana",
                         ...Object.fromEntries(
@@ -668,15 +860,17 @@ function ProposalRow({
                 {isActivity && (
                   <div className="flex flex-wrap items-center gap-2">
                     <span>
-                      Aktivitas · {activityDate}
-                      {editable && !whatsappActivity
-                        ? " · Dicatat atas nama Anda"
-                        : ""}
+                      {isIsoDate(activityDate)
+                        ? formatTanggal(activityDate)
+                        : activityDate}
                     </span>
+                    {editable && !whatsappActivity && (
+                      <span>Aktivitas akan dicatat atas nama Anda.</span>
+                    )}
                     {editable && (
                       <div className="w-56">
                         <UpdateSelect
-                          label="Tipe aktivitas"
+                          label="Tipe Aktivitas"
                           options={{
                             default: "Tipe bawaan",
                             ...Object.fromEntries(
@@ -704,17 +898,29 @@ function ProposalRow({
               : "flex flex-wrap items-center justify-end gap-2 empty:hidden"
           }
         >
+          {!editing && editable && (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={pending}
+              title="Pindahkan ke akhir halaman ini sampai Anda keluar dari Update Inbox"
+              onClick={changeQueue}
+            >
+              Tinjau nanti
+            </Button>
+          )}
           {!!item.evidence?.length && (
-            <IconAction
-              label={`${evidenceOpen ? "Sembunyikan" : "Lihat"} bukti (${item.evidence.length})`}
+            <Button
+              size="sm"
+              aria-label={`${evidenceOpen ? "Sembunyikan" : "Lihat"} bukti (${item.evidence.length})`}
               variant={evidenceOpen ? "secondary" : "ghost"}
               aria-expanded={evidenceOpen}
               aria-controls={`evidence-${item.id}`}
-              className="mr-auto size-9 text-muted-foreground aria-expanded:text-primary sm:mr-1"
-              onClick={() => setEvidenceOpen(!evidenceOpen)}
+              className="mr-auto min-h-11 text-muted-foreground aria-expanded:text-intelligence sm:mr-1 sm:min-h-9"
+              onClick={() => setEvidenceOpen((open) => !open)}
             >
-              <Paperclip />
-            </IconAction>
+              <Paperclip /> Bukti ({item.evidence.length})
+            </Button>
           )}
           {!editing && editable && (
             <div className="flex flex-wrap items-center justify-end gap-1">
@@ -725,17 +931,22 @@ function ProposalRow({
                       key={target.id}
                       className="flex flex-wrap items-center gap-2 rounded-lg bg-raised p-2 text-sm"
                     >
-                      <span>
-                        {[
-                          target.summary,
-                          target.date,
-                          target.assignee,
-                          target.deadline,
-                          target.deadline_time && target.deadline_time + " WIB",
-                          target.status === "resolved" ? "Selesai" : null,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
+                      <span className="grid gap-1 [overflow-wrap:anywhere]">
+                        <span>{target.summary}</span>
+                        <span className="flex flex-wrap gap-x-3 text-muted-foreground">
+                          {target.date && (
+                            <span>{formatTanggal(target.date)}</span>
+                          )}
+                          {target.assignee && <span>{target.assignee}</span>}
+                          {target.deadline && (
+                            <span>
+                              Tenggat {formatTanggal(target.deadline)}
+                              {target.deadline_time &&
+                                ` pukul ${target.deadline_time} WIB`}
+                            </span>
+                          )}
+                          {target.status === "resolved" && <span>Selesai</span>}
+                        </span>
                       </span>
                       <Button
                         size="sm"
@@ -827,6 +1038,7 @@ function ProposalRow({
               ) : (
                 <Button
                   size="sm"
+                  className="min-h-11"
                   variant="outline"
                   disabled={
                     pending ||
@@ -848,49 +1060,98 @@ function ProposalRow({
               )}
               <IconAction
                 label="Ubah"
-                className="size-9"
+                className="size-11"
                 variant="ghost"
                 disabled={pending}
-                onClick={() => setEditing(true)}
+                onClick={() => {
+                  review.reset();
+                  setEditing(true);
+                }}
               >
                 <Pencil />
               </IconAction>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    disabled={pending}
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Keputusan lain"
-                  >
-                    <MoreHorizontal />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    disabled={pending}
-                    onSelect={() => review.mutate({ action: "reject" })}
-                  >
-                    <X />
-                    Tolak usulan
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    disabled={pending}
-                    onSelect={() => review.mutate({ action: "dismiss" })}
-                  >
-                    <CircleOff />
-                    Tidak relevan
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              {mobile ? (
+                <Button
+                  aria-label={`Keputusan lain untuk ${item.summary}`}
+                  variant="ghost"
+                  size="icon"
+                  className="size-11"
+                  disabled={pending}
+                  aria-expanded={decisions}
+                  onClick={() => setDecisions(!decisions)}
+                >
+                  <MoreHorizontal />
+                </Button>
+              ) : (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      disabled={pending}
+                      variant="ghost"
+                      size="icon"
+                      className="size-11"
+                      aria-label={`Keputusan lain untuk ${item.summary}`}
+                    >
+                      <MoreHorizontal />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem
+                      disabled={pending}
+                      onSelect={() => review.mutate({ action: "reject" })}
+                    >
+                      <X />
+                      Tolak usulan
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={pending}
+                      onSelect={() => review.mutate({ action: "dismiss" })}
+                    >
+                      <CircleOff />
+                      Tidak relevan
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
             </div>
           )}
         </div>
+        {mobile && decisions && !editing && editable && (
+          <fieldset
+            aria-label={`Keputusan lain untuk ${item.summary}`}
+            className="col-span-full grid gap-1 border-t pt-2"
+          >
+            <Button
+              className="min-h-11 justify-start"
+              variant="ghost"
+              disabled={pending}
+              onClick={() => {
+                setDecisions(false);
+                review.mutate({ action: "reject" });
+              }}
+            >
+              <X />
+              Tolak usulan
+            </Button>
+            <Button
+              className="min-h-11 justify-start"
+              variant="ghost"
+              disabled={pending}
+              onClick={() => {
+                setDecisions(false);
+                review.mutate({ action: "dismiss" });
+              }}
+            >
+              <CircleOff />
+              Tidak relevan
+            </Button>
+          </fieldset>
+        )}
         {!!item.evidence?.length && (
           <div
             id={`evidence-${item.id}`}
             hidden={!evidenceOpen}
-            className="col-span-full divide-y rounded-lg bg-raised px-3 sm:ml-[3.25rem]"
+            className="motion-fade col-span-full divide-y rounded-lg bg-raised px-3 sm:ml-[3.25rem]"
           >
             {evidenceOpen &&
               item.evidence.map((e) => (
@@ -908,11 +1169,9 @@ function ProposalRow({
                       <span className="ml-auto">Sesuai usulan</span>
                     )}
                   </div>
-                  {(editing || e.body !== item.summary) && (
-                    <p className="whitespace-pre-wrap">
-                      {e.body ?? "Isi bukti tidak tersedia."}
-                    </p>
-                  )}
+                  <p className="whitespace-pre-wrap">
+                    {e.body ?? "Isi bukti tidak tersedia."}
+                  </p>
                 </blockquote>
               ))}
           </div>
@@ -935,8 +1194,21 @@ function ProposalRow({
         <ConfirmDialog
           open
           onOpenChange={setConfirm}
-          title={`Ubah ${updateKinds[item.kind]}?`}
-          description={`${project?.label} · ${snapshot(item.current)}. Terapkan ${displayValue(item.kind, item.value)}? Aturan project dapat mengubah status dan stage terkait.`}
+          title={
+            item.kind === "stage" ? "Ubah stage teknis?" : "Ubah status funnel?"
+          }
+          description={
+            <span className="grid min-w-0 gap-3 [overflow-wrap:anywhere]">
+              <span className="font-medium">
+                {project?.label ?? item.project_id}
+              </span>
+              <ProjectSnapshot title="Sekarang" state={item.current} />
+              <span>
+                Terapkan <strong>{displayValue(item.kind, item.value)}</strong>?
+                Aturan project dapat mengubah status dan stage terkait.
+              </span>
+            </span>
+          }
           confirmLabel="Setujui perubahan"
           pending={pending}
           onConfirm={() =>

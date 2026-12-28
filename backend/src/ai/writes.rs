@@ -61,15 +61,15 @@ pub(super) fn is_write_tool(name: &str) -> bool {
 /// Ordinary deal fields the project PATCH supports. Ownership, team membership, funnel status,
 /// products, stages and everything destructive are deliberately absent.
 const UPDATE_FIELDS: &[(&str, &str)] = &[
-    ("notes", "Catatan / next step"),
-    ("deal_value", "Nilai deal"),
-    ("deal_currency", "Mata uang"),
-    ("target_close_month", "Target close (bulan)"),
-    ("deal_type", "Tipe deal"),
+    ("notes", "Catatan / Next Step"),
+    ("deal_value", "Nilai Deal"),
+    ("deal_currency", "Mata Uang"),
+    ("target_close_month", "Target Close (bulan)"),
+    ("deal_type", "Tipe Deal"),
     ("distributor", "Distributor"),
-    ("deal_reg", "Deal registration"),
-    ("poc_start", "POC mulai"),
-    ("poc_end", "POC selesai"),
+    ("deal_reg", "Deal Registration"),
+    ("poc_start", "POC Mulai"),
+    ("poc_end", "POC Selesai"),
     ("poc_result", "Hasil POC"),
     ("bant_budget", "BANT - Budget"),
     ("bant_authority", "BANT - Authority"),
@@ -301,17 +301,27 @@ async fn create_project(db: &PgPool, a: &Actor, v: &Value, commit: bool) -> Resu
     let mut fields = vec![
         json!({"label":"Customer","value":name}),
         json!({"label":"Tim","value":show(&res["tenant"]["name"])}),
-        json!({"label":"Owner","value":show(&res["owner"]["short_name"])}),
         json!({"label":"Produk","value":products}),
         json!({"label":"Sales","value":show(&res["sales_person"]["name"])}),
-        json!({"label":"Nilai deal","value":money}),
+        json!({"label":"Nilai Deal","value":money}),
     ];
+    for (role, label) in [
+        ("tps", "PIC Technical (TPS)"),
+        ("ps", "PIC Commercial (PS)"),
+    ] {
+        if let Some(d) = res["divisions"]
+            .as_array()
+            .and_then(|ds| ds.iter().find(|d| d["division"] == role))
+        {
+            fields.push(json!({"label":label,"value":show(&d["owner"]["full_name"])}));
+        }
+    }
     for (label, k) in [
-        ("Target close (bulan)", "target_close_month"),
-        ("Tipe deal", "deal_type"),
+        ("Target Close (bulan)", "target_close_month"),
+        ("Tipe Deal", "deal_type"),
         ("Distributor", "distributor"),
-        ("Deal registration", "deal_reg"),
-        ("Stage awal", "current_stage"),
+        ("Deal Registration", "deal_reg"),
+        ("Stage Awal", "current_stage"),
         ("Catatan", "notes"),
     ] {
         if !res[k].is_null() {
@@ -512,9 +522,9 @@ mod tests {
         let p = deal(&db, &a).await;
         let key = p["id"].as_str().unwrap();
         let partner = Actor {
-            id: "x".into(),
+            id: "unassigned".into(),
             selected: vec!["b".into()],
-            reach: vec!["x".into()],
+            reach: vec!["unassigned".into()],
             access: vec![json!({"id":"b"})],
             ..a.clone()
         };
@@ -552,7 +562,7 @@ mod tests {
             .unwrap();
         assert_eq!(out["ok"], true, "{out}");
         assert_eq!(count(db.clone()).await, 1);
-        let ai: i64 = sqlx::query_scalar("select count(*) from audit_log where source='ai' and entity='project' and changes_json::jsonb->>'ai_thread'='t1'").fetch_one(&db).await.unwrap();
+        let ai: i64 = sqlx::query_scalar("select count(*) from audit_log where source='ai' and entity='project' and action='create' and changes_json::jsonb->>'ai_thread'='t1'").fetch_one(&db).await.unwrap();
         assert_eq!(ai, 1);
         for bad in [
             json!({"customer":"Nope","products":["demo"],"sales_person":"Sales"}),
@@ -630,7 +640,8 @@ mod tests {
         assert_eq!(super::super::tools::failure(&err)["code"], "link_required");
         let out = run(&db, &partner, "create_project", &input).await;
         assert!(out.is_err_and(|e| e.0 == 409));
-        assert_eq!(joined(db.clone()).await, 0);
+        // The original opportunity already has its PS. No extra link was made.
+        assert_eq!(joined(db.clone()).await, 1);
         let separate =
             json!({"customer":"ABC","products":["demo"],"sales_person":"Sales","link":"new"});
         let out = run(&db, &partner, "create_project", &separate)
@@ -638,6 +649,7 @@ mod tests {
             .unwrap();
         assert_eq!(out["ok"], true, "{out}");
         assert_ne!(out["receipt"]["title"], "Bergabung ke deal bersama ABC");
+        assert_eq!(joined(db.clone()).await, 2);
     }
 
     #[sqlx::test]

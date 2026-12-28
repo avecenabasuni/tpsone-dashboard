@@ -65,7 +65,7 @@ export function RateEditor({
       }}
     >
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className="border-border">
+        <Button variant="outline">
           {rateText(rate)}
         </Button>
       </PopoverTrigger>

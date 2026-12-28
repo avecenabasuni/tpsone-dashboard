@@ -84,7 +84,7 @@ function AttachmentRow({
   });
 
   return (
-    <li className="motion-enter flex items-center gap-3 rounded-2xl bg-raised/60 p-2.5">
+    <li className="flex items-center gap-3 rounded-2xl bg-raised/60 p-2.5">
       <FileIcon name={attachment.file_name} />
       <div className="flex min-w-0 flex-1 flex-col">
         <span
@@ -93,14 +93,17 @@ function AttachmentRow({
         >
           {attachment.file_name}
         </span>
-        <span className="truncate text-muted-foreground text-xs">
-          {formatFileSize(attachment.size)} · {attachment.uploader.full_name} ·{" "}
-          {activityDateFormat.format(attachment.created_at)}
+        <span className="flex flex-wrap gap-x-3 text-muted-foreground text-xs [overflow-wrap:anywhere]">
+          <span>{formatFileSize(attachment.size)}</span>
+          <span>
+            {attachment.uploader.full_name} ·{" "}
+            {activityDateFormat.format(attachment.created_at)}
+          </span>
         </span>
       </div>
       <IconAction
         variant="ghost"
-        className="size-8 shrink-0"
+        size="icon-sm"
         label={`Unduh ${attachment.file_name}`}
         disabled={downloading}
         onClick={async () => {
@@ -114,12 +117,17 @@ function AttachmentRow({
           }
         }}
       >
-        {downloading ? <Loader2 className="animate-spin" /> : <Download />}
+        {downloading ? (
+          <Loader2 className="motion-safe:animate-spin" />
+        ) : (
+          <Download />
+        )}
       </IconAction>
       {attachment.can_delete ? (
         <IconAction
           variant="ghost"
-          className="size-8 shrink-0 text-muted-foreground hover:text-destructive"
+          size="icon-sm"
+          className="text-muted-foreground hover:text-destructive"
           label={`Hapus ${attachment.file_name}`}
           onClick={() => setConfirming(true)}
         >
@@ -228,7 +236,7 @@ export function ProjectAttachments({ projectId }: { projectId: string }) {
               key={name}
               className="flex items-center gap-3 rounded-2xl bg-raised/60 p-2.5 text-sm"
             >
-              <Loader2 className="size-4 animate-spin text-muted-foreground" />
+              <Loader2 className="size-4 motion-safe:animate-spin text-muted-foreground" />
               <span className="truncate">Mengunggah {name}…</span>
             </li>
           ))}

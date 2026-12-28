@@ -55,15 +55,31 @@ async fn list(
     Query(q): Query<Params>,
 ) -> Reply {
     query_enum(&q, "tab", &["inbox", "unread", "snoozed"])?;
+    query_enum(&q, "sort", &["newest", "priority"])?;
+    query_enum(&q, "priority", &["urgent", "attention", "info"])?;
+    let priority_sort = q.get("sort").is_some_and(|s| s == "priority");
+    let invalid = || Error::field("before", "Nilai tidak valid.");
     let before = q
         .get("before")
         .map(|v| {
-            v.split_once('_')
-                .and_then(|(at, id)| Some((at.parse::<i64>().ok()?, id)))
-                .ok_or(Error::field("before", "Nilai tidak valid."))
+            let (rank, cursor) = if priority_sort {
+                let (rank, cursor) = v.split_once(':').ok_or_else(invalid)?;
+                let rank = rank.parse::<i32>().map_err(|_| invalid())?;
+                if !(1..=3).contains(&rank) {
+                    return Err(invalid());
+                }
+                (rank, cursor)
+            } else {
+                (0, v.as_str())
+            };
+            let (at, id) = cursor.split_once('_').ok_or_else(invalid)?;
+            if id.is_empty() {
+                return Err(invalid());
+            }
+            Ok((rank, at.parse::<i64>().map_err(|_| invalid())?, id))
         })
         .transpose()?;
-    let mut data: Value = sqlx::query_scalar(concat!(
+    let data: Value = sqlx::query_scalar(concat!(
         include_str!("notifications/live.sql"),
         include_str!("notifications/list.sql")
     ))
@@ -72,20 +88,14 @@ async fn list(
     .bind(a.scope(None))
     .bind(now())
     .bind(q.get("tab").map_or("inbox", String::as_str))
-    .bind(before.map(|(at, _)| at))
-    .bind(before.map(|(_, id)| id))
+    .bind(before.map(|(_, at, _)| at))
+    .bind(before.map(|(_, _, id)| id))
     .bind(PAGE)
+    .bind(q.get("priority"))
+    .bind(priority_sort)
+    .bind(before.map(|(rank, _, _)| rank))
     .fetch_one(&db)
     .await?;
-    let items = data["items"].as_array().map_or(&[][..], Vec::as_slice);
-    data["next"] = match items.last() {
-        Some(last) if items.len() as i64 == PAGE => json!(format!(
-            "{}_{}",
-            last["at"],
-            last["id"].as_str().unwrap_or_default()
-        )),
-        _ => Value::Null,
-    };
     Ok(Json(data))
 }
 
@@ -226,8 +236,7 @@ async fn save_preferences(
     preference_view(&db, &a, &mail).await
 }
 
-/// The notification that new items of a kind go to: the unread one if there is any, so a person never
-/// collects several rows of the same kind. `None` when the person muted the kind.
+/// Each event gets its own read and snooze state unless the recipient muted its kind.
 pub(crate) async fn open(
     conn: &mut sqlx::PgConnection,
     person: &str,
@@ -244,20 +253,6 @@ pub(crate) async fn open(
         return Ok(None);
     }
     let time = now();
-    let current: Option<String> = sqlx::query_scalar(
-        "update notifications set created_at=$3,snoozed_until=null where id=(
-           select id from notifications where personnel_id=$1 and kind=$2 and read_at is null
-           and (snoozed_until is null or snoozed_until<=$3) order by created_at desc limit 1 for update)
-         returning id",
-    )
-    .bind(person)
-    .bind(kind)
-    .bind(time)
-    .fetch_optional(&mut *conn)
-    .await?;
-    if current.is_some() {
-        return Ok(current);
-    }
     let key = id();
     sqlx::query("insert into notifications(id,personnel_id,kind,created_at) values($1,$2,$3,$4)")
         .bind(&key)

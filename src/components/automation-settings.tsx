@@ -31,12 +31,12 @@ import { queryKeys } from "@/lib/query-keys";
 type JobName = AutomationView["jobs"][number]["name"];
 const JOB_INFO: Record<JobName, { title: string; schedule: string }> = {
   reminders: {
-    title: "Pengingat harian",
+    title: "Pengingat Harian",
     schedule:
       "Setiap hari pukul 07.00 WIB. Memeriksa deal dan sertifikat, lalu meneruskan yang dibiarkan ke atasan.",
   },
   digest: {
-    title: "Ringkasan mingguan",
+    title: "Ringkasan Mingguan",
     schedule: "Setiap Senin pukul 07.30 WIB. Satu ringkasan per orang.",
   },
   scan: {
@@ -60,7 +60,7 @@ export function AutomationSettings() {
   }
   return (
     <div className="flex w-full flex-col gap-6">
-      <h2 className="font-semibold text-lg">Otomasi organisasi</h2>
+      <h2 className="font-semibold text-lg">Otomasi Organisasi</h2>
       <LimitForm
         name="escalate_days"
         label="Teruskan ke atasan setelah (hari)"
@@ -71,7 +71,7 @@ export function AutomationSettings() {
       />
       <LimitForm
         name="autoscan_daily_usd"
-        label="Batas biaya AI pindai Google (USD per hari)"
+        label="Batas Biaya AI Pindai Google (USD per hari)"
         hint="Berlaku untuk semua pengguna. Pindai malam berhenti begitu batas ini tercapai dan dilanjutkan malam berikutnya. Isi 0 untuk menghentikannya."
         value={query.data.autoscan_daily_usd}
         min={0}
@@ -105,7 +105,7 @@ export function AutomationSettings() {
         }
       >
         <h2 id="backup" className="font-medium">
-          Backup database
+          Backup Database
         </h2>
         <p className="rounded-xl bg-raised p-4 text-sm">
           {backupStatusText(query.data.backup)}

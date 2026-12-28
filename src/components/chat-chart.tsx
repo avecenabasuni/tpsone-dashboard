@@ -41,10 +41,8 @@ import {
   svgToPng,
 } from "@/lib/chart-export";
 
-/**
- * Warna seri dalam urutan tetap (tidak pernah diputar), sama dengan palet
- * grafik dashboard yang sudah divalidasi untuk buta warna.
- */
+// Pola garis mengikuti urutan warna pada grafik dan legenda.
+const SERIES_DASHES = ["none", "6 3", "2 3", "8 3 2 3", "10 4"] as const;
 const SERIES_COLORS = [
   "var(--chart-1)",
   "var(--chart-2)",
@@ -114,7 +112,7 @@ export function ChatChart({ spec }: { spec: ChartSpec }) {
     try {
       const styles = getComputedStyle(document.documentElement);
       const colorAt = (index: number) =>
-        styles.getPropertyValue(`--chart-${index + 1}`).trim() || "#2a78d6";
+        styles.getPropertyValue(`--chart-${index + 1}`).trim() || "#1747b8";
       const legend =
         spec.type === "pie"
           ? (() => {
@@ -130,12 +128,16 @@ export function ChatChart({ spec }: { spec: ChartSpec }) {
             ? spec.series.map((series, index) => ({
                 label: series.name,
                 color: colorAt(index),
+                dash:
+                  spec.type === "line" || spec.type === "area"
+                    ? SERIES_DASHES[index]
+                    : undefined,
               }))
             : [];
       const blob = await svgToPng(svg, {
         title: spec.title,
-        background: styles.getPropertyValue("--card").trim() || "#ffffff",
-        foreground: styles.getPropertyValue("--foreground").trim() || "#111111",
+        background: styles.getPropertyValue("--card-solid").trim() || "#ffffff",
+        foreground: styles.getPropertyValue("--foreground").trim() || "#111827",
         legend,
       });
       downloadBlob(blob, chartFileName(spec.title, "png"));
@@ -210,16 +212,33 @@ export function ChatChart({ spec }: { spec: ChartSpec }) {
   );
 }
 
-function Legend({ items }: { items: { name: string; color: string }[] }) {
+function Legend({
+  items,
+  lines,
+}: {
+  items: { name: string; color: string }[];
+  lines: boolean;
+}) {
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-      {items.map((item) => (
+      {items.map((item, index) => (
         <li key={item.name} className="flex items-center gap-1.5">
-          <span
-            aria-hidden="true"
-            className="h-2 w-3 rounded-sm"
-            style={{ background: item.color }}
-          />
+          {lines ? (
+            <svg aria-hidden="true" width="24" height="8">
+              <path
+                d="M0 4h24"
+                stroke={item.color}
+                strokeWidth="2"
+                strokeDasharray={SERIES_DASHES[index]}
+              />
+            </svg>
+          ) : (
+            <span
+              aria-hidden="true"
+              className="h-2 w-3 rounded-sm"
+              style={{ background: item.color }}
+            />
+          )}
           {item.name}
         </li>
       ))}
@@ -299,6 +318,7 @@ function CartesianView({
     <>
       {spec.series.length > 1 ? (
         <Legend
+          lines={spec.type === "line" || spec.type === "area"}
           items={spec.series.map((s, i) => ({
             name: s.name,
             color: SERIES_COLORS[i] ?? SERIES_COLORS[0],
@@ -314,8 +334,9 @@ function CartesianView({
         {spec.type === "line" ? (
           <LineChart {...common}>
             {axes}
-            {keys.map((key) => (
+            {keys.map((key, index) => (
               <Line
+                strokeDasharray={SERIES_DASHES[index]}
                 key={key}
                 dataKey={key}
                 type="linear"
@@ -324,14 +345,17 @@ function CartesianView({
                 dot={{ r: 3, fill: `var(--color-${key})`, strokeWidth: 0 }}
                 connectNulls={false}
                 isAnimationActive={animate}
+                animationBegin={0}
+                animationDuration={160}
               />
             ))}
           </LineChart>
         ) : spec.type === "area" ? (
           <AreaChart {...common}>
             {axes}
-            {keys.map((key) => (
+            {keys.map((key, index) => (
               <Area
+                strokeDasharray={SERIES_DASHES[index]}
                 key={key}
                 dataKey={key}
                 type="linear"
@@ -342,6 +366,8 @@ function CartesianView({
                 dot={{ r: 3, fill: `var(--color-${key})` }}
                 strokeWidth={2}
                 isAnimationActive={animate}
+                animationBegin={0}
+                animationDuration={160}
               />
             ))}
           </AreaChart>
@@ -356,6 +382,8 @@ function CartesianView({
                 fill={`var(--color-${key})`}
                 radius={0}
                 isAnimationActive={animate}
+                animationBegin={0}
+                animationDuration={160}
               />
             ))}
           </BarChart>
@@ -418,6 +446,8 @@ function PieView({ spec, animate }: { spec: ChartSpec; animate: boolean }) {
             stroke="var(--card)"
             strokeWidth={2}
             isAnimationActive={animate}
+            animationBegin={0}
+            animationDuration={160}
           >
             {slices.map((slice, index) => (
               <Cell key={slice.label} fill={SERIES_COLORS[index]} />

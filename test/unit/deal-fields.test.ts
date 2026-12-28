@@ -4,12 +4,51 @@ import {
   parseDealType,
   parseTargetClose,
   quarterMonthRange,
+  targetCloseLabel,
+  targetClosePeriod,
   targetCloseQuarter,
 } from "../../shared/deal-fields";
 import { csvCell, EXPORT_HEADERS, toCsv } from "../../shared/project-export";
 import { columnForHeader } from "../../shared/project-import";
 
 describe("target close", () => {
+  it("menampilkan kuartal dan tahun fiskal yang sesuai dengan sheet PS", () => {
+    for (const [index, quarter] of [
+      "Q1",
+      "Q1",
+      "Q1",
+      "Q2",
+      "Q2",
+      "Q2",
+      "Q3",
+      "Q3",
+      "Q3",
+      "Q4",
+      "Q4",
+      "Q4",
+    ].entries()) {
+      const value = `2027-${String(index + 1).padStart(2, "0")}`;
+      expect(targetClosePeriod(value)?.quarter).toBe(quarter);
+      expect(formatTargetClose(value)).toContain(`-${quarter}-FY27`);
+    }
+    expect(targetClosePeriod("2027-03")?.description).toBe(
+      "Maret 2027 (Q1 FY27)",
+    );
+    expect(targetClosePeriod("2028-01")?.description).toBe(
+      "Januari 2028 (Q1 FY28)",
+    );
+    expect(targetClosePeriod("2027-13")).toBeNull();
+    expect(targetClosePeriod("")).toBeNull();
+  });
+
+  it("memisahkan tampilan bulan Indonesia dari format ekspor", () => {
+    expect(targetCloseLabel("2027-03")).toBe("Mar 2027");
+    expect(targetCloseLabel("2026-05")).toBe("Mei 2026");
+    expect(targetCloseLabel("2026-12")).toBe("Des 2026");
+    expect(targetCloseLabel("2026-13")).toBe("2026-13");
+    expect(targetCloseLabel("")).toBe("");
+  });
+
   it("diformat seperti sheet PS", () => {
     expect(formatTargetClose("2026-12")).toBe("DEC-Q4-FY26");
     expect(formatTargetClose("2026-03")).toBe("MAR-Q1-FY26");

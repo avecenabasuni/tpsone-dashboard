@@ -48,9 +48,9 @@ import { queryKeys } from "@/lib/query-keys";
 import { readTargetFile } from "@/lib/target-file";
 
 const KIND_LABELS: Record<TargetFile["kind"], string> = {
-  quota: "Quota tahunan per produk",
+  quota: "Quota Tahunan per Produk",
   hoshin: "Hoshin Plan (realisasi per bulan)",
-  quarters: "Tabel target per kuartal",
+  quarters: "Tabel Target per Kuartal",
 };
 
 const STATUS: Record<
@@ -198,7 +198,7 @@ function ImportReview({
           <span className="text-muted-foreground">
             {changes.length} brand
             {file.usd_idr_rate
-              ? ` · kurs Rp${formatNumber(file.usd_idr_rate)}`
+              ? ` dengan kurs Rp${formatNumber(file.usd_idr_rate)} per USD`
               : ""}
           </span>
         </div>
@@ -238,8 +238,8 @@ function ImportReview({
           <TableHeader>
             <TableRow>
               <TableHead>Brand</TableHead>
-              <TableHead className="text-right">Target sekarang</TableHead>
-              <TableHead className="text-right">Target di file</TableHead>
+              <TableHead className="text-right">Target Sekarang</TableHead>
+              <TableHead className="text-right">Target di File</TableHead>
               {hasActuals ? (
                 <TableHead className="text-right">Realisasi</TableHead>
               ) : null}

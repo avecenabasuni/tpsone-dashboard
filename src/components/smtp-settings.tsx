@@ -138,7 +138,7 @@ export function SmtpSettings({
     }
   }
   return (
-    <Card className="px-4 sm:px-6 text-sm">
+    <Card className="px-(--panel-space) text-sm">
       <header className="space-y-2">
         <Button
           type="button"

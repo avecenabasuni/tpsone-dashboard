@@ -82,9 +82,9 @@ export function WhatsAppSettings({
     );
   const { available, live, managed, connections } = health.data;
   return (
-    <div className="motion-enter grid min-w-0 gap-4 text-sm">
+    <div className="grid min-w-0 gap-4 text-sm">
       <InboxToolbar
-        title={inbox ? "Impor pesan WhatsApp" : "WhatsApp organisasi"}
+        title={inbox ? "Impor pesan WhatsApp" : "WhatsApp Organisasi"}
         count={connections.length}
         description={
           inbox
@@ -316,7 +316,7 @@ function Connection({
                   {active && (
                     <span className="mr-3">
                       {c.mode === "assisted"
-                        ? "Rutinitas otomatis"
+                        ? "Rutinitas Otomatis"
                         : "Tinjau semua"}
                     </span>
                   )}
@@ -394,7 +394,7 @@ function Connection({
               <Button
                 variant="link"
                 size="sm"
-                className="group/disclosure mr-auto min-h-11 px-0 dark:text-blue-200"
+                className="group/disclosure mr-auto min-h-11 px-0 dark:text-link"
                 aria-expanded={showGroups}
                 onClick={() => setShowGroups(!showGroups)}
               >
@@ -431,10 +431,19 @@ function Connection({
               )}
             </div>
           </div>
+          {(c.queued > 0 || c.failed > 0) && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {!active
+                ? "Periksa koneksi WhatsApp sebelum melanjutkan pemrosesan pesan."
+                : c.failed > 0
+                  ? "Pilih Proses ulang untuk mencoba lagi pada pesan yang gagal."
+                  : `Pesan dalam antrean diproses setiap ${c.interval_minutes} menit.`}
+            </p>
+          )}
           {!managed && c.gateway_state && (
             <p className="text-muted-foreground">
-              Status terakhir WAHA · {c.gateway_state} ·{" "}
-              {updateTime(c.gateway_at)}
+              Status WAHA terakhir: {c.gateway_state} (
+              {updateTime(c.gateway_at)})
             </p>
           )}
           {(c.last_error || c.gap_since) && (
@@ -579,7 +588,7 @@ function Connection({
                       htmlFor={`${groupId}-title`}
                       className="grid min-w-0 gap-1 lg:col-span-3"
                     >
-                      Nama grup atau konteks project (opsional)
+                      Nama Grup atau Konteks Project (opsional)
                       <Input
                         id={`${groupId}-title`}
                         value={title}
@@ -592,7 +601,7 @@ function Connection({
                       />
                     </label>
                     <label htmlFor={groupId} className="grid min-w-0 gap-1">
-                      ID grup WhatsApp
+                      ID Grup WhatsApp
                       <Input
                         ref={groupField}
                         id={groupId}
@@ -607,9 +616,9 @@ function Connection({
                   </>
                 )}
                 <div className="grid min-w-0 gap-1">
-                  Project tujuan
+                  Project Tujuan
                   <ProjectSelect
-                    label="Project untuk grup"
+                    label="Project untuk Grup"
                     projects={projects}
                     value={project}
                     onChange={setProject}
@@ -630,9 +639,9 @@ function Connection({
             )}
             {c.groups.length > 0 && (
               <div className="hidden bg-muted/40 px-5 py-2 text-xs font-semibold text-muted-foreground md:grid md:grid-cols-[1.15fr_1fr_9rem_6rem] md:gap-4">
-                <span>Project tujuan</span>
-                <span>{managed ? "Grup" : "ID grup"}</span>
-                <span>Izin pemrosesan</span>
+                <span>Project Tujuan</span>
+                <span>{managed ? "Grup" : "ID Grup"}</span>
+                <span>Izin Pemrosesan</span>
               </div>
             )}
             <ul className="divide-y px-4 sm:px-5">
@@ -651,11 +660,11 @@ function Connection({
                           "Grup tanpa nama"}
                       </span>
                       <InboxStatus tone={g.enabled ? "positive" : "neutral"}>
-                        <span className="sr-only">Izin pemrosesan </span>
+                        <span className="sr-only">Izin Pemrosesan </span>
                         {g.enabled ? "Aktif" : "Nonaktif"}
                       </InboxStatus>
                       <Button
-                        className="group/disclosure min-h-11 justify-self-end px-1 dark:text-blue-200"
+                        className="group/disclosure min-h-11 justify-self-end px-1 dark:text-link"
                         variant="link"
                         aria-expanded={open}
                         onClick={() => setExpanded(open ? "" : g.group_id)}
@@ -669,7 +678,7 @@ function Connection({
                       className="mt-3 rounded-xl bg-muted/40 p-4"
                     >
                       <p className="mb-2 text-sm break-all">
-                        ID grup <code>{g.group_id}</code>
+                        ID Grup <code>{g.group_id}</code>
                       </p>
                       {g.enabled && active && (
                         <RoutineSettings
@@ -725,7 +734,7 @@ function Connection({
         <ConfirmDialog
           open
           destructive
-          title={`${sensitive[confirm].title} · ${name}?`}
+          title={`${sensitive[confirm].title} untuk ${name}?`}
           description={
             managed && confirm === "disconnect"
               ? "RADAR akan mencabut semua izin grup TPS dan PS dan menghapus sesi perangkat tertaut. Sambungkan ulang dengan kode QR untuk memulai lagi."
@@ -777,10 +786,10 @@ function ProcessingSettings({
     >
       <div className="grid gap-3 sm:grid-cols-3">
         <div>
-          Mode pemrosesan
+          Mode Pemrosesan
           <UpdateSelect
-            label="Mode pemrosesan"
-            options={{ shadow: "Tinjau semua", assisted: "Rutinitas otomatis" }}
+            label="Mode Pemrosesan"
+            options={{ shadow: "Tinjau semua", assisted: "Rutinitas Otomatis" }}
             value={mode}
             onChange={(value) => {
               setMode(value);
@@ -853,7 +862,7 @@ function RoutineSettings({
   );
   return (
     <Disclosure
-      label={`Rutinitas otomatis (${g.routines.length})`}
+      label={`Rutinitas Otomatis (${g.routines.length})`}
       className="w-full"
     >
       <form
@@ -895,7 +904,8 @@ function RoutineSettings({
           </p>
         )}
         <label htmlFor={`${prefix}-rules`}>
-          Satu rutinitas per baris · activity, update, action atau blocker
+          Masukkan satu rutinitas per baris. Awali dengan activity, update,
+          action, atau blocker, lalu pisahkan teks pekerjaan dengan tanda |.
           <Textarea
             id={`${prefix}-rules`}
             rows={3}
@@ -966,7 +976,7 @@ function Pairing({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p role="status">
           Perangkat terhubung
-          {gateway.suffix && " · Nomor berakhir " + gateway.suffix}
+          {gateway.suffix && ` (nomor berakhiran ${gateway.suffix})`}
         </p>
         {(!enabled || !gateway.linked) && (
           <Button disabled={busy} onClick={enable}>

@@ -172,7 +172,7 @@ export function KpiEditor({
           </div>
           <FormField
             id={`${id}-measurement`}
-            label="Cara ukur"
+            label="Cara Ukur"
             error={errors.measurement}
           >
             <Textarea
@@ -185,10 +185,10 @@ export function KpiEditor({
           </FormField>
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-2 font-medium text-sm">
-              Target per bulan
+              Target per Bulan
               <span className="font-normal text-muted-foreground">
                 {" "}
-                · setahun {formatKpi(total)} {draft.unit}
+                ({formatKpi(total)} {draft.unit} setahun)
               </span>
             </legend>
             <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">

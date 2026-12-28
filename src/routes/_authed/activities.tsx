@@ -22,7 +22,7 @@ import {
   SelectEditor,
   TextEditor,
 } from "@/components/inline-edit";
-import { ListPagination } from "@/components/list-pagination";
+import { ListPagination, PagedResults } from "@/components/list-pagination";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
 import { RecordSearch } from "@/components/record-search";
@@ -32,7 +32,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ListSkeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -58,6 +58,13 @@ import { creatableTenants } from "@/lib/tenant-create";
 const PAGE_SIZE = 20;
 const searchSchema = z.object({
   q: z.string().trim().min(1).max(200).optional().catch(undefined),
+  batch: z
+    .number()
+    .int()
+    .positive()
+    .max(Math.floor(2147483647 / ACTIVITY_LIST_LIMIT))
+    .optional()
+    .catch(undefined),
   page: z.number().int().positive().optional().catch(undefined),
   project_id: z.string().max(64).optional(),
   tps: z.string().optional(),
@@ -101,7 +108,7 @@ function ActivitySummary({ text }: { text: string }) {
           type="button"
           aria-expanded={expanded}
           aria-controls={id}
-          className="mt-1 min-h-8 cursor-pointer font-medium text-primary text-xs hover:underline"
+          className="mt-1 min-h-8 cursor-pointer font-medium text-activity text-xs hover:underline"
           onClick={() => setExpanded(!expanded)}
         >
           {expanded ? "Ringkas" : "Baca selengkapnya"}
@@ -116,7 +123,7 @@ function ActivityProjectLink({ activity }: { activity: ActivityView }) {
     <Link
       to="/funnel"
       search={{ project: activity.project_id }}
-      className="block text-primary text-sm underline-offset-4 hover:underline [overflow-wrap:anywhere]"
+      className="max-lg:flex max-lg:min-h-11 max-lg:items-center lg:block text-activity text-sm underline-offset-4 hover:underline [overflow-wrap:anywhere]"
     >
       {activity.project_name ?? "Buka project"}
     </Link>
@@ -127,15 +134,31 @@ function ActivitiesPage() {
   const { me } = Route.useRouteContext();
   const multiTenant = useMultiTenant();
   const wide = useWideScreen();
-  const { page: requestedPage = 1, ...search } = Route.useSearch();
+  const { page: requestedPage = 1, batch = 0, ...search } = Route.useSearch();
   const navigate = Route.useNavigate();
+  const [savingActivity, setSavingActivity] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
-  const [quickAddDirty, setQuickAddDirty] = useState(false);
+  const draft = useRef<(() => boolean) | null>(null);
   const [editing, setEditing] = useState<ActivityView | null>(null);
   const [deleting, setDeleting] = useState<ActivityView | null>(null);
 
-  const activities = useQuery(activitiesQueryOptions(search));
+  const offset = batch * ACTIVITY_LIST_LIMIT;
+  const activities = useQuery(
+    activitiesQueryOptions(
+      offset ? { ...search, offset: String(offset) } : search,
+    ),
+  );
+  const changeBatch = (next: number) =>
+    void navigate({
+      search: { ...search, batch: next || undefined },
+    });
   const items = activities.data?.items ?? [];
+  const range =
+    activities.isSuccess && (batch > 0 || activities.data.has_more)
+      ? items.length
+        ? `Aktivitas ${offset + 1}–${offset + items.length}`
+        : "Tidak ada aktivitas di rentang ini."
+      : undefined;
   const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
   const page = Math.min(requestedPage, pageCount);
   const visible = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -159,6 +182,7 @@ function ActivitiesPage() {
       search: (prev) => ({
         ...prev,
         page: undefined,
+        batch: undefined,
         [key]:
           (key !== "q" && value === ALL) || value === "" ? undefined : value,
       }),
@@ -166,7 +190,7 @@ function ActivitiesPage() {
   };
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="page-stack">
       <PageHeader
         title="Aktivitas"
         actions={
@@ -184,13 +208,15 @@ function ActivitiesPage() {
       />
 
       <RecordSearch
+        total={activities.data?.items.length}
+        range={range}
         value={search.q}
         label="Cari aktivitas"
         apply={(next) => setFilter("q", next)}
         reset={() => void navigate({ search: {} })}
         fields={[
           {
-            label: "Anggota tim",
+            label: "Anggota Tim",
             value: search.tps,
             onChange: (next) => setFilter("tps", next),
             allLabel: "Semua anggota",
@@ -234,13 +260,28 @@ function ActivitiesPage() {
           Tampilkan semua project
         </Button>
       )}
-      {items.length >= ACTIVITY_LIST_LIMIT ? (
-        <p className="text-muted-foreground text-sm">
-          Menampilkan {ACTIVITY_LIST_LIMIT} aktivitas terbaru. Persempit filter
-          tanggal untuk melihat data yang lebih lama.
-        </p>
+      {activities.isPending ? (
+        <div aria-hidden="true" className="h-10 lg:h-5" />
+      ) : range && activities.isSuccess && (wide || batch > 0) ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {wide && (
+            <p role="status" className="mr-auto text-muted-foreground text-sm">
+              {range}
+            </p>
+          )}
+          {batch > 0 && (
+            <Button
+              variant="outline"
+              className="max-sm:min-h-11"
+              size="sm"
+              onClick={() => changeBatch(batch - 1)}
+            >
+              Lebih baru
+            </Button>
+          )}
+        </div>
       ) : null}
-      {activities.isPending ? <Skeleton className="h-64 rounded-xl" /> : null}
+      {activities.isPending ? <ListSkeleton kind="aktivitas" /> : null}
       {activities.isError ? (
         <QueryError
           error={activities.error}
@@ -248,146 +289,38 @@ function ActivitiesPage() {
         />
       ) : null}
 
-      {activities.data && !wide ? (
-        <ul className="motion-enter flex flex-col gap-2 lg:hidden">
-          {visible.map((activity) => (
-            <li
-              key={activity.id}
-              className="rounded-2xl bg-card p-4 [overflow-wrap:anywhere]"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-medium">
-                    {activityLabel(activity.type.name)}
-                  </p>
-                  <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground text-xs tabular-nums">
-                    <span>{formatTanggal(activity.date)}</span>
-                    <span>{activity.personnel.short_name}</span>
-                    {activity.source !== "manual" ? (
-                      <span>{sourceNames[activity.source]}</span>
-                    ) : null}
-                    {multiTenant ? <span>{activity.tenant.name}</span> : null}
-                  </p>
-                </div>
-                {activity.can_edit ? (
-                  <div className="-mt-1 -mr-2 flex shrink-0 gap-1">
-                    <IconAction
-                      variant="ghost"
-                      label="Ubah aktivitas"
-                      onClick={() => setEditing(activity)}
-                    >
-                      <Pencil />
-                    </IconAction>
-                    <IconAction
-                      variant="ghost"
-                      label="Hapus aktivitas"
-                      onClick={() => setDeleting(activity)}
-                    >
-                      <Trash2 />
-                    </IconAction>
-                  </div>
-                ) : null}
-              </div>
-              <ActivityProjectLink activity={activity} />
-              {activity.summary ? (
-                <ActivitySummary
-                  key={activity.summary}
-                  text={activity.summary}
-                />
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
-      {activities.data && wide ? (
-        <div className="motion-enter hidden rounded-xl bg-card px-2 pb-2 lg:block">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Tanggal</TableHead>
-                {multiTenant ? <TableHead>Tim</TableHead> : null}
-                <TableHead>Anggota tim</TableHead>
-                <TableHead>Tipe</TableHead>
-                <TableHead>Ringkasan</TableHead>
-                <TableHead className="w-24" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
+      {items.length > 0 && (
+        <PagedResults
+          page={page}
+          size={PAGE_SIZE}
+          total={items.length}
+          noun={range ? "aktivitas dalam rentang ini" : "aktivitas"}
+        >
+          {activities.data && !wide ? (
+            <ul className="flex flex-col gap-2 lg:hidden">
               {visible.map((activity) => (
-                <TableRow key={activity.id}>
-                  <TableCell className="tabular-nums">
-                    <EditableCell<string | null>
-                      label="Tanggal"
-                      disabled={!activity.can_edit}
-                      className="min-w-32"
-                      value={activity.date}
-                      renderDisplay={(v) => (v ? formatTanggal(v) : "—")}
-                      renderEditor={(props) => (
-                        <DateEditor {...props} max={todayJakarta()} />
-                      )}
-                      onSave={(v) =>
-                        v
-                          ? saveInline(activity, { date: v })
-                          : Promise.resolve()
-                      }
-                    />
-                  </TableCell>
-                  {multiTenant ? (
-                    <TableCell>{activity.tenant.name}</TableCell>
-                  ) : null}
-                  <TableCell>
-                    {activity.personnel.short_name}
-                    {activity.source !== "manual" ? (
-                      <span className="ml-1 text-muted-foreground text-xs">
-                        {sourceNames[activity.source]}
-                      </span>
-                    ) : null}
-                  </TableCell>
-                  <TableCell>
-                    <EditableCell<string>
-                      label="Tipe"
-                      disabled={!activity.can_edit || !types.data}
-                      className="min-w-36"
-                      value={activity.type.id}
-                      renderDisplay={(v) =>
-                        activityLabel(
-                          types.data?.find((t) => t.id === v)?.name ??
-                            activity.type.name,
-                        )
-                      }
-                      renderEditor={(props) => (
-                        <SelectEditor
-                          {...props}
-                          options={(types.data ?? []).map((t) => ({
-                            value: t.id,
-                            label: activityLabel(t.name),
-                          }))}
-                        />
-                      )}
-                      onSave={(v) => saveInline(activity, { type_id: v })}
-                    />
-                  </TableCell>
-                  <TableCell className="max-w-md whitespace-pre-wrap">
-                    <ActivityProjectLink activity={activity} />
-                    <EditableCell<string | null>
-                      label="Ringkasan"
-                      disabled={!activity.can_edit}
-                      value={activity.summary}
-                      renderDisplay={(v) => v || "—"}
-                      renderEditor={(props) => (
-                        <TextEditor {...props} multiline maxLength={2000} />
-                      )}
-                      onSave={(v) =>
-                        v?.trim()
-                          ? saveInline(activity, { summary: v })
-                          : Promise.reject(new Error("Ringkasan wajib diisi."))
-                      }
-                    />
-                  </TableCell>
-                  <TableCell>
+                <li
+                  key={activity.id}
+                  className="record-card [overflow-wrap:anywhere]"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-medium">
+                        {activityLabel(activity.type.name)}
+                      </p>
+                      <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground text-xs tabular-nums">
+                        <span>{formatTanggal(activity.date)}</span>
+                        <span>{activity.personnel.short_name}</span>
+                        {activity.source !== "manual" ? (
+                          <span>{sourceNames[activity.source]}</span>
+                        ) : null}
+                        {multiTenant ? (
+                          <span>{activity.tenant.name}</span>
+                        ) : null}
+                      </p>
+                    </div>
                     {activity.can_edit ? (
-                      <div className="flex justify-end gap-1">
+                      <div className="-mt-1 -mr-2 flex shrink-0 gap-1">
                         <IconAction
                           variant="ghost"
                           label="Ubah aktivitas"
@@ -404,70 +337,203 @@ function ActivitiesPage() {
                         </IconAction>
                       </div>
                     ) : null}
-                  </TableCell>
-                </TableRow>
+                  </div>
+                  <ActivityProjectLink activity={activity} />
+                  {activity.summary ? (
+                    <ActivitySummary
+                      key={activity.summary}
+                      text={activity.summary}
+                    />
+                  ) : null}
+                </li>
               ))}
-            </TableBody>
-          </Table>
-          {canCreate ? (
-            addRowOpen ? (
-              <div className="mt-2">
-                <ActivityQuickAdd onDirtyChange={setAddRowDirty} />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="mt-1"
-                  onClick={() =>
-                    addRowDirty ? setConfirmCloseAddRow(true) : closeAddRow()
-                  }
-                >
-                  Tutup
-                </Button>
-                <ConfirmDialog
-                  open={confirmCloseAddRow}
-                  onOpenChange={setConfirmCloseAddRow}
-                  title="Buang isian aktivitas?"
-                  description="Aktivitas yang belum disimpan akan hilang."
-                  confirmLabel="Buang"
-                  destructive
-                  onConfirm={closeAddRow}
-                />
-              </div>
-            ) : (
-              <IconAction
-                label="Tambah baris aktivitas"
-                variant="ghost"
-                className="mt-1 text-muted-foreground"
-                onClick={() => setAddRowOpen(true)}
-              >
-                <Plus />
-              </IconAction>
-            )
+            </ul>
           ) : null}
-        </div>
-      ) : null}
 
-      {pageCount > 1 ? (
+          {activities.data && wide ? (
+            <div className="hidden rounded-xl table-surface px-2 pb-2 lg:block">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Tanggal</TableHead>
+                    {multiTenant ? <TableHead>Tim</TableHead> : null}
+                    <TableHead>Anggota Tim</TableHead>
+                    <TableHead>Tipe</TableHead>
+                    <TableHead>Ringkasan</TableHead>
+                    <TableHead className="w-24" />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {visible.map((activity) => (
+                    <TableRow key={activity.id}>
+                      <TableCell className="tabular-nums">
+                        <EditableCell<string | null>
+                          label="Tanggal"
+                          disabled={!activity.can_edit}
+                          className="min-w-32"
+                          value={activity.date}
+                          renderDisplay={(v) => (v ? formatTanggal(v) : "—")}
+                          renderEditor={(props) => (
+                            <DateEditor {...props} max={todayJakarta()} />
+                          )}
+                          onSave={(v) =>
+                            v
+                              ? saveInline(activity, { date: v })
+                              : Promise.resolve()
+                          }
+                        />
+                      </TableCell>
+                      {multiTenant ? (
+                        <TableCell>{activity.tenant.name}</TableCell>
+                      ) : null}
+                      <TableCell>
+                        {activity.personnel.short_name}
+                        {activity.source !== "manual" ? (
+                          <span className="ml-1 text-muted-foreground text-xs">
+                            {sourceNames[activity.source]}
+                          </span>
+                        ) : null}
+                      </TableCell>
+                      <TableCell>
+                        <EditableCell<string>
+                          label="Tipe"
+                          disabled={!activity.can_edit || !types.data}
+                          className="min-w-36"
+                          value={activity.type.id}
+                          renderDisplay={(v) =>
+                            activityLabel(
+                              types.data?.find((t) => t.id === v)?.name ??
+                                activity.type.name,
+                            )
+                          }
+                          renderEditor={(props) => (
+                            <SelectEditor
+                              {...props}
+                              options={(types.data ?? []).map((t) => ({
+                                value: t.id,
+                                label: activityLabel(t.name),
+                              }))}
+                            />
+                          )}
+                          onSave={(v) => saveInline(activity, { type_id: v })}
+                        />
+                      </TableCell>
+                      <TableCell className="max-w-md whitespace-pre-wrap">
+                        <ActivityProjectLink activity={activity} />
+                        <EditableCell<string | null>
+                          label="Ringkasan"
+                          disabled={!activity.can_edit}
+                          value={activity.summary}
+                          renderDisplay={(v) => v || "—"}
+                          renderEditor={(props) => (
+                            <TextEditor {...props} multiline maxLength={2000} />
+                          )}
+                          onSave={(v) =>
+                            v?.trim()
+                              ? saveInline(activity, { summary: v })
+                              : Promise.reject(
+                                  new Error("Ringkasan wajib diisi."),
+                                )
+                          }
+                        />
+                      </TableCell>
+                      <TableCell>
+                        {activity.can_edit ? (
+                          <div className="flex justify-end gap-1">
+                            <IconAction
+                              variant="ghost"
+                              label="Ubah aktivitas"
+                              onClick={() => setEditing(activity)}
+                            >
+                              <Pencil />
+                            </IconAction>
+                            <IconAction
+                              variant="ghost"
+                              label="Hapus aktivitas"
+                              onClick={() => setDeleting(activity)}
+                            >
+                              <Trash2 />
+                            </IconAction>
+                          </div>
+                        ) : null}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              {canCreate ? (
+                addRowOpen ? (
+                  <div className="mt-2">
+                    <ActivityQuickAdd onDirtyChange={setAddRowDirty} />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="mt-1"
+                      onClick={() =>
+                        addRowDirty
+                          ? setConfirmCloseAddRow(true)
+                          : closeAddRow()
+                      }
+                    >
+                      Tutup
+                    </Button>
+                    <ConfirmDialog
+                      open={confirmCloseAddRow}
+                      onOpenChange={setConfirmCloseAddRow}
+                      title="Buang isian aktivitas?"
+                      description="Aktivitas yang belum disimpan akan hilang."
+                      confirmLabel="Buang"
+                      destructive
+                      onConfirm={closeAddRow}
+                    />
+                  </div>
+                ) : (
+                  <IconAction
+                    label="Tambah baris aktivitas"
+                    variant="ghost"
+                    className="mt-1 text-muted-foreground"
+                    onClick={() => setAddRowOpen(true)}
+                  >
+                    <Plus />
+                  </IconAction>
+                )
+              ) : null}
+            </div>
+          ) : null}
+        </PagedResults>
+      )}
+      {pageCount > 1 || activities.data?.has_more ? (
         <ListPagination
+          onNextBatch={activities.data?.has_more ? () => changeBatch(batch + 1) : undefined}
           page={page}
           pageCount={pageCount}
           total={items.length}
-          noun="aktivitas"
+          noun={range ? "aktivitas dalam rentang ini" : "aktivitas"}
           onPage={(next) =>
             void navigate({
               search: (prev) => ({
                 ...prev,
                 page: next === 1 ? undefined : next,
               }),
-              resetScroll: true,
+              resetScroll: false,
             })
           }
         />
       ) : null}
 
-      {activities.data && activities.data.items.length === 0 ? (
+      {batch === 0 && activities.data && activities.data.items.length === 0 ? (
         <EmptyState
+          action={
+            Object.values(search).some(Boolean) ? (
+              <Button
+                variant="outline"
+                onClick={() => void navigate({ search: {} })}
+              >
+                Reset filter
+              </Button>
+            ) : undefined
+          }
           title="Tidak ada aktivitas yang cocok"
           description={
             canCreate
@@ -479,8 +545,9 @@ function ActivitiesPage() {
 
       <FormDialog
         open={quickAddOpen}
+        pending={savingActivity}
         onOpenChange={setQuickAddOpen}
-        dirty={quickAddDirty}
+        dirty={() => draft.current?.() ?? false}
         className="sm:max-w-lg"
       >
         <DialogHeader>
@@ -491,7 +558,8 @@ function ActivitiesPage() {
         </DialogHeader>
         <ActivityQuickAdd
           onDone={() => setQuickAddOpen(false)}
-          onDirtyChange={setQuickAddDirty}
+          onPendingChange={setSavingActivity}
+          draftRef={draft}
         />
       </FormDialog>
 

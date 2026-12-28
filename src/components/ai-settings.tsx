@@ -94,7 +94,7 @@ export function AiSettings() {
       ),
     onSuccess: (saved) => {
       queryClient.setQueryData(queryKeys.settings.all, saved);
-      toast.success("Settings AI disimpan.");
+      toast.success("Pengaturan AI disimpan.");
     },
     onError: toastApiError,
   });
@@ -121,7 +121,7 @@ export function AiSettings() {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex w-full flex-col gap-1">
-        <h2 className="font-medium text-lg">OpenRouter dan batas organisasi</h2>
+        <h2 className="font-medium text-lg">OpenRouter dan Batas Organisasi</h2>
         <p className="text-muted-foreground text-sm">
           Model OpenRouter dipakai bila belum ada provider aktif atau sebagai
           cadangan terakhir. Batas harian berlaku untuk semua provider.
@@ -155,7 +155,7 @@ export function AiSettings() {
         </div>
         <div className="flex flex-col gap-1">
           <label className="font-medium text-sm" htmlFor="ai-limit">
-            Batas pemakaian AI per orang per hari
+            Batas Pemakaian AI per Orang per Hari
           </label>
           <p className="text-muted-foreground text-xs">
             Pesan chat dan saran Next step dihitung bersama.
@@ -214,6 +214,7 @@ function ModelCombobox({
           type="button"
           variant="outline"
           role="combobox"
+          aria-label="Model AI"
           aria-expanded={open}
           className="w-full justify-between border-input font-normal hover:border-input"
         >
@@ -224,7 +225,7 @@ function ModelCombobox({
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        className="w-(--radix-popover-trigger-width) min-w-80 p-0"
+        className="w-(--radix-popover-trigger-width) max-w-[calc(100vw-2rem)] p-0"
         align="start"
       >
         <Command>
@@ -237,6 +238,16 @@ function ModelCombobox({
             ) : models.isError ? (
               <div className="p-3 text-destructive text-sm">
                 {errorMessage(models.error)}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="mt-2 block text-foreground"
+                  disabled={models.isFetching}
+                  onClick={() => void models.refetch()}
+                >
+                  {models.isFetching ? "Memuat daftar model…" : "Coba lagi"}
+                </Button>
               </div>
             ) : (
               <>
@@ -260,9 +271,16 @@ function ModelCombobox({
                     <div className="flex min-w-0 flex-col">
                       <span className="truncate">{option.name}</span>
                       <span className="truncate text-muted-foreground text-xs">
-                        {option.id} · {integer.format(option.context_length)}{" "}
-                        token · in {usd.format(option.prompt_usd_per_mtok)} /
-                        out {usd.format(option.completion_usd_per_mtok)} per 1M
+                        {option.id}
+                      </span>
+                      <span className="text-muted-foreground text-xs whitespace-normal">
+                        Konteks {integer.format(option.context_length)} token
+                      </span>
+                      <span className="text-muted-foreground text-xs whitespace-normal">
+                        Harga per sejuta token:{" "}
+                        {usd.format(option.prompt_usd_per_mtok)} untuk input dan{" "}
+                        {usd.format(option.completion_usd_per_mtok)} untuk
+                        output
                       </span>
                     </div>
                   </CommandItem>
@@ -296,14 +314,14 @@ function AiUsageTable() {
           Belum ada pemakaian AI bulan ini.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-xl bg-card px-2 pb-2">
+        <div className="overflow-x-auto rounded-xl table-surface px-2 pb-2">
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Nama</TableHead>
                 <TableHead className="text-right">Giliran</TableHead>
-                <TableHead className="text-right">Token input</TableHead>
-                <TableHead className="text-right">Token output</TableHead>
+                <TableHead className="text-right">Token Input</TableHead>
+                <TableHead className="text-right">Token Output</TableHead>
                 <TableHead className="text-right">Biaya</TableHead>
               </TableRow>
             </TableHeader>

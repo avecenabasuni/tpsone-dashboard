@@ -13,7 +13,7 @@ export function ExpiryBadge({ status }: { status: ExpiryStatus | null }) {
     return (
       <Badge
         variant="outline"
-        className="border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200"
+        className="border-destructive/30 bg-destructive/8 text-destructive"
       >
         {EXPIRY_LABELS.expired}
       </Badge>
@@ -23,7 +23,7 @@ export function ExpiryBadge({ status }: { status: ExpiryStatus | null }) {
     return (
       <Badge
         variant="outline"
-        className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"
+        className="border-warning/30 bg-warning/8 text-warning"
       >
         {EXPIRY_LABELS.expiring}
       </Badge>

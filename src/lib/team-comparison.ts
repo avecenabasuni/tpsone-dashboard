@@ -16,7 +16,7 @@ export const COMPARISON_METRIC_LABELS: Record<ComparisonMetric, string> = {
   pipeline: "Pipeline (Rp)",
   projects: "Project",
   close_won: "Close Won",
-  win_rate: "Win rate",
+  win_rate: "Win Rate",
 };
 
 export type ComparisonTeam = {

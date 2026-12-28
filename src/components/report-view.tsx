@@ -9,17 +9,19 @@ import type {
 import { useQuery } from "@tanstack/react-query";
 import { useState, useSyncExternalStore } from "react";
 import { ActivityTrendChart } from "@/components/activity-trend-chart";
-import { AnimatedNumber } from "@/components/animated-number";
 import { AttentionCard } from "@/components/attention-card";
 import { BreakdownChart } from "@/components/breakdown-chart";
-import { CertRecapChart } from "@/components/cert-recap-chart";
+import { CertRecapChart, RECAP_LABELS } from "@/components/cert-recap-chart";
 import { Deck } from "@/components/dashboard/deck";
 import { EmptyState } from "@/components/empty-state";
 import { FunnelChart, FunnelTable } from "@/components/funnel-chart";
 import { MonthPicker } from "@/components/month-picker";
 import { PageHeader } from "@/components/page-header";
+import { PersonalReport } from "@/components/personal-report";
+import { PersonalTrend } from "@/components/personal-trend";
 import { QueryError } from "@/components/query-error";
 import { ReportCardHeader, ViewToggle } from "@/components/report-card-header";
+import { ReportNumber } from "@/components/report-number";
 import { TeamComparison } from "@/components/team-comparison";
 import { Card, CardContent } from "@/components/ui/card";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -35,7 +37,6 @@ import {
 } from "@/components/ui/table";
 import { HeatScale } from "@/components/viz";
 import { useMultiTenant } from "@/hooks/use-multi-tenant";
-import { useReveal } from "@/hooks/use-reveal";
 import { heatStyle } from "@/lib/heat";
 import { meQueryOptions } from "@/lib/me";
 import { monthLabel } from "@/lib/report-month";
@@ -46,22 +47,29 @@ import { getSelected, subscribeSelection } from "@/lib/tenant-selection";
 import { cn } from "@/lib/utils";
 import { weekLabel } from "@/lib/week-label";
 
-function KpiGrid({ report }: { report: ReportSummary }) {
+function KpiGrid({
+  report,
+  loadingMonth,
+}: {
+  report: ReportSummary;
+  loadingMonth?: string;
+}) {
   const { kpi, kpi_delta: delta, previous_month: previous } = report;
   const metrics = [
-    ["projects_handled", "Project"],
+    ["projects_handled", "Project Ditangani"],
+    ["pipeline_count", "Pipeline Aktif"],
     ["close_won", "Close Won"],
     ["close_lost", "Close Lost"],
-    ["win_rate", "Win rate"],
+    ["win_rate", "Win Rate"],
     ["poc", "POC"],
-    ["bundle", "Bundle"],
-    ["pipeline_count", "Pipeline"],
+    ["bundle", "Project Bundling"],
   ] as const;
 
   return (
-    <Deck label="KPI laporan">
-      <dl className="grid grid-cols-3 gap-x-2 gap-y-4 @5xl/dashboard:grid-cols-7">
+    <Deck label="KPI Laporan">
+      <dl className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-5 @min-[900px]/dashboard:grid-cols-[39%_repeat(3,minmax(0,1fr))] @min-[900px]/dashboard:gap-x-0">
         {metrics.map(([key, label]) => {
+          const primary = key === "projects_handled";
           const value = kpi[key];
           const change = delta?.[key];
           const rate = key === "win_rate";
@@ -72,26 +80,32 @@ function KpiGrid({ report }: { report: ReportSummary }) {
             <div
               key={key}
               className={cn(
-                "flex min-w-0 flex-col gap-1 px-1",
-                key === "pipeline_count" &&
-                  "col-span-3 flex-row flex-wrap items-baseline gap-x-3 border-t border-border/60 pt-2 @5xl/dashboard:col-span-1 @5xl/dashboard:flex-col @5xl/dashboard:items-stretch @5xl/dashboard:border-none @5xl/dashboard:pt-0",
+                "flex min-w-0 flex-col justify-center gap-1",
+                primary
+                  ? "col-span-2 @min-[900px]/dashboard:col-span-1 @min-[900px]/dashboard:row-span-2 @min-[900px]/dashboard:pr-6"
+                  : "@min-[900px]/dashboard:px-4",
               )}
             >
-              <dt className="text-deck-muted text-sm">
+              <dt
+                className={
+                  primary ? "text-lg font-semibold" : "text-sm text-deck-muted"
+                }
+              >
                 {label}
-                {key === "projects_handled" && (
-                  <span className="sr-only @5xl/dashboard:not-sr-only">
-                    {" "}
-                    ditangani
-                  </span>
-                )}
               </dt>
-              <dd className="font-medium text-2xl tabular-nums tracking-tight @xl/dashboard:text-[28px]">
+              <dd
+                className={cn(
+                  "font-semibold tabular-nums tracking-tight [overflow-wrap:anywhere]",
+                  primary
+                    ? "text-[clamp(2rem,5cqi,3rem)]"
+                    : "text-2xl @xl/dashboard:text-[28px]",
+                )}
+              >
                 {value === null ? (
                   "–"
                 ) : (
                   <>
-                    <AnimatedNumber
+                    <ReportNumber
                       value={rate ? Math.round(value * 100) : value}
                     />
                     {rate && "%"}
@@ -110,7 +124,7 @@ function KpiGrid({ report }: { report: ReportSummary }) {
                   )}
                 >
                   {change === 0
-                    ? "Tetap"
+                    ? "Tidak berubah"
                     : (rate ? change * 100 : change).toLocaleString("id-ID", {
                         signDisplay: "exceptZero",
                         maximumFractionDigits: rate ? 1 : 0,
@@ -123,16 +137,18 @@ function KpiGrid({ report }: { report: ReportSummary }) {
           );
         })}
       </dl>
-      <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 border-border/60 px-1 @5xl/dashboard:mt-4 @5xl/dashboard:border-t @5xl/dashboard:pt-3 text-xs text-deck-muted">
-        {delta && previous ? (
+      <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 @min-[900px]/dashboard:mt-5 text-sm text-deck-muted">
+        {loadingMonth ? (
+          <span role="status" className="order-last @5xl/dashboard:order-first">
+            Data {monthLabel(report.month)}. Memuat {monthLabel(loadingMonth)}…
+          </span>
+        ) : delta && previous ? (
           <span className="order-last @5xl/dashboard:order-first">
             Perubahan dibanding {monthLabel(previous)}
           </span>
         ) : null}
         <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span className="sr-only @5xl/dashboard:not-sr-only">
-            Nilai pipeline
-          </span>
+          <span>Nilai project yang masih aktif hari ini</span>
           <span className="font-medium text-foreground text-sm tabular-nums [overflow-wrap:anywhere]">
             {formatRupiah(kpi.pipeline_value_idr)}
           </span>
@@ -162,7 +178,7 @@ function FunnelCard({
 }) {
   const [view, setView] = useState<ChartOrTable>("chart");
   return (
-    <Card className="motion-enter min-w-0 @5xl/dashboard:h-[480px] [--enter-delay:40ms]">
+    <Card className="min-w-0 @5xl/dashboard:h-[480px]">
       <ReportCardHeader
         title="Funnel"
         subtitle={subtitle}
@@ -211,7 +227,7 @@ function BreakdownCells({
         ) : (
           <TableCell key={key} className="p-px">
             <div
-              className="motion-fade rounded-sm px-2 py-1.5 text-center tabular-nums"
+              className="rounded-sm px-2 py-1.5 text-center tabular-nums"
               style={heatStyle(row.stages[key], heatMax)}
             >
               {row.stages[key]}
@@ -360,32 +376,37 @@ function BreakdownCard({
   breakdown,
   scoped,
   subtitle,
+  personal,
 }: {
+  personal: boolean;
   breakdown: ReportSummary["breakdown"];
   scoped: boolean;
   subtitle: string;
 }) {
   const [view, setView] = useState<BreakdownView>("chart");
-  const { revealed, revealProps } = useReveal<HTMLDivElement>();
   return (
-    <Card className="motion-reveal min-w-0" {...revealProps}>
+    <Card className="min-w-0">
       <ReportCardHeader
-        title={scoped ? "Rincian project" : "Rincian per anggota"}
+        title={
+          personal && breakdown.rows.length > 1
+            ? "Rincian Project per Tim"
+            : scoped
+              ? "Rincian Project"
+              : "Rincian per Anggota"
+        }
         subtitle={subtitle}
         actions={
           <ViewToggle
             value={view}
             onChange={setView}
             options={BREAKDOWN_VIEWS}
-            label="Tampilan rincian project"
+            label="Tampilan Rincian Project"
           />
         }
       />
       <CardContent key={view} className="motion-fade">
         {view === "chart" ? (
-          // Dipasang ulang saat terlihat, supaya animasi batang Recharts
-          // berjalan ketika kartu di-scroll ke layar.
-          <BreakdownChart key={String(revealed)} rows={breakdown.rows} />
+          <BreakdownChart rows={breakdown.rows} />
         ) : (
           <BreakdownTable
             rows={breakdown.rows}
@@ -402,25 +423,51 @@ function BreakdownCard({
 function ProductivityCard({
   productivity,
   scoped,
+  personal,
+  month,
 }: {
+  personal: boolean;
+  month: string;
   productivity: ReportSummary["productivity"];
   scoped: boolean;
 }) {
-  const { revealed, revealProps } = useReveal<HTMLDivElement>();
+  const [view, setView] = useState<ChartOrTable>("chart");
+  const total = productivity.series.reduce(
+    (sum, row) => sum + row.counts.reduce((a, b) => a + b, 0),
+    0,
+  );
+  const period =
+    month === "ALL"
+      ? `dalam ${productivity.weeks.length} minggu terakhir`
+      : `pada ${monthLabel(month)}`;
   return (
-    <Card className="motion-reveal min-w-0" {...revealProps}>
+    <Card className="min-w-0">
       <ReportCardHeader
         title="Produktivitas"
         subtitle={
-          scoped ? "Aktivitas saya per minggu" : "Aktivitas tim per minggu"
+          personal
+            ? `${total.toLocaleString("id-ID")} aktivitas ${period}`
+            : scoped
+              ? "Aktivitas per Minggu"
+              : "Aktivitas Tim per Minggu"
+        }
+        actions={
+          personal && (
+            <ViewToggle
+              label="Tampilan Produktivitas"
+              value={view}
+              onChange={setView}
+              options={CHART_OR_TABLE}
+            />
+          )
         }
       />
       <CardContent className="flex flex-col gap-4">
-        <ActivityTrendChart
-          key={String(revealed)}
-          productivity={productivity}
-        />
-        {!scoped && productivity.series.length > 1 ? (
+        {(!personal || view === "chart") && (
+          <ActivityTrendChart productivity={productivity} />
+        )}
+        {personal && view === "chart" ? null : !scoped &&
+          productivity.series.length > 1 ? (
           <Disclosure label={`Rincian ${productivity.series.length} anggota`}>
             <ProductivityHeatmap productivity={productivity} />
           </Disclosure>
@@ -447,7 +494,37 @@ function ProductivityHeatmap({
   return (
     <div className="flex flex-col gap-3">
       {/* Permukaan padat: kolom sticky harus padat, sel lain ikut warnanya. */}
-      <div className="table-surface overflow-hidden rounded-xl">
+      <div className="flex flex-col gap-2 sm:hidden">
+        {productivity.series.map((series) => (
+          <details
+            key={series.personnel_id}
+            className="rounded-xl bg-raised p-3"
+          >
+            <summary className="min-h-11 cursor-pointer py-2.5 font-medium text-sm text-primary">
+              <span>{series.short_name}</span>
+              <span className="float-right tabular-nums">
+                Total {series.counts.reduce((sum, count) => sum + count, 0)}
+              </span>
+            </summary>
+            <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
+              {series.counts.map((count, index) => (
+                <div
+                  key={productivity.weeks[index]?.start ?? index}
+                  className="flex justify-between gap-2"
+                >
+                  <dt>
+                    {productivity.weeks[index]
+                      ? weekLabel(productivity.weeks[index])
+                      : index + 1}
+                  </dt>
+                  <dd className="tabular-nums">{count}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+        ))}
+      </div>
+      <div className="table-surface hidden overflow-hidden rounded-xl sm:block">
         <Table>
           <TableHeader>
             <TableRow>
@@ -475,7 +552,7 @@ function ProductivityHeatmap({
                     className="p-px"
                   >
                     <div
-                      className="motion-fade rounded-sm px-2 py-1.5 text-center tabular-nums"
+                      className="rounded-sm px-2 py-1.5 text-center tabular-nums"
                       style={heatStyle(count, max)}
                     >
                       {count}
@@ -490,7 +567,9 @@ function ProductivityHeatmap({
           </TableBody>
         </Table>
       </div>
-      <HeatScale max={max} caption="Aktivitas per minggu" />
+      <div className="hidden sm:block">
+        <HeatScale max={max} caption="Aktivitas per Minggu" />
+      </div>
     </div>
   );
 }
@@ -503,23 +582,26 @@ function CertRecapCard({
   scoped: boolean;
 }) {
   const [view, setView] = useState<ChartOrTable>("chart");
-  const { revealProps } = useReveal<HTMLDivElement>();
   return (
-    <Card className="motion-reveal min-w-0" {...revealProps}>
+    <Card className="min-w-0">
       <ReportCardHeader
-        title="Pelatihan dan sertifikasi"
+        title="Pelatihan dan Sertifikasi"
         actions={
           <ViewToggle
             value={view}
             onChange={setView}
             options={CHART_OR_TABLE}
-            label="Tampilan pelatihan dan sertifikasi"
+            label="Tampilan Pelatihan dan Sertifikasi"
           />
         }
       />
       <CardContent key={view} className="motion-fade">
         {view === "chart" ? (
-          <CertRecapChart rows={recap.rows} total={recap.total} />
+          <CertRecapChart
+            scoped={scoped}
+            rows={recap.rows}
+            total={recap.total}
+          />
         ) : (
           <CertTable
             rows={recap.rows}
@@ -552,16 +634,6 @@ function CertTable({
     "certification_failed",
     "ongoing",
   ] as const;
-  const labels: Record<(typeof keys)[number], string> = {
-    training: "Training",
-    certification: "Certification",
-    training_planned: "Training Planned",
-    training_done: "Training Done",
-    certification_planned: "Certification Planned",
-    certification_passed: "Certification Passed",
-    certification_failed: "Certification Failed",
-    ongoing: "Ongoing",
-  };
   const multiTenant = useMultiTenant();
   return (
     <div className="overflow-x-auto">
@@ -572,7 +644,7 @@ function CertTable({
             <TableHead>Nama</TableHead>
             {keys.map((key) => (
               <TableHead key={key} className="text-right whitespace-nowrap">
-                {labels[key]}
+                {RECAP_LABELS[key]}
               </TableHead>
             ))}
           </TableRow>
@@ -623,6 +695,8 @@ export function ReportView({
   month,
   tps,
   onMonthChange,
+  queue,
+  onQueueChange,
   embedded = false,
 }: {
   title: string;
@@ -630,11 +704,14 @@ export function ReportView({
   month: string;
   tps?: string;
   onMonthChange: (month: string) => void;
+  queue?: "stale" | "poc" | "certs";
+  onQueueChange?: (queue: "stale" | "poc" | "certs" | undefined) => void;
   /** Di dalam halaman Dashboard (tab Laporan lengkap): judul dan bulan dari halaman induk. */
   embedded?: boolean;
 }) {
   // Dashboard Saya (tps terisi) vs Management View.
   const scoped = tps !== undefined;
+  const personal = scoped && !embedded;
   const multiTenant = useMultiTenant();
   const query = useQuery(reportQueryOptions(month, tps));
   const report = query.data;
@@ -656,14 +733,19 @@ export function ReportView({
     );
 
   return (
-    <div className="@container/dashboard flex flex-col gap-5">
+    <div className="@container/dashboard page-stack">
       {embedded ? null : (
         <div className="flex flex-wrap items-end justify-between gap-4">
           <PageHeader
             title={title}
-            description={[description, teamLabel].filter(Boolean).join(", ")}
+            description={
+              personal
+                ? undefined
+                : [description, teamLabel].filter(Boolean).join(", ")
+            }
           />
           <MonthPicker
+            personal={personal}
             value={month}
             onChange={onMonthChange}
             className="w-full sm:w-auto"
@@ -675,9 +757,13 @@ export function ReportView({
         <QueryError error={query.error} onRetry={() => void query.refetch()} />
       ) : null}
       {query.isPending ? (
-        <div className="flex flex-col gap-5">
-          <Skeleton className="h-96 rounded-2xl @xl/dashboard:h-64 @5xl/dashboard:h-44" />
-          <div className="grid gap-5 @5xl/dashboard:grid-cols-2">
+        <div
+          role="status"
+          className="flex flex-col gap-4 @min-[900px]/dashboard:gap-6"
+        >
+          <span className="sr-only">Memuat laporan…</span>
+          <Skeleton className="h-96 rounded-2xl @xl/dashboard:h-64 @5xl/dashboard:h-64" />
+          <div className="grid gap-4 @min-[900px]/dashboard:grid-cols-2 @min-[900px]/dashboard:gap-6">
             <Skeleton className="h-[480px] rounded-xl" />
             <Skeleton className="h-[480px] rounded-xl" />
           </div>
@@ -686,10 +772,13 @@ export function ReportView({
 
       {report ? (
         <div
-          className="motion-dim flex flex-col gap-5"
-          aria-busy={query.isPlaceholderData}
+          className={
+            personal
+              ? "page-stack"
+              : "flex flex-col gap-4 @min-[900px]/dashboard:gap-6"
+          }
         >
-          {query.isPlaceholderData && (
+          {(isEmpty || personal) && query.isPlaceholderData && (
             <p role="status" className="text-sm text-muted-foreground">
               Memuat {monthLabel(month)}. Data yang terlihat masih untuk{" "}
               {monthLabel(report.month)}.
@@ -703,18 +792,92 @@ export function ReportView({
           ) : null}
 
           {isEmpty ? (
-            Object.values(report.attention).some(
-              (items) => items.length > 0,
-            ) && <AttentionCard attention={report.attention} tps={tps} />
+            <>
+              {Object.values(report.attention).some(
+                (items) => items.length > 0,
+              ) && (
+                <AttentionCard
+                  attention={report.attention}
+                  tps={tps}
+                  queue={queue}
+                  onQueueChange={onQueueChange}
+                />
+              )}
+              {personal &&
+                report.trend?.some(({ kpi }) => kpi.projects_handled > 0) && (
+                  <PersonalTrend trend={report.trend} />
+                )}
+            </>
+          ) : personal ? (
+            <PersonalReport
+              report={report}
+              tps={tps}
+              queue={queue}
+              onQueueChange={(value) => onQueueChange?.(value)}
+              attention={
+                <AttentionCard
+                  attention={report.attention}
+                  tps={tps}
+                  queue={queue}
+                  onQueueChange={onQueueChange}
+                />
+              }
+              funnel={
+                <>
+                  <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                    <div className="flex gap-2">
+                      <dt>Close Lost</dt>
+                      <dd className="font-semibold">{report.kpi.close_lost}</dd>
+                    </div>
+                    <div className="flex gap-2">
+                      <dt>Project Bundling</dt>
+                      <dd className="font-semibold">{report.kpi.bundle}</dd>
+                    </div>
+                  </dl>
+                  <FunnelCard
+                    funnel={report.funnel}
+                    handled={report.kpi.projects_handled}
+                    subtitle="Project yang pernah mencapai setiap stage"
+                  />
+                </>
+              }
+              breakdown={
+                <BreakdownCard
+                  personal
+                  scoped
+                  breakdown={report.breakdown}
+                  subtitle="Project yang saya tangani"
+                />
+              }
+              comparison={
+                multiTenant &&
+                report.by_tenant &&
+                report.by_tenant.length > 1 ? (
+                  <TeamComparison rows={report.by_tenant} />
+                ) : null
+              }
+              productivity={
+                <ProductivityHeatmap productivity={report.productivity} />
+              }
+              certificates={<CertRecapCard recap={report.cert_recap} scoped />}
+            />
           ) : (
             <>
               <div id="ringkasan" className="scroll-mt-24">
-                <KpiGrid report={report} />
+                <KpiGrid
+                  report={report}
+                  loadingMonth={query.isPlaceholderData ? month : undefined}
+                />
               </div>
 
-              <div className="grid gap-5 @5xl/dashboard:grid-cols-2">
+              <div className="grid gap-4 @min-[900px]/dashboard:grid-cols-2 @min-[900px]/dashboard:gap-6">
                 <div id="tindakan" className="min-w-0 scroll-mt-24">
-                  <AttentionCard attention={report.attention} tps={tps} />
+                  <AttentionCard
+                    attention={report.attention}
+                    tps={tps}
+                    queue={queue}
+                    onQueueChange={onQueueChange}
+                  />
                 </div>
                 <div id="funnel" className="min-w-0 scroll-mt-24">
                   <FunnelCard
@@ -724,13 +887,14 @@ export function ReportView({
                   />
                 </div>
               </div>
-              {multiTenant && report.by_tenant ? (
+              {!personal && multiTenant && report.by_tenant ? (
                 <div id="tim" className="min-w-0 scroll-mt-24">
                   <TeamComparison rows={report.by_tenant} />
                 </div>
               ) : null}
               <div id="rincian" className="scroll-mt-24">
                 <BreakdownCard
+                  personal={personal}
                   breakdown={report.breakdown}
                   scoped={scoped}
                   subtitle={
@@ -740,12 +904,16 @@ export function ReportView({
                   }
                 />
               </div>
-              <div id="produktivitas" className="scroll-mt-24">
-                <ProductivityCard
-                  productivity={report.productivity}
-                  scoped={scoped}
-                />
-              </div>
+              {!personal && (
+                <div id="produktivitas" className="scroll-mt-24">
+                  <ProductivityCard
+                    personal={false}
+                    month={report.month}
+                    productivity={report.productivity}
+                    scoped={scoped}
+                  />
+                </div>
+              )}
               <div id="sertifikasi" className="scroll-mt-24">
                 <CertRecapCard recap={report.cert_recap} scoped={scoped} />
               </div>

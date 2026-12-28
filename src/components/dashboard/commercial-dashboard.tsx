@@ -1,5 +1,6 @@
 // Dashboard PS: lisensi dan finansial. Susunannya sama untuk semua role (KPI,
 // perlu perhatian, dua grafik, dua daftar); isinya mengikuti role.
+
 import { DEAL_TYPE_LABELS } from "@shared/deal-fields";
 import { formatNumber, formatTanggal } from "@shared/format";
 import { FUNNEL_STATUS_LABELS } from "@shared/funnel-status";
@@ -13,7 +14,7 @@ import type {
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { CalendarClock, FileWarning, KeyRound } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { BarList } from "@/components/charts/bar-list";
 import {
   CurrencyToggle,
@@ -23,6 +24,7 @@ import {
 } from "@/components/charts/currency-toggle";
 import { DonutChart } from "@/components/charts/donut-chart";
 import { QueryError } from "@/components/query-error";
+import { TargetClose } from "@/components/target-close";
 import {
   commercialQueryOptions,
   targetInsightsQueryOptions,
@@ -36,7 +38,6 @@ import {
   quarterLabel,
 } from "@/lib/dashboard-views";
 import { formatCompactMoney } from "@/lib/insights";
-import { monthLabel } from "@/lib/report-month";
 import type { AttentionItem } from "./attention-panel";
 import {
   BrandGapCard,
@@ -49,6 +50,7 @@ import { DashboardSkeleton } from "./dashboard-skeleton";
 import { DealList } from "./deal-list";
 import { type Kpi, KpiStrip } from "./kpi-strip";
 import { NextStepsCard } from "./next-steps-card";
+import { PipelineChanges } from "./pipeline-changes";
 import { QuarterForecast } from "./quarter-forecast";
 
 export type DivisionDashboardProps = {
@@ -111,6 +113,7 @@ export function commercialAttention(
   return [
     {
       label: "Tinjau target close",
+      urgency: "overdue",
       count: data.kpi.overdue.count,
       detail: "Deal yang melewati bulan target",
       icon: CalendarClock,
@@ -118,6 +121,7 @@ export function commercialAttention(
     },
     {
       label: "Tinjau perpanjangan lisensi",
+      urgency: past?.count ? "overdue" : undefined,
       count: renewals,
       detail: past?.count
         ? `${past.count} sudah lewat, sisanya dalam 90 hari`
@@ -128,7 +132,7 @@ export function commercialAttention(
     {
       label: "Lengkapi registrasi deal",
       count: data.kpi.unregistered.count,
-      detail: "In funnel dan Commit",
+      detail: "In Funnel dan Commit",
       icon: FileWarning,
       link: {
         to: "/funnel",
@@ -138,15 +142,23 @@ export function commercialAttention(
   ];
 }
 
-export function closeMonth({ target_close_month }: DashboardDeal): string {
-  return target_close_month ? `target ${monthLabel(target_close_month)}` : "";
+export function closeMonth({ target_close_month }: DashboardDeal) {
+  return target_close_month ? (
+    <>
+      target <TargetClose value={target_close_month} />
+    </>
+  ) : null;
 }
 
 function licenseEnd({ license_end }: DashboardDeal): string {
   return license_end ? `berakhir ${formatTanggal(license_end)}` : "";
 }
 
-export function CommercialDashboard({ role, scope }: DivisionDashboardProps) {
+export function CommercialDashboard({
+  role,
+  scope,
+  toolbar,
+}: DivisionDashboardProps & { toolbar: (currency: ReactNode) => ReactNode }) {
   const query = useQuery(commercialQueryOptions(scope));
   const targets = useQuery({
     ...targetInsightsQueryOptions(scope),
@@ -156,11 +168,22 @@ export function CommercialDashboard({ role, scope }: DivisionDashboardProps) {
   const failed = [query, targets].find((q) => q.isError);
   if (failed) {
     return (
-      <QueryError error={failed.error} onRetry={() => void failed.refetch()} />
+      <>
+        {toolbar(null)}
+        <QueryError
+          error={failed.error}
+          onRetry={() => void failed.refetch()}
+        />
+      </>
     );
   }
   if (!query.data || (role === "manager" && !targets.data)) {
-    return <DashboardSkeleton />;
+    return (
+      <>
+        {toolbar(null)}
+        <DashboardSkeleton />
+      </>
+    );
   }
   const data = query.data;
   const currency =
@@ -172,25 +195,30 @@ export function CommercialDashboard({ role, scope }: DivisionDashboardProps) {
     ]);
   const view = { data, currency, scope };
   return (
-    <div className="flex flex-col gap-6" aria-busy={query.isPlaceholderData}>
-      <KpiStrip
-        scope={scope}
-        label="Angka utama PS"
-        caption={periodCaption(scope, data.usd_idr_rate)}
-        actions={<CurrencyToggle value={currency} onChange={setChosen} />}
-        items={
-          role === "manager" && targets.data
-            ? managerKpis(view, targets.data)
-            : pipelineKpis(view)
-        }
-      />
-      <NextStepsCard scope={scope} items={commercialAttention(data, scope)} />
-      {role === "staff" ? <StaffCards {...view} /> : null}
-      {role === "spv" ? <SpvCards {...view} /> : null}
-      {role === "manager" && targets.data ? (
-        <ManagerCards {...view} targets={targets.data} />
-      ) : null}
-    </div>
+    <>
+      {toolbar(<CurrencyToggle value={currency} onChange={setChosen} />)}
+      <div
+        className="flex flex-col gap-4 @min-[900px]/dashboard:gap-6"
+        aria-busy={query.isPlaceholderData}
+      >
+        <KpiStrip
+          scope={scope}
+          label="Angka Utama PS"
+          caption={periodCaption(scope, data.usd_idr_rate)}
+          items={
+            role === "manager" && targets.data
+              ? managerKpis(view, targets.data)
+              : pipelineKpis(view)
+          }
+        />
+        <NextStepsCard scope={scope} items={commercialAttention(data, scope)} />
+        {role === "staff" ? <StaffCards {...view} /> : null}
+        {role === "spv" ? <SpvCards {...view} /> : null}
+        {role === "manager" && targets.data ? (
+          <ManagerCards {...view} targets={targets.data} />
+        ) : null}
+      </div>
+    </>
   );
 }
 
@@ -222,7 +250,7 @@ function wonKpi({ data, currency, scope }: View): Kpi {
 
 export function pipelineKpi({ data, currency, scope }: View): Kpi {
   return {
-    label: "Pipeline open",
+    label: "Pipeline Open",
     ...moneyKpi(data.kpi.open, currency, data.usd_idr_rate),
     link: { to: "/funnel", search: dealSearch(scope, { status: "open" }) },
   };
@@ -243,12 +271,12 @@ function pipelineKpis(view: View): Kpi[] {
   return [
     pipelineKpi(view),
     item("Commit", kpi.commit, { funnel_status: "commit" }),
-    item(`Target close ${quarterLabel(scope)}`, kpi.closing, {
+    item(`Target Close ${quarterLabel(scope)}`, kpi.closing, {
       status: "open",
       target_quarter: quarterKey(scope),
     }),
     wonKpi(view),
-    item("Renewal open", kpi.renewal, { status: "open", deal_type: "renewal" }),
+    item("Renewal Open", kpi.renewal, { status: "open", deal_type: "renewal" }),
   ];
 }
 
@@ -260,7 +288,7 @@ function managerKpis(view: View, targets: InsightsResponse): Kpi[] {
     ...(hasTargets(targets) ? [] : [pipelineKpi(view)]),
     wonKpi(view),
     {
-      label: "Renewal open",
+      label: "Renewal Open",
       ...moneyKpi(data.kpi.renewal, currency, data.usd_idr_rate),
       link: {
         to: "/funnel",
@@ -279,12 +307,12 @@ function MixDonut({ data, currency, scope }: View) {
   };
   return (
     <DashboardCard
-      title="Baru dan renewal"
+      title="Baru dan Renewal"
       subtitle="Deal open menurut jenisnya"
       empty={data.kpi.open.count === 0 && "Belum ada deal open."}
     >
       <DonutChart
-        label="Deal open per jenis"
+        label="Deal Open per Jenis"
         unit="deal open"
         onSelect={(type) =>
           void navigate({
@@ -318,12 +346,12 @@ export function StatusDonut({ data, currency, scope }: View) {
   };
   return (
     <DashboardCard
-      title="Pipeline per status"
-      subtitle={scope.owner ? "Deal open yang Anda pegang" : "Deal open"}
+      title="Pipeline per Status"
+      subtitle={scope.owner ? "Deal open yang Anda pegang" : "Deal Open"}
       empty={data.kpi.open.count === 0 && "Belum ada deal open."}
     >
       <DonutChart
-        label="Deal open per status"
+        label="Deal Open per Status"
         unit="deal open"
         onSelect={(status) =>
           void navigate({
@@ -346,7 +374,7 @@ export function StatusDonut({ data, currency, scope }: View) {
 function RenewalBars({ data, currency }: View) {
   return (
     <DashboardCard
-      title="Lisensi berakhir"
+      title="Lisensi Berakhir"
       subtitle="Menurut tanggal lisensi berakhir di deal"
       empty={
         data.renewals.every(({ count }) => count === 0) &&
@@ -370,7 +398,7 @@ function RenewalBars({ data, currency }: View) {
 function RenewalDeals({ data, currency }: View) {
   return (
     <DashboardCard
-      title="Renewal terdekat"
+      title="Renewal Terdekat"
       subtitle="Lisensi yang lewat atau berakhir dalam 90 hari"
       empty={data.renewal_deals.length === 0 && "Belum ada lisensi berakhir."}
     >
@@ -387,11 +415,11 @@ function StaffCards(view: View) {
   const { data, currency, scope } = view;
   return (
     <>
-      <div className="grid gap-6 @3xl/dashboard:grid-cols-2">
+      <div className="grid gap-4 @min-[900px]/dashboard:gap-6 @min-[900px]/dashboard:grid-cols-2">
         <StatusDonut {...view} />
         <RenewalBars {...view} />
       </div>
-      <div className="grid gap-6 @3xl/dashboard:grid-cols-2">
+      <div className="grid gap-4 @min-[900px]/dashboard:gap-6 @min-[900px]/dashboard:grid-cols-2">
         <DashboardCard
           title={`Ditutup di ${quarterLabel(scope)}`}
           subtitle="Deal open dengan target close di kuartal ini"
@@ -407,8 +435,8 @@ function StaffCards(view: View) {
           />
         </DashboardCard>
         <DashboardCard
-          title="Belum ada deal reg"
-          subtitle="In funnel dan Commit, nilai terbesar dulu"
+          title="Belum Ada Deal Reg"
+          subtitle="In Funnel dan Commit, nilai terbesar dulu"
           empty={
             data.unregistered_deals.length === 0 &&
             "Semua deal sudah punya deal reg."
@@ -430,14 +458,14 @@ function SpvCards(view: View) {
   const navigate = useNavigate();
   return (
     <>
-      <div className="grid gap-6 @3xl/dashboard:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      <div className="grid gap-4 @min-[900px]/dashboard:gap-6 @min-[900px]/dashboard:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <DashboardCard
-          title="Pipeline per orang"
+          title="Pipeline per Orang"
           subtitle="Batang penuh = Commit, batang pudar = deal open lainnya"
           empty={data.people.length === 0 && "Belum ada deal di tim ini."}
         >
           <BarList
-            label="Pipeline per orang"
+            label="Pipeline per Orang"
             onSelect={(id) =>
               void navigate({
                 to: "/funnel",
@@ -468,9 +496,9 @@ function SpvCards(view: View) {
         </DashboardCard>
         <MixDonut {...view} />
       </div>
-      <div className="grid gap-6 @3xl/dashboard:grid-cols-2">
+      <div className="grid gap-4 @min-[900px]/dashboard:gap-6 @min-[900px]/dashboard:grid-cols-2">
         <DashboardCard
-          title="Lewat target close"
+          title="Lewat Target Close"
           subtitle="Paling lama dulu"
           empty={
             data.overdue_deals.length === 0 &&
@@ -513,20 +541,21 @@ function ManagerCards({
 }: View & { targets: InsightsResponse }) {
   return (
     <>
-      <div className="grid gap-6 @3xl/dashboard:grid-cols-2">
+      <PipelineChanges report={view.data} />
+      <div className="grid gap-4 @min-[900px]/dashboard:gap-6 @min-[900px]/dashboard:grid-cols-2">
         <BrandTargetCard
           targets={targets}
           scope={view.scope}
           currency={view.currency}
         />
         <DashboardCard
-          title={`Forecast ${view.scope.year}`}
-          subtitle="Close Won ditambah deal open menurut target close"
+          title={`Realisasi dan Potensi ${view.scope.year}`}
+          subtitle="Close Won sesuai tanggal realisasi, Commit dan In Funnel sesuai target close"
         >
           <QuarterForecast insights={targets} currency={view.currency} />
         </DashboardCard>
       </div>
-      <div className="grid gap-6 @3xl/dashboard:grid-cols-2">
+      <div className="grid gap-4 @min-[900px]/dashboard:gap-6 @min-[900px]/dashboard:grid-cols-2">
         {hasTargets(targets) ? (
           <BrandGapCard
             targets={targets}

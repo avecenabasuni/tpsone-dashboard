@@ -180,8 +180,8 @@ function TeamRow({
         />
         <Label htmlFor={id}>{team.name}</Label>
         <span className="ml-auto text-muted-foreground text-xs tabular-nums">
-          {team.missing.length} baru · {team.existing.length} sudah ada ·{" "}
-          {team.inactive.length} nonaktif
+          {team.missing.length} produk baru, {team.existing.length} sudah ada,
+          dan {team.inactive.length} nonaktif
         </span>
       </div>
       {team.missing.length > 0 ? (
@@ -196,7 +196,7 @@ function TeamRow({
             {known.map((item) => (
               <li key={item.brand}>
                 {describe(item)}
-                {item.status === "inactive" ? " · nonaktif" : ""}
+                {item.status === "inactive" ? " (nonaktif)" : ""}
               </li>
             ))}
           </ul>

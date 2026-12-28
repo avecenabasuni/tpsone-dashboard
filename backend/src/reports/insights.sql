@@ -82,7 +82,7 @@ WITH readable AS MATERIALIZED (
     GROUP BY p.id ORDER BY idr DESC, usd DESC, won_count DESC, p.id LIMIT 10
 ), shares AS (
     -- A deal is split evenly over its products; each share is named after the target of its brand.
-    SELECT share.brand AS name, CASE WHEN outcome = 'close_won' THEN 'won' ELSE 'forecast' END AS metric,
+    SELECT share.brand AS name, CASE WHEN outcome = 'close_won' THEN 'won' WHEN funnel_status = 'commit' THEN 'commit' ELSE 'forecast' END AS metric,
            share.idr, share.usd
     FROM visible v
     JOIN radar_deal_shares((SELECT array_agg(id) FROM visible), $3) share ON share.project_id = v.id
@@ -96,8 +96,10 @@ WITH readable AS MATERIALIZED (
            coalesce(round(sum(usd) FILTER (WHERE metric = 'target')), 0) AS target_usd,
            coalesce(round(sum(idr) FILTER (WHERE metric = 'won')), 0) AS won_idr,
            coalesce(round(sum(usd) FILTER (WHERE metric = 'won')), 0) AS won_usd,
-           coalesce(round(sum(idr) FILTER (WHERE metric = 'forecast')), 0) AS forecast_idr,
-           coalesce(round(sum(usd) FILTER (WHERE metric = 'forecast')), 0) AS forecast_usd
+           coalesce(round(sum(idr) FILTER (WHERE metric = 'commit')), 0) AS commit_idr,
+           coalesce(round(sum(usd) FILTER (WHERE metric = 'commit')), 0) AS commit_usd,
+           coalesce(round(sum(idr) FILTER (WHERE metric IN ('forecast','commit'))), 0) AS forecast_idr,
+           coalesce(round(sum(usd) FILTER (WHERE metric IN ('forecast','commit'))), 0) AS forecast_usd
     FROM shares
     GROUP BY radar_brand_key(name)
 )
@@ -118,6 +120,7 @@ SELECT jsonb_build_object(
         'name', name,
         'target', jsonb_build_object('idr', target_idr, 'usd', target_usd),
         'won', jsonb_build_object('idr', won_idr, 'usd', won_usd),
+        'commit', jsonb_build_object('idr', commit_idr, 'usd', commit_usd),
         'forecast', jsonb_build_object('idr', forecast_idr, 'usd', forecast_usd)
     ) ORDER BY target_idr + won_idr + forecast_idr DESC, name)
     FROM products WHERE target_idr + target_usd + won_idr + won_usd + forecast_idr + forecast_usd > 0), '[]')
