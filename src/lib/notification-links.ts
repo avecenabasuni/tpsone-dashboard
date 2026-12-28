@@ -33,18 +33,18 @@ const funnel = (search: Record<string, string>): DigestLink => ({
 export function digestRows(counts: DigestCounts, week: string): DigestRow[] {
   const quarter = `${week.slice(0, 4)}-Q${Math.ceil(Number(week.slice(5, 7)) / 3)}`;
   const rows: [keyof DigestCounts, string, DigestLink][] = [
-    ["overdue", "Lewat target close", funnel({ focus: "overdue" })],
+    ["overdue", "Lewat Target Close", funnel({ focus: "overdue" })],
     [
       "closing",
-      "Target close kuartal ini",
+      "Target Close Kuartal Ini",
       funnel({ status: "open", target_quarter: quarter }),
     ],
-    ["license", "Lisensi segera berakhir", funnel({ focus: "license" })],
-    ["deal_reg", "Belum ada deal reg", funnel({ focus: "no_deal_reg" })],
-    ["poc", "POC perlu perhatian", funnel({ focus: "poc" })],
-    ["stale", "Deal perlu diupdate", funnel({ status: "needs_update" })],
-    ["certification", "Sertifikat segera berakhir", { to: "/certifications" }],
-    ["open", "Deal open", funnel({ status: "open" })],
+    ["license", "Lisensi Segera Berakhir", funnel({ focus: "license" })],
+    ["deal_reg", "Belum Ada Deal Reg", funnel({ focus: "no_deal_reg" })],
+    ["poc", "POC Perlu Perhatian", funnel({ focus: "poc" })],
+    ["stale", "Deal Perlu Diupdate", funnel({ status: "needs_update" })],
+    ["certification", "Sertifikat Segera Berakhir", { to: "/certifications" }],
+    ["open", "Deal Open", funnel({ status: "open" })],
   ];
   return rows.flatMap(([key, label, link]) => {
     const count = counts[key] ?? 0;

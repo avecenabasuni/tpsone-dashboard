@@ -19,7 +19,7 @@ export function Disclosure({
 }: ComponentProps<"details"> & { label: ReactNode }) {
   return (
     <details className={cn("group/disclosure min-w-0", className)} {...props}>
-      <summary className="-mx-2 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-md px-2 py-1.5 text-foreground font-semibold text-sm outline-none transition-colors duration-150 hover:bg-raised focus-visible:ring-[3px] focus-visible:ring-ring/50 motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+      <summary className="-mx-2 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-md px-2 py-1.5 text-foreground font-semibold text-sm control-focus transition-colors duration-150 hover:bg-raised motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
         <DisclosureChevron />
       </summary>

@@ -1,5 +1,5 @@
-//! Office email: settings, delivery over SMTP and the admin's test message. Off without
-//! `RADAR_SMTP_HOST`. Addresses, message content and the password are never logged.
+//! Office email: settings, delivery over SMTP and the admin's test message. Server settings override the database.
+//! Addresses, message content and the password are never logged.
 use crate::*;
 use lettre::{
     AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
@@ -11,6 +11,7 @@ use std::{sync::Arc, time::Duration};
 mod config;
 mod outbox;
 mod render;
+mod settings;
 
 pub use config::MailConfig;
 #[cfg(test)]
@@ -30,9 +31,6 @@ impl Mail {
     pub fn config(&self) -> Option<&MailConfig> {
         self.0.as_deref()
     }
-    pub fn is_on(&self) -> bool {
-        self.0.is_some()
-    }
 }
 
 /// Why a message did not go out, with a text that is safe to show and to log.
@@ -48,7 +46,7 @@ impl From<SmtpError> for Failure {
         let code = e.status().map(|c| c.to_string());
         let reason = match code.as_deref() {
             Some("530" | "534" | "535") => {
-                "Server email menolak login. Periksa RADAR_SMTP_USER dan RADAR_SMTP_PASSWORD."
+                "Server email menolak login. Periksa nama pengguna dan kata sandi SMTP."
             }
             _ if e.is_permanent() => "Server email menolak pesan.",
             _ if e.is_transient() => "Server email sedang menolak sementara. Coba lagi nanti.",
@@ -114,20 +112,35 @@ fn allowed(email: &str) -> bool {
     })
 }
 
+pub(crate) async fn connectivity(mail: &Mail, db: &PgPool) -> Result<bool, Error> {
+    let Some(config) = mail.active(db).await? else {
+        return Ok(false);
+    };
+    settings::probe(&config).await?;
+    Ok(true)
+}
+
 pub fn routes() -> Router<PgPool> {
-    Router::new().route("/automation/test-email", post(send_test))
+    Router::new()
+        .route("/automation/test-email", post(send_test))
+        .route("/automation/smtp", get(settings::view).post(settings::save))
+        .route("/automation/smtp/test", post(settings::test))
 }
 
 /// Sends a fixed message to the admin who asks, so the settings can be checked.
-async fn send_test(Extension(a): Extension<Actor>, Extension(mail): Extension<Mail>) -> Reply {
+async fn send_test(
+    State(db): State<PgPool>,
+    Extension(a): Extension<Actor>,
+    Extension(mail): Extension<Mail>,
+) -> Reply {
     if !a.admin {
         return Err(Error::forbidden());
     }
-    let Some(config) = mail.config() else {
+    let Some(config) = mail.active(&db).await? else {
         return Err(Error(
             409,
             "email_off",
-            "Email belum dikonfigurasi di server.",
+            "Email belum aktif. Periksa pengaturan Integrasi.",
             None,
         ));
     };
@@ -136,11 +149,12 @@ async fn send_test(Extension(a): Extension<Actor>, Extension(mail): Extension<Ma
         return Err(Error::bad("Alamat email Anda di luar domain kantor."));
     }
     let sent = async {
-        let mailer = Mailer::new(config)?;
+        let mailer = Mailer::new(&config)?;
         mailer.send(&id(), to, render::test(&origin())).await
     };
-    sent.await
-        .map_err(|f| Error(502, "mail_failed", f.reason, None))?;
+    let result = settings::bounded(sent).await;
+    settings::record(&db, &a, "send_test", result.is_ok()).await?;
+    result?;
     Ok(Json(json!({ "sent": true })))
 }
 

@@ -1,8 +1,12 @@
 # RADAR backend tracing and logs
 
-The Rust API and the intelligence worker always emit OpenTelemetry traces and selected structured logs. Both Compose stacks start a local Datadog Agent alongside the API. The SDK exports OTLP/HTTP protobuf to the Agent on the internal Docker network. Only the Agent receives the Datadog API key. It forwards telemetry to the configured Datadog site.
+The Rust API and the intelligence worker always emit OpenTelemetry traces and selected structured logs. All three Compose stacks start a local Datadog Agent alongside the API. The SDK exports OTLP/HTTP protobuf to the Agent on the internal Docker network. Only the Agent receives the Datadog API key. It forwards telemetry to the configured Datadog site.
 
-## Provision once per host
+## Standalone VM
+
+For `compose.vm.yaml`, put `DD_API_KEY` directly in the private `.env.production` file (mode 600). Only the Agent receives it. Docker inspection and resolved Compose output expose it. Follow the [VM guide](docker-vm.md) for startup and use the VM start command after key rotation. The file-based instructions below apply to development and external PostgreSQL installations.
+
+## Provision once per host (development and external PostgreSQL)
 
 - Use a dedicated Datadog API key for the target organization. Provision a single-line file outside the checkout using the host's secret manager. Only the operator and the container runtime should be able to read it. Never put the key itself in Compose, the project environment file, a shell command, a build argument or an image.
 - Development defaults to the file at `~/.config/radar/secrets/datadog-api-key`. Set `DD_API_KEY_FILE` to an absolute host path to override it. Production requires that path explicitly. The Agent resolves `ENC[datadog_api_key]` through the Docker secrets backend. Standalone Compose uses a file mount, so protect the source file at rest.
@@ -14,7 +18,7 @@ The Rust API and the intelligence worker always emit OpenTelemetry traces and se
 
 Development uses the normal application command, `docker compose up -d api`. Compose brings up the database and Agent as dependencies. An old `OTEL_SDK_DISABLED` or sampler variable does not switch tracing off. All spans are sampled by the application. Datadog ingestion, indexing and retention policies still apply. Review usage before increasing traffic.
 
-For production use `compose.production.yaml` independently. It builds the release Dockerfile, binds the API to loopback for an existing reverse proxy, and expects an existing PostgreSQL service. It does not start the development database. Supply `DATABASE_URL`, `RADAR_ORIGIN`, `BETTER_AUTH_SECRET`, `RADAR_VERSION`, `DD_HOSTNAME` and `DD_API_KEY_FILE` through the deployment environment. Retain the application's existing integration credentials and WhatsApp settings. The production API runs migrations on startup. Verify backups and the database target before rollout.
+For an existing external PostgreSQL service and reverse proxy use `compose.production.yaml` independently. It builds the release Dockerfile and binds the API to loopback. Supply `DATABASE_URL`, `RADAR_ORIGIN`, `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `RADAR_VERSION`, `DD_HOSTNAME` and `DD_API_KEY_FILE` through the deployment environment. For an empty database also set `RADAR_INITIAL_ADMIN`. Retain the application's existing integration credentials and WhatsApp settings. The production API runs migrations on startup. Verify backups and the database target before rollout. For a new standalone VM see the [VM guide](docker-vm.md).
 
 ```sh
 docker compose -p radar-prod -f compose.production.yaml config --quiet
@@ -29,7 +33,7 @@ An installation outside Compose needs an Agent on the same host. The binary defa
 1. Check the Agent status locally with `docker compose exec -T datadog-agent agent status` using the same project and file options as startup. Look for a valid API key, running APM Agent and running OTLP collector. Do not publish raw status output.
 2. Request `/api/health`, then use a normal authenticated activity-list request. Search APM for `service:radar-backend env:production` or the matching development environment. Verify host, release, route, status and parent-child IDs in a trace. API availability alone does not prove delivery. Check recent live data when retention filters omit an indexed trace.
 3. Invalid exporter configuration fails application initialization. An unavailable receiver does not block requests. The SDK exports in bounded batches with a three-second export timeout. Failed exports produce a sanitized warning at most once per minute. Queue overflow and unsuccessful shutdown also produce warnings. Lost batches are not replayed. Check Agent DNS, the local receiver, host resources, secrets and outbound access. Once restored, new traces and logs flow without an API restart.
-4. For key rotation, provision the replacement file and recreate the Agent with `docker compose up -d --force-recreate datadog-agent` using the deployment's project and file options. Verify delivery before revoking the previous key. Roll back application changes by redeploying the previous compatible release and matching manifest. No schema change is needed for tracing.
+4. For file-based key rotation, provision the replacement file and recreate the Agent with `docker compose up -d --force-recreate datadog-agent` using the deployment's project and file options. Verify delivery before revoking the previous key. Roll back application changes by redeploying the previous compatible release and matching manifest. No schema change is needed for tracing.
 
 ## Coverage and privacy
 

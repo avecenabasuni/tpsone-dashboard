@@ -283,31 +283,42 @@ export function ProductMaster() {
           ) : null}
         </div>
       ) : (
-        <div className="rounded-xl bg-card px-2 pb-2">
-          <Table>
+        <div className="rounded-xl table-surface px-2 pb-2">
+          <Table className="max-sm:table-fixed">
             <TableHeader>
               <TableRow>
-                {multiTenant ? <TableHead>Tim</TableHead> : null}
+                {multiTenant ? (
+                  <TableHead className="hidden sm:table-cell">Tim</TableHead>
+                ) : null}
                 <TableHead>Produk</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="w-12" />
+                <TableHead className="hidden sm:table-cell">Status</TableHead>
+                <TableHead className="w-16 sm:w-12" />
               </TableRow>
             </TableHeader>
             <TableBody>
               {data.map((product) => (
                 <TableRow key={product.id}>
                   {multiTenant ? (
-                    <TableCell>{product.tenant.name}</TableCell>
+                    <TableCell className="hidden sm:table-cell">
+                      {product.tenant.name}
+                    </TableCell>
                   ) : null}
-                  <TableCell>
+                  <TableCell className="whitespace-normal [overflow-wrap:anywhere]">
                     <ProductBadge
+                      className="max-sm:max-w-full max-sm:whitespace-normal max-sm:wrap-anywhere"
                       name={product.name}
                       color={product.color}
                       active={product.active}
                     />
+                    <div className="mt-1 text-xs text-muted-foreground sm:hidden">
+                      {multiTenant ? (
+                        <span className="block">{product.tenant.name}</span>
+                      ) : null}
+                      {product.active ? "Aktif" : "Nonaktif"}
+                    </div>
                   </TableCell>
 
-                  <TableCell>
+                  <TableCell className="hidden sm:table-cell">
                     {product.active ? (
                       <span className="text-muted-foreground">Aktif</span>
                     ) : (

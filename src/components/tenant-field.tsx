@@ -18,17 +18,19 @@ export function TenantField({
   options,
   onChange,
   className,
+  required,
 }: {
   id: string;
   value: string | null;
   options: TenantRef[];
   onChange: (tenantId: string) => void;
   className?: string;
+  required?: boolean;
 }) {
   return (
-    <FormField id={id} label="Tim" className={className}>
-      <Select value={value ?? undefined} onValueChange={onChange}>
-        <SelectTrigger id={id} className="w-full">
+    <FormField id={id} label="Tim" className={className} required={required}>
+      <Select value={value ?? ""} onValueChange={onChange}>
+        <SelectTrigger id={id} aria-required={required} className="w-full">
           <SelectValue placeholder="Pilih tim" />
         </SelectTrigger>
         <SelectContent>

@@ -28,7 +28,7 @@ pub(crate) async fn deal(db: &PgPool, a: &Actor) -> Value {
 }
 
 #[sqlx::test]
-async fn project_name_search_history_and_shared_copy(db: PgPool) {
+async fn project_name_search_history_and_shared_access(db: PgPool) {
     let a = setup(&db).await;
     let created = write::create(State(db.clone()), Extension(a.clone()), Json(json!({
         "customer_id":"c", "sales_person_id":"s", "product_ids":["pa"], "project_name":"  Upgrade ERP  "
@@ -78,17 +78,7 @@ async fn project_name_search_history_and_shared_copy(db: PgPool) {
     .1
     .0;
     assert_eq!(joined["project_name"], "ERP baru");
-    let copy = write::leave(
-        State(db.clone()),
-        Extension(partner),
-        Path(key.clone()),
-        Json(json!({"tenant_id":"b"})),
-    )
-    .await
-    .unwrap()
-    .1
-    .0;
-    assert_eq!(copy["project_name"], "ERP baru");
+    assert_eq!(joined["id"], key);
     let cleared = write::update(
         State(db),
         Extension(a),
@@ -202,22 +192,147 @@ async fn lifecycle(db: PgPool) {
 }
 
 #[sqlx::test]
-async fn shared_access_and_leave(db: PgPool) {
+async fn require_distinct_active_product_owners_and_repair_legacy(db: PgPool) {
+    let a = setup(&db).await;
+    sqlx::raw_sql("update tenant_members set active=false where tenant_id='b';
+        insert into projects(id,tenant_id,customer_id,owner_id,created_by,created_at,updated_at) values('old','a','c','o','o',1,1);
+        insert into project_products(project_id,product_id,tenant_id) values('old','pa','a');").execute(&db).await.unwrap();
+    assert_eq!(create(&db, &a, new_deal("pa")).await.unwrap_err().0, 400);
+    sqlx::raw_sql("update tenant_members set active=true where tenant_id='b';
+        insert into personnel(id,email,full_name,short_name,role) values ('y','y@example.org','Second','Y','staff');
+        insert into tenant_members(tenant_id,personnel_id,created_at,updated_at) values('b','y',0,0),('b','o',0,0);
+        insert into personnel_products(personnel_id,product_id,tenant_id) values ('y','pb','b'),('o','pb','b');").execute(&db).await.unwrap();
+    let options = write::partner_options(
+        State(db.clone()),
+        Extension(a.clone()),
+        Query(Params::from([
+            ("owner_id".into(), "o".into()),
+            ("product_ids".into(), "pa".into()),
+        ])),
+    )
+    .await
+    .unwrap()
+    .0;
+    assert_eq!(options.as_array().unwrap().len(), 2);
+    let mut v = new_deal("pa");
+    assert_eq!(create(&db, &a, v.clone()).await.unwrap_err().0, 400);
+    v["partner"] = json!({"tenant_id":"b","owner_id":"o"});
+    assert_eq!(create(&db, &a, v.clone()).await.unwrap_err().0, 400);
+    v["partner"]["owner_id"] = json!("y");
+    let made = create(&db, &a, v.clone()).await.unwrap();
+    assert_eq!(made["divisions"].as_array().unwrap().len(), 2);
+    assert_eq!(made["divisions"][1]["owner"]["id"], "y");
+    let fix = json!({"partner":{"tenant_id":"b","owner_id":"x"}});
+    let fixed = patch_deal(&db, &a, "old", fix.clone()).await.unwrap();
+    assert_eq!(fixed["divisions"].as_array().unwrap().len(), 2);
+    assert_eq!(patch_deal(&db, &a, "old", fix).await.unwrap_err().0, 409);
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("select count(*) from projects")
+            .fetch_one(&db)
+            .await
+            .unwrap(),
+        2
+    );
+}
+
+#[sqlx::test]
+async fn shared_funnel_roles_and_totals(db: PgPool) {
+    let tps = setup(&db).await;
+    let ps = actor("b", "x");
+    let mut both = tps.clone();
+    both.selected.push("b".into());
+    both.reach.push("x".into());
+    let people = async |a: &Actor| {
+        participants(State(db.clone()), Extension(a.clone()))
+            .await
+            .unwrap()
+            .0
+    };
+    let p = create(&db, &ps, new_deal("pb")).await.unwrap();
+    assert_eq!(people(&tps).await.as_array().unwrap().len(), 2);
+    assert_eq!(people(&ps).await.as_array().unwrap().len(), 2);
+    let key = p["id"].as_str().unwrap();
+    let mut quick = new_deal("pa");
+    quick["link"] = json!("none");
+    assert_eq!(create(&db, &tps, quick).await.unwrap_err().0, 409);
+    assert_eq!(create(&db, &tps, new_deal("pa")).await.unwrap()["id"], key);
+    patch_deal(&db, &tps, key, json!({"stage_keys":["poc"]}))
+        .await
+        .unwrap();
+    patch_deal(
+        &db,
+        &ps,
+        key,
+        json!({"deal_value":1000,"funnel_status":"commit"}),
+    )
+    .await
+    .unwrap();
+    let filters = Params::from([
+        ("tps_owner".into(), "o".into()),
+        ("ps_owner".into(), "x".into()),
+        ("product".into(), "pa".into()),
+    ]);
+    for a in [&tps, &ps, &both] {
+        let options = people(a).await;
+        assert_eq!(options.as_array().unwrap().len(), 2);
+        assert_eq!(options[0]["division"], "tps");
+        assert_eq!(options[1]["division"], "ps");
+        let rows = list(
+            State(db.clone()),
+            Extension(a.clone()),
+            Query(filters.clone()),
+        )
+        .await
+        .unwrap()
+        .0;
+        assert_eq!(rows["total"], 1);
+        assert_eq!(rows["items"][0]["id"], key);
+        assert_eq!(rows["items"][0]["current_stage"], "poc");
+        assert_eq!(rows["items"][0]["funnel_status"], "commit");
+        let totals = summary(
+            State(db.clone()),
+            Extension(a.clone()),
+            Query(filters.clone()),
+        )
+        .await
+        .unwrap()
+        .0;
+        assert_eq!(totals["total"], 1);
+        assert_eq!(totals["statuses"][2]["value"]["idr"], 1000);
+    }
+    for (role, wrong) in [("ps_owner", "o"), ("tps_owner", "x")] {
+        let rows = list(
+            State(db.clone()),
+            Extension(both.clone()),
+            Query(Params::from([(role.into(), wrong.into())])),
+        )
+        .await
+        .unwrap()
+        .0;
+        assert_eq!(rows["total"], 0);
+    }
+}
+
+#[sqlx::test]
+async fn concurrent_divisions_join_one_opportunity(db: PgPool) {
+    let tps = setup(&db).await;
+    let ps = actor("b", "x");
+    let (a, b) = tokio::join!(
+        create(&db, &tps, new_deal("pa")),
+        create(&db, &ps, new_deal("pb"))
+    );
+    let (a, b) = (a.unwrap(), b.unwrap());
+    assert_eq!(a["id"], b["id"]);
+    assert_ne!(a["joined"], b["joined"]);
+}
+
+#[sqlx::test]
+async fn shared_access_and_no_split(db: PgPool) {
     let a = setup(&db).await;
     let p = deal(&db, &a).await;
     let k = p["id"].as_str().unwrap().to_owned();
     let partner = actor("b", "x");
-    assert_eq!(
-        detail(
-            State(db.clone()),
-            Extension(partner.clone()),
-            Path(k.clone())
-        )
-        .await
-        .unwrap_err()
-        .0,
-        404
-    );
+    assert_eq!(p["divisions"].as_array().unwrap().len(), 2);
     let (code, Json(joined)) = write::create(
         State(db.clone()),
         Extension(partner.clone()),
@@ -240,23 +355,13 @@ async fn shared_access_and_leave(db: PgPool) {
         .0,
         403
     );
-    let copy = write::leave(
-        State(db.clone()),
-        Extension(partner.clone()),
-        Path(k.clone()),
-        Json(json!({"tenant_id":"b"})),
-    )
-    .await
-    .unwrap()
-    .1
-    .0;
-    assert_ne!(copy["id"], k);
-    assert_eq!(copy["product_ids"], json!(["pb"]));
+    assert_eq!(write::leave().await.unwrap_err().0, 409);
     let history = comments::history(State(db.clone()), Extension(a), Path(k.clone()))
         .await
         .unwrap()
         .0;
-    for kind in ["division_joined", "division_left"] {
+    {
+        let kind = "division_joined";
         assert_eq!(
             history["items"]
                 .as_array()
@@ -270,9 +375,12 @@ async fn shared_access_and_leave(db: PgPool) {
     assert_eq!(
         detail(State(db), Extension(partner), Path(k))
             .await
-            .unwrap_err()
-            .0,
-        404
+            .unwrap()
+            .0["divisions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
     );
 }
 
@@ -346,7 +454,7 @@ async fn upload_roundtrip_and_scope(db: PgPool) {
             .unwrap()
     };
     let partner = routes()
-        .layer(Extension(actor("b", "x")))
+        .layer(Extension(actor("b", "unassigned")))
         .with_state(db.clone());
     assert_eq!(
         partner.oneshot(get_file()).await.unwrap().status(),
@@ -434,14 +542,14 @@ async fn held(db: &PgPool, person: &str) -> Vec<String> {
 pub(crate) async fn two_spellings(db: &PgPool) {
     sqlx::raw_sql("
  insert into product_targets(id,product_key,product_name,year,currency,months,aliases,updated_at) values('t','acme isg','Acme ISG',2027,'USD','{0,0,0,0,0,0,0,0,0,0,0,0}','{Acme Storage}',0);
- insert into products(id,name,tenant_id) values('a1','Acme ISG','a'),('b1','Acme Storage','b');")
+ insert into products(id,name,tenant_id) values('a1','Acme ISG','a'),('b1','Acme Storage','b'); insert into personnel_products(personnel_id,product_id,tenant_id) values('x','b1','b');")
         .execute(db).await.unwrap();
 }
 
 #[sqlx::test]
 async fn unheld_team_product_is_assigned_and_audited(db: PgPool) {
     let a = setup(&db).await;
-    sqlx::raw_sql("insert into products(id,name,tenant_id,active) values('p2','Globex','a',true),('off','Initech','a',false)")
+    sqlx::raw_sql("insert into products(id,name,tenant_id,active) values('p2','Globex','a',true),('off','Initech','a',false),('p2b','Globex','b',true); insert into personnel_products(personnel_id,product_id,tenant_id) values('x','p2b','b')")
         .execute(&db).await.unwrap();
     for refused in ["pb", "off", "missing"] {
         let e = create(&db, &a, new_deal(refused)).await.unwrap_err();
@@ -482,7 +590,18 @@ async fn partner_cannot_assign_products_to_the_owner(db: PgPool) {
         .unwrap_err();
     assert_eq!(e.0, 400);
     assert_eq!(held(&db, "o").await, ["pa"]);
-    // The owner may pick it, and from then on the partner may use it too.
+    // A new brand must be covered on both sides.
+    assert_eq!(
+        patch_deal(&db, &a, key, body.clone()).await.unwrap_err().0,
+        400
+    );
+    sqlx::raw_sql(
+        "insert into products(id,name,tenant_id) values('p2b','Globex','b');
+        insert into personnel_products(personnel_id,product_id,tenant_id) values('x','p2b','b');",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
     patch_deal(&db, &a, key, body.clone()).await.unwrap();
     assert_eq!(held(&db, "o").await, ["p2", "pa"]);
     patch_deal(&db, &a, key, json!({"product_ids":["pa"]}))
@@ -524,7 +643,7 @@ async fn assignment_keeps_the_product_limit(db: PgPool) {
 }
 
 #[sqlx::test]
-async fn spellings_pair_filter_and_leave(db: PgPool) {
+async fn spellings_pair_filter_and_share(db: PgPool) {
     let a = setup(&db).await;
     two_spellings(&db).await;
     let p = create(&db, &a, new_deal("a1")).await.unwrap();
@@ -549,21 +668,7 @@ async fn spellings_pair_filter_and_leave(db: PgPool) {
     .await
     .unwrap();
     assert_eq!(joined["id"], k);
-    sqlx::query("delete from personnel_products where product_id='b1'")
-        .execute(&db)
-        .await
-        .unwrap();
-    let copy = write::leave(
-        State(db.clone()),
-        Extension(partner),
-        Path(k),
-        Json(json!({"tenant_id":"b"})),
-    )
-    .await
-    .unwrap()
-    .1
-    .0;
-    assert_eq!(copy["product_ids"], json!(["b1"]));
+    assert_eq!(joined["divisions"].as_array().unwrap().len(), 2);
     assert_eq!(held(&db, "x").await, ["b1", "pb"]);
 }
 
@@ -589,17 +694,11 @@ async fn license_end_round_trip(db: PgPool) {
     )
     .await
     .unwrap();
-    let copy = write::leave(
-        State(db.clone()),
-        Extension(partner),
-        Path(key.clone()),
-        Json(json!({"tenant_id":"b"})),
-    )
-    .await
-    .unwrap()
-    .1
-    .0;
-    assert_eq!(copy["license_end"], "2027-03-31");
+    let partner_view = detail(State(db.clone()), Extension(partner), Path(key.clone()))
+        .await
+        .unwrap()
+        .0;
+    assert_eq!(partner_view["license_end"], "2027-03-31");
     let cleared = patch_deal(&db, &a, &key, json!({"license_end":null}))
         .await
         .unwrap();

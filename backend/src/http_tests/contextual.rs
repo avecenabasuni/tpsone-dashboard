@@ -796,9 +796,20 @@ async fn managed_whatsapp_pairing(db: PgPool) {
                 ("GET","/api/sessions/default") => match stage.load(Ordering::SeqCst) {
                     0 => StatusCode::NOT_FOUND.into_response(),
                     1 => Json(json!({"status":"SCAN_QR_CODE"})).into_response(),
+                    4 => Json(json!({"status":"STOPPED"})).into_response(),
+                    5 => Json(json!({"status":"FAILED"})).into_response(),
                     n => Json(json!({"status":"WORKING","me":{"id":format!("62800000000{n}@c.us")},"config":{"key":"private"}})).into_response(),
                 },
+                ("POST","/api/sessions/default/start") if stage.load(Ordering::SeqCst)==4 => {
+                    stage.store(2,Ordering::SeqCst);
+                    StatusCode::OK.into_response()
+                },
+                ("POST","/api/sessions/default/restart") if stage.load(Ordering::SeqCst)==5 => {
+                    stage.store(2,Ordering::SeqCst);
+                    StatusCode::OK.into_response()
+                },
                 ("POST","/api/sessions") => {
+                    assert_eq!(stage.load(Ordering::SeqCst),0);
                     stage.store(1,Ordering::SeqCst);
                     StatusCode::CREATED.into_response()
                 },
@@ -828,6 +839,11 @@ async fn managed_whatsapp_pairing(db: PgPool) {
         let key = &state["account"];
         let enable=json!({"action":"enable","account":key});
         configure(&r,enable.clone()).await;
+        for stopped in [4,5] {
+            stage.store(stopped,Ordering::SeqCst);
+            let resumed=call(&r,"admin","POST",path,TEAM,json!({"action":"connect"}),200).await;
+            assert_eq!(resumed["linked"],true);
+        }
         let list=call(&r,"admin","POST",path,TEAM,json!({"action":"groups","account":key}),200).await;
         assert_eq!(list["groups"],json!([{"id":"123@g.us","name":"Pilot"}]));
         let mut map=json!({"action":"map","account":key,"group_id":"other@g.us","project_id":"p"});
@@ -835,19 +851,22 @@ async fn managed_whatsapp_pairing(db: PgPool) {
         map["group_id"]=json!("123@g.us");
         configure(&r,map).await;
         call(&r,"admin","PATCH","/personnel/staff",TEAM,json!({"whatsapp_number":"080000000001"}),200).await;
-        let webhook = |acct:&str,group:&str| {
+        let webhook = |acct:&str,group:&str,secret:&[u8]| {
             let text=json!({"timestamp":now(),"event":"message","session":"default","me":{"id":acct},
                 "payload":{"id":format!("false_{group}_test_42@lid"),"body":"Gue udah cek dashboard",
                     "_data":{"key":{"participant":"42@lid","remoteJid":group,"fromMe":false,"participantAlt":"6280000000001@s.whatsapp.net"}}}}).to_string();
-            let mut mac=Hmac::<Sha512>::new_from_slice(b"synthetic-test-key-00000000000000").unwrap();
+            let mut mac=Hmac::<Sha512>::new_from_slice(secret).unwrap();
             mac.update(text.as_bytes());
             let sig = format!("{:x}",mac.finalize().into_bytes());
             r.clone().oneshot(Request::builder().method("POST").uri("/api/webhooks/waha")
                 .header("x-webhook-hmac",sig).header("x-webhook-hmac-algorithm","sha512")
                 .header("content-type","application/json").body(Body::from(text)).unwrap())
         };
-        assert_eq!(webhook("628000000002@c.us","other@g.us").await.unwrap().status(),403);
-        assert_eq!(webhook("628000000002@c.us","123@g.us").await.unwrap().status(),200);
+        let hmac=b"synthetic-test-mac-00000000000000";
+        let api_key=b"synthetic-test-key-00000000000000";
+        assert_eq!(webhook("628000000002@c.us","123@g.us",api_key).await.unwrap().status(),403);
+        assert_eq!(webhook("628000000002@c.us","other@g.us",hmac).await.unwrap().status(),403);
+        assert_eq!(webhook("628000000002@c.us","123@g.us",hmac).await.unwrap().status(),200);
         drain(&db).await;
         let view=inbox(&r).await;
         assert_eq!(view["items"][0]["processing_mode"],"shadow");
@@ -855,7 +874,7 @@ async fn managed_whatsapp_pairing(db: PgPool) {
         assert!(!view.to_string().contains("6280000000001"));
         assert_eq!(view["items"][0]["automatic"],false);
         stage.store(3,Ordering::SeqCst);
-        assert_eq!(webhook("628000000003@c.us","123@g.us").await.unwrap().status(),403);
+        assert_eq!(webhook("628000000003@c.us","123@g.us",hmac).await.unwrap().status(),403);
         let other=call(&r,"admin","POST",path,TEAM,json!({"action":"status"}),200).await;
         assert_eq!(other["mismatch"],true);
         call(&r,"admin","POST",WA,TEAM,json!({"action":"enable","account":other["account"]}),409).await;

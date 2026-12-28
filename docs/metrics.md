@@ -111,7 +111,7 @@ seluruh perusahaan, bukan per TPS.
   sisa ke target di kartu bisa berbeda dari gap di tabel.
 - IDR dan USD digabung hanya bila kurs perencanaan tahun itu diisi. Brand boleh punya kurs
   khusus yang menggantikan kurs tahunan; tanpa kurs tahunan, kurs khusus tidak dipakai. Kurs
-  yang sama dipakai target dan forecast di Dashboard.
+  yang sama dipakai untuk target, proyeksi, dan potensi di Dashboard.
 - Nilai deal dengan beberapa produk dibagi rata dulu, lalu tiap bagian dikonversi memakai kurs
   brand-nya. Deal tanpa produk memakai kurs tahunan. Mata uang deal yang tersimpan tidak berubah.
 - Realisasi laporan DQ dalam USD tidak dihitung ulang saat kurs berubah.
@@ -126,7 +126,36 @@ Dihitung di `backend/src/reports/commercial.sql` (PS) dan `technical.sql` (TPS),
 oleh test `backend/src/http_tests/dashboards.rs`. Periodenya satu kuartal kalender. Deal bersama
 dihitung untuk pemilik di setiap divisi yang dipilih, tetapi hanya sekali di angka total.
 
-PS:
+### Realisasi, Proyeksi, dan Potensi
+
+Dashboard Eksekutif dan Manager PS memakai tiga angka untuk kuartal terpilih.
+
+| Metrik           | Cara menghitung                                                                                          |
+| ---------------- | -------------------------------------------------------------------------------------------------------- |
+| Realisasi Target | Nilai Close Won berdasarkan tanggal realisasi                                                            |
+| Proyeksi Commit  | Realisasi ditambah nilai deal Commit yang masih terbuka dengan target close di kuartal tersebut          |
+| Potensi Maksimum | Proyeksi Commit ditambah nilai deal In Funnel yang masih terbuka dengan target close di kuartal tersebut |
+
+Ketika ada target, persentase menunjukkan nilai dibagi target kuartal. Tanpa target, Dashboard
+menampilkan nominal dalam mata uang yang dipilih. Proyeksi dan potensi menghitung nilai penuh
+tanpa pembobotan peluang. Above Funnel tidak masuk perhitungan. Buka metrik di Dashboard
+Eksekutif untuk melihat rincian dan tautan ke deal di Funnel.
+
+Pada Dashboard Eksekutif, Pencapaian Target menampilkan realisasi dan Forecast menampilkan proyeksi Commit. Grafik Kinerja Penjualan dan Pencapaian per Brand menumpuk realisasi dengan Commit saja. API mengirim nilai Commit per brand di `products[].commit`. Nilai `products[].forecast` tetap mencakup Commit dan In Funnel untuk perhitungan potensi maksimum.
+
+### Perubahan Pipeline
+
+Kuartal mengikuti waktu Jakarta. Dashboard membandingkan kuartal terpilih dengan kuartal sebelumnya.
+Untuk kuartal berjalan, pembanding tetap satu kuartal penuh. Data mengacu pada waktu pembuatan
+project dan waktu perubahan dalam riwayat, terlepas dari bulan target close.
+
+Setiap kategori menghitung project unik yang masih dapat dilihat dalam lingkup saat ini.
+Jika nilai naik dua kali lalu turun, project dihitung sekali di Nilai Naik dan sekali di Nilai Turun.
+Karena itu jumlah antarkategori dapat tumpang tindih. Perubahan nilai harus memiliki dua angka
+dalam mata uang yang sama. Pergeseran Target Close memerlukan bulan awal dan akhir yang berbeda.
+Riwayat tanpa kedua nilai, usulan yang tidak diterapkan, dan project yang dihapus tidak ikut dihitung.
+
+### Metrik PS
 
 - Commit, pipeline open, jenis deal, dan distributor: semua deal open saat ini, tidak dibatasi
   kuartal.
@@ -137,7 +166,7 @@ PS:
 - Lisensi: "Lisensi berakhir" dari 90 hari lalu sampai 90 hari ke depan. Deal Won ikut dihitung,
   deal Lost dan Drop tidak.
 
-TPS:
+### Metrik TPS
 
 - POC perlu perhatian: tanggal selesainya lewat tanpa hasil, berjalan lebih dari `poc_warn_days`,
   atau sudah lanjut stage tanpa hasil. Deal yang sudah ditutup hanya masuk bila ditutup di kuartal

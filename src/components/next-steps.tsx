@@ -99,7 +99,7 @@ export function GenerateButton({
         onClick={() => generate.mutate()}
       >
         {generate.isPending ? (
-          <Loader2 className="animate-spin" />
+          <Loader2 className="motion-safe:animate-spin" />
         ) : (
           <ListTodo />
         )}
@@ -113,7 +113,7 @@ export function GenerateButton({
       onClick={() => generate.mutate()}
     >
       {generate.isPending ? (
-        <Loader2 className="animate-spin" />
+        <Loader2 className="motion-safe:animate-spin" />
       ) : (
         <RadarAiMark className="size-5" />
       )}
@@ -138,7 +138,8 @@ export function NextStepsBody({
   wide?: boolean;
 }) {
   const undo = useDismiss(() => setNotice(null));
-  if (query.isPending) return <Skeleton className="h-24 rounded-xl" />;
+  if (query.isPending)
+    return wide ? null : <Skeleton className="h-24 rounded-xl" />;
   if (query.isError) {
     return (
       <QueryError error={query.error} onRetry={() => void query.refetch()} />
@@ -235,7 +236,7 @@ export function NextStepsSection({ projectId }: { projectId: string }) {
     <section aria-labelledby={id} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id={id} className="font-semibold text-base">
-          Tindak lanjut
+          Tindak Lanjut
         </h3>
         <GenerateButton state={state} secondary />
       </div>
@@ -287,7 +288,8 @@ function DealLink({
       className="h-auto min-w-0 justify-start whitespace-normal p-0 text-left"
       onClick={() => onOpen(deal.id)}
     >
-      {[deal.customer, deal.products.join(", ")].filter(Boolean).join(" · ")}
+      {deal.customer}
+      {deal.products.length > 0 && ` (${deal.products.join(", ")})`}
     </Button>
   );
 }
@@ -334,7 +336,7 @@ function StepCard({
       ? { id: contact.id, name: contact.name }
       : null;
   return (
-    <li className="flex min-w-0 flex-col gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm [overflow-wrap:anywhere]">
+    <li className="flex min-w-0 flex-col gap-3 rounded-xl bg-raised p-4 text-sm [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-xs">
         <Badge variant="outline">
           <Icon />
@@ -342,7 +344,7 @@ function StepCard({
         </Badge>
         <span className="tabular-nums">
           {formatTanggal(step.due)}
-          {step.due_time ? ` · ${step.due_time} WIB` : ""}
+          {step.due_time ? ` pukul ${step.due_time} WIB` : ""}
         </span>
         {step.outdated ? <span>Dibuat sebelum deal ini berubah</span> : null}
       </div>
@@ -557,7 +559,7 @@ function SavedList({
   return (
     <section aria-labelledby={id}>
       <h4 id={id} className="text-muted-foreground text-xs">
-        Tindak lanjut terbuka
+        Tindak Lanjut Terbuka
       </h4>
       <ul className="divide-y">
         {items.map((item) => (
@@ -603,14 +605,14 @@ function SavedRow({
       <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
         <p className="line-clamp-3">{item.summary}</p>
         {onOpenDeal ? <DealLink deal={item.deal} onOpen={onOpenDeal} /> : null}
-        <p className="text-muted-foreground text-xs tabular-nums">
-          {[
-            item.assignee ?? "Belum ditugaskan",
-            item.deadline
-              ? `Tenggat ${formatTanggal(item.deadline)}${item.deadline_time ? ` ${item.deadline_time} WIB` : ""}`
-              : "Tanpa tenggat",
-          ].join(" · ")}
-          {late ? <span className="text-destructive"> · Terlambat</span> : null}
+        <p className="flex flex-wrap gap-x-3 text-muted-foreground text-xs tabular-nums">
+          <span>{item.assignee ?? "Belum ditugaskan"}</span>
+          <span>
+            {item.deadline
+              ? `Tenggat ${formatTanggal(item.deadline)}${item.deadline_time ? ` pukul ${item.deadline_time} WIB` : ""}`
+              : "Tanpa tenggat"}
+          </span>
+          {late && <span className="text-destructive">Terlambat</span>}
         </p>
         {finish.isError ? (
           <p role="alert" className="text-destructive text-xs">

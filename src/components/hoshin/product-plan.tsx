@@ -78,10 +78,10 @@ export type ProductPlanSearch = {
 
 const SORT_LABELS: Record<Sort, string> = {
   tier: "Tier, lalu target",
-  brand: "Nama brand",
+  brand: "Nama Brand",
   target: "Target terbesar",
   ratio: "Pencapaian terendah",
-  gap: "Gap terbesar",
+  gap: "Gap Terbesar",
 };
 
 function compareRows(sort: Sort) {
@@ -200,7 +200,7 @@ export function ProductPlan({
   };
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="page-stack">
       <PageHeader
         title="Hoshin Plan"
         controls={
@@ -210,7 +210,7 @@ export function ProductPlan({
               value={String(year)}
               onValueChange={(value) => setSearch({ year: Number(value) })}
             >
-              <SelectTrigger className="ml-auto w-24" aria-label="Tahun target">
+              <SelectTrigger className="ml-auto w-24" aria-label="Tahun Target">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -233,7 +233,7 @@ export function ProductPlan({
                   className="border-border"
                 >
                   {exporting ? (
-                    <Loader2 className="animate-spin" />
+                    <Loader2 className="motion-safe:animate-spin" />
                   ) : (
                     <Ellipsis className="size-5" />
                   )}
@@ -308,9 +308,8 @@ export function ProductPlan({
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium">Tahun kalender {year}</span>
             <SegmentedControl
-              label="Sumber realisasi"
+              label="Sumber Realisasi"
               value={source}
               onChange={(value) => setSearch({ source: value })}
               options={[
@@ -319,7 +318,7 @@ export function ProductPlan({
               ]}
             />
             <SegmentedControl
-              label="Mata uang"
+              label="Mata Uang"
               value={currency}
               onChange={(value) => setSearch({ currency: value })}
               options={[
@@ -331,13 +330,20 @@ export function ProductPlan({
               <RateEditor year={year} rate={rate} editable={canEdit} />
             </div>
           </div>
-          <Summary
-            rows={rows}
-            year={year}
-            done={done}
-            currency={currency}
-            sourceLabel={sourceLabel}
-          />
+          {filter && rows.length > 0 && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Ringkasan {year} mencakup {rows.length} brand yang cocok dengan
+              pencarian.
+            </p>
+          )}
+          {rows.length > 0 && (
+            <Summary
+              rows={rows}
+              done={done}
+              currency={currency}
+              sourceLabel={sourceLabel}
+            />
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <Input
               type="search"
@@ -376,7 +382,7 @@ export function ProductPlan({
                 }
                 options={[
                   { value: "summary", label: "Ringkasan" },
-                  { value: "monthly", label: "Per bulan" },
+                  { value: "monthly", label: "Per Bulan" },
                 ]}
               />
             ) : null}
@@ -384,6 +390,16 @@ export function ProductPlan({
           {rows.length === 0 ? (
             <EmptyState
               title="Tidak ada brand yang cocok"
+              action={
+                filter ? (
+                  <Button
+                    variant="outline"
+                    onClick={() => setSearch({ brand: undefined })}
+                  >
+                    Reset pencarian
+                  </Button>
+                ) : undefined
+              }
               description={
                 filter
                   ? "Ubah kata pencarian."
@@ -441,13 +457,11 @@ export function ProductPlan({
 
 function Summary({
   rows,
-  year,
   done,
   currency,
   sourceLabel,
 }: {
   rows: readonly HoshinRow[];
-  year: number;
   done: number;
   currency: "IDR" | "USD";
   sourceLabel: string;
@@ -464,9 +478,9 @@ function Summary({
   return (
     <PlanSummary>
       <StatTile
-        label={`Target ${year}`}
+        label="Target Tahun Kalender"
         value={money(totals.target)}
-        note={`${money(totals.target / 12)} per bulan`}
+        note={`Rata-rata ${money(totals.target / 12)} per bulan`}
       />
       <StatTile
         label={`Realisasi ${sourceLabel}`}
@@ -476,20 +490,22 @@ function Summary({
       <StatTile
         label={
           done === 0
-            ? "Target berjalan"
+            ? "Target Berjalan"
             : `Target sampai ${MONTH_LABELS[done - 1]}`
         }
         value={money(running)}
         note={
           done === 0
             ? "Belum ada bulan yang selesai"
-            : actual >= running
-              ? `Realisasi lebih ${money(actual - running)}`
-              : `Realisasi kurang ${money(running - actual)}`
+            : actual === running
+              ? "Realisasi sesuai target"
+              : actual > running
+                ? `Realisasi lebih ${money(actual - running)}`
+                : `Realisasi kurang ${money(running - actual)}`
         }
       />
       <StatTile
-        label={rest >= 0 ? "Sisa ke target" : "Lebih dari target"}
+        label={rest >= 0 ? "Sisa ke Target" : "Surplus"}
         value={money(Math.abs(rest))}
         note={
           done < 12 && rest > 0

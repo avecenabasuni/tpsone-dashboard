@@ -124,7 +124,7 @@ export function ProjectUpdates({ projectId }: { projectId: string }) {
     />
   );
   return (
-    <div className="motion-enter flex min-w-0 flex-col gap-5 text-sm [overflow-wrap:anywhere]">
+    <div className="flex min-w-0 flex-col gap-5 text-sm [overflow-wrap:anywhere]">
       <div className="flex items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="font-semibold text-base">Perkembangan</h3>
@@ -174,7 +174,7 @@ export function ProjectUpdates({ projectId }: { projectId: string }) {
       )}
       {extraDeadlines.length > 0 && (
         <section>
-          <h3 className="font-semibold">Tenggat 7 hari ke depan</h3>
+          <h3 className="font-semibold">Tenggat 7 Hari ke Depan</h3>
           <ul className="divide-y">
             {extraDeadlines.map((item) => (
               <li
@@ -205,13 +205,13 @@ export function ProjectUpdates({ projectId }: { projectId: string }) {
         return (
           <section key={kind}>
             <h3 className="font-semibold">
-              {updateKinds[kind]} terbuka ({work.length})
+              {updateKinds[kind]} Terbuka ({work.length})
             </h3>
             <ul className="divide-y">{work.map(recordRow)}</ul>
           </section>
         );
       })}
-      <section aria-label="Riwayat operasional">
+      <section aria-label="Riwayat Operasional">
         {!timeline.length &&
           !open.length &&
           !recordOffset &&
@@ -256,7 +256,7 @@ export function ProjectUpdates({ projectId }: { projectId: string }) {
         {visible < timeline.length && (
           <button
             type="button"
-            className="py-2 font-medium text-primary hover:underline"
+            className="py-2 font-medium text-intelligence hover:underline"
             onClick={() => setVisible(visible + 6)}
           >
             Lihat lainnya ({timeline.length - visible})

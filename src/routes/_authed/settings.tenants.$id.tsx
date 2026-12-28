@@ -43,6 +43,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Disclosure } from "@/components/ui/disclosure";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -194,7 +195,8 @@ function TenantMembersPage() {
         <Button asChild variant="ghost" size="sm">
           <Link to="/settings/tenants">
             <ArrowLeft />
-            Keanggotaan Tim
+            <span className="sm:hidden">Tim</span>
+            <span className="hidden sm:inline">Tim dan Anggota</span>
           </Link>
         </Button>
       </div>
@@ -215,7 +217,7 @@ function TenantMembersPage() {
       {archived ? (
         <Alert>
           <AlertDescription>
-            Tim ini diarsip. Aktifkan kembali tim di Keanggotaan Tim untuk
+            Tim ini diarsip. Aktifkan kembali tim di Tim dan Anggota untuk
             menambah, mengaktifkan kembali, atau memindahkan anggota.
           </AlertDescription>
         </Alert>
@@ -231,16 +233,16 @@ function TenantMembersPage() {
       ) : (
         <>
           <section className="flex flex-col gap-3">
-            <h2 className="font-medium text-base">Anggota aktif</h2>
+            <h2 className="font-medium text-base">Anggota Aktif</h2>
             {activeMembers.length === 0 ? (
               <EmptyState
                 title="Belum ada anggota aktif."
                 description="Tambahkan anggota untuk memberi akses ke tim ini."
               />
             ) : (
-              <div className="rounded-xl bg-card px-2 pb-2">
+              <div className="rounded-xl table-surface px-2 pb-2">
                 <Table className="max-lg:table-fixed">
-                  <TableHeader>
+                  <TableHeader className="hidden lg:table-header-group">
                     <TableRow>
                       <TableHead>Nama</TableHead>
                       <TableHead className="hidden lg:table-cell">
@@ -262,17 +264,27 @@ function TenantMembersPage() {
                       <TableRow key={member.personnel.id}>
                         <TableCell className="whitespace-normal">
                           <MemberName member={member} />
-                          <details className="mt-2 text-sm lg:hidden">
-                            <summary className="cursor-pointer text-primary">
-                              {ROLE_LABELS[member.personnel.role]}
-                              {member.is_tenant_admin ? ", Admin Tim" : ""},{" "}
-                              {member.products.length} produk
-                            </summary>
+                          <Disclosure
+                            className="mt-1 text-sm lg:hidden [&>summary]:text-primary"
+                            label={
+                              <span className="flex flex-wrap gap-x-2 text-xs">
+                                <span>
+                                  {ROLE_LABELS[member.personnel.role]}
+                                </span>
+                                {member.is_tenant_admin && (
+                                  <span>Admin Tim</span>
+                                )}
+                                <span className="whitespace-nowrap">
+                                  {member.products.length} produk
+                                </span>
+                              </span>
+                            }
+                          >
                             <div className="mt-2 flex flex-col gap-2">
                               <MemberProducts member={member} />
                               <label
                                 htmlFor={`mobile-admin-${member.personnel.id}`}
-                                className="flex items-center gap-2"
+                                className="flex min-h-11 items-center gap-2"
                               >
                                 <Switch
                                   id={`mobile-admin-${member.personnel.id}`}
@@ -286,7 +298,7 @@ function TenantMembersPage() {
                                 Admin Tim
                               </label>
                             </div>
-                          </details>
+                          </Disclosure>
                         </TableCell>
                         <TableCell className="hidden lg:table-cell">
                           {ROLE_LABELS[member.personnel.role]}
@@ -302,7 +314,7 @@ function TenantMembersPage() {
                             aria-label={`Admin Tim ${member.personnel.full_name}`}
                           />
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="max-lg:w-16 max-lg:align-top">
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <IconAction
@@ -342,13 +354,13 @@ function TenantMembersPage() {
           </section>
 
           <section className="flex flex-col gap-3">
-            <h2 className="font-medium text-base">Anggota nonaktif</h2>
+            <h2 className="font-medium text-base">Anggota Nonaktif</h2>
             {inactiveMembers.length === 0 ? (
               <p className="text-muted-foreground text-sm">
                 Tidak ada anggota nonaktif.
               </p>
             ) : (
-              <div className="rounded-xl bg-card px-2 pb-2">
+              <div className="rounded-xl table-surface px-2 pb-2">
                 <Table className="max-lg:table-fixed">
                   <TableHeader>
                     <TableRow>
@@ -357,7 +369,7 @@ function TenantMembersPage() {
                         Peran
                       </TableHead>
                       <TableHead className="hidden lg:table-cell">
-                        Status personnel
+                        Status Akun
                       </TableHead>
                       <TableHead className="w-28 lg:w-40">
                         <span className="sr-only">Aksi</span>
@@ -379,9 +391,9 @@ function TenantMembersPage() {
                         </TableCell>
                         <TableCell className="hidden lg:table-cell">
                           {member.personnel.active ? (
-                            <Badge variant="secondary">Aktif</Badge>
+                            <Badge variant="secondary">Akun Aktif</Badge>
                           ) : (
-                            <Badge variant="outline">Nonaktif</Badge>
+                            <Badge variant="outline">Akun Nonaktif</Badge>
                           )}
                         </TableCell>
                         <TableCell className="text-right">
@@ -692,7 +704,7 @@ function AddMemberDialog({
           label={
             person?.role === "manager"
               ? "Produk (opsional)"
-              : "Produk yang dipegang"
+              : "Produk yang Dipegang"
           }
           error={staffWithoutProduct ? STAFF_PRODUCT_MESSAGE : undefined}
         >
@@ -792,7 +804,7 @@ function ReactivateMemberDialog({
         </DialogDescription>
       </DialogHeader>
       <FormField
-        label="Produk yang dipegang"
+        label="Produk yang Dipegang"
         error={staffWithoutProduct ? STAFF_PRODUCT_MESSAGE : undefined}
       >
         <TenantProductPicker
@@ -964,7 +976,7 @@ function MoveWizard({
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-4">
-          <FormField id="tm-move-target" label="Tim tujuan">
+          <FormField id="tm-move-target" label="Tim Tujuan">
             <Select
               value={targetId ?? undefined}
               disabled={step1.status === "done" || running}

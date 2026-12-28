@@ -54,7 +54,7 @@ try {
       }),
     );
   await go("/activities");
-  const globalSearch = btn("Pencarian global (Ctrl K)");
+  const globalSearch = btn("Pencarian Global (Ctrl K)");
   const gap = await globalSearch.evaluate(
     (el) =>
       el.nextElementSibling.getBoundingClientRect().left -
@@ -77,14 +77,14 @@ try {
   await shot("suggestions", dialog);
   await firstSuggestion.click();
   await page.waitForURL(/funnel.*project=/);
-  await page.getByText("Hanya baca", { exact: true }).waitFor();
+  await page.getByText("Hanya Baca", { exact: true }).waitFor();
   assert.equal(await btn("Edit project").count(), 0);
   await glass(dialog);
   await shot("read-only", dialog);
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   await page.keyboard.press("Control+k");
-  await page.getByText("Baru dibuka", { exact: true }).waitFor();
+  await page.getByText("Baru Dibuka", { exact: true }).waitFor();
   assert.equal(
     await page.locator('[cmdk-item][data-value="/activities"]').count(),
     1,
@@ -94,11 +94,11 @@ try {
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   await go("/funnel?project=demo-project-5-0-10");
-  await dialog.getByText("Tanggal stage terakhir").waitFor();
+  await dialog.getByText("Tanggal Stage Terakhir").waitFor();
   await shot("open-project", dialog);
-  await dialog.getByText("Rincian deal", { exact: true }).click();
-  await dialog.getByText("Sejak stage terakhir").waitFor();
-  await dialog.getByText("Riwayat stage", { exact: true }).click();
+  await dialog.getByText("Rincian Deal", { exact: true }).click();
+  await dialog.getByText("Sejak Stage Terakhir").waitFor();
+  await dialog.getByText("Riwayat Stage", { exact: true }).click();
   await dialog.getByRole("list").last().waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   await tab("Detail").click();
@@ -187,7 +187,7 @@ try {
   await shot("editable", dialog);
   await page.setViewportSize({ width: 320, height: 860 });
   const projectTabs = dialog.getByRole("tablist", {
-    name: "Informasi project",
+    name: "Informasi Project",
   });
   await dialog.locator('[role="tablist"][data-variant="default"]').waitFor();
   assert(
@@ -202,7 +202,7 @@ try {
   await page.waitForURL((url) => !url.searchParams.has("tab"));
   await shot("editable-phone", dialog);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await tab("Riwayat perubahan").click();
+  await tab("Riwayat Perubahan").click();
   await dialog.getByText("Deal dibuat").waitFor();
   await tab("Detail").click();
   await btn("Edit project").click();
@@ -218,8 +218,8 @@ try {
     await page.evaluate(() => window.savedProject.notes),
     "Updated locally",
   );
-  await tab("Riwayat perubahan").click();
-  const history = dialog.getByRole("list", { name: "Riwayat perubahan" });
+  await tab("Riwayat Perubahan").click();
+  const history = dialog.getByRole("list", { name: "Riwayat Perubahan" });
   await history.getByText("Catatan diubah").waitFor();
   await history.getByText(previousNotes, { exact: true }).waitFor();
   await history.getByText("Updated locally", { exact: true }).waitFor();
@@ -237,22 +237,37 @@ try {
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   await glass(page.locator(".funnel-scroll"));
+  const pinned = page.locator(".funnel-scroll tbody td.table-sticky").first();
+  await pinned.hover();
+  assert.ok(
+    await pinned.evaluate((cell) => {
+      const row = getComputedStyle(cell.closest("tr"));
+      return (
+        row.fontVariantNumeric === "tabular-nums" &&
+        row.backgroundColor !== "rgba(0, 0, 0, 0)" &&
+        row.backgroundColor === getComputedStyle(cell).backgroundColor
+      );
+    }),
+    "Pinned cells should match the highlighted row",
+  );
   await go("/settings?tab=divisions");
-  const panel = page.getByRole("tabpanel");
+  const panel = page.getByRole("tabpanel").first();
   const width = await panel.evaluate((el) => el.clientWidth);
-  await tab("Keanggotaan Tim").click();
+  await tab("Tim dan Anggota").click();
   await btn("Buat tim").waitFor();
   assert.equal(await panel.evaluate((el) => el.clientWidth), width);
   await shot("membership");
   await page.locator("main table a").first().click();
   await btn("Tambah anggota").waitFor();
   assert.equal(
-    await tab("Keanggotaan Tim").getAttribute("aria-selected"),
+    await tab("Tim dan Anggota").getAttribute("aria-selected"),
     "true",
   );
   assert.equal(await panel.evaluate((el) => el.clientWidth), width);
   await shot("members");
-  await tab("Divisi").click();
+  await tab("Sales").click();
+  await btn("Tambah sales").waitFor();
+  await tab("Divisi Sales").click();
   await btn("Tambah divisi").waitFor();
   await page.waitForURL(/settings\?tab=divisions/);
   for (const width of [1440, 390, 320]) {
@@ -270,7 +285,7 @@ try {
       if (path === "certifications") {
         await btn("Filter").click();
         await page
-          .getByRole("combobox", { name: "Filter Masa berlaku" })
+          .getByRole("combobox", { name: "Filter Masa Berlaku" })
           .waitFor();
       }
       if (path === "activities") {
@@ -283,10 +298,11 @@ try {
         await start.fill("29022024");
         await page.waitForURL(/from=2024-02-29/);
         assert.equal(await start.inputValue(), "29/02/2024");
-        await btn("Hapus filter Dari 29/02/2024").waitFor();
         const end = page.getByLabel("Sampai tanggal", { exact: true });
         await end.fill("31/12/2025");
         await page.waitForURL(/to=2025-12-31/);
+        if (width < 1024) await btn("Selesai").click();
+        await btn("Hapus filter Dari 29/02/2024").waitFor();
         await btn("Hapus filter Sampai 31/12/2025").click();
         await page.waitForURL((url) => !url.searchParams.has("to"));
         await btn("Catat aktivitas").click();
@@ -324,7 +340,7 @@ try {
       await go("/settings/tenants");
       await btn("Buat tim").waitFor();
       await shot(`settings-${width}`);
-      await page.getByRole("combobox", { name: "Bagian pengaturan" }).click();
+      await page.getByRole("combobox", { name: "Bagian Pengaturan" }).click();
       await page.getByRole("option", { name: "Profil", exact: true }).click();
       await page.waitForURL(/settings\?tab=profile/);
     }

@@ -243,7 +243,7 @@ export function ProjectImportDialog({
             ) : null}
 
             <section className="flex flex-col gap-3">
-              <h3 className="font-medium text-sm">Template per divisi</h3>
+              <h3 className="font-medium text-sm">Template per Divisi</h3>
               <div className="grid gap-3 sm:grid-cols-2">
                 {TENANT_DIVISIONS.map((division) => (
                   <div
@@ -381,7 +381,7 @@ export function ProjectImportDialog({
               </p>
             ) : null}
             <div className="table-surface hidden max-h-[50svh] overflow-auto rounded-xl sm:block">
-              <Table aria-label="Pratinjau import">
+              <Table aria-label="Pratinjau Import">
                 <TableHeader>
                   <TableRow>
                     <TableHead className="w-12">Baris</TableHead>
@@ -498,13 +498,18 @@ function RowDetails({ row }: { row: ImportRowResult }) {
       {row.summary ? (
         <div className="flex flex-col gap-0.5">
           <span className="font-medium">{row.summary.customer}</span>
-          <span className="text-muted-foreground text-xs">
-            {row.summary.owner} · {row.summary.products.join(", ")} ·{" "}
-            {row.summary.deal}
-            {row.summary.stages.length > 0
-              ? ` · ${row.summary.stages.join(", ")}`
-              : ""}
-            {row.summary.funnel_status ? ` · ${row.summary.funnel_status}` : ""}
+          <span className="flex flex-wrap gap-x-3 text-muted-foreground text-xs">
+            <span>PIC {row.summary.owner}</span>
+            <span>{row.summary.products.join(", ")}</span>
+          </span>
+          <span className="flex flex-wrap gap-x-3 text-muted-foreground text-xs">
+            <span>{row.summary.deal}</span>
+            {row.summary.stages.length > 0 && (
+              <span>{row.summary.stages.join(", ")}</span>
+            )}
+            {row.summary.funnel_status && (
+              <span>{row.summary.funnel_status}</span>
+            )}
           </span>
           {row.match ? (
             <span className="text-xs">

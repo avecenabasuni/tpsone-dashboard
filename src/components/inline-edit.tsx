@@ -2,7 +2,7 @@
 // - Diam: tombol selebar sel (Enter/F2/klik untuk edit), fokus terlihat.
 // - Edit: editor sesuai tipe nilai; Enter atau klik di luar menyimpan, Esc batal.
 // - Menyimpan: nilai baru langsung tampil redup dengan indikator. Gagal: nilai
-//   kembali ke semula dan alasannya tampil di toast.
+//   kembali ke semula, draf disimpan sampai dicoba lagi atau dibatalkan.
 // Validasi dan izin tetap di server (PATCH yang sama dengan form).
 import type { DealCurrency } from "@shared/schemas/project";
 import { Loader2 } from "lucide-react";
@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { toastApiError } from "@/lib/api-error";
+import { apiErrorToastMessage } from "@/lib/api-error";
 import { cn } from "@/lib/utils";
 import { MoneyInput } from "./money-input";
 
@@ -58,13 +58,14 @@ export function EditableCell<T>({
   renderEditor: (props: EditorProps<T>) => ReactNode;
   /** Menyimpan nilai baru ke server. Dilempar = gagal (nilai kembali). */
   onSave: (value: T) => Promise<unknown>;
-  /** Nama kolom untuk pembaca layar, mis. "Deal value". */
+  /** Nama kolom untuk pembaca layar, mis. "Deal Value". */
   label: string;
   disabled?: boolean;
   className?: string;
 }) {
   const [mode, setMode] = useState<Mode>("idle");
   const [draft, setDraft] = useState<T>(value);
+  const [failure, setFailure] = useState("");
   const [announcement, setAnnouncement] = useState("");
   const [touched, setTouched] = useState(false);
   const draftRef = useRef<T>(value);
@@ -89,8 +90,11 @@ export function EditableCell<T>({
     });
 
   const start = () => {
-    draftRef.current = value;
-    setDraft(value);
+    if (!failure) {
+      draftRef.current = value;
+      setDraft(value);
+    }
+    setFailure("");
     settled.current = false;
     setTouched(true);
     setAnnouncement("");
@@ -117,14 +121,16 @@ export function EditableCell<T>({
     setMode("saving");
     setAnnouncement(`Menyimpan ${label}…`);
     restoreFocus();
-    let saved = true;
     try {
       await onSave(target);
     } catch (error) {
-      saved = false;
-      toastApiError(error);
+      setFailure(apiErrorToastMessage(error));
+      setAnnouncement("");
+      setMode("idle");
+      restoreFocus();
+      return;
     }
-    setAnnouncement(saved ? `${label} tersimpan.` : "");
+    setAnnouncement(`${label} tersimpan.`);
     setMode("idle");
     restoreFocus();
   };
@@ -191,7 +197,7 @@ export function EditableCell<T>({
           <span className="flex min-w-0 items-center gap-1.5 opacity-60">
             <span className="min-w-0">{renderDisplay(draft)}</span>
             <Loader2
-              className="size-3.5 shrink-0 animate-spin"
+              className="size-3.5 shrink-0 motion-safe:animate-spin"
               aria-hidden="true"
             />
           </span>
@@ -199,6 +205,16 @@ export function EditableCell<T>({
           renderDisplay(value)
         )}
       </button>
+      {failure && (
+        <div className="whitespace-normal text-xs">
+          <p role="alert" className="text-destructive">
+            {failure}
+          </p>
+          <button type="button" className="underline" onClick={start}>
+            Tinjau draf
+          </button>
+        </div>
+      )}
       {status}
     </>
   );
@@ -394,7 +410,7 @@ export function MoneyEditor({
             props.onChange({ ...props.value, currency: next });
           }
         }}
-        aria-label="Mata uang"
+        aria-label="Mata Uang"
         className="h-8"
       >
         {/* Safari tidak memfokuskan tombol saat diklik: tahan fokus di editor

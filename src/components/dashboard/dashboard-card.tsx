@@ -20,9 +20,9 @@ export function DashboardCard({
   children: ReactNode;
 }) {
   return (
-    <Card className="motion-enter min-w-0 gap-4 [--enter-delay:80ms]">
+    <Card className="min-w-0 gap-4 [--panel-space:1rem] @min-[900px]/dashboard:[--panel-space:1.75rem]">
       <ReportCardHeader title={title} subtitle={subtitle} actions={actions} />
-      <CardContent className="flex flex-1 flex-col gap-3 px-4">
+      <CardContent className="flex flex-1 flex-col gap-3 px-(--panel-space)">
         {empty ? (
           <p className="rounded-xl bg-raised px-4 py-6 text-center text-muted-foreground text-sm">
             {empty}

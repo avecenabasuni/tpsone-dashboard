@@ -57,8 +57,8 @@ type MarketingFilter = (typeof MARKETING_FILTERS)[number];
 
 const FILTER_LABELS: Record<MarketingFilter, string> = {
   ...KPI_STATUS_LABELS,
-  unreported: "Belum dilaporkan",
-  check: "Perlu dicek",
+  unreported: "Belum Dilaporkan",
+  check: "Perlu Dicek",
 };
 
 export type MarketingPlanSearch = {
@@ -124,7 +124,7 @@ export function MarketingPlan({
   const years = [...new Set([thisYear, thisYear + 1, year, ...planned])].sort();
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="page-stack">
       <PageHeader
         title="Hoshin Plan"
         controls={
@@ -136,7 +136,7 @@ export function MarketingPlan({
             >
               <SelectTrigger
                 className="ml-auto w-24"
-                aria-label="Tahun rencana"
+                aria-label="Tahun Rencana"
               >
                 <SelectValue />
               </SelectTrigger>
@@ -290,6 +290,13 @@ function Plan({
   const check = all.filter((node) => node.notes.length > 0).length;
   const unlinked = people.filter((person) => !person.linked);
   const nested = !(search.pic || search.category || search.show || text.trim());
+  const resetFilters = () =>
+    setSearch({
+      kpi: undefined,
+      pic: undefined,
+      category: undefined,
+      show: undefined,
+    });
   const nodes = nested ? roots : all.filter(matches(search, text, today));
   const due = all
     .flatMap((node) => {
@@ -308,7 +315,7 @@ function Plan({
       {due[0] && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-card p-4">
           <div className="min-w-0">
-            <h2 className="font-semibold">Perlu dilaporkan</h2>
+            <h2 className="font-semibold">Perlu Dilaporkan</h2>
             <p className="text-sm break-words">
               {due[0].item.title} ({due[0].item.code})
             </p>
@@ -340,6 +347,10 @@ function Plan({
           </div>
         </div>
       )}
+      <p className="text-sm text-muted-foreground">
+        Ringkasan {year} hanya menghitung KPI utama. Buka KPI utama untuk
+        melihat target dan capaian turunannya.
+      </p>
       <Summary
         roots={roots}
         all={all}
@@ -408,7 +419,8 @@ function Plan({
         {nested && parents.length > 0 ? (
           <Button
             variant="ghost"
-            className="max-sm:px-2 sm:ml-auto"
+            className="max-sm:col-span-2 max-sm:px-2 sm:ml-auto"
+            aria-label={allOpen ? "Tutup semua turunan" : "Buka semua turunan"}
             onClick={() =>
               setExpanded(
                 new Set(allOpen ? [] : parents.map((node) => node.item.id)),
@@ -416,10 +428,21 @@ function Plan({
             }
           >
             {allOpen ? <ChevronsDownUp /> : <ChevronsUpDown />}
-            {allOpen ? "Tutup turunan" : "Buka turunan"}
+            {allOpen ? "Tutup semua" : "Buka semua"}
           </Button>
         ) : null}
       </div>
+      {!nested && nodes.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <p role="status" className="text-muted-foreground">
+            {nodes.length} KPI sesuai filter. Ringkasan tetap mencakup semua KPI
+            utama.
+          </p>
+          <Button variant="outline" size="sm" onClick={resetFilters}>
+            Reset filter
+          </Button>
+        </div>
+      )}
       {nodes.length === 0 ? (
         <EmptyState
           title="Tidak ada KPI yang cocok"
@@ -428,16 +451,9 @@ function Plan({
             <Button
               variant="outline"
               className="border-border"
-              onClick={() => {
-                setSearch({
-                  kpi: undefined,
-                  pic: undefined,
-                  category: undefined,
-                  show: undefined,
-                });
-              }}
+              onClick={resetFilters}
             >
-              Hapus filter
+              Reset filter
             </Button>
           }
         />
@@ -506,7 +522,7 @@ function Filter({
       onValueChange={(next) => onChange(next === ALL ? undefined : next)}
     >
       <SelectTrigger
-        className="w-full min-w-0 px-3 max-sm:px-2! sm:w-42"
+        className="w-full min-w-0 px-3 max-sm:px-2! sm:w-40"
         aria-label={label}
       >
         <SelectValue />
@@ -545,17 +561,17 @@ function Summary({
   return (
     <PlanSummary>
       <StatTile
-        label={`KPI utama ${year}`}
+        label={`KPI Utama ${year}`}
         value={String(roots.length)}
         note={`${all.length - roots.length} turunan, ${people} PIC`}
       />
       <StatTile
-        label="Target tercapai"
+        label="Target Tercapai"
         value={String(counts.achieved)}
         note={null}
       />
       <StatTile
-        label="Sesuai jadwal"
+        label={KPI_STATUS_LABELS.on_track}
         value={String(counts.on_track)}
         note={
           counts.upcoming > 0

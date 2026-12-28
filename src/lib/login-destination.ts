@@ -3,6 +3,7 @@ import type { FileRoutesByFullPath } from "@/routeTree.gen";
 // Hanya halaman aplikasi yang melewati guard _authed. Jangan arahkan callback
 // ke /login, API, atau URL yang dinormalisasi browser menjadi alamat lain.
 const pages = new Set<string>([
+  "/about",
   "/activities",
   "/api-providers",
   "/certifications",

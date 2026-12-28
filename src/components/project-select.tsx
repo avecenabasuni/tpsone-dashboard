@@ -76,7 +76,7 @@ export function ActivityProjectField({
     <div className="flex min-w-0 flex-col gap-1 sm:col-span-2">
       <span className="text-muted-foreground text-xs">Project (opsional)</span>
       <ProjectSelect
-        label="Project aktivitas"
+        label="Project Aktivitas"
         empty="Tanpa project"
         value={value}
         fallback={fallback}

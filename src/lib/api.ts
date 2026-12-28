@@ -66,8 +66,8 @@ import type {
 } from "@shared/schemas/product";
 import type {
   linkCandidatesQuerySchema,
+  partnerOptionsQuerySchema,
   projectCreateSchema,
-  projectLeaveSchema,
   projectListQuerySchema,
   projectUpdateSchema,
   suggestionDecisionSchema,
@@ -119,10 +119,31 @@ import type {
   tenantSelectionBodySchema,
 } from "@shared/schemas/tenant";
 import type * as T from "@shared/types";
+import type { z } from "zod";
 import { endpoint } from "./api-request";
 import type { ChatThreadDetail } from "./chat";
 
 type Id = { id: string };
+export type SmtpView = {
+  source: "server" | "database" | "none";
+  enabled: boolean;
+  host: string;
+  port: number;
+  security: "tls" | "starttls" | "none";
+  username: string;
+  hasPassword: boolean;
+  from: string;
+  revision: number;
+};
+type JsonBody<T> = z.ZodType<T, T>;
+type SmtpDraft = Pick<
+  SmtpView,
+  "host" | "port" | "username" | "from" | "revision"
+> & {
+  enabled: true;
+  security: "tls" | "starttls";
+  password?: string;
+};
 type Items<Item> = { items: Item[] };
 type AiModelOption = {
   id: string;
@@ -226,6 +247,17 @@ export const api = {
       },
     },
     automation: {
+      smtp: {
+        $get: endpoint("GET", "/automation/smtp")<SmtpView>(),
+        $post: endpoint("POST", "/automation/smtp")<
+          SmtpView,
+          JsonBody<SmtpDraft | { enabled: false; revision: number }>
+        >(),
+        test: endpoint("POST", "/automation/smtp/test")<
+          { ok: true },
+          JsonBody<SmtpDraft | Record<string, never>>
+        >(),
+      },
       $get: endpoint("GET", "/automation")<T.AutomationView>(),
       $patch: endpoint("PATCH", "/automation")<
         T.AutomationView,
@@ -351,6 +383,12 @@ export const api = {
         T.ProjectCreateResponse,
         typeof projectCreateSchema
       >(),
+      participants: {
+        $get: endpoint("GET", "/projects/participants")<
+          (Pick<T.ProjectDivisionView["owner"], "id" | "short_name"> &
+            Pick<T.ProjectDivisionView, "division">)[]
+        >(),
+      },
       summary: {
         $get: endpoint("GET", "/projects/summary")<
           T.FunnelSummary,
@@ -377,6 +415,12 @@ export const api = {
           >(),
         },
       },
+      "partner-options": {
+        $get: endpoint("GET", "/projects/partner-options")<
+          T.ProjectPartnerOption[],
+          typeof partnerOptionsQuerySchema
+        >(),
+      },
       "link-candidates": {
         $get: endpoint("GET", "/projects/link-candidates")<
           T.ProjectLinkCandidate[],
@@ -390,12 +434,6 @@ export const api = {
           typeof projectUpdateSchema
         >(),
         $delete: endpoint("DELETE", "/projects/:id")<Id>(),
-        leave: {
-          $post: endpoint("POST", "/projects/:id/leave")<
-            T.ProjectView,
-            typeof projectLeaveSchema
-          >(),
-        },
         suggestions: {
           $get: endpoint(
             "GET",
@@ -649,6 +687,32 @@ export const api = {
       },
     },
     settings: {
+      system: endpoint("GET", "/settings/system")<{
+        checkedAt: number;
+        googleConfigured: boolean;
+        postgres: boolean;
+        backup: T.AutomationView["backup"];
+        datadog: {
+          reachable: boolean | null;
+          lastFailure: number | null;
+          url: string | null;
+        };
+      }>(),
+      audit: endpoint("GET", "/settings/integration-audit")<
+        {
+          more: boolean;
+          entries: {
+            id: string;
+            at: number;
+            actor: string;
+            action: string;
+            service: "ai" | "smtp" | "whatsapp";
+            ok: boolean | null;
+            provider: string | null;
+          }[];
+        },
+        JsonBody<{ service: string; page: string }>
+      >(),
       $get: endpoint("GET", "/settings")<
         T.SettingsView | T.PublicSettingsView
       >(),

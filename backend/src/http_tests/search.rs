@@ -44,9 +44,16 @@ async fn record_search_respects_scope_literals_and_order(db: PgPool) {
         let result = call(&r, "staff", "GET", &url, "tnt_tps1", Value::Null, 200).await;
         assert_eq!(result["items"].as_array().unwrap().len(), 1);
         assert_eq!(result["items"][0]["id"], expected);
-        if path == "certifications" {
-            assert_eq!(result["has_more"], true);
-        }
+        assert_eq!(result["has_more"], true);
+        let next = format!("{url}&offset=1");
+        let result = call(&r, "staff", "GET", &next, "tnt_tps1", Value::Null, 200).await;
+        assert_eq!(result["has_more"], false);
+        assert_eq!(
+            result["items"][0]["id"],
+            expected.replace("similar", "literal")
+        );
+        let invalid = format!("/{path}?offset=-1");
+        call(&r, "staff", "GET", &invalid, "tnt_tps1", Value::Null, 400).await;
         let empty = format!("/{path}?q=%20%20&limit=1");
         let result = call(&r, "staff", "GET", &empty, "tnt_tps1", Value::Null, 200).await;
         assert_eq!(result["items"][0]["id"], expected);

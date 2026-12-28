@@ -3,6 +3,7 @@
 // belakang. Fungsi murni: dites tanpa browser.
 import { DEAL_TYPE_LABELS, formatTargetClose } from "./deal-fields";
 import { FUNNEL_STATUS_LABELS } from "./funnel-status";
+import { DEAL_ROLES, dealParticipant } from "./project-owners";
 import {
   POC_DECISION_LABELS,
   POC_RESULT_LABELS,
@@ -48,7 +49,18 @@ const PS_COLUMNS: ExportColumn[] = [
 ];
 
 const RADAR_COLUMNS: ExportColumn[] = [
-  { header: "Tim", value: (p) => p.tenant.name },
+  {
+    header: "Tim",
+    value: (p) => p.divisions.map((d) => d.tenant.name).join(", "),
+  },
+  {
+    header: DEAL_ROLES.tps,
+    value: (p) => dealParticipant(p, "tps")?.owner.full_name ?? null,
+  },
+  {
+    header: DEAL_ROLES.ps,
+    value: (p) => dealParticipant(p, "ps")?.owner.full_name ?? null,
+  },
   {
     header: "Divisi ikut",
     value: (p) =>

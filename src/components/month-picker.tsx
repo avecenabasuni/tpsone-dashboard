@@ -19,8 +19,12 @@ import {
 import { cn } from "@/lib/utils";
 
 const PERIOD_OPTIONS: { value: "month" | "all"; label: string }[] = [
-  { value: "month", label: "Per bulan" },
+  { value: "month", label: "Per Bulan" },
   { value: "all", label: "Semua" },
+];
+const PERSONAL_PERIODS: typeof PERIOD_OPTIONS = [
+  { value: "month", label: "Bulanan" },
+  { value: "all", label: "Semua Periode" },
 ];
 
 const MONTH_SHORT = [
@@ -39,17 +43,19 @@ const MONTH_SHORT = [
 ];
 
 /**
- * Pemilih bulan laporan: "Per bulan" (dengan navigasi bulan) atau "Semua".
+ * Pemilih bulan laporan: "Per Bulan" (dengan navigasi bulan) atau "Semua".
  * `value` berupa `YYYY-MM` atau `ALL`.
  */
 export function MonthPicker({
   value,
   onChange,
   className,
+  personal = false,
 }: {
   value: string;
   onChange: (month: string) => void;
   className?: string;
+  personal?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const isAll = value === ALL_MONTHS;
@@ -76,15 +82,48 @@ export function MonthPicker({
         size="default"
         value={isAll ? "all" : "month"}
         onChange={(next) => onChange(next === "all" ? ALL_MONTHS : current)}
-        options={PERIOD_OPTIONS}
-        label="Periode laporan"
+        options={personal ? PERSONAL_PERIODS : PERIOD_OPTIONS}
+        className={personal ? "hidden sm:flex [&_button]:min-w-24" : undefined}
+        label="Periode Laporan"
       />
+      {personal && (
+        <label className="relative order-last min-w-0 sm:hidden">
+          <select
+            aria-label="Periode Laporan"
+            className={cn(
+              "h-10 appearance-none rounded-lg border border-input bg-raised pl-3 pr-8 font-medium text-sm control-focus",
+              !isAll && "w-28",
+            )}
+            value={isAll ? "all" : "month"}
+            onChange={(event) =>
+              onChange(event.target.value === "all" ? ALL_MONTHS : current)
+            }
+          >
+            {PERSONAL_PERIODS.map(({ value, label }) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            className="pointer-events-none absolute top-3 right-2 size-4 text-muted-foreground"
+            aria-hidden
+          />
+        </label>
+      )}
 
       {isAll ? null : (
-        <div className="flex w-full min-w-0 items-center gap-1 rounded-lg bg-brand-gradient p-1 text-white sm:w-auto">
+        <div
+          className={
+            personal
+              ? "flex min-w-[204px] flex-1 items-center rounded-lg bg-raised py-1 ring-1 ring-inset ring-input sm:min-w-56 sm:flex-none"
+              : "flex w-full min-w-0 items-center rounded-lg bg-raised py-1 ring-1 ring-inset ring-input sm:w-auto"
+          }
+        >
           <IconAction
             variant="ghost"
-            className="size-8 text-white hover:bg-white/15 hover:text-white"
+            size="icon-sm"
+            className="text-muted-foreground"
             label="Bulan sebelumnya"
             disabled={value <= oldest}
             onClick={() => onChange(shiftMonth(value, -1))}
@@ -95,12 +134,16 @@ export function MonthPicker({
             <PopoverTrigger asChild>
               <Button
                 variant="ghost"
-                className="h-8 min-w-0 flex-1 bg-white text-brand hover:bg-white/90 hover:text-brand dark:bg-popover dark:text-foreground dark:hover:bg-card dark:hover:text-foreground dark:data-[state=open]:bg-card"
+                className={
+                  personal
+                    ? "h-8 min-w-0 flex-1 px-0"
+                    : "h-8 min-w-0 flex-1 gap-2 px-2"
+                }
                 aria-label="Pilih bulan"
               >
-                <Calendar />
+                {!personal && <Calendar />}
                 <span className="truncate">{monthLabel(value)}</span>
-                <ChevronDown className="text-muted-foreground" />
+                {!personal && <ChevronDown className="text-muted-foreground" />}
               </Button>
             </PopoverTrigger>
             <PopoverContent
@@ -142,7 +185,8 @@ export function MonthPicker({
           </Popover>
           <IconAction
             variant="ghost"
-            className="size-8 text-white hover:bg-white/15 hover:text-white"
+            size="icon-sm"
+            className="text-muted-foreground"
             label="Bulan berikutnya"
             disabled={value >= current}
             onClick={() => onChange(shiftMonth(value, 1))}

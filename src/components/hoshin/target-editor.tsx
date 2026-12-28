@@ -248,7 +248,7 @@ export function TargetEditor({
                     </>
                   )}
                 </Field>
-                <Field label="Mata uang">
+                <Field label="Mata Uang">
                   {(id) => (
                     <Select
                       value={draft.currency}
@@ -288,7 +288,7 @@ export function TargetEditor({
                 </Select>
               )}
             </Field>
-            <Field label="Awal FY principal">
+            <Field label="Awal FY Principal">
               {(id) => (
                 <Input
                   id={id}
@@ -301,7 +301,7 @@ export function TargetEditor({
               )}
             </Field>
             <Field
-              label="Target setahun"
+              label="Target Setahun"
               hint="Mengisi total membagi rata ke 12 bulan."
             >
               {(id) => (
@@ -315,12 +315,12 @@ export function TargetEditor({
             </Field>
           </div>
           <Disclosure
-            label="Realisasi, kurs khusus dan nama lain"
+            label="Realisasi, Kurs Khusus dan Nama Lain"
             open={!rateValid}
           >
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <Field
-                label="YTD versi principal"
+                label="YTD Versi Principal"
                 hint="Jika kosong, gunakan total tahun fiskal ini."
               >
                 {(id) => (
@@ -346,7 +346,7 @@ export function TargetEditor({
                 )}
               </Field>
               <Field
-                label="Kurs khusus (1 USD)"
+                label="Kurs Khusus (1 USD)"
                 hint={
                   rateValid
                     ? yearRate === null
@@ -364,7 +364,7 @@ export function TargetEditor({
                   />
                 )}
               </Field>
-              <Field label="Nama lain" hint="Pisahkan nama dengan koma.">
+              <Field label="Nama Lain" hint="Pisahkan nama dengan koma.">
                 {(id) => (
                   <Input
                     id={id}
@@ -377,7 +377,7 @@ export function TargetEditor({
           </Disclosure>
 
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-2 font-medium text-sm">Per bulan</legend>
+            <legend className="mb-2 font-medium text-sm">Per Bulan</legend>
             <div className="grid grid-cols-2 items-center gap-x-2 gap-y-2 max-sm:[&_input]:px-2 sm:grid-cols-[2.5rem_minmax(0,1fr)_minmax(0,1fr)] sm:gap-x-3">
               <span className="hidden sm:block" />
               <span className="text-right text-muted-foreground text-xs">

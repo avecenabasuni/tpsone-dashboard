@@ -95,8 +95,8 @@ export function ChatEmptyState({
   const items = suggestionsFor(context);
   return (
     <div className="flex flex-col gap-5 px-1 py-4">
-      <h3 className="font-semibold text-base">Contoh perintah</h3>
-      <ul className="flex flex-col gap-1.5" aria-label="Saran perintah">
+      <h3 className="font-semibold text-base">Contoh Perintah</h3>
+      <ul className="flex flex-col gap-1.5" aria-label="Saran Perintah">
         {items.map((item) => (
           <li key={item.text}>
             <button
@@ -107,7 +107,7 @@ export function ChatEmptyState({
               className={cn(
                 "group flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm outline-none",
                 "border border-transparent transition-[border-color,background-color] duration-150 ease-enterprise motion-reduce:transition-none",
-                "hover:border-brand/30 focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                "hover:border-intelligence/30 focus-visible:ring-[3px] focus-visible:ring-ring/50",
               )}
             >
               <span
@@ -115,7 +115,7 @@ export function ChatEmptyState({
                 className={cn(
                   "mt-0.5 grid size-5 shrink-0 place-items-center rounded-md [&_svg]:size-3",
                   item.kind === "action"
-                    ? "bg-brand/10 text-brand"
+                    ? "bg-intelligence/10 text-intelligence"
                     : "bg-secondary text-muted-foreground",
                 )}
               >

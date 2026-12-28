@@ -1,5 +1,6 @@
 // Riwayat perubahan deal (dari audit log): siapa mengubah apa dan kapan.
-import { DEAL_TYPE_LABELS, formatTargetClose } from "@shared/deal-fields";
+
+import { DEAL_TYPE_LABELS } from "@shared/deal-fields";
 import { formatDealValue, formatTanggal } from "@shared/format";
 import { FUNNEL_STATUS_LABELS } from "@shared/funnel-status";
 import { updateSources } from "@shared/schemas/intelligence";
@@ -9,14 +10,16 @@ import { useQuery } from "@tanstack/react-query";
 import { Bot } from "lucide-react";
 import { useState } from "react";
 import { QueryError } from "@/components/query-error";
+import { TargetClose } from "@/components/target-close";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   activityDateFormat,
   projectHistoryQueryOptions,
 } from "@/lib/project-activity";
+import { PROJECT_LABELS } from "@/lib/project-labels";
 
-const FIELD_LABELS: Record<string, string> = {
+const FIELD_SUBJECTS: Record<string, string> = {
   customer_id: "Customer",
   project_name: "Nama project",
   owner_id: "Pemilik",
@@ -42,6 +45,12 @@ const FIELD_LABELS: Record<string, string> = {
   date: "Tanggal",
 };
 
+// "Nilai deal diubah" adalah kalimat. Pada rincian, "Nilai Deal" berdiri sendiri.
+const FIELD_LABELS: Record<string, string> = {
+  ...FIELD_SUBJECTS,
+  ...PROJECT_LABELS,
+};
+
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function lookup<T extends string>(
@@ -55,7 +64,7 @@ function formatValue(
   field: string,
   value: HistoryValue,
   currency: DealCurrency,
-): string {
+) {
   if (value === null || value === "") return "—";
   if (typeof value === "boolean") return value ? "Ya" : "Tidak";
   if (field === "deal_value" && typeof value === "number") {
@@ -65,7 +74,7 @@ function formatValue(
   if (field === "funnel_status") return lookup(FUNNEL_STATUS_LABELS, text);
   if (field === "deal_type") return lookup(DEAL_TYPE_LABELS, text);
   if (field === "poc_result") return lookup(POC_RESULT_LABELS, text);
-  if (field === "target_close_month") return formatTargetClose(text);
+  if (field === "target_close_month") return <TargetClose value={text} />;
   if (
     ["date", "poc_start", "poc_end", "license_end"].includes(field) &&
     ISO_DATE.test(text)
@@ -101,7 +110,7 @@ function title(entry: ProjectHistoryEntry): string {
       return "Deal dihapus";
     case "updated":
       return entry.changes.length === 1
-        ? `${FIELD_LABELS[entry.changes[0]?.field ?? ""] ?? "Data"} diubah`
+        ? `${FIELD_SUBJECTS[entry.changes[0]?.field ?? ""] ?? "Data"} diubah`
         : `${entry.changes.length} perubahan pada project`;
     case "stage_added":
       return `Stage ${entry.detail ?? ""} dicatat`;
@@ -149,7 +158,7 @@ export function ProjectHistory({
   }
   return (
     <>
-      <ol className="flex flex-col" aria-label="Riwayat perubahan">
+      <ol className="flex flex-col" aria-label="Riwayat Perubahan">
         {withCurrencies(items.slice(0, visible), currency).map(
           ({ entry, before, after }) => (
             <li
@@ -194,7 +203,7 @@ export function ProjectHistory({
                         <dd className="min-w-0">
                           {entry.kind === "updated" ||
                           entry.kind === "stage_changed" ? (
-                            <div className="grid gap-2 sm:grid-cols-2 sm:gap-4">
+                            <div className="grid gap-2 sm:grid-cols-2 sm:gap-4 [&>div]:min-w-0 [overflow-wrap:anywhere]">
                               <div>
                                 <span className="block text-muted-foreground">
                                   Sebelum
@@ -211,7 +220,7 @@ export function ProjectHistory({
                                 <span className="block text-muted-foreground">
                                   Sesudah
                                 </span>
-                                <span className="whitespace-pre-wrap font-medium">
+                                <span className="whitespace-pre-wrap font-semibold">
                                   {formatValue(
                                     change.field,
                                     change.after,

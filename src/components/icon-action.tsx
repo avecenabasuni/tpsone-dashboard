@@ -32,8 +32,10 @@ export function IconAction({
   label,
   children,
   asChild,
+  size = "icon",
   ...props
 }: Omit<ComponentProps<typeof Button>, "size"> & {
+  size?: "icon" | "icon-sm";
   label: string;
 }) {
   return (
@@ -41,7 +43,7 @@ export function IconAction({
       <Button
         asChild={asChild}
         type={asChild ? undefined : "button"}
-        size="icon"
+        size={size}
         aria-label={label}
         {...props}
       >

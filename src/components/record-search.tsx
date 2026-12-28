@@ -1,6 +1,7 @@
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { FilterField } from "@/components/filter-field";
+import { MobileFilters } from "@/components/mobile-filters";
 import { Button } from "@/components/ui/button";
 import { DateInput, displayDate } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
@@ -11,6 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useWideScreen } from "@/hooks/use-wide-screen";
 
 type Field = {
   label: string;
@@ -36,6 +38,8 @@ export function RecordSearch({
   placeholder = label,
   apply,
   fields,
+  total,
+  range,
   reset,
 }: {
   value?: string;
@@ -43,6 +47,8 @@ export function RecordSearch({
   placeholder?: string;
   apply: (next: string) => void;
   fields: Field[];
+  total?: number;
+  range?: string;
   reset: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -63,6 +69,41 @@ export function RecordSearch({
     setDraft("");
     submit("");
     input.current?.focus();
+  };
+  const wide = useWideScreen();
+  const summary = useRef<HTMLParagraphElement>(null);
+  const controls = fields.map((field) => (
+    <FilterField key={field.label} label={field.label}>
+      {field.type === "date" ? (
+        <DateInput
+          aria-label={field.label + " tanggal"}
+          value={field.value ?? ""}
+          onValueChange={field.onChange}
+        />
+      ) : (
+        <Select value={field.value || "all"} onValueChange={field.onChange}>
+          <SelectTrigger
+            aria-label={`Filter ${field.label}`}
+            className="w-full max-sm:px-2"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{field.allLabel}</SelectItem>
+            {field.options.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    </FilterField>
+  ));
+  const resetAll = () => {
+    window.clearTimeout(timer.current);
+    setDraft("");
+    reset();
   };
   return (
     <div className="flex flex-col gap-3">
@@ -107,54 +148,36 @@ export function RecordSearch({
             </Button>
           )}
         </search>
-        <Button
-          variant="outline"
-          aria-expanded={open}
-          aria-controls={id}
-          onClick={() => setOpen(!open)}
-          className="aria-expanded:bg-secondary"
+        {wide ? (
+          <Button
+            variant="outline"
+            aria-expanded={open}
+            aria-controls={id}
+            onClick={() => setOpen(!open)}
+            className="aria-expanded:bg-secondary"
+          >
+            <SlidersHorizontal /> Filter
+            {active.length ? ` (${active.length})` : ""}
+          </Button>
+        ) : (
+          <MobileFilters
+            count={active.length}
+            reset={resetAll}
+            summary={summary}
+          >
+            {controls}
+          </MobileFilters>
+        )}
+      </div>
+      {wide && (
+        <div
+          id={id}
+          hidden={!open}
+          className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-3 max-sm:[&>*:nth-child(5)]:col-span-full [&[hidden]]:hidden"
         >
-          <SlidersHorizontal /> Filter
-          {active.length ? ` (${active.length})` : ""}
-        </Button>
-      </div>
-      <div
-        id={id}
-        hidden={!open}
-        className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-3 max-sm:[&>*:nth-child(5)]:col-span-full [&[hidden]]:hidden"
-      >
-        {fields.map((field) => (
-          <FilterField key={field.label} label={field.label}>
-            {field.type === "date" ? (
-              <DateInput
-                aria-label={field.label + " tanggal"}
-                value={field.value ?? ""}
-                onValueChange={field.onChange}
-              />
-            ) : (
-              <Select
-                value={field.value || "all"}
-                onValueChange={field.onChange}
-              >
-                <SelectTrigger
-                  aria-label={`Filter ${field.label}`}
-                  className="w-full max-sm:px-2"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">{field.allLabel}</SelectItem>
-                  {field.options.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          </FilterField>
-        ))}
-      </div>
+          {controls}
+        </div>
+      )}
       {active.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           {active.map((field) => (
@@ -162,7 +185,7 @@ export function RecordSearch({
               key={field.label}
               variant="outline"
               size="sm"
-              className="max-w-full"
+              className="max-w-full max-lg:min-h-10"
               onClick={() => field.onChange("")}
               aria-label={`Hapus filter ${field.label} ${selection(field) ?? ""}`}
             >
@@ -174,19 +197,21 @@ export function RecordSearch({
             </Button>
           ))}
           {(active.length > 1 || value) && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                window.clearTimeout(timer.current);
-                setDraft("");
-                reset();
-              }}
-            >
+            <Button variant="ghost" size="sm" onClick={resetAll}>
               Reset semua
             </Button>
           )}
         </div>
+      )}
+      {!wide && (
+        <p
+          ref={summary}
+          tabIndex={-1}
+          aria-live={total === undefined ? "off" : "polite"}
+          className="text-muted-foreground text-sm scroll-mt-20"
+        >
+          {range ?? (total === undefined ? "Memuat hasil…" : `${total} hasil`)}
+        </p>
       )}
     </div>
   );

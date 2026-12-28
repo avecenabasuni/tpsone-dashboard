@@ -19,9 +19,9 @@ export const KPI_STATUSES = [
 
 export const KPI_STATUS_LABELS: Record<KpiStatus, string> = {
   achieved: "Tercapai",
-  on_track: "Sesuai jadwal",
+  on_track: "Sesuai Jadwal",
   behind: "Tertinggal",
-  upcoming: "Belum jatuh tempo",
+  upcoming: "Belum Jatuh Tempo",
 };
 
 /** Selisih pembulatan dua desimal, supaya 0,1 + 0,2 tetap memenuhi 0,3. */

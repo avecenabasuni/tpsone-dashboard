@@ -22,19 +22,19 @@ import { useMultiTenant } from "@/hooks/use-multi-tenant";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 
 const config = {
-  open: { label: "Masih jalan" },
+  open: { label: "Masih Jalan" },
   won: { label: "Close Won" },
   lost: { label: "Close Lost" },
 } satisfies ChartConfig;
 
 const SEGMENT_LABEL: Record<string, string> = {
-  open: "Masih jalan",
+  open: "Masih Jalan",
   won: "Close Won",
   lost: "Close Lost",
 };
 
 const LEGEND = [
-  { label: "Masih jalan", style: { background: "var(--viz-in)" } },
+  { label: "Masih Jalan", style: { background: "var(--viz-in)" } },
   { label: "Close Won", style: { background: "var(--viz-won)" } },
   { label: "Close Lost", style: { background: LOST_STRIPE_BACKGROUND } },
 ];
@@ -81,7 +81,7 @@ function SegmentTooltip({
         <span className="tabular-nums">{String(entry.value)}</span>
       </div>
       <div className="flex justify-between gap-4">
-        <span className="text-muted-foreground">Projects handled</span>
+        <span className="text-muted-foreground">Projects Handled</span>
         <span className="tabular-nums">{datum.handled}</span>
       </div>
     </div>
@@ -112,7 +112,7 @@ export function BreakdownChart({
         // Orang yang sama bisa muncul di dua Tim: nama Tim membedakan barisnya.
         name:
           multiTenant && row.tenant
-            ? `${row.personnel.short_name} · ${row.tenant.name}`
+            ? `${row.personnel.short_name} (${row.tenant.name})`
             : row.personnel.short_name,
         handled: row.projects_handled,
         open: Math.max(0, row.projects_handled - won - lost),
@@ -127,7 +127,7 @@ export function BreakdownChart({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex justify-end pr-1 text-muted-foreground text-xs">
-        Win rate
+        Win Rate
       </div>
       <ChartContainer
         config={config}
@@ -178,7 +178,8 @@ export function BreakdownChart({
             fill="var(--viz-in)"
             maxBarSize={20}
             isAnimationActive={!reducedMotion}
-            animationDuration={640}
+            animationBegin={0}
+            animationDuration={160}
             animationEasing="ease-out"
           />
           <Bar
@@ -188,7 +189,8 @@ export function BreakdownChart({
             fill="var(--viz-won)"
             maxBarSize={20}
             isAnimationActive={!reducedMotion}
-            animationDuration={640}
+            animationBegin={0}
+            animationDuration={160}
             animationEasing="ease-out"
           />
           <Bar
@@ -199,7 +201,8 @@ export function BreakdownChart({
             radius={0}
             maxBarSize={20}
             isAnimationActive={!reducedMotion}
-            animationDuration={640}
+            animationBegin={0}
+            animationDuration={160}
             animationEasing="ease-out"
           >
             <LabelList

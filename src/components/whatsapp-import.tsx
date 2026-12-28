@@ -191,12 +191,12 @@ function ImportForm({
         </div>
       ) : (
         <div className="grid min-w-0 gap-2">
-          Grup tujuan
+          Grup Tujuan
           <UpdateSelect
             options={Object.fromEntries(
-              destinations.map((d) => [d.id, `${d.label} · ${d.id}`]),
+              destinations.map((d) => [d.id, `${d.label} (${d.id})`]),
             )}
-            label="Grup tujuan"
+            label="Grup Tujuan"
             placeholder="Pilih grup dan project"
             value={target?.id ?? ""}
             onChange={(value) => {
@@ -262,7 +262,7 @@ function ImportForm({
                   </span>
                   {message.revision !== undefined && (
                     <span className="text-muted-foreground text-xs">
-                      Revisi {message.revision} · {message.id}
+                      Revisi {message.revision} (ID {message.id})
                     </span>
                   )}
                   {!message.withdrawn && (
@@ -306,7 +306,7 @@ function ImportForm({
             <Textarea
               id={id}
               className="min-h-32"
-              aria-label="Ekspor pesan JSON atau teks"
+              aria-label="Ekspor Pesan JSON atau Teks"
               placeholder="22/12/2026, 09:32 - Dina: Uji migrasi selesai."
               value={raw}
               disabled={reading}
@@ -325,7 +325,7 @@ function ImportForm({
               {error}
             </p>
           )}
-          <Disclosure label="Format JSON dan koreksi">
+          <Disclosure label="Format JSON dan Koreksi">
             <div className="mt-2 grid gap-2 text-muted-foreground">
               <p>
                 Gunakan array berisi id, sender, body, dan occurred_at (epoch

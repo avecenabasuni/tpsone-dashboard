@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { FieldValues, Path, UseFormSetError } from "react-hook-form";
 import { Label } from "@/components/ui/label";
-import { ApiError, toastApiError } from "@/lib/api-error";
+import { ApiError, apiErrorToastMessage, toastApiError } from "@/lib/api-error";
 import { cn } from "@/lib/utils";
 
 /** Label, kontrol, petunjuk, dan pesan error satu field form. */
@@ -10,6 +10,7 @@ export function FormField({
   label,
   error,
   hint,
+  required,
   className,
   children,
 }: {
@@ -17,12 +18,20 @@ export function FormField({
   label: ReactNode;
   error?: string;
   hint?: ReactNode;
+  required?: boolean;
   className?: string;
   children: ReactNode;
 }) {
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
-      <Label htmlFor={id}>{label}</Label>
+      <Label htmlFor={id}>
+        {label}
+        {required && (
+          <span className="text-destructive" aria-hidden="true">
+            *
+          </span>
+        )}
+      </Label>
       {children}
       {hint && !error ? (
         <p className="text-muted-foreground text-xs">{hint}</p>
@@ -44,6 +53,7 @@ export function applyServerError<T extends FieldValues>(
   error: unknown,
   setError: UseFormSetError<T>,
   knownFields: readonly Path<T>[],
+  local = false,
 ): void {
   if (error instanceof ApiError && error.fields) {
     let applied = false;
@@ -58,5 +68,10 @@ export function applyServerError<T extends FieldValues>(
       return;
     }
   }
-  toastApiError(error);
+  if (local)
+    setError("root.server", {
+      type: "server",
+      message: apiErrorToastMessage(error),
+    });
+  else toastApiError(error);
 }

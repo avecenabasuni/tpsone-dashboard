@@ -2,9 +2,9 @@ import { daysBetween, todayJakarta } from "@shared/dates";
 import { EXPIRY_WARN_DAYS } from "@shared/expiry";
 import { formatTanggal } from "@shared/format";
 import type { ReportAttentionProject, ReportSummary } from "@shared/types";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
 import {
   Select,
@@ -17,7 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const LIMIT = 5;
 const rowClass =
-  "flex min-h-11 items-center gap-3 rounded-lg px-2 py-2 text-sm transition-colors hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring";
+  "flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-2 py-2 text-sm transition-colors hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring";
 const linkClass = "font-medium text-primary underline-offset-4 hover:underline";
 
 function AttentionList<T extends { id: string }>({
@@ -25,27 +25,57 @@ function AttentionList<T extends { id: string }>({
   render,
   action,
   empty,
+  group,
 }: {
   items: T[];
-  render: (item: T) => ReactNode;
+  render: (item: T, remember: () => void) => ReactNode;
   action: ReactNode;
   empty: string;
+  group: string;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const entry = useRouterState({
+    select: (state) => state.location.state.__TSR_key,
+  });
+  const returnKey = `attention-return-${entry}-${group}`;
+  const [expanded, setExpanded] = useState(
+    () => sessionStorage.getItem(returnKey)?.startsWith("all:") ?? false,
+  );
+  useEffect(() => {
+    const saved = sessionStorage.getItem(returnKey);
+    if (!saved) return;
+    const id = saved.slice(saved.indexOf(":") + 1);
+    const row = document.querySelector<HTMLElement>(
+      `[data-attention-row="${CSS.escape(id)}"]`,
+    );
+    if (!row) return;
+    const frame = requestAnimationFrame(() => {
+      row.focus({ preventScroll: true });
+      row.scrollIntoView({ block: "nearest" });
+      sessionStorage.removeItem(returnKey);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [returnKey]);
   if (!items.length)
     return <p className="py-4 text-muted-foreground text-sm">{empty}</p>;
   return (
     <>
       <ul className="max-h-80 min-h-0 flex-1 divide-y divide-border/60 overflow-y-auto">
         {(expanded ? items : items.slice(0, LIMIT)).map((item) => (
-          <li key={item.id}>{render(item)}</li>
+          <li key={item.id}>
+            {render(item, () =>
+              sessionStorage.setItem(
+                returnKey,
+                (expanded ? "all:" : "top:") + item.id,
+              ),
+            )}
+          </li>
         ))}
       </ul>
       <div className="mt-auto flex shrink-0 flex-wrap items-center justify-between gap-2 text-sm">
         {items.length > LIMIT && (
           <button
             type="button"
-            className={linkClass}
+            className={`${linkClass} inline-flex min-h-10 items-center`}
             aria-expanded={expanded}
             onClick={() => setExpanded(!expanded)}
           >
@@ -62,12 +92,12 @@ function AttentionList<T extends { id: string }>({
 
 function RecordName({ name, owner }: { name: string; owner?: string }) {
   return (
-    <span className="min-w-0 flex-1">
-      <span className="block truncate font-medium" title={name}>
+    <span className="min-w-0 basis-full min-[390px]:basis-auto flex-1">
+      <span className="block break-words font-medium" title={name}>
         {name}
       </span>
       {owner && (
-        <span className="block truncate text-xs text-muted-foreground">
+        <span className="block break-words text-xs text-muted-foreground">
           {owner}
         </span>
       )}
@@ -107,7 +137,7 @@ function Projects({
             onValueChange={(id) => setOwner(id === "all" ? "" : id)}
           >
             <SelectTrigger
-              aria-label="Filter anggota"
+              aria-label="Filter Anggota"
               size="sm"
               className="max-w-full"
             >
@@ -134,14 +164,21 @@ function Projects({
       </div>
       <AttentionList
         key={active}
+        group={poc ? "poc" : "stale"}
         items={filtered}
         empty={
           poc
             ? "Tidak ada POC yang melewati batas waktu."
             : "Semua project sudah diperbarui."
         }
-        render={(item) => (
-          <Link className={rowClass} to="/funnel" search={{ project: item.id }}>
+        render={(item, remember) => (
+          <Link
+            className={rowClass}
+            data-attention-row={item.id}
+            onClick={remember}
+            to="/funnel"
+            search={{ project: item.id }}
+          >
             <RecordName
               name={item.customer_name}
               owner={tps ? undefined : item.owner_short_name}
@@ -155,7 +192,7 @@ function Projects({
         )}
         action={
           <Link
-            className={linkClass}
+            className={`${linkClass} inline-flex min-h-10 items-center`}
             to="/funnel"
             search={
               poc
@@ -178,21 +215,28 @@ function Projects({
 export function AttentionCard({
   attention,
   tps,
+  queue,
+  onQueueChange,
 }: {
   attention: ReportSummary["attention"];
   tps?: string;
+  queue?: "stale" | "poc" | "certs";
+  onQueueChange?: (queue: "stale" | "poc" | "certs") => void;
 }) {
   const today = todayJakarta();
+  const [localQueue, setLocalQueue] = useState<
+    "stale" | "poc" | "certs" | undefined
+  >();
   const groups = [
-    ["stale", "Project", attention.stale.length],
-    ["poc", "POC lama", attention.poc_too_long.length],
+    ["stale", "Project Perlu Update", attention.stale.length],
+    ["poc", "POC Lewat Batas", attention.poc_too_long.length],
     ["certs", "Sertifikat", attention.expiring_certs.length],
   ] as const;
   const first = groups.find(([, , count]) => count > 0);
   const content = "flex min-h-0 flex-col gap-2";
   return (
-    <Card className="surface-hero motion-enter min-w-0 gap-4 p-4 @xl/dashboard:p-6 @5xl/dashboard:h-[480px]">
-      <h2 className="text-lg font-medium">Tindak lanjut hari ini</h2>
+    <Card className="surface-hero min-w-0 gap-4 p-4 @xl/dashboard:p-6 @5xl/dashboard:h-[480px]">
+      <h2 className="text-lg font-medium">Tindak Lanjut Hari Ini</h2>
       {!first ? (
         <p className="text-sm text-muted-foreground">
           Tidak ada project, POC, atau sertifikat yang perlu ditinjau.
@@ -200,20 +244,31 @@ export function AttentionCard({
       ) : (
         <Tabs
           key={first[0]}
-          defaultValue={first[0]}
+          value={
+            groups.find(
+              ([key, , count]) => key === (queue ?? localQueue) && count > 0,
+            )?.[0] ?? first[0]
+          }
+          onValueChange={(value) => {
+            const next = value as "stale" | "poc" | "certs";
+            setLocalQueue(next);
+            onQueueChange?.(next);
+          }}
           className="min-h-0 flex-1 gap-3"
         >
           <TabsList
-            aria-label="Jenis tindak lanjut"
+            aria-label="Jenis Tindak Lanjut"
             className="w-full max-w-full group-data-[orientation=horizontal]/tabs:h-auto"
           >
             {groups.map(([id, label, count]) => (
               <TabsTrigger
                 key={id}
                 value={id}
-                className="flex-col gap-0.5 px-1 text-xs @lg/dashboard:flex-row @lg/dashboard:gap-2"
+                disabled={count === 0}
+                className="h-auto min-w-0 flex-1 flex-col gap-0.5 whitespace-normal px-1 py-1 text-center text-xs leading-tight @lg/dashboard:flex-row @lg/dashboard:gap-2"
               >
-                {label} <span className="tabular-nums">{count}</span>
+                <span>{label}</span>{" "}
+                <span className="tabular-nums">{count}</span>
               </TabsTrigger>
             ))}
           </TabsList>
@@ -225,17 +280,20 @@ export function AttentionCard({
           </TabsContent>
           <TabsContent className={content} value="certs">
             <AttentionList
+              group="certs"
               items={attention.expiring_certs}
               empty={
                 "Tidak ada sertifikat yang berakhir dalam " +
                 EXPIRY_WARN_DAYS +
                 " hari."
               }
-              render={(cert) => {
+              render={(cert, remember) => {
                 const days = daysBetween(today, cert.expiry);
                 return (
                   <Link
                     to="/certifications"
+                    data-attention-row={cert.id}
+                    onClick={remember}
                     search={{ certificate: cert.id }}
                     className={rowClass}
                   >
@@ -243,7 +301,7 @@ export function AttentionCard({
                       name={cert.name}
                       owner={tps ? undefined : cert.personnel_short_name}
                     />
-                    <span className="shrink-0 text-right tabular-nums">
+                    <span className="shrink-0 tabular-nums min-[390px]:text-right">
                       {formatTanggal(cert.expiry)}
                       <span className="block text-xs text-muted-foreground">
                         {days === 0 ? "Hari ini" : days + " hari lagi"}
@@ -260,7 +318,7 @@ export function AttentionCard({
                 <Link
                   to="/certifications"
                   search={{ expiry: "expiring", tps }}
-                  className={linkClass}
+                  className={`${linkClass} inline-flex min-h-10 items-center`}
                 >
                   Lihat sertifikat yang berakhir dalam {EXPIRY_WARN_DAYS} hari
                 </Link>

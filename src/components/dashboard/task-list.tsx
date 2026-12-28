@@ -2,7 +2,6 @@ import { formatTanggal } from "@shared/format";
 
 import { Link } from "@tanstack/react-router";
 import { Award, Clock, FlaskConical, type LucideIcon } from "lucide-react";
-import type { CSSProperties } from "react";
 import { ReportCardHeader } from "@/components/report-card-header";
 import { Card, CardContent } from "@/components/ui/card";
 import type { TaskItem } from "@/lib/dashboard-insights";
@@ -17,14 +16,14 @@ const KIND_ICON: Record<TaskItem["kind"], LucideIcon> = {
 const VISIBLE = 6;
 
 /**
- * Daftar "Yang perlu dikerjakan": project tanpa update, POC terlalu lama, dan
+ * Daftar "Yang Perlu Dikerjakan": project tanpa update, POC terlalu lama, dan
  * sertifikat yang segera expired. Baris project membuka drawer project di
  * Funnel; baris sertifikat membuka halaman Sertifikasi.
  */
 export function TaskList({
   tasks,
   owner,
-  title = "Yang perlu dikerjakan",
+  title = "Yang Perlu Dikerjakan",
   subtitle,
 }: {
   tasks: TaskItem[];
@@ -37,7 +36,7 @@ export function TaskList({
   const staleCount = tasks.filter((task) => task.kind === "stale").length;
   const staleShown = visible.filter((task) => task.kind === "stale").length;
   return (
-    <Card className="motion-enter min-w-0 [--enter-delay:120ms]">
+    <Card className="min-w-0">
       <ReportCardHeader
         title={title}
         subtitle={
@@ -55,14 +54,8 @@ export function TaskList({
           </p>
         ) : (
           <ul className="flex flex-col gap-1.5">
-            {visible.map((task, index) => (
-              <li
-                key={task.id}
-                className="motion-enter"
-                style={
-                  { "--enter-delay": `${160 + index * 50}ms` } as CSSProperties
-                }
-              >
+            {visible.map((task) => (
+              <li key={task.id}>
                 <TaskRow task={task} />
               </li>
             ))}

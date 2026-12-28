@@ -19,7 +19,7 @@ import {
   Mail,
   ScanSearch,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -48,6 +48,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { displayValue } from "@/components/update-editor";
 import { UpdateInbox } from "@/components/update-inbox";
 import { WhatsAppSettings } from "@/components/whatsapp-settings";
 import { api } from "@/lib/api";
@@ -77,7 +78,7 @@ function UpdateInboxPage() {
   const { tab, batch } = Route.useSearch();
   const navigate = Route.useNavigate();
   return (
-    <div className="flex min-w-0 flex-col gap-8">
+    <div className="page-stack">
       <PageHeader title="Update Inbox" />
       <Tabs
         value={
@@ -235,7 +236,7 @@ function GoogleImportPage({ initialBatch }: { initialBatch?: string }) {
               disabled={scan.isPending || sources.length === 0}
             >
               {scan.isPending ? (
-                <Loader2 className="animate-spin" />
+                <Loader2 className="motion-safe:animate-spin" />
               ) : (
                 <ScanSearch />
               )}
@@ -263,11 +264,11 @@ function GoogleImportPage({ initialBatch }: { initialBatch?: string }) {
         <>
           {batches.data.items.length > 1 ? (
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="text-muted-foreground">Riwayat pindai</span>
+              <span className="text-muted-foreground">Riwayat Pindai</span>
               <Select value={activeId} onValueChange={setBatchId}>
                 <SelectTrigger
                   className="w-full min-w-0 sm:w-auto"
-                  aria-label="Riwayat pindai"
+                  aria-label="Riwayat Pindai"
                 >
                   <SelectValue />
                 </SelectTrigger>
@@ -321,7 +322,7 @@ function BatchReview({ batchId }: { batchId: string }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirmation, setConfirmation] = useState<{
     ids: string[];
-    description: string;
+    description: ReactNode;
     rows: ImportCandidateView[];
   } | null>(null);
   const [progress, setProgress] = useState<{
@@ -388,12 +389,28 @@ function BatchReview({ batchId }: { batchId: string }) {
       setConfirmation({
         ids,
         rows: structuredClone(rows),
-        description: changes
-          .map(
-            (c) =>
-              `${c.match ? c.match.label + " · " + c.match.id : c.source.title} · ${c.fields.summary} → ${c.fields.funnel_status ? FUNNEL_STATUS_LABELS[c.fields.funnel_status] : ""}`,
-          )
-          .join(" · "),
+        description: (
+          <span className="grid max-h-[50svh] gap-3 overflow-y-auto text-left [overflow-wrap:anywhere]">
+            {changes.map((c) => (
+              <span className="grid gap-1" key={c.id}>
+                <strong>
+                  {c.match
+                    ? `${c.match.label} (${c.match.id})`
+                    : c.source.title}
+                </strong>
+                <span>{c.fields.summary}</span>
+                <span>
+                  Ubah status funnel menjadi{" "}
+                  {displayValue(
+                    "funnel_status",
+                    c.fields.funnel_status ?? null,
+                  )}
+                  .
+                </span>
+              </span>
+            ))}
+          </span>
+        ),
       });
       return;
     }
@@ -531,7 +548,7 @@ function BatchReview({ batchId }: { batchId: string }) {
     actionable.length > 0 && chosen.length === actionable.length;
 
   return (
-    <section aria-label="Konfirmasi import" className="flex flex-col gap-4">
+    <section aria-label="Konfirmasi Import" className="flex flex-col gap-4">
       {confirmation && (
         <ConfirmDialog
           open
@@ -588,10 +605,10 @@ function BatchReview({ batchId }: { batchId: string }) {
         {chosen.length < selected.size &&
           " (hanya pilihan aktif yang terlihat)"}
       </p>
-      <div className="sticky top-16 z-10 flex flex-wrap items-center gap-2 rounded-2xl bg-card p-2 shadow-soft">
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-card p-2 max-sm:[&>button]:min-h-11">
         <label
           htmlFor="gi-select-all"
-          className="flex items-center gap-2 px-2 text-sm"
+          className="flex min-h-11 items-center gap-2 px-2 text-sm"
         >
           <Checkbox
             id="gi-select-all"
@@ -611,51 +628,55 @@ function BatchReview({ batchId }: { batchId: string }) {
           />
           Pilih semua yang terlihat
         </label>
-        <Select
-          disabled={chosen.length === 0 || busy}
-          onValueChange={(target) =>
-            retarget.mutate({
-              ids: chosen.map((c) => c.id),
-              target: target as ImportTarget,
-            })
-          }
-        >
-          <SelectTrigger
-            className="h-9 w-auto min-w-40"
-            aria-label="Ubah tujuan terpilih"
-          >
-            <SelectValue placeholder="Ubah tujuan..." />
-          </SelectTrigger>
-          <SelectContent>
-            {IMPORT_TARGET_VALUES.map((t) => (
-              <SelectItem key={t} value={t}>
-                {IMPORT_TARGET_LABELS[t]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Button
-          size="sm"
-          disabled={chosen.length === 0 || busy}
-          onClick={() => void commit(chosen.map((c) => c.id))}
-        >
-          Simpan {chosen.length} usulan
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          className="border-border"
-          disabled={chosen.length === 0 || busy}
-          onClick={() => skip.mutate(chosen.map((c) => c.id))}
-        >
-          Lewati
-        </Button>
+        {chosen.length > 0 ? (
+          <>
+            <Select
+              disabled={busy}
+              onValueChange={(target) =>
+                retarget.mutate({
+                  ids: chosen.map((c) => c.id),
+                  target: target as ImportTarget,
+                })
+              }
+            >
+              <SelectTrigger
+                className="h-9 w-auto min-w-40"
+                aria-label="Ubah tujuan terpilih"
+              >
+                <SelectValue placeholder="Ubah tujuan..." />
+              </SelectTrigger>
+              <SelectContent>
+                {IMPORT_TARGET_VALUES.map((t) => (
+                  <SelectItem key={t} value={t}>
+                    {IMPORT_TARGET_LABELS[t]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              size="sm"
+              disabled={chosen.length === 0 || busy}
+              onClick={() => void commit(chosen.map((c) => c.id))}
+            >
+              Simpan {chosen.length} usulan
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="border-border"
+              disabled={chosen.length === 0 || busy}
+              onClick={() => skip.mutate(chosen.map((c) => c.id))}
+            >
+              Lewati
+            </Button>
+          </>
+        ) : null}
         {progress ? (
           <span
             className="flex items-center gap-2 text-muted-foreground text-sm"
             role="status"
           >
-            <Loader2 className="size-4 animate-spin" />
+            <Loader2 className="size-4 motion-safe:animate-spin" />
             Menyimpan {progress.done}/{progress.total}
           </span>
         ) : null}
@@ -774,14 +795,19 @@ function CandidateRow({
       )}
     >
       <div className="grid gap-4 lg:grid-cols-[auto_minmax(0,1.1fr)_minmax(0,1.6fr)_auto]">
-        <div className="pt-1">
+        <label
+          htmlFor={`select-${candidate.id}`}
+          className="flex min-h-11 items-center gap-2 text-sm lg:self-start"
+        >
           <Checkbox
+            id={`select-${candidate.id}`}
             checked={selected}
             disabled={!editable || disabled}
             onCheckedChange={(checked) => onSelect(checked === true)}
             aria-label={`Pilih ${candidate.source.title}`}
           />
-        </div>
+          <span className="lg:hidden">Pilih usulan</span>
+        </label>
 
         <div className="flex min-w-0 flex-col gap-1">
           <span className="flex items-center gap-2 text-muted-foreground text-xs">
@@ -869,19 +895,25 @@ function CandidateRow({
             </span>
           </div>
           {candidate.target !== "ignore" ? (
-            <Textarea
-              rows={2}
-              value={summary}
-              disabled={!editable}
-              aria-label={`Ringkasan ${candidate.source.title}`}
-              maxLength={2000}
-              onChange={(event) => setSummary(event.target.value)}
-              onBlur={() => {
-                if (summary !== candidate.fields.summary) {
-                  update.mutate({ fields: { summary } });
-                }
-              }}
-            />
+            <label
+              htmlFor={`summary-${candidate.id}`}
+              className="grid gap-1 text-sm"
+            >
+              Ringkasan
+              <Textarea
+                id={`summary-${candidate.id}`}
+                rows={2}
+                value={summary}
+                disabled={!editable}
+                maxLength={2000}
+                onChange={(event) => setSummary(event.target.value)}
+                onBlur={() => {
+                  if (summary !== candidate.fields.summary) {
+                    update.mutate({ fields: { summary } });
+                  }
+                }}
+              />
+            </label>
           ) : null}
           {candidate.target === "project" || candidate.target === "activity" ? (
             <ProjectMatch
@@ -895,26 +927,39 @@ function CandidateRow({
           ) : null}
           {candidate.target === "certification" ? (
             <div className="grid gap-2 sm:grid-cols-2">
-              <Input
-                defaultValue={candidate.fields.cert_name ?? ""}
-                placeholder="Nama sertifikasi/training"
-                aria-label="Nama sertifikasi"
-                disabled={!editable}
-                onBlur={(event) =>
-                  event.target.value !== (candidate.fields.cert_name ?? "") &&
-                  update.mutate({ fields: { cert_name: event.target.value } })
-                }
-              />
-              <Input
-                defaultValue={candidate.fields.cert_issuer ?? ""}
-                placeholder="Penerbit"
-                aria-label="Penerbit sertifikasi"
-                disabled={!editable}
-                onBlur={(event) =>
-                  event.target.value !== (candidate.fields.cert_issuer ?? "") &&
-                  update.mutate({ fields: { cert_issuer: event.target.value } })
-                }
-              />
+              <label
+                htmlFor={`cert-name-${candidate.id}`}
+                className="grid gap-1 text-sm"
+              >
+                Nama Sertifikasi/Training
+                <Input
+                  id={`cert-name-${candidate.id}`}
+                  defaultValue={candidate.fields.cert_name ?? ""}
+                  disabled={!editable}
+                  onBlur={(event) =>
+                    event.target.value !== (candidate.fields.cert_name ?? "") &&
+                    update.mutate({ fields: { cert_name: event.target.value } })
+                  }
+                />
+              </label>
+              <label
+                htmlFor={`cert-issuer-${candidate.id}`}
+                className="grid gap-1 text-sm"
+              >
+                Penerbit
+                <Input
+                  id={`cert-issuer-${candidate.id}`}
+                  defaultValue={candidate.fields.cert_issuer ?? ""}
+                  disabled={!editable}
+                  onBlur={(event) =>
+                    event.target.value !==
+                      (candidate.fields.cert_issuer ?? "") &&
+                    update.mutate({
+                      fields: { cert_issuer: event.target.value },
+                    })
+                  }
+                />
+              </label>
             </div>
           ) : null}
           {candidate.target === "activity" &&
@@ -931,11 +976,25 @@ function CandidateRow({
                 {candidate.status === "failed" &&
                   candidate.conflict_code === "funnel_conflict" &&
                   candidate.review_state && (
-                    <p className="text-sm">
-                      Keputusan saat konflik ·{" "}
-                      {candidate.review_state.funnel_status} ·{" "}
-                      {candidate.review_state.current_stage ?? "—"}
-                    </p>
+                    <div className="grid gap-1 text-sm">
+                      <span className="font-medium">
+                        Keputusan saat Konflik
+                      </span>
+                      <span>
+                        Status Funnel:{" "}
+                        {displayValue(
+                          "funnel_status",
+                          candidate.review_state.funnel_status,
+                        )}
+                      </span>
+                      <span>
+                        Stage Teknis:{" "}
+                        {displayValue(
+                          "stage",
+                          candidate.review_state.current_stage,
+                        )}
+                      </span>
+                    </div>
                   )}
                 {candidate.status === "failed" &&
                   candidate.conflict_code === "funnel_conflict" &&
@@ -979,7 +1038,7 @@ function CandidateRow({
                     }}
                     pending={extract.isPending}
                     title="Gunakan sumber Google untuk usulan?"
-                    description={`Judul, pengirim, tanggal, dan cuplikan sumber akan diproses untuk ${extracting.match?.label} · ${extracting.match?.id}. Tinjau usulan terpisah sebelum diterapkan.`}
+                    description={`Judul, pengirim, tanggal, dan cuplikan sumber akan diproses untuk ${extracting.match?.label} (${extracting.match?.id}). Tinjau usulan terpisah sebelum diterapkan.`}
                     confirmLabel="Proses sumber"
                     onConfirm={() => extract.mutate()}
                   />
@@ -988,7 +1047,7 @@ function CandidateRow({
             )}
         </div>
 
-        <div className="flex flex-row items-center justify-between gap-2 lg:flex-col lg:items-end">
+        <div className="flex flex-row flex-wrap items-center justify-between gap-2 lg:flex-col lg:items-end max-sm:[&>button]:min-h-11">
           <Badge
             variant={candidate.status === "failed" ? "destructive" : "outline"}
             className={cn(
@@ -1071,7 +1130,7 @@ function ProjectMatch({
           return result.items.map((p) => ({
             id: p.id,
             label: p.customer.name,
-            hint: `${p.owner.short_name} · ${p.products.map((x) => x.name).join(", ")}`,
+            hint: `${p.owner.short_name}${p.products.length ? ` (${p.products.map((x) => x.name).join(", ")})` : ""}`,
           }));
         }}
         allowClear
@@ -1089,7 +1148,7 @@ function ProjectMatch({
             )
           }
         >
-          <SelectTrigger aria-label="Status funnel baru">
+          <SelectTrigger aria-label="Status Funnel Baru">
             <SelectValue placeholder="Status tetap" />
           </SelectTrigger>
           <SelectContent>

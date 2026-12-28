@@ -35,7 +35,7 @@ export function SearchDetailSheet({
   const back = onBack && (
     <button
       type="button"
-      className="mb-2 self-start text-sm font-medium text-primary hover:underline"
+      className="mb-2 min-h-11 self-start text-sm font-medium text-primary hover:underline"
       onClick={onBack}
     >
       Kembali ke hasil pencarian
@@ -110,7 +110,7 @@ export function SearchDetailSheet({
                 )}
                 {detail.item.expiry && (
                   <p className="flex flex-wrap items-center gap-2">
-                    Berlaku hingga {formatTanggal(detail.item.expiry)}
+                    Berlaku Hingga {formatTanggal(detail.item.expiry)}
                     <ExpiryBadge status={detail.item.expiry_status} />
                   </p>
                 )}

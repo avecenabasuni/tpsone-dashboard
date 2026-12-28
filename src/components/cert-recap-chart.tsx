@@ -1,5 +1,6 @@
+import { KIND_LABELS, STATUS_LABELS } from "@shared/schemas/certification";
 import type { ReportCertCounts, ReportCertRow } from "@shared/types";
-import type { CSSProperties } from "react";
+import { type CSSProperties, useState } from "react";
 import {
   Tooltip,
   TooltipContent,
@@ -12,56 +13,52 @@ const planned = (color: string) =>
   `color-mix(in srgb, ${color} 40%, transparent)`;
 
 const STYLE = {
-  trainingDone: { background: "var(--viz-above)" },
-  trainingPlanned: { background: planned("var(--viz-above)") },
-  certPassed: { background: "var(--viz-won)" },
-  certPlanned: { background: planned("var(--viz-won)") },
+  trainingDone: { background: "var(--chart-3)" },
+  trainingPlanned: { background: planned("var(--chart-3)") },
+  certPassed: { background: "var(--positive)" },
+  certPlanned: { background: planned("var(--positive)") },
   certFailed: { background: LOST_STRIPE_BACKGROUND },
 } satisfies Record<string, CSSProperties>;
 
-const LEGEND = [
-  { label: "Training done", style: STYLE.trainingDone },
-  { label: "Training planned", style: STYLE.trainingPlanned },
-  { label: "Cert passed", style: STYLE.certPassed },
-  { label: "Cert planned", style: STYLE.certPlanned },
-  { label: "Cert failed", style: STYLE.certFailed },
-];
+export const RECAP_LABELS = {
+  ...KIND_LABELS,
+  training_done: `${KIND_LABELS.training} ${STATUS_LABELS.done}`,
+  training_planned: `${KIND_LABELS.training} ${STATUS_LABELS.planned}`,
+  certification_passed: `${KIND_LABELS.certification} ${STATUS_LABELS.pass}`,
+  certification_planned: `${KIND_LABELS.certification} ${STATUS_LABELS.planned}`,
+  certification_failed: `${KIND_LABELS.certification} ${STATUS_LABELS.failed}`,
+  ongoing: STATUS_LABELS.ongoing,
+} satisfies Record<Exclude<keyof ReportCertCounts, "personnel">, string>;
+
+const TRAINING = ["training_done", "training_planned"] as const;
+const CERTS = [
+  "certification_passed",
+  "certification_planned",
+  "certification_failed",
+] as const;
+const METRICS = [...TRAINING, ...CERTS, "ongoing"] as const;
+const styles = {
+  training_done: STYLE.trainingDone,
+  training_planned: STYLE.trainingPlanned,
+  certification_passed: STYLE.certPassed,
+  certification_planned: STYLE.certPlanned,
+  certification_failed: STYLE.certFailed,
+};
+const LEGEND = [...TRAINING, ...CERTS].map((key) => ({
+  label: RECAP_LABELS[key],
+  style: styles[key],
+}));
 
 type Segment = { label: string; value: number; style: CSSProperties };
-
-function trainingSegments(row: ReportCertRow): Segment[] {
-  return [
-    {
-      label: "Training done",
-      value: row.training_done,
-      style: STYLE.trainingDone,
-    },
-    {
-      label: "Training planned",
-      value: row.training_planned,
-      style: STYLE.trainingPlanned,
-    },
-  ];
-}
-
-function certSegments(row: ReportCertRow): Segment[] {
-  return [
-    {
-      label: "Cert passed",
-      value: row.certification_passed,
-      style: STYLE.certPassed,
-    },
-    {
-      label: "Cert planned",
-      value: row.certification_planned,
-      style: STYLE.certPlanned,
-    },
-    {
-      label: "Cert failed",
-      value: row.certification_failed,
-      style: STYLE.certFailed,
-    },
-  ];
+function segmentsFor(
+  row: ReportCertRow,
+  keys: readonly (keyof typeof styles)[],
+): Segment[] {
+  return keys.map((key) => ({
+    label: RECAP_LABELS[key],
+    value: row[key],
+    style: styles[key],
+  }));
 }
 
 const sum = (segments: Segment[]) =>
@@ -95,7 +92,8 @@ function StackedBar({
                 />
               </TooltipTrigger>
               <TooltipContent>
-                {name} · {segment.label}: {segment.value}
+                <span className="block">{name}</span>
+                {segment.label}: {segment.value}
               </TooltipContent>
             </Tooltip>
           ))}
@@ -107,59 +105,111 @@ function StackedBar({
 
 function Tile({ label, value }: { label: string; value: number }) {
   return (
-    <div className="flex flex-col gap-1 rounded-lg bg-raised p-4">
+    <div className="flex flex-col gap-1 rounded-lg bg-raised p-3 [overflow-wrap:anywhere]">
       <span className="text-muted-foreground text-xs">{label}</span>
       <span className="font-semibold text-lg tabular-nums">{value}</span>
     </div>
   );
 }
 
-/** Rekap training dan sertifikasi: ringkasan angka lalu bar per TPS. */
+/** Rekap pelatihan dan sertifikasi: ringkasan angka lalu bar per TPS. */
 export function CertRecapChart({
   rows,
   total,
+  scoped,
 }: {
+  scoped: boolean;
   rows: ReportCertRow[];
   total: ReportCertCounts;
 }) {
+  const [showAll, setShowAll] = useState(false);
+  const activeRows = rows.filter(
+    (row) =>
+      sum(segmentsFor(row, TRAINING)) +
+        sum(segmentsFor(row, CERTS)) +
+        row.ongoing >
+      0,
+  );
+  const visibleRows = scoped || showAll ? rows : activeRows;
   const max = Math.max(
     0,
     ...rows.flatMap((row) => [
-      sum(trainingSegments(row)),
-      sum(certSegments(row)),
+      sum(segmentsFor(row, TRAINING)),
+      sum(segmentsFor(row, CERTS)),
     ]),
   );
   return (
     <TooltipProvider>
       <div className="flex flex-col gap-4">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-          <Tile label="Training selesai" value={total.training_done} />
-          <Tile label="Training direncanakan" value={total.training_planned} />
-          <Tile label="Sertifikasi lulus" value={total.certification_passed} />
-          <Tile label="Sertifikasi gagal" value={total.certification_failed} />
-          <Tile label="Ongoing" value={total.ongoing} />
-        </div>
-        <div className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-sm">
-          <span />
-          <span className="text-muted-foreground text-xs">Training</span>
-          <span className="text-muted-foreground text-xs">Sertifikasi</span>
-          {rows.map((row) => (
-            <div key={row.personnel.id} className="contents">
-              <span className="truncate">{row.personnel.short_name}</span>
-              <StackedBar
-                name={row.personnel.short_name}
-                segments={trainingSegments(row)}
-                max={max}
-              />
-              <StackedBar
-                name={row.personnel.short_name}
-                segments={certSegments(row)}
-                max={max}
-              />
-            </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+          {METRICS.map((key) => (
+            <Tile key={key} label={RECAP_LABELS[key]} value={total[key]} />
           ))}
         </div>
-        <VizLegend items={LEGEND} />
+        {!scoped && (
+          <ul className="flex max-h-96 flex-col divide-y divide-border/60 overflow-y-auto sm:hidden">
+            {visibleRows.map((row) => (
+              <li key={row.personnel.id} className="py-3 text-sm">
+                <p className="font-medium break-words">
+                  {row.personnel.short_name}
+                </p>
+                <dl className="mt-2 grid min-[430px]:grid-cols-2 gap-x-3 gap-y-1 text-xs">
+                  {METRICS.map((key) => (
+                    <div
+                      key={key}
+                      className="flex items-start justify-between gap-2"
+                    >
+                      <dt className="text-muted-foreground">
+                        {RECAP_LABELS[key]}
+                      </dt>
+                      <dd className="shrink-0 tabular-nums">{row[key]}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="hidden max-h-96 overflow-y-auto sm:block">
+          <div className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 text-sm">
+            <div className="sticky top-0 z-10 col-span-full grid grid-cols-subgrid items-center border-b border-border/60 bg-card-solid py-2 font-medium text-muted-foreground text-xs">
+              <span>Nama</span>
+              <span>{RECAP_LABELS.training}</span>
+              <span>{RECAP_LABELS.certification}</span>
+              <span className="text-right">{RECAP_LABELS.ongoing}</span>
+            </div>
+            {visibleRows.map((row) => (
+              <div key={row.personnel.id} className="contents">
+                <span className="truncate">{row.personnel.short_name}</span>
+                <StackedBar
+                  name={row.personnel.short_name}
+                  segments={segmentsFor(row, TRAINING)}
+                  max={max}
+                />
+                <StackedBar
+                  name={row.personnel.short_name}
+                  segments={segmentsFor(row, CERTS)}
+                  max={max}
+                />
+                <span className="text-right tabular-nums">{row.ongoing}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        {!scoped && activeRows.length < rows.length && (
+          <button
+            type="button"
+            className="min-h-10 self-start text-sm text-primary hover:underline"
+            onClick={() => setShowAll(!showAll)}
+          >
+            {showAll
+              ? "Sembunyikan anggota tanpa aktivitas"
+              : `Tampilkan semua anggota (${rows.length})`}
+          </button>
+        )}
+        <div className="hidden sm:block">
+          <VizLegend items={LEGEND} />
+        </div>
       </div>
     </TooltipProvider>
   );

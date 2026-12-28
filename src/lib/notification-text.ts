@@ -39,73 +39,79 @@ export const KIND_INFO: Record<
   { label: string; description: string }
 > = {
   overdue: {
-    label: "Lewat target close",
-    description: "Deal open yang bulan targetnya sudah lewat.",
+    label: "Lewat Target Close",
+    description: "Deal aktif yang melewati bulan target close.",
   },
   license: {
-    label: "Lisensi segera berakhir",
+    label: "Masa Berlaku Lisensi",
     description:
-      "Lisensi deal open yang berakhir dalam 90 hari atau sudah lewat.",
+      "Lisensi pada deal aktif yang akan berakhir dalam 90 hari atau sudah kedaluwarsa.",
   },
   deal_reg: {
-    label: "Belum ada deal reg",
-    description: "Deal In funnel atau Commit tanpa deal registration.",
+    label: "Registrasi Deal Belum Tercatat",
+    description:
+      "Deal In Funnel atau Commit yang belum memiliki data registrasi.",
   },
   poc: {
-    label: "POC perlu perhatian",
+    label: "POC Perlu Perhatian",
     description:
       "POC yang mendekati atau lewat tenggat, terlalu lama, atau belum ada hasil.",
   },
   stale: {
-    label: "Deal perlu diupdate",
-    description: "Deal open yang tidak diupdate melewati ambang.",
+    label: "Deal Perlu Diperbarui",
+    description:
+      "Deal aktif yang belum diperbarui dalam batas waktu yang ditentukan.",
   },
   certification: {
-    label: "Sertifikat segera berakhir",
-    description: "Sertifikat Anda yang berakhir dalam 90 hari.",
+    label: "Masa Berlaku Sertifikat",
+    description:
+      "Sertifikat yang akan berakhir dalam 90 hari atau baru kedaluwarsa.",
   },
   renewal: {
-    label: "Saran renewal",
+    label: "Saran Renewal",
     description:
-      "Deal Close Won yang lisensinya berakhir dalam 90 hari dan belum punya renewal.",
+      "Deal Close Won tanpa renewal yang lisensinya akan berakhir dalam 90 hari atau sudah kedaluwarsa.",
   },
   next_stage: {
-    label: "Saran stage",
-    description: "Data POC menunjukkan deal sudah masuk stage berikutnya.",
+    label: "Saran Tahap Deal",
+    description:
+      "Tanggal atau hasil POC menunjukkan tahap deal perlu diperbarui.",
   },
   dq: {
-    label: "DQ bulan lalu belum diisi",
+    label: "DQ Bulan Lalu Belum Diisi",
     description: "Setelah tanggal 5, bila angka DQ bulan lalu masih kosong.",
   },
   follow_up: {
-    label: "Tindak lanjut jatuh tempo",
-    description: "Next step yang Anda simpan, mulai hari tenggatnya.",
+    label: "Tindak Lanjut Jatuh Tempo",
+    description: "Pengingat saat tindak lanjut Anda jatuh tempo.",
   },
   assigned: {
-    label: "Deal diberikan kepada Anda",
+    label: "Deal Diberikan kepada Anda",
     description: "Saat orang lain menjadikan Anda pemilik deal.",
   },
   mention: {
-    label: "Disebut di komentar",
+    label: "Disebut di Komentar",
     description: "Saat rekan menyebut nama Anda di komentar deal.",
   },
   escalation: {
-    label: "Belum ditindak di tim Anda",
-    description: "Pengingat bawahan yang dibiarkan terlalu lama.",
+    label: "Tindak Lanjut Tim",
+    description:
+      "Pengingat anggota tim yang melewati batas waktu tindak lanjut.",
   },
   digest: {
-    label: "Ringkasan mingguan",
-    description: "Angka dan prioritas minggu ini, setiap Senin pagi.",
+    label: "Ringkasan Mingguan",
+    description:
+      "Setiap Senin, lihat hasil minggu sebelumnya dan prioritas minggu ini.",
   },
   google: {
     label: "Import Google",
     description:
-      "Usulan dari pindai otomatis, dan saat izin Google perlu dihubungkan ulang.",
+      "Usulan dari pemindaian otomatis atau permintaan untuk menghubungkan kembali akun Google.",
   },
   backup: {
-    label: "Backup database",
+    label: "Backup Database",
     description:
-      "Saat backup gagal atau tidak ada yang berhasil 26 jam terakhir.",
+      "Backup gagal atau belum ada backup yang berhasil dalam 26 jam terakhir.",
   },
 };
 
@@ -128,21 +134,23 @@ export function notificationTitle({
   const n = formatNumber(total);
   switch (kind) {
     case "overdue":
-      return `${n} deal lewat target close`;
+      return `${n} deal melewati target close`;
     case "license":
-      return `${n} lisensi segera berakhir`;
+      return items.some((i) => i.state === "past")
+        ? `${n} lisensi perlu perhatian`
+        : `${n} lisensi segera berakhir`;
     case "deal_reg":
-      return `${n} deal belum ada deal reg`;
+      return `${n} deal belum memiliki data registrasi`;
     case "poc":
       return `${n} POC perlu perhatian`;
     case "stale":
-      return `${n} deal perlu diupdate`;
+      return `${n} deal perlu diperbarui`;
     case "certification":
       return `${n} sertifikat segera berakhir`;
     case "renewal":
-      return `${n} deal siap dibuatkan renewal`;
+      return `${n} deal siap untuk renewal`;
     case "next_stage":
-      return `${n} deal bisa lanjut stage`;
+      return `${n} deal siap ke tahap berikutnya`;
     case "dq":
       return "DQ bulan lalu belum diisi";
     case "follow_up":
@@ -152,7 +160,7 @@ export function notificationTitle({
     case "mention":
       return `Anda disebut di ${n} komentar`;
     case "escalation":
-      return `${n} hal di tim Anda belum ditindak`;
+      return `${n} pengingat tim perlu ditindaklanjuti`;
     case "digest":
       return digest
         ? `Ringkasan minggu ${weekRange(digest.week)}`
@@ -163,6 +171,203 @@ export function notificationTitle({
         : "Usulan dari Google siap ditinjau";
     case "backup":
       return "Backup database bermasalah";
+  }
+}
+
+export const priorityLabels = {
+  urgent: "Mendesak",
+  attention: "Perlu Perhatian",
+  info: "Informasi",
+} as const;
+
+export function priorityOf(view: NotificationView, today: string) {
+  if (view.priority) return view.priority;
+  const { kind, items } = view;
+  if (
+    kind === "escalation" ||
+    kind === "backup" ||
+    items.some(
+      (i) =>
+        (i.kind === "poc" && i.state === "overdue") ||
+        ((i.kind === "license" || i.kind === "certification") &&
+          i.due &&
+          i.due < today),
+    )
+  )
+    return "urgent";
+  if (
+    kind === "digest" ||
+    kind === "assigned" ||
+    (kind === "google" && !items.some((i) => i.state === "reconnect"))
+  )
+    return "info";
+  return "attention";
+}
+
+const productsList = new Intl.ListFormat("id-ID", { type: "conjunction" });
+
+function expiryPhrase(days: number | null) {
+  if (days === null) return "segera berakhir";
+  if (days < 0) return `kedaluwarsa ${-days} hari lalu`;
+  return days === 0 ? "berakhir hari ini" : `berakhir ${days} hari lagi`;
+}
+
+/** The title carries the event. The body adds only context needed for the next action. */
+export function notificationCopy(
+  item: NotificationItem,
+  today: IsoDate,
+  escalation = false,
+) {
+  const { kind, due, state, person, project, certification } = item;
+  const name = itemName(item);
+  const days = due && due.length === 10 ? daysBetween(today, due) : null;
+  const owner = escalation ? person?.full_name : undefined;
+  const actor = person?.short_name;
+  const products = project?.products ?? [];
+  const product =
+    products.length > 0 && products.length <= 2
+      ? ` ${productsList.format(products)}`
+      : "";
+  const message = (title: string, body: string) => ({
+    title,
+    body: owner ? `Koordinasikan tindak lanjut dengan ${owner}.` : body,
+  });
+  switch (kind) {
+    case "overdue": {
+      const target = due ? monthLabel(due) : "";
+      if (escalation)
+        return {
+          title: `Deal ${name} perlu ditindaklanjuti`,
+          body: `Deal${owner ? ` yang ditangani ${owner}` : " ini"} telah melewati target close${target ? ` ${target}` : ""}.`,
+        };
+      return message(
+        `Deal ${name} melewati target close`,
+        target
+          ? `Target sebelumnya ${target}. Tentukan target baru.`
+          : "Perbarui estimasi penutupan deal.",
+      );
+    }
+    case "license":
+      return message(
+        `Lisensi ${name} ${expiryPhrase(days)}`,
+        `Periksa ${days !== null && days < 0 ? "status" : "rencana"} perpanjangan${product}.`,
+      );
+    case "certification":
+      return message(
+        `Sertifikat ${name} ${expiryPhrase(days)}`,
+        certification?.issuer
+          ? `Periksa ketentuan perpanjangan dari ${certification.issuer}.`
+          : "Periksa persyaratan perpanjangan sertifikat.",
+      );
+    case "renewal":
+      return message(
+        `${name} siap untuk renewal`,
+        `Lisensi${product} ${expiryPhrase(days)}.`,
+      );
+    case "deal_reg":
+      return message(
+        `Registrasi deal ${name} belum tercatat`,
+        "Lengkapi data registrasi di detail deal.",
+      );
+    case "stale":
+      return message(
+        `Deal ${name} belum diperbarui${days !== null && days < 0 ? ` selama ${-days} hari` : ""}`,
+        "Catat perkembangan terakhir dan langkah berikutnya.",
+      );
+    case "next_stage":
+      return state === "tech_proposal"
+        ? message(
+            `POC ${name} berhasil`,
+            "Perbarui tahap deal ke Tech Proposal.",
+          )
+        : message(`POC ${name} sudah dimulai`, "Perbarui tahap deal ke POC.");
+    case "poc":
+      if (state === "unresolved")
+        return message(
+          `Hasil POC ${name} belum dicatat`,
+          "Masukkan hasil POC di detail deal.",
+        );
+      if (state === "long")
+        return message(
+          `POC ${name} melebihi durasi yang ditetapkan`,
+          "Periksa progres dan tanggal selesai POC.",
+        );
+      if (days === null)
+        return message(
+          `Tinjau jadwal POC ${name}`,
+          "Periksa tanggal selesai POC.",
+        );
+      return days < 0
+        ? message(
+            `POC ${name} melewati tenggat ${-days} hari lalu`,
+            "Catat hasil POC atau perbarui jadwalnya.",
+          )
+        : message(
+            `POC ${name} berakhir ${days === 0 ? "hari ini" : `${days} hari lagi`}`,
+            "Konfirmasikan hasilnya dengan customer.",
+          );
+    case "follow_up":
+      return message(
+        `Tindak lanjut ${name} ${days === null ? "perlu ditinjau" : days < 0 ? `jatuh tempo ${-days} hari lalu` : days === 0 ? "jatuh tempo hari ini" : `jatuh tempo ${days} hari lagi`}`,
+        item.excerpt ? "" : "Periksa langkah berikutnya di detail deal.",
+      );
+    case "assigned":
+      return message(
+        actor
+          ? `${actor} menugaskan deal ${name} kepada Anda`
+          : `Anda ditugaskan menangani deal ${name}`,
+        "Tinjau perkembangan deal dan langkah berikutnya.",
+      );
+    case "mention":
+      return message(
+        `${actor ? `${actor} menyebut Anda` : "Anda disebut"} di komentar deal ${name}`,
+        item.excerpt ? "" : "Baca komentar lengkap di detail deal.",
+      );
+    case "dq":
+      return message(
+        `${due ? name : "DQ bulan lalu"} belum diisi`,
+        "Lengkapi DQ di Hoshin Plan agar selisih target dapat dihitung.",
+      );
+    case "google":
+      if (state === "reconnect")
+        return message(
+          "Koneksi Google terputus",
+          "Hubungkan kembali akun Google untuk melanjutkan pemindaian otomatis.",
+        );
+      return message(
+        `${formatNumber(item.count ?? 0)} usulan Google siap ditinjau`,
+        due
+          ? `Usulan berasal dari agenda dan email ${shortDate.format(Date.parse(due))}.`
+          : "Periksa usulan sebelum mengimpornya.",
+      );
+    case "backup":
+      return message(
+        state === "failed"
+          ? "Backup database gagal"
+          : "Backup database terlambat",
+        due
+          ? `Backup terakhir berhasil pada ${shortDate.format(Date.parse(due))}.`
+          : "Belum ada backup yang berhasil.",
+      );
+  }
+}
+
+export function notificationAction(item: NotificationItem) {
+  switch (item.kind) {
+    case "license":
+      return "Buka project";
+    case "renewal":
+      return "Tinjau deal";
+    case "certification":
+      return "Lihat sertifikasi";
+    case "backup":
+      return "Buka pengaturan";
+    case "dq":
+      return "Buka Hoshin Plan";
+    case "google":
+      return "Buka impor Google";
+    default:
+      return "Lihat deal";
   }
 }
 
@@ -195,69 +400,6 @@ export function runTime(at: number): string {
   return dateTime.format(at);
 }
 
-function expiryText(due: IsoDate, today: IsoDate): string {
-  const days = daysBetween(today, due);
-  if (days > 0) return `Berakhir ${days} hari lagi`;
-  return days === 0 ? "Berakhir hari ini" : `Lewat ${-days} hari`;
-}
-
-function pocText({ state, due }: NotificationItem, today: IsoDate): string {
-  if (state === "long") return "POC berjalan terlalu lama";
-  if (state === "unresolved" || !due) return "POC belum ada hasil";
-  const days = daysBetween(today, due);
-  if (state === "overdue") return `POC lewat tenggat ${-days} hari`;
-  return days <= 0 ? "POC berakhir hari ini" : `POC berakhir ${days} hari lagi`;
-}
-
-/** Keadaan singkat satu item, dihitung terhadap hari ini di Asia/Jakarta. */
-export function itemState(item: NotificationItem, today: IsoDate): string {
-  const { kind, due, person } = item;
-  switch (kind) {
-    case "overdue":
-      return due ? `Target close ${shortMonth(due)}` : "Lewat target close";
-    case "license":
-    case "renewal":
-    case "certification":
-      return due ? expiryText(due, today) : "Segera berakhir";
-    case "next_stage":
-      return item.state === "tech_proposal"
-        ? "POC Success, lanjut ke Tech Proposal"
-        : "POC sudah mulai, stage belum dicatat";
-    case "dq":
-      return "Isi di Hoshin Plan supaya gap target benar";
-    case "follow_up": {
-      const late = due ? daysBetween(due, today) : 0;
-      return late > 0 ? `Lewat ${late} hari` : "Jatuh tempo hari ini";
-    }
-    case "google":
-      return item.state === "reconnect"
-        ? "Pindai otomatis berhenti sampai dihubungkan ulang"
-        : `${formatNumber(item.count ?? 0)} usulan menunggu tinjauan`;
-    case "backup":
-      return due
-        ? `Berhasil terakhir ${shortDate.format(Date.parse(due))}`
-        : "Belum pernah berhasil";
-    case "deal_reg":
-      return "Deal reg belum diisi";
-    case "poc":
-      return pocText(item, today);
-    case "stale":
-      return due
-        ? `Belum diupdate ${daysBetween(due, today)} hari`
-        : "Belum diupdate";
-    case "assigned":
-      return person ? `Dari ${person.short_name}` : "Deal baru untuk Anda";
-    case "mention":
-      return person ? `Disebut oleh ${person.short_name}` : "Komentar baru";
-  }
-}
-
-function shortMonth(month: string): string {
-  const label = monthLabel(month);
-  const [name = "", year = ""] = label.split(" ");
-  return `${name.slice(0, 3)} ${year}`;
-}
-
 /** Judul baris item: customer, nama sertifikat, bulan DQ, atau hari pindai. */
 export function itemName({
   kind,
@@ -276,13 +418,6 @@ export function itemName({
     return state === "failed" ? "Backup terakhir gagal" : "Backup terlambat";
   }
   return project?.customer ?? certification?.name ?? "Tanpa nama";
-}
-
-export function itemDetail({
-  project,
-  certification,
-}: NotificationItem): string {
-  return project?.products.join(", ") ?? certification?.issuer ?? "";
 }
 
 type Gap = NonNullable<NotificationView["digest"]>["gaps"][number];
@@ -343,7 +478,7 @@ export function emailStatusText({
   last_sent_at: sentAt,
 }: AutomationView["email"]): string {
   if (!configured) {
-    return "Belum aktif. Isi pengaturan SMTP di server untuk mengaktifkannya.";
+    return "Email belum aktif. Buka Integrasi dan pilih Kelola email untuk mengatur SMTP.";
   }
   const parts = [
     sentAt ? `Terakhir terkirim ${runTime(sentAt)}` : "Belum ada yang terkirim",

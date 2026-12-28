@@ -1,4 +1,3 @@
-import { useIsFetching } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
@@ -6,13 +5,14 @@ import { useEffect, useState } from "react";
 const SHOW_DELAY_MS = 200;
 
 /**
- * Bar tipis di tepi atas selama pindah halaman atau memuat data. Dekoratif:
- * status muat untuk pembaca layar sudah ada di skeleton tiap halaman.
+ * Hanya untuk navigasi. Permintaan data punya indikator lokal.
  */
 export function RouteProgress() {
-  const navigating = useRouterState({ select: (s) => s.status === "pending" });
-  const fetching = useIsFetching() > 0;
-  const busy = navigating || fetching;
+  const busy = useRouterState({
+    select: (s) =>
+      s.status === "pending" &&
+      s.location.pathname !== s.resolvedLocation?.pathname,
+  });
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -28,7 +28,7 @@ export function RouteProgress() {
     <div
       aria-hidden="true"
       className="route-progress"
-      data-active={visible ? "" : undefined}
+      data-active={busy && visible ? "" : undefined}
     />
   );
 }

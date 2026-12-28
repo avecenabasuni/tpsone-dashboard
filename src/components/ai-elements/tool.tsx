@@ -61,7 +61,7 @@ export const ToolStep = ({
   const hasDetail = input !== undefined || output !== undefined || !!errorText;
 
   const marker = running ? (
-    <Loader2 className="size-3 text-brand motion-safe:animate-spin" />
+    <Loader2 className="size-3 text-intelligence motion-safe:animate-spin" />
   ) : failed ? (
     <XIcon className="size-3 text-destructive" />
   ) : denied ? (

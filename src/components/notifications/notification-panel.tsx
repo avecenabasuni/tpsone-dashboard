@@ -3,24 +3,32 @@ import type { NotificationTab } from "@shared/schemas/notification";
 import type {
   MeResponse,
   NotificationItem,
+  NotificationPriority,
   NotificationView,
 } from "@shared/types";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { CheckCheck, Settings2 } from "lucide-react";
-import { useState } from "react";
+import { ChevronDown, ListFilter, Settings2 } from "lucide-react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { SegmentedControl } from "@/components/segmented-control";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Sheet,
   SheetContent,
   SheetDescription,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { errorMessage } from "@/lib/api-error";
+import { apiErrorToastMessage, errorMessage } from "@/lib/api-error";
 import { saveTenantSelection } from "@/lib/me";
 import { teamsToOpen } from "@/lib/notification-links";
+import { priorityLabels } from "@/lib/notification-text";
 import {
   notificationsQueryOptions,
   useMarkRead,
@@ -48,69 +56,176 @@ export function NotificationPanel({ me, open, onOpenChange }: Props) {
 
 function PanelBody({ me, onClose }: { me: MeResponse; onClose: () => void }) {
   const [tab, setTab] = useState<NotificationTab>("inbox");
-  const query = useInfiniteQuery(notificationsQueryOptions(tab));
+  const [priority, setPriority] = useState<NotificationPriority>();
+  const [sort, setSort] = useState<"priority" | "newest">("priority");
+  const query = useInfiniteQuery(
+    notificationsQueryOptions(tab, sort, priority),
+  );
   const markRead = useMarkRead();
   const snooze = useSnooze();
   const openItem = useOpenItem(me, onClose);
+  const [pending, setPending] = useState(new Set<string>());
+  const [outcome, setOutcome] = useState<{ error: boolean; message: string }>();
+  const panel = useRef<HTMLDivElement>(null);
+  async function submit(
+    id: string,
+    action: () => Promise<unknown>,
+    message: string,
+  ) {
+    if (pending.has(id) || pending.has("all")) return;
+    setPending((ids) => new Set(ids).add(id));
+    setOutcome(undefined);
+    try {
+      await action();
+      setOutcome({ error: false, message });
+    } catch (error) {
+      if (panel.current?.isConnected)
+        setOutcome({ error: true, message: apiErrorToastMessage(error) });
+      else toast.error(apiErrorToastMessage(error));
+    } finally {
+      setPending((ids) => {
+        const next = new Set(ids);
+        next.delete(id);
+        return next;
+      });
+    }
+  }
   const first = query.data?.pages[0];
   const items = query.data?.pages.flatMap((page) => page.items);
 
   function markAsRead(view: NotificationView) {
     if (view.read_at === null && view.snoozed_until === null) {
-      markRead.mutate([view.id]);
+      void submit(
+        view.id,
+        () => markRead.mutateAsync([view.id]),
+        "Notifikasi ditandai dibaca.",
+      );
     }
   }
 
   return (
     <>
-      <div className="flex flex-col gap-3 border-b px-4 pt-4 pb-3">
-        <SheetTitle className="pr-10 text-lg">Notifikasi</SheetTitle>
+      <div
+        ref={panel}
+        className="flex flex-col gap-2 border-b bg-raised/40 px-4 pt-3 pb-1"
+      >
+        <Link
+          className="absolute top-1.5 right-12 flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-raised sm:top-3 sm:size-8"
+          to="/settings"
+          search={{ tab: "notifications" }}
+          onClick={onClose}
+          title="Atur notifikasi"
+          aria-label="Atur notifikasi"
+        >
+          <Settings2 className="size-4" />
+        </Link>
+        <SheetTitle className="flex min-h-8 flex-wrap items-center gap-x-2 pr-20 text-xl">
+          Notifikasi
+          {first?.unread ? (
+            <span className="font-normal text-muted-foreground text-xs">
+              {first.unread} belum dibaca
+            </span>
+          ) : null}
+        </SheetTitle>
         <SheetDescription className="sr-only">
           Pengingat deal, komentar, dan ringkasan mingguan Anda.
         </SheetDescription>
         <SegmentedControl<NotificationTab>
           label="Tampilkan notifikasi"
+          className="h-10 w-full [&>button]:grow [&>button]:px-1 [&>button]:text-sm max-[360px]:[&>button]:text-xs"
           value={tab}
           onChange={setTab}
           options={[
             { value: "inbox", label: "Masuk" },
-            { value: "unread", label: "Belum dibaca" },
+            { value: "unread", label: "Belum Dibaca" },
             {
               value: "snoozed",
               label: first?.snoozed ? `Ditunda (${first.snoozed})` : "Ditunda",
             },
           ]}
         />
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="-ml-3"
-            disabled={!first?.unread || markRead.isPending}
-            onClick={() => markRead.mutate(null)}
-          >
-            <CheckCheck />
-            Tandai semua dibaca
-          </Button>
-          <Button asChild variant="ghost" size="sm" className="-mr-3">
-            <Link
-              to="/settings"
-              search={{ tab: "notifications" }}
-              onClick={onClose}
+        <div className="flex flex-wrap items-center gap-1 text-[13px]">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className="inline-flex min-h-10 items-center gap-1.5 pr-2 hover:text-primary"
+                aria-label={
+                  priority ? `Filter: ${priorityLabels[priority]}` : "Filter"
+                }
+              >
+                <ListFilter className="size-4" />
+                {priority ? priorityLabels[priority] : "Filter"}
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuItem onSelect={() => setPriority(undefined)}>
+                Semua prioritas
+              </DropdownMenuItem>
+              {(["urgent", "attention", "info"] as const).map((key) => (
+                <DropdownMenuItem key={key} onSelect={() => setPriority(key)}>
+                  {priorityLabels[key]}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className="inline-flex min-h-10 items-center gap-1 hover:text-primary"
+                aria-label="Urutkan notifikasi"
+              >
+                {sort === "priority" ? "Prioritas" : "Terbaru"}
+                <ChevronDown className="size-4" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuItem onSelect={() => setSort("priority")}>
+                Prioritas
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setSort("newest")}>
+                Terbaru
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {tab !== "snoozed" && !priority && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="ml-auto min-h-10 px-0 text-[13px] text-primary"
+              disabled={!first?.unread || pending.size > 0}
+              onClick={() =>
+                void submit(
+                  "all",
+                  () => markRead.mutateAsync(null),
+                  "Semua notifikasi ditandai dibaca.",
+                )
+              }
             >
-              <Settings2 />
-              Atur notifikasi
-            </Link>
-          </Button>
+              Tandai semua dibaca
+            </Button>
+          )}
         </div>
+        {outcome?.error && (
+          <p role="alert" className="text-sm text-destructive">
+            {outcome.message}
+          </p>
+        )}
+        <span role="status" className="sr-only">
+          {pending.size ? "Menyimpan…" : !outcome?.error && outcome?.message}
+        </span>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
         <NotificationList
+          pending={pending}
           teamNames={
             new Map(me.tenants.access.map((team) => [team.id, team.name]))
           }
           tab={tab}
           items={items}
+          grouped={sort === "priority"}
+          filtered={!!priority}
           error={query.isError ? query.error : null}
           today={todayJakarta()}
           now={Date.now()}
@@ -119,7 +234,7 @@ function PanelBody({ me, onClose }: { me: MeResponse; onClose: () => void }) {
           onRetry={() => void query.refetch()}
           onLoadMore={() => void query.fetchNextPage()}
           onOpenItem={(view, item) => {
-            markAsRead(view);
+            if (view.total === 1) markAsRead(view);
             void openItem(item);
           }}
           onFollow={(view) => {
@@ -127,7 +242,13 @@ function PanelBody({ me, onClose }: { me: MeResponse; onClose: () => void }) {
             onClose();
           }}
           onRead={markAsRead}
-          onSnooze={(view, days) => snooze.mutate({ id: view.id, days })}
+          onSnooze={(view, days) =>
+            void submit(
+              view.id,
+              () => snooze.mutateAsync({ id: view.id, days }),
+              days ? "Notifikasi ditunda." : "Notifikasi ditampilkan.",
+            )
+          }
         />
       </div>
     </>

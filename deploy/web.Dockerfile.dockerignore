@@ -1,0 +1,15 @@
+**
+!package.json
+!package-lock.json
+!index.html
+!vite.config.ts
+!tsconfig*.json
+!public/
+!public/**
+!shared/
+!shared/**
+!src/
+!src/**
+!deploy/
+deploy/**
+!deploy/nginx.conf

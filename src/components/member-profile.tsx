@@ -68,7 +68,7 @@ export function MemberProfileContent({
         {beforeTitle}
         <SheetTitle className="text-xl">{person.full_name}</SheetTitle>
         <SheetDescription>
-          {"role" in person ? positionLabel(person) : "Profil anggota tim"}
+          {"role" in person ? positionLabel(person) : "Profil Anggota Tim"}
         </SheetDescription>
       </SheetHeader>
       <section className="border-t px-4 py-5">
@@ -182,7 +182,7 @@ function CertificationRows({ items }: { items: CertificationView[] }) {
           </div>
           {item.status === "pass" && item.expiry ? (
             <p className="flex flex-wrap items-center gap-1.5 text-muted-foreground text-xs">
-              Berlaku hingga {formatTanggal(item.expiry)}
+              Berlaku Hingga {formatTanggal(item.expiry)}
               <ExpiryBadge status={item.expiry_status} />
             </p>
           ) : null}

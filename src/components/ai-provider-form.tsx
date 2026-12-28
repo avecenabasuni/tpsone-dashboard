@@ -96,6 +96,10 @@ export function AiProviderFormDialog({
   });
   const { control, register, reset, handleSubmit, setError } = form;
   const errors = form.formState.errors;
+  const baseUrl = useWatch({ control, name: "base_url" });
+  const addressChanged =
+    provider &&
+    (baseUrl ?? "").trim().replace(/\/+$/, "") !== (provider.base_url ?? "");
   const kind = useWatch({ control, name: "kind" }) ?? "openai_compatible";
 
   useEffect(() => {
@@ -210,12 +214,14 @@ export function AiProviderFormDialog({
         </FormField>
         <FormField
           id="ap-key"
-          label="API key"
+          label="API Key"
           error={errors.api_key?.message}
           hint={
-            provider
-              ? `Tersimpan (${provider.api_key_hint}). Kosongkan untuk tetap memakai key ini.`
-              : undefined
+            addressChanged
+              ? "Masukkan kembali API key untuk alamat provider yang baru."
+              : provider
+                ? `Tersimpan (${provider.api_key_hint}). Kosongkan untuk tetap memakai key ini.`
+                : undefined
           }
         >
           <Input

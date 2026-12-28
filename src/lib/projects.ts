@@ -34,7 +34,10 @@ export type ProjectTab = (typeof PROJECT_TABS)[number];
 
 /** Filter Funnel yang disimpan di search params URL. */
 export type FunnelFilters = {
+  /** Older links use tps for an owner in either division. */
   tps?: string;
+  tps_owner?: string;
+  ps_owner?: string;
   product?: string;
   division?: string;
   status?: ProjectStatus;
@@ -135,15 +138,18 @@ export function renewalBody(draft: RenewalDraft) {
  * sama). Kosong bila customer atau produk belum dipilih.
  */
 export function linkCandidatesQueryOptions(input: {
+  ownerId: string;
   tenantId: string | undefined;
   customerId: string;
   productIds: readonly string[];
 }) {
   const query: {
+    owner_id: string;
     customer_id: string;
     product_ids: string;
     tenant_id?: string;
   } = {
+    owner_id: input.ownerId,
     customer_id: input.customerId,
     product_ids: [...input.productIds].sort().join(","),
   };

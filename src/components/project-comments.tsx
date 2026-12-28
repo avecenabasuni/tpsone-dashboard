@@ -99,7 +99,7 @@ function CommentBody({ comment }: { comment: ProjectCommentView }) {
           <span
             // biome-ignore lint/suspicious/noArrayIndexKey: urutan potongan teks tetap selama komentar sama.
             key={`${part.id}-${index}`}
-            className="rounded-md bg-primary/10 px-1 font-medium text-primary"
+            className="rounded-md bg-activity/8 px-1 font-medium text-activity"
           >
             @{part.name}
           </span>
@@ -245,7 +245,7 @@ function Composer({
           id={listId}
           role="listbox"
           aria-label="Pilih orang"
-          className="motion-enter absolute top-full right-0 left-0 z-30 mt-1 flex flex-col overflow-hidden rounded-xl bg-popover p-1 shadow-soft ring-1 ring-border"
+          className="absolute top-full right-0 left-0 z-30 mt-1 flex flex-col overflow-hidden rounded-xl glass-popup bg-popover p-1 shadow-soft ring-1 ring-border"
         >
           {candidates.map((person, index) => (
             <div
@@ -300,7 +300,7 @@ function Composer({
             disabled={!text.trim() || pending}
             onClick={() => void submit()}
           >
-            {pending ? <Loader2 className="animate-spin" /> : null}
+            {pending ? <Loader2 className="motion-safe:animate-spin" /> : null}
             {submitLabel}
           </Button>
         </div>
@@ -342,7 +342,7 @@ function CommentItem({
   });
 
   return (
-    <li className="motion-enter flex gap-3">
+    <li className="flex gap-3">
       <span
         aria-hidden="true"
         className="flex size-8 shrink-0 items-center justify-center rounded-md bg-brand-gradient font-medium text-xs text-white"

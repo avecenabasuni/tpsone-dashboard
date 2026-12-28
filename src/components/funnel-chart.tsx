@@ -1,3 +1,4 @@
+import { FUNNEL_STATUS_LABELS } from "@shared/funnel-status";
 import type { StageKey } from "@shared/stages";
 import type { ReportSummary } from "@shared/types";
 import {
@@ -39,8 +40,14 @@ const config = {
 type FunnelItem = ReportSummary["funnel"][number];
 
 const LEGEND = [
-  { label: "Above funnel", style: { background: "var(--viz-above)" } },
-  { label: "In funnel", style: { background: "var(--viz-in)" } },
+  {
+    label: FUNNEL_STATUS_LABELS.above_funnel,
+    style: { background: "var(--viz-above)" },
+  },
+  {
+    label: FUNNEL_STATUS_LABELS.in_funnel,
+    style: { background: "var(--viz-in)" },
+  },
   { label: "Commit", style: { background: "var(--viz-commit)" } },
   { label: "Close Won", style: { background: "var(--viz-won)" } },
   { label: "Close Lost", style: { background: LOST_STRIPE_BACKGROUND } },
@@ -75,7 +82,7 @@ function FunnelTooltip({
         <span className="tabular-nums">{item.count}</span>
       </div>
       <div className="flex justify-between gap-4">
-        <span className="text-muted-foreground">Persentase project</span>
+        <span className="text-muted-foreground">Persentase Project</span>
         <span className="tabular-nums">
           {percentOfHandled(item.count, handled)}
         </span>
@@ -131,7 +138,8 @@ export function FunnelChart({
             radius={0}
             maxBarSize={20}
             isAnimationActive={!reducedMotion}
-            animationDuration={640}
+            animationBegin={0}
+            animationDuration={160}
             animationEasing="ease-out"
           >
             {funnel.map((item) => (

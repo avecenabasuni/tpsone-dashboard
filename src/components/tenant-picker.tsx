@@ -2,7 +2,7 @@ import { TENANT_DIVISION_LABELS, type TeamDivision } from "@shared/tenant";
 import type { MeResponse } from "@shared/types";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { Check, ChevronsUpDown, Layers2 } from "lucide-react";
+import { ChevronDown, ChevronsUpDown, Layers2 } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -29,22 +29,28 @@ function ScopeLabel({ label, picker }: { label: string; picker: boolean }) {
   return (
     <>
       <Layers2
-        className="hidden text-foreground @lg/topbar:block"
+        className="hidden text-foreground md:@lg/topbar:block"
         aria-hidden="true"
       />
       <span className="flex min-w-0 flex-col items-start text-left leading-tight">
-        <span className="hidden text-xs text-muted-foreground @3xl/topbar:block">
-          Lingkup data
+        <span className="hidden text-xs text-muted-foreground md:@3xl/topbar:block">
+          Lingkup Data
         </span>
-        <span className="max-w-full truncate font-medium text-xs @lg/topbar:text-sm">
+        <span className="max-w-full truncate font-medium text-sm md:text-xs md:@lg/topbar:text-sm">
           {label}
         </span>
       </span>
       {picker ? (
-        <ChevronsUpDown
-          className="hidden size-4 shrink-0 text-foreground @lg/topbar:block"
-          aria-hidden="true"
-        />
+        <>
+          <ChevronDown
+            className="size-3.5 text-muted-foreground md:hidden"
+            aria-hidden="true"
+          />
+          <ChevronsUpDown
+            className="hidden size-4 shrink-0 text-foreground md:@lg/topbar:block"
+            aria-hidden="true"
+          />
+        </>
       ) : null}
     </>
   );
@@ -53,7 +59,7 @@ function ScopeLabel({ label, picker }: { label: string; picker: boolean }) {
 /**
  * Topbar_Tenant_Picker, menampilkan lingkup data. Akses satu Tenant: label biasa. Selain itu popover
  * berisi pilihan cepat (semua tim, semua TPS, semua PS) dan daftar tim per
- * divisi: klik nama untuk melihat satu tim, centang untuk menggabungkan.
+ * divisi: centang untuk menggabungkan atau pilih satu tim saja.
  * Setiap perubahan langsung disimpan ke server; kalau gagal, pilihan di layar
  * tetap nilai lama dan error tampil sebagai toast.
  */
@@ -73,7 +79,7 @@ export function TenantPicker({ tenants }: { tenants: MeResponse["tenants"] }) {
     const name = access[0]?.name;
     return name ? (
       <span
-        className="inline-flex h-10 min-w-0 max-w-32 items-center gap-2 rounded-lg bg-raised px-1 @lg/topbar:max-w-52 @lg/topbar:px-4"
+        className="inline-flex h-10 min-w-0 max-w-52 items-center gap-2 rounded-lg px-1 md:max-w-32 md:bg-raised md:@lg/topbar:max-w-52 md:@lg/topbar:px-4"
         title={name}
       >
         <ScopeLabel label={name} picker={false} />
@@ -146,8 +152,7 @@ export function TenantPicker({ tenants }: { tenants: MeResponse["tenants"] }) {
               type="button"
               variant="outline"
               aria-label={`Pilih lingkup data tim, saat ini ${teamScopeLabel(scope)}`}
-              // Layar sempit: tanpa ikon supaya deretan tombol topbar muat di 375px.
-              className="min-w-0 max-w-28 shrink justify-between gap-2 has-[>svg]:px-1 @lg/topbar:max-w-52 @lg/topbar:has-[>svg]:px-3.5 @3xl/topbar:max-w-60"
+              className="min-w-0 max-w-52 shrink justify-between gap-1.5 has-[>svg]:px-1 max-md:h-[44px] max-md:border-0 max-md:bg-transparent max-md:active:bg-raised max-md:aria-expanded:bg-raised md:max-w-28 md:gap-2 md:@lg/topbar:max-w-52 md:@lg/topbar:has-[>svg]:px-3.5 md:@3xl/topbar:max-w-60"
             >
               <ScopeLabel label={teamScopeLabel(scope)} picker />
             </Button>
@@ -158,14 +163,15 @@ export function TenantPicker({ tenants }: { tenants: MeResponse["tenants"] }) {
       <PopoverContent
         className="max-h-[var(--radix-popover-content-available-height)] w-72 overflow-y-auto overscroll-contain p-2"
         align="end"
+        collisionPadding={8}
       >
         <fieldset
           className={cn(
             "grid min-w-0 gap-1 rounded-xl bg-raised p-1",
-            presets.length === 3 ? "grid-cols-3" : "grid-cols-1",
+            presets.length > 1 ? "grid-cols-2" : "grid-cols-1",
           )}
         >
-          <legend className="sr-only">Pilihan cepat</legend>
+          <legend className="sr-only">Pilihan Cepat</legend>
           {presets.map((preset) => (
             <button
               key={preset.key}
@@ -174,7 +180,7 @@ export function TenantPicker({ tenants }: { tenants: MeResponse["tenants"] }) {
               aria-pressed={preset.active}
               onClick={() => void save(preset.ids, true)}
               className={cn(
-                "h-8 rounded-lg px-2 font-medium text-xs transition-colors duration-150 ease-enterprise focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+                "min-h-11 rounded-lg px-2 font-medium text-xs transition-colors duration-150 ease-enterprise focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
                 preset.active
                   ? "bg-brand-gradient text-white"
                   : "text-muted-foreground hover:bg-card hover:text-foreground",
@@ -185,7 +191,10 @@ export function TenantPicker({ tenants }: { tenants: MeResponse["tenants"] }) {
           ))}
         </fieldset>
 
-        <div className="mt-2 flex max-h-80 flex-col gap-2 overflow-y-auto">
+        <p className="px-2 pt-3 text-muted-foreground text-xs">
+          Centang tim untuk menggabungkan data.
+        </p>
+        <div className="mt-2 flex flex-col gap-2">
           {groups.map(({ division, teams }) => (
             <TeamGroup
               key={division}
@@ -200,9 +209,6 @@ export function TenantPicker({ tenants }: { tenants: MeResponse["tenants"] }) {
             />
           ))}
         </div>
-        <p className="border-t px-2 pt-2 text-muted-foreground text-xs leading-relaxed">
-          Klik nama untuk melihat satu tim, centang untuk menggabungkan.
-        </p>
       </PopoverContent>
     </Popover>
   );
@@ -240,27 +246,32 @@ function TeamGroup({
               key={team.id}
               className="flex items-center gap-1 rounded-lg pl-2 transition-colors duration-150 ease-enterprise hover:bg-raised"
             >
-              <Checkbox
-                checked={checked}
-                disabled={saving || (checked && lastOne)}
-                onCheckedChange={() => onToggle(team.id)}
-                aria-label={
-                  checked
-                    ? `Keluarkan ${team.name} dari gabungan`
-                    : `Gabungkan ${team.name}`
-                }
-              />
+              <label
+                htmlFor={`scope-${team.id}`}
+                className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-sm wrap-anywhere"
+              >
+                <Checkbox
+                  id={`scope-${team.id}`}
+                  checked={checked}
+                  disabled={saving || (checked && lastOne)}
+                  onCheckedChange={() => onToggle(team.id)}
+                  aria-label={
+                    checked
+                      ? `Keluarkan ${team.name} dari gabungan`
+                      : `Gabungkan ${team.name}`
+                  }
+                />
+                {team.name}
+              </label>
               <button
                 type="button"
+                aria-pressed={singleId === team.id}
                 disabled={saving}
                 onClick={() => onOnly(team.id)}
                 aria-label={`Lihat ${team.name} saja`}
-                className="flex h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-lg px-2 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                className="min-h-11 shrink-0 rounded-lg px-2 text-primary text-xs hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 aria-pressed:bg-secondary"
               >
-                <span className="truncate">{team.name}</span>
-                {singleId === team.id ? (
-                  <Check className="size-4 shrink-0" aria-hidden="true" />
-                ) : null}
+                Tim ini saja
               </button>
             </li>
           );

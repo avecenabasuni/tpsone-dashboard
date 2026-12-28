@@ -68,6 +68,9 @@ describe("parser sel import", () => {
 
   it("status funnel dari label atau kunci", () => {
     expect(parseFunnelStatus("In funnel")).toBe("in_funnel");
+    expect(parseFunnelStatus("In Funnel")).toBe("in_funnel");
+    expect(parseFunnelStatus("Above funnel")).toBe("above_funnel");
+    expect(parseFunnelStatus("Above Funnel")).toBe("above_funnel");
     expect(parseFunnelStatus("commit")).toBe("commit");
     expect(parseFunnelStatus("")).toBeNull();
     expect(parseFunnelStatus("Hot")).toBeUndefined();

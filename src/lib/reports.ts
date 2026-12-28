@@ -1,4 +1,4 @@
-import { keepPreviousData, queryOptions } from "@tanstack/react-query";
+import { queryOptions } from "@tanstack/react-query";
 import { api } from "./api";
 import { unwrap } from "./api-error";
 import { queryKeys } from "./query-keys";
@@ -13,8 +13,11 @@ export function reportQueryOptions(month: string, tps?: string) {
           query: tps ? { month, tps } : { month },
         }),
       ),
-    // Ganti bulan: angka lama tetap tampil (diredupkan) sampai yang baru tiba,
-    // bukan kembali ke skeleton.
-    placeholderData: keepPreviousData,
+    // Only a period change may reuse the previous report.
+    placeholderData: (data, previous) =>
+      previous?.queryKey[0] === queryKeys.reports.all[0] &&
+      previous.queryKey[3].tps === (tps ?? null)
+        ? data
+        : undefined,
   });
 }

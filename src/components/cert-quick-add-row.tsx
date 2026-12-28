@@ -144,7 +144,7 @@ export function CertQuickAddRow({ me }: { me: MeResponse }) {
       <div className="grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] items-center gap-2">
         {canPickPersonnel ? (
           <Select value={personnelId} onValueChange={setPersonnelId}>
-            <SelectTrigger className="h-9 w-full" aria-label="Anggota tim">
+            <SelectTrigger className="h-9 w-full" aria-label="Anggota Tim">
               <SelectValue placeholder="Anggota tim" />
             </SelectTrigger>
             <SelectContent>

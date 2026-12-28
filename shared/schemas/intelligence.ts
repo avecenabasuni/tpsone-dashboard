@@ -6,12 +6,12 @@ export const updateKinds = {
   decision: "Keputusan",
   milestone: "Milestone",
   dependency: "Dependensi",
-  action: "Tindak lanjut",
+  action: "Tindak Lanjut",
   blocker: "Kendala",
   resolution: "Penyelesaian",
   activity: "Aktivitas",
-  funnel_status: "Status funnel",
-  stage: "Stage teknis",
+  funnel_status: "Status Funnel",
+  stage: "Stage Teknis",
 } as const;
 
 export const updateSources = {
@@ -27,7 +27,7 @@ export const updateStatuses = {
   conflict: "Konflik",
   rejected: "Ditolak",
   dismissed: "Diabaikan",
-  noop: "Tanpa perubahan",
+  noop: "Tanpa Perubahan",
 } as const;
 
 const id = z.string().min(1).max(64);

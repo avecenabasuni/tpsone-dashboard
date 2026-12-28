@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthedRouteImport } from './routes/_authed'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AuthedIndexRouteImport } from './routes/_authed/index'
+import { Route as AuthedAboutRouteImport } from './routes/_authed/about'
 import { Route as AuthedActivitiesRouteImport } from './routes/_authed/activities'
 import { Route as AuthedApiProvidersRouteImport } from './routes/_authed/api-providers'
 import { Route as AuthedCertificationsRouteImport } from './routes/_authed/certifications'
@@ -40,6 +41,11 @@ const LoginRoute = LoginRouteImport.update({
 const AuthedIndexRoute = AuthedIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedAboutRoute = AuthedAboutRouteImport.update({
+  id: '/about',
+  path: '/about',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedActivitiesRoute = AuthedActivitiesRouteImport.update({
@@ -121,6 +127,7 @@ const AuthedSettingsTenantsIdRoute = AuthedSettingsTenantsIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof AuthedIndexRoute
   '/login': typeof LoginRoute
+  '/about': typeof AuthedAboutRoute
   '/activities': typeof AuthedActivitiesRoute
   '/api-providers': typeof AuthedApiProvidersRoute
   '/certifications': typeof AuthedCertificationsRoute
@@ -139,6 +146,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
+  '/about': typeof AuthedAboutRoute
   '/activities': typeof AuthedActivitiesRoute
   '/api-providers': typeof AuthedApiProvidersRoute
   '/certifications': typeof AuthedCertificationsRoute
@@ -160,6 +168,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_authed': typeof AuthedRouteWithChildren
   '/login': typeof LoginRoute
+  '/_authed/about': typeof AuthedAboutRoute
   '/_authed/activities': typeof AuthedActivitiesRoute
   '/_authed/api-providers': typeof AuthedApiProvidersRoute
   '/_authed/certifications': typeof AuthedCertificationsRoute
@@ -182,6 +191,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/login'
+    | '/about'
     | '/activities'
     | '/api-providers'
     | '/certifications'
@@ -200,6 +210,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
+    | '/about'
     | '/activities'
     | '/api-providers'
     | '/certifications'
@@ -220,6 +231,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_authed'
     | '/login'
+    | '/_authed/about'
     | '/_authed/activities'
     | '/_authed/api-providers'
     | '/_authed/certifications'
@@ -264,6 +276,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AuthedIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/about': {
+      id: '/_authed/about'
+      path: '/about'
+      fullPath: '/about'
+      preLoaderRoute: typeof AuthedAboutRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/activities': {
@@ -400,6 +419,7 @@ const AuthedSettingsRouteWithChildren = AuthedSettingsRoute._addFileChildren(
 )
 
 interface AuthedRouteChildren {
+  AuthedAboutRoute: typeof AuthedAboutRoute
   AuthedActivitiesRoute: typeof AuthedActivitiesRoute
   AuthedApiProvidersRoute: typeof AuthedApiProvidersRoute
   AuthedCertificationsRoute: typeof AuthedCertificationsRoute
@@ -417,6 +437,7 @@ interface AuthedRouteChildren {
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
+  AuthedAboutRoute: AuthedAboutRoute,
   AuthedActivitiesRoute: AuthedActivitiesRoute,
   AuthedApiProvidersRoute: AuthedApiProvidersRoute,
   AuthedCertificationsRoute: AuthedCertificationsRoute,

@@ -5,8 +5,6 @@ import { describe, expect, it } from "vitest";
 // GPU. Yang lain (mis. background-position atau sudut gradien) membuat browser
 // menggambar ulang 60 kali per detik selama halaman terbuka.
 const CHEAP = new Set(["opacity", "transform", "translate", "rotate", "scale"]);
-/** Hanya tampil selama memuat. */
-const WHILE_LOADING = new Set(["skeleton-shimmer"]);
 
 const css = env.INDEX_CSS.replace(/\/\*[\s\S]*?\*\//g, "");
 
@@ -27,15 +25,14 @@ const endless = [
       ([, name = ""]) => name,
     ),
   ),
-].filter((name) => !WHILE_LOADING.has(name));
+];
 
 describe("animasi yang berjalan terus", () => {
-  it("menggerakkan sorotan AI tanpa memutar seluruh gradien", () => {
+  it("membatasi animasi berulang pada indikator muat dan aksen Tanya RADAR AI", () => {
     expect(endless).not.toContain("brand-flow");
     expect(endless).not.toContain("ai-glow-spin");
-    expect(endless).toContain("ai-orbit");
     expect(endless).not.toContain("login-wave-flow");
-    expect(endless).toContain("route-progress-slide");
+    expect(endless).toEqual(["route-progress-slide", "ai-orbit"]);
   });
 
   it.each(endless)("%s hanya memakai properti ringan", (name) => {

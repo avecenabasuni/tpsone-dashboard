@@ -84,7 +84,7 @@ services:
       RADAR_WAHA_URL: ${RADAR_WAHA_URL:-}
       RADAR_WAHA_API_KEY: ${RADAR_WAHA_API_KEY:-}
       RADAR_INTELLIGENCE_PROVIDER: ${RADAR_INTELLIGENCE_PROVIDER:-}
-      # Office email. An empty host keeps it off.
+      # Office email. An empty host lets administrators manage SMTP in Settings.
       RADAR_SMTP_HOST: ${RADAR_SMTP_HOST:-}
       RADAR_SMTP_PORT: ${RADAR_SMTP_PORT:-587}
       RADAR_SMTP_SECURITY: ${RADAR_SMTP_SECURITY:-starttls}

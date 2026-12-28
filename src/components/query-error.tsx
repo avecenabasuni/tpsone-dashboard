@@ -20,7 +20,7 @@ export function QueryError({
       <p className="break-words text-destructive">{errorMessage(error)}</p>
       {error instanceof ApiError && error.requestId && (
         <details className="max-w-full text-muted-foreground text-xs">
-          <summary className="cursor-pointer">Kode bantuan</summary>
+          <summary className="cursor-pointer">Kode Bantuan</summary>
           <code className="break-all">{error.requestId}</code>
         </details>
       )}

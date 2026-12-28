@@ -188,14 +188,34 @@ async fn reminders_follow_the_deal(db: PgPool) {
     assert_eq!(run(&r, "reminders").await, 2);
     assert_eq!(run(&r, "reminders").await, 0, "nothing is reported twice");
     let list = panel(&r, "peer", "inbox").await;
-    assert_eq!(kinds(&list), [("overdue", 2)], "one row for both deals");
-    let item = &of(&list, "overdue")["items"][0];
+    assert_eq!(kinds(&list), [("overdue", 1), ("overdue", 1)]);
+    let two = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["items"][0]["project"]["id"] == "two")
+        .unwrap();
+    let item = &two["items"][0];
     assert_eq!(
         (&item["project"]["id"], &item["project"]["customer"]),
         (&json!("two"), &json!("Globex"))
     );
     assert_eq!(item["project"]["tenant_id"], "ps");
+    assert_eq!(unread(&r, "peer").await, 2);
+    call(
+        &r,
+        "peer",
+        "POST",
+        "/notifications/read",
+        "",
+        json!({"ids":[two["id"]]}),
+        200,
+    )
+    .await;
     assert_eq!(unread(&r, "peer").await, 1);
+    let remaining = panel(&r, "peer", "unread").await;
+    assert_eq!(kinds(&remaining), [("overdue", 1)]);
+    assert_eq!(remaining["items"][0]["items"][0]["project"]["id"], "one");
     for other in ["staff", "far", "boss", "admin"] {
         assert_eq!(unread(&r, other).await, 0, "{other}");
     }
@@ -391,14 +411,16 @@ async fn supervisor_hears_about_items_left_for_a_week(db: PgPool) {
     let list = panel(&r, "boss", "inbox").await;
     assert_eq!(
         kinds(&list),
-        [("escalation", 2)],
+        [("escalation", 1), ("escalation", 1)],
         "a licence at 80 days is not late"
     );
-    let mut who: Vec<_> = of(&list, "escalation")["items"]
+    let mut who: Vec<_> = list["items"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|i| {
+        .map(|n| {
+            assert_eq!(n["priority"], "urgent");
+            let i = &n["items"][0];
             (
                 i["person"]["short_name"].as_str().unwrap(),
                 i["kind"].as_str().unwrap(),
@@ -450,6 +472,8 @@ async fn supervisor_hears_about_items_left_for_a_week(db: PgPool) {
 #[sqlx::test]
 async fn mentions_and_hand_overs(db: PgPool) {
     let r = seed(&db).await;
+    sql(&db, "insert into tenant_members(tenant_id,personnel_id,created_at,updated_at) values('ps','far',0,0);
+        insert into personnel_products(personnel_id,product_id,tenant_id) values('far','pp','ps');").await;
     let body = json!({"tenant_id":"tnt_tps1","customer_id":"c","sales_person_id":"s","owner_id":"staff","product_ids":["pt"]});
     let deal = call(&r, "admin", "POST", "/projects", "", body.clone(), 201).await;
     let key = deal["id"].as_str().unwrap().to_owned();
@@ -698,6 +722,31 @@ async fn pages_never_skip_notifications_of_the_same_moment(db: PgPool) {
         next = format!("&before={}", page["next"].as_str().unwrap_or("end"));
     }
     assert_eq!((seen.len(), next.as_str()), (65, "&before=end"));
+    // A lower-priority, newer digest must not hide an older overdue deal on page one.
+    sql(&db, "insert into projects(id,tenant_id,owner_id,customer_id,created_by,created_at,updated_at,funnel_status,target_close_month)
+        values ('late','ps','peer','c','peer',ms(),0,'above_funnel',month(-1));").await;
+    run(&r, "reminders").await;
+    sql(
+        &db,
+        "update notifications set created_at=1 where kind='overdue';",
+    )
+    .await;
+    let first = panel(&r, "peer", "inbox&sort=priority").await;
+    assert_eq!(first["items"][0]["kind"], "overdue");
+    assert_eq!(first["items"][1]["priority"], "info");
+    let cursor = first["next"].as_str().unwrap();
+    let second = panel(&r, "peer", &format!("inbox&sort=priority&before={cursor}")).await;
+    assert_eq!(second["items"].as_array().unwrap().len(), 30);
+    assert!(
+        second["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|n| !first["items"].as_array().unwrap().contains(n))
+    );
+    let filtered = panel(&r, "peer", "inbox&priority=attention").await;
+    assert_eq!(kinds(&filtered), [("overdue", 1)]);
+    assert_eq!(filtered["unread"], 66);
     for bad in ["7", "x_y", "_"] {
         let url = format!("/notifications?before={bad}");
         call(&r, "peer", "GET", &url, "", Value::Null, 400).await;

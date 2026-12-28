@@ -186,6 +186,12 @@ async fn shared_deals_count_once_and_credit_every_owner_in_scope(db: PgPool) {
           ('deleted','tnt_tps1','c','staff',9000,'commit','poc',day(-1),'staff',0,0);
         update projects set deleted_at=1 where id='deleted';
         insert into project_divisions(project_id,tenant_id,owner_id,joined_at) values ('shared','ps','peer',1);
+        update projects set created_at = extract(epoch from timestamptz '2031-01-02 00:00+07') * 1000
+          where id in ('shared','peers','outside','deleted');
+        insert into audit_log(id, actor_personnel_id, source, entity, entity_id, action, changes_json, at)
+        select id, 'staff', 'manual', 'project', id, 'update',
+          '{"before":{"deal_value":1},"after":{"deal_value":2}}', created_at
+        from projects where id in ('shared', 'outside', 'deleted');
         insert into activities(id,tenant_id,personnel_id,type,date,summary,source,created_by,created_at,updated_at)
         values ('a1','tnt_tps1','staff','meeting','2031-01-01','x','manual','staff',0,0),
                ('a2','ps','peer','call','2031-03-31','x','manual','peer',0,0),
@@ -199,6 +205,8 @@ async fn shared_deals_count_once_and_credit_every_owner_in_scope(db: PgPool) {
     "#).await;
 
     let c = report(&r, "admin", &format!("commercial?{Q1}")).await;
+    assert_eq!(c["movements"]["created"], json!([2, 0]));
+    assert_eq!(c["movements"]["increased"], json!([1, 0]));
     assert_eq!(c["kpi"]["open"], counted(2, 120, 0));
     assert_eq!(c["kpi"]["commit"], counted(1, 100, 0));
     assert_eq!(
@@ -215,6 +223,10 @@ async fn shared_deals_count_once_and_credit_every_owner_in_scope(db: PgPool) {
     assert_eq!(c["divisions"][1]["open"], counted(2, 120, 0));
     assert_eq!(ids(&c["top_deals"]), ["shared", "peers"]);
     assert_eq!(c["top_deals"][0]["owner"], "S");
+    assert_eq!(
+        c["top_deals"][0]["pics"],
+        json!([{"division":"tps","name":"S"},{"division":"ps","name":"P"}])
+    );
 
     let t = report(&r, "admin", &format!("technical?{Q1}")).await;
     assert_eq!(t["kpi"]["poc_running"], 1);
@@ -249,6 +261,10 @@ async fn shared_deals_count_once_and_credit_every_owner_in_scope(db: PgPool) {
     assert_eq!(c["kpi"]["open"], counted(2, 120, 0));
     assert_eq!(c["people"].as_array().unwrap().len(), 1);
     assert_eq!(c["top_deals"][0]["owner"], "P");
+    assert_eq!(
+        c["top_deals"][0]["pics"],
+        json!([{"division":"ps","name":"P"}])
+    );
     let t = report(&r, "admin", &format!("technical?{Q1}&owner=staff")).await;
     assert_eq!(
         (&t["kpi"]["activities"], &t["kpi"]["activities_previous"]),
@@ -281,8 +297,24 @@ async fn commercial_boundaries(db: PgPool) {
         select id,id,'close_won',date,'staff',0 from (values
           ('won_first','2031-01-01'), ('won_last','2031-03-31'), ('prev_last','2030-12-31'),
           ('prev_first','2030-10-01'), ('older','2030-09-30'), ('next','2031-04-01')) v(id,date);
+        update projects set created_at = extract(epoch from timestamptz '2031-01-01 00:00+07') * 1000
+          where id = 'first';
+        insert into audit_log(id, actor_personnel_id, source, entity, entity_id, action, changes_json, at)
+        select id, 'staff', 'manual', 'project', 'first', 'update', payload, extract(epoch from stamp::timestamptz) * 1000
+        from (values
+          ('a','2030-12-31 23:59+07','{"before":{"deal_value":100},"after":{"deal_value":9}}'),
+          ('b','2031-01-01 00:00+07','{"before":{"deal_value":9,"target_close_month":"2031-01"},"after":{"deal_value":11,"target_close_month":"2031-02"}}'),
+          ('c','2031-01-02 00:00+07','{"before":{"deal_value":11},"after":{"deal_value":12}}'),
+          ('d','2031-03-31 23:59+07','{"before":{"deal_value":12,"deal_currency":"IDR"},"after":{"deal_value":1,"deal_currency":"USD"}}'),
+          ('e','2031-04-01 00:00+07','{"before":{"deal_value":12},"after":{"deal_value":1}}'),
+          ('f','2031-03-01 00:00+07','{"applied":false,"before":{"deal_value":12},"after":{"deal_value":1}}')
+        ) x(id,stamp,payload);
     "#).await;
     let c = report(&r, "admin", &format!("commercial?{Q1}")).await;
+    assert_eq!(
+        c["movements"],
+        json!({"created":[1,0], "increased":[1,0], "decreased":[0,1], "shifted":[1,0]})
+    );
     assert_eq!(c["kpi"]["open"], counted(7, 63, 0));
     assert_eq!(c["kpi"]["commit"], counted(2, 17, 0));
     assert_eq!(c["kpi"]["closing"], counted(2, 3, 0));

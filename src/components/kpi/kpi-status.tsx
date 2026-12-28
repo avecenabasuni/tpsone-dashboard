@@ -12,10 +12,16 @@ import { cn } from "@/lib/utils";
 const STYLE: Record<KpiStatus, { icon: LucideIcon; className: string }> = {
   achieved: {
     icon: CircleCheck,
-    className: "border-positive/40 text-positive",
+    className: "border-positive/30 bg-positive/8 text-positive",
   },
-  on_track: { icon: TrendingUp, className: "border-chart-1/40" },
-  behind: { icon: TriangleAlert, className: "border-warning/40 text-warning" },
+  on_track: {
+    icon: TrendingUp,
+    className: "border-activity/30 bg-activity/8 text-activity",
+  },
+  behind: {
+    icon: TriangleAlert,
+    className: "border-warning/30 bg-warning/8 text-warning",
+  },
   upcoming: { icon: CalendarClock, className: "text-muted-foreground" },
 };
 

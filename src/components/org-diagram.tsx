@@ -28,7 +28,7 @@ function Branch({
     () => depth < (window.matchMedia("(max-width: 767px)").matches ? 1 : 2),
   );
   const button = useRef<HTMLButtonElement>(null);
-  const anchor = useRef<number | null>(null);
+  const anchor = useRef<DOMRect | null>(null);
   const teams = person.memberships
     .filter((m) => m.active)
     .map((m) => m.tenant.name);
@@ -37,29 +37,19 @@ function Branch({
   const expanded = reports.length > 0 && open;
   // Pertahankan posisi atasan di layar ketika lebar cabang berubah.
   useLayoutEffect(() => {
+    if (!anchor.current) return;
     const trigger = button.current;
     const viewport = trigger?.closest(".org-viewport");
-    if (trigger && viewport && anchor.current !== null) {
-      const bounds = viewport.getBoundingClientRect();
+    if (trigger && viewport) {
       const pos = trigger.getBoundingClientRect();
-      // Di ponsel, pusatkan cabang agar konektor dan kedua sisi kartu terlihat.
-      const x =
-        bounds.width < 600
-          ? bounds.left + (bounds.width - pos.width) / 2
-          : Math.max(bounds.left + 24, anchor.current);
-      viewport.scrollLeft += pos.left - x;
-      if (expanded) {
-        const bottom = bounds.bottom;
-        const top = pos.bottom;
-        // Sisakan ruang untuk melihat awal cabang yang baru dibuka.
-        viewport.scrollTop += Math.max(0, top + 160 - bottom);
-      }
+      viewport.scrollLeft += pos.left - anchor.current.left;
+      viewport.scrollTop += pos.top - anchor.current.top;
       anchor.current = null;
     }
-  }, [expanded]);
+  });
   return (
     <li>
-      <div className="org-person relative flex w-36 flex-col rounded-2xl bg-card p-2 sm:w-42 sm:p-3 shadow-soft">
+      <div className="org-person glass-card relative flex w-36 flex-col p-2 sm:w-42 sm:p-3">
         <div className="flex items-start justify-between gap-1">
           <div className="min-w-0 [overflow-wrap:anywhere]">
             <div className="font-semibold text-sm">{person.full_name}</div>
@@ -86,11 +76,10 @@ function Branch({
             aria-expanded={open}
             aria-controls={open ? groupId : undefined}
             aria-label={`${open ? "Tutup" : "Buka"} ${reports.length} bawahan ${person.full_name}`}
-            className="mt-1 flex min-h-8 cursor-pointer items-center justify-between rounded-lg text-primary text-xs hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring"
+            className="mt-1 flex min-h-10 sm:min-h-8 cursor-pointer items-center justify-between rounded-lg text-primary text-xs hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => {
-              anchor.current =
-                button.current?.getBoundingClientRect().left ?? null;
-              setOpen(!open);
+              anchor.current = button.current?.getBoundingClientRect() ?? null;
+              setOpen((current) => !current);
             }}
           >
             {reports.length} bawahan
@@ -170,8 +159,8 @@ export function OrgDiagram({
     <div className="grid min-w-0 gap-5">
       {roots.length > 0 ? (
         <section
-          aria-label="Diagram struktur organisasi"
-          className="min-w-0 rounded-3xl bg-card"
+          aria-label="Diagram Struktur Organisasi"
+          className="min-w-0 rounded-3xl glass-panel bg-card"
         >
           <div className="flex items-center justify-end gap-1 p-2">
             <IconAction
@@ -268,14 +257,14 @@ export function OrgDiagram({
         <section>
           <h2 className="mb-2 font-medium">
             {independent.every((n) => n.person.role === "admin")
-              ? "Admin aplikasi"
+              ? "Admin Aplikasi"
               : "Tanpa jalur pelaporan di tampilan ini"}
           </h2>
           <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {independent.map(({ person }) => (
               <li
                 key={person.id}
-                className="flex items-center justify-between gap-2 rounded-2xl bg-card px-4 py-2"
+                className="glass-card flex items-center justify-between gap-2 px-4 py-2"
               >
                 <div className="min-w-0 [overflow-wrap:anywhere]">
                   <div className="font-medium text-sm">{person.full_name}</div>

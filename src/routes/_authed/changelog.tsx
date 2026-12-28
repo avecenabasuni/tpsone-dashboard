@@ -28,7 +28,7 @@ function ChangelogPage() {
   const suggestions = implemented.data ?? [];
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="page-stack">
       <PageHeader title="Catatan Rilis" />
       {CHANGELOG.slice(0, showHistory ? undefined : 1).map((entry, index) => {
         const applied = [
@@ -52,7 +52,7 @@ function ChangelogPage() {
                     {formatTanggal(entry.date)}
                   </span>
                   {entry.version === APP_VERSION ? (
-                    <Badge variant="secondary">Versi saat ini</Badge>
+                    <Badge variant="secondary">Versi Saat Ini</Badge>
                   ) : null}
                 </span>
               }
@@ -91,7 +91,7 @@ function ChangelogPage() {
                 {applied.length > 0 ? (
                   <div className="flex flex-col gap-1">
                     <h3 className="font-medium text-sm">
-                      Saran yang diterapkan
+                      Saran yang Diterapkan
                     </h3>
                     <ul className="list-disc pl-5 text-sm">
                       {applied.map((item) => (
@@ -112,7 +112,7 @@ function ChangelogPage() {
           aria-expanded={showHistory}
           onClick={() => setShowHistory(!showHistory)}
         >
-          {showHistory ? "Sembunyikan versi sebelumnya" : "Versi sebelumnya"}
+          {showHistory ? "Sembunyikan versi sebelumnya" : "Versi Sebelumnya"}
         </button>
       )}
     </div>

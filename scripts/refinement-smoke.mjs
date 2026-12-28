@@ -41,7 +41,7 @@ try {
   await page
     .getByRole("heading", { name: "Laporan Bulanan", exact: true })
     .waitFor();
-  await page.getByRole("region", { name: "KPI laporan" }).waitFor();
+  await page.getByRole("region", { name: "KPI Laporan" }).waitFor();
   assert.equal(
     await page.getByRole("navigation", { name: "Bagian laporan" }).count(),
     0,
@@ -49,7 +49,7 @@ try {
   assert.equal(new URL(page.url()).searchParams.get("view"), "ps");
   await check("report");
   await page.locator("[data-segment=summary]").click();
-  await page.locator("[data-segment=ps][data-state=on]").waitFor();
+  await page.locator("[data-segment=ps][aria-checked=true]").waitFor();
   await page.keyboard.press("Control+k");
   const search = page.getByRole("dialog").getByRole("combobox");
   await search.fill("demo");
@@ -68,7 +68,7 @@ try {
   await check("search");
   await page.keyboard.press("Escape");
   await visit("/funnel?mode=kanban&funnel_status=won", "select");
-  const column = page.getByLabel("Kolom aktif");
+  const column = page.getByLabel("Kolom Aktif");
   assert.equal(await column.inputValue(), "won");
   assert.equal(await column.locator("option").count(), 6);
   await column.selectOption("lost");
@@ -81,7 +81,7 @@ try {
   await page.getByRole("dialog").waitFor();
   await page.keyboard.press("Control+k");
   assert.equal(await page.getByRole("dialog").count(), 1);
-  assert.equal(await page.getByText("Pencarian global").count(), 0);
+  assert.equal(await page.getByText("Pencarian Global").count(), 0);
   await check("editor");
   await visit("/activities?q=demo&page=2", "input[type=search]");
   const activitySearch = page.getByRole("searchbox", {
@@ -93,6 +93,23 @@ try {
   assert.equal(new URL(page.url()).searchParams.has("page"), false);
   await page.getByRole("button", { name: "Hapus pencarian" }).click();
   await page.waitForURL((url) => !url.searchParams.has("q"));
+  await page.keyboard.press("Tab");
+  const filter = page.getByRole("button", { name: "Filter", exact: true });
+  assert.ok(
+    await filter.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return (
+        el.matches(":focus-visible") &&
+        style.outlineStyle === "solid" &&
+        style.outlineWidth === "2px"
+      );
+    }),
+    "The filter following the search field needs a visible keyboard outline",
+  );
+  assert.equal(
+    (await filter.boundingBox()).height,
+    (await activitySearch.boundingBox()).height,
+  );
   await check("activities");
   for (const width of [1366, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 768 });
@@ -140,12 +157,33 @@ try {
       const scope = page.getByRole("button", {
         name: /Pilih lingkup data tim/,
       });
-      assert.equal(
-        await scope
-          .locator("span.truncate")
-          .evaluate((el) => getComputedStyle(el).fontSize),
-        width === 390 ? "14px" : "15px",
+      assert.deepEqual(
+        await scope.locator("span.truncate").evaluate((el) => ({
+          size: getComputedStyle(el).fontSize,
+          fits: el.scrollWidth <= el.clientWidth,
+        })),
+        { size: "15px", fits: true },
         name,
+      );
+      assert.equal(
+        await heading.evaluate(
+          (el) => getComputedStyle(el.closest(".page-stack")).rowGap,
+        ),
+        width === 390 ? "16px" : "24px",
+        name,
+      );
+      assert.deepEqual(
+        await page
+          .locator(
+            "main th, main td, main [data-slot=badge], main [data-loading-row]",
+          )
+          .evaluateAll((nodes) =>
+            nodes
+              .filter((el) => getComputedStyle(el).backdropFilter !== "none")
+              .map((el) => el.tagName),
+          ),
+        [],
+        name + " applies glass to individual cells, badges or placeholders",
       );
       await check(name + width);
       if (name === "me") {
@@ -163,7 +201,7 @@ try {
         assert.equal(await rows.count(), 5);
         await queue.getByRole("button", { name: /Tampilkan semua/ }).click();
         assert.ok((await rows.count()) > 5);
-        await queue.getByRole("tab", { name: /POC lama/ }).click();
+        await queue.getByRole("tab", { name: /POC Lewat Batas/ }).click();
         assert.match(
           await rows.first().getByRole("link").getAttribute("href"),
           /funnel\?project=/,
@@ -173,7 +211,7 @@ try {
         await page.waitForURL(/certifications\?certificate=/);
         await page
           .getByRole("dialog")
-          .getByText(/Berlaku hingga/)
+          .getByText(/Berlaku Hingga/)
           .waitFor();
         await page.goBack();
         await queue.getByRole("tab", { name: /Project/ }).click();
@@ -181,7 +219,7 @@ try {
         await page.waitForURL(/funnel\?project=/);
         await page
           .getByRole("dialog")
-          .getByText(/Riwayat perubahan/)
+          .getByText(/Riwayat Perubahan/)
           .first()
           .waitFor();
         await check("reportDetails" + width);

@@ -37,6 +37,10 @@ function card(p: ProjectView): DashboardDeal {
     id: p.id,
     customer: p.customer.name,
     owner: p.owner.short_name,
+    pics: p.divisions.map(({ division, owner }) => ({
+      division,
+      name: owner.short_name,
+    })),
     products: p.products.map(({ name }) => name),
     funnel_status: p.funnel_status,
     target_close_month: p.target_close_month,
@@ -59,12 +63,25 @@ const period = (q: URLSearchParams) => ({
   quarter: Number(q.get("quarter")),
 });
 
+export function dealQuarter(date: string | null) {
+  return (
+    date && `${date.slice(0, 4)}-Q${Math.ceil(Number(date.slice(5, 7)) / 3)}`
+  );
+}
+
+function closedInPeriod(q: URLSearchParams, deals: readonly ProjectView[]) {
+  const { year, quarter } = period(q);
+  return deals.filter(
+    (p) => dealQuarter(p.closed_on) === `${year}-Q${quarter}`,
+  );
+}
+
 export function commercial(
   q: URLSearchParams,
   deals: readonly ProjectView[],
 ): CommercialReport {
   const open = deals.filter((p) => !p.is_closed);
-  const won = deals.filter((p) => p.funnel_status === "won");
+  const won = closedInPeriod(q, deals).filter((p) => p.funnel_status === "won");
   const unregistered = open.filter(
     (p) => !p.deal_reg && p.funnel_status !== "above_funnel",
   );
@@ -73,6 +90,12 @@ export function commercial(
   return {
     ...period(q),
     usd_idr_rate: RATE,
+    movements: {
+      created: [3, 2],
+      increased: [2, 1],
+      decreased: [1, 2],
+      shifted: [1, 0],
+    },
     kpi: {
       open: total(open),
       commit: total(open.filter((p) => p.funnel_status === "commit")),
@@ -111,7 +134,7 @@ export function commercial(
       },
       open: total(own.filter((p) => !p.is_closed)),
       commit: total(own.filter((p) => p.funnel_status === "commit")),
-      won: total(own.filter((p) => p.funnel_status === "won")),
+      won: total(won.filter((p) => p.owner.id === id)),
       overdue: 0,
     })),
     divisions: (["tps", "ps"] as const).flatMap((division) => {
@@ -123,7 +146,9 @@ export function commercial(
         division,
         open: total(own.filter((p) => !p.is_closed)),
         commit: total(own.filter((p) => p.funnel_status === "commit")),
-        won: total(own.filter((p) => p.funnel_status === "won")),
+        won: total(
+          won.filter((p) => p.divisions.some((d) => d.division === division)),
+        ),
       };
     }),
     quality: {
@@ -143,8 +168,9 @@ export function technical(
 ): TechnicalReport {
   const open = deals.filter((p) => !p.is_closed);
   const pocs = open.filter((p) => p.current_stage === "poc");
+  const closed = closedInPeriod(q, deals);
   const count = (status: string) =>
-    deals.filter((p) => p.funnel_status === status).length;
+    closed.filter((p) => p.funnel_status === status).length;
   return {
     ...period(q),
     kpi: {
@@ -214,46 +240,71 @@ export function insights(
   const { year, quarter } = period(q);
   const pair = (usd: number): MoneyPair => ({ idr: usd * RATE, usd });
   const open = deals.filter((p) => !p.is_closed);
-  const parts = (status: string) =>
-    splitEvenly(
-      total(deals.filter((p) => p.funnel_status === status)).value.usd,
-      4,
+  const products = targets.map((t) => ({
+    name: t.product_name,
+    target: pair(sum(t.months.slice(quarter * 3 - 3, quarter * 3))),
+    won: pair(0),
+    commit: pair(0),
+    forecast: pair(0),
+  }));
+  const quarters = [1, 2, 3, 4].map((n) => ({
+    quarter: n,
+    won: pair(0),
+    commit: pair(0),
+    in_funnel: pair(0),
+    above_funnel: pair(0),
+    target: pair(sum(targets.flatMap((t) => t.months.slice(n * 3 - 3, n * 3)))),
+  }));
+  // The fictional catalogue uses separate product and target names.
+  const brands: Record<string, string> = {
+    Observability: "Example Cloud",
+    "Cloud Platform": "Example Cloud",
+    "Network Security": "Example Network",
+    "Data Protection": "Example Storage",
+  };
+  for (const deal of deals) {
+    const status = deal.funnel_status;
+    if (
+      status !== "won" &&
+      status !== "commit" &&
+      status !== "in_funnel" &&
+      status !== "above_funnel"
+    )
+      continue;
+    const key = dealQuarter(
+      status === "won" ? deal.closed_on : deal.target_close_month,
     );
-  const [won, commit, inFunnel, above] = [
-    "won",
-    "commit",
-    "in_funnel",
-    "above_funnel",
-  ].map(parts);
+    const row = quarters.find((item) => key === `${year}-Q${item.quarter}`);
+    if (!row) continue;
+    const value = money(deal);
+    const targetsForDeal = deal.products.map((product) =>
+      products.find((p) => p.name === brands[product.name]),
+    );
+    for (const currency of ["idr", "usd"] as const) {
+      row[status][currency] += value[currency];
+      if (row.quarter !== quarter || status === "above_funnel") continue;
+      const shares = splitEvenly(value[currency], targetsForDeal.length);
+      targetsForDeal.forEach((product, i) => {
+        if (product && status === "commit")
+          product.commit[currency] += shares[i] ?? 0;
+        if (product)
+          product[status === "won" ? "won" : "forecast"][currency] +=
+            shares[i] ?? 0;
+      });
+    }
+  }
   return {
     year,
     quarter,
     usd_idr_rate: RATE,
-    quarters: [0, 1, 2, 3].map((n) => ({
-      quarter: n + 1,
-      won: pair(won?.[n] ?? 0),
-      commit: pair(commit?.[n] ?? 0),
-      in_funnel: pair(inFunnel?.[n] ?? 0),
-      above_funnel: pair(above?.[n] ?? 0),
-      target: pair(
-        sum(targets.flatMap((t) => t.months.slice(n * 3, n * 3 + 3))),
-      ),
-    })),
+    quarters,
     funnel: (["above_funnel", "in_funnel", "commit"] as const).map(
       (status) => ({
         status,
         ...total(open.filter((p) => p.funnel_status === status)),
       }),
     ),
-    products: targets.map((t, i) => {
-      const target = sum(t.months.slice(quarter * 3 - 3, quarter * 3));
-      return {
-        name: t.product_name,
-        target: pair(target),
-        won: pair(Math.round(target * (0.4 + i * 0.2))),
-        forecast: pair(Math.round(target * 0.2)),
-      };
-    }),
+    products,
     deal_mix: (["new", "renewal", "unset"] as const).map((type) => ({
       type,
       count: open.filter((p) => (p.deal_type ?? "unset") === type).length,

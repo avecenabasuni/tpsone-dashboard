@@ -47,12 +47,11 @@ export function CurrencyToggle({
     <ToggleGroup
       type="single"
       variant="outline"
-      size="sm"
       value={value}
       onValueChange={(next) => {
         if (next === "IDR" || next === "USD") onChange(next);
       }}
-      aria-label="Mata uang"
+      aria-label="Mata Uang"
     >
       <ToggleGroupItem value="IDR">Rp</ToggleGroupItem>
       <ToggleGroupItem value="USD">US$</ToggleGroupItem>

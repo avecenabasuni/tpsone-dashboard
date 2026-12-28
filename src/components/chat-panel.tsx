@@ -77,7 +77,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useWideScreen } from "@/hooks/use-wide-screen";
+import { useChatDocked } from "@/hooks/use-chat-docked";
 import { dealIdsOf, readableAnswer } from "@/lib/ai-text";
 import { errorMessage, toastApiError } from "@/lib/api-error";
 import {
@@ -110,7 +110,7 @@ export default function ChatPanel({
   onOpenChange,
 }: ChatPanelProps) {
   const queryClient = useQueryClient();
-  const wide = useWideScreen();
+  const wide = useChatDocked();
   const restoreFocus = useRef(false);
   // Thread baru memakai UUID dari client (design.md, keputusan 2026-11-05).
   const [threadId, setThreadId] = useState<string>(() => crypto.randomUUID());
@@ -168,10 +168,28 @@ export default function ChatPanel({
   }
 
   function dismiss() {
-    if (wide) triggerRef.current?.focus();
+    if (wide) triggerRef.current?.focus({ preventScroll: true });
     restoreFocus.current = !wide;
     onOpenChange(false);
   }
+
+  // The desktop panel is non-modal. Escape belongs to the focused panel
+  // only after any menu or dialog inside it has handled the key.
+  useEffect(() => {
+    if (!wide || !open) return;
+    function closePanel(event: KeyboardEvent) {
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        !(event.target instanceof Element && event.target.closest("#radar-ai"))
+      )
+        return;
+      triggerRef.current?.focus({ preventScroll: true });
+      onOpenChange(false);
+    }
+    window.addEventListener("keydown", closePanel);
+    return () => window.removeEventListener("keydown", closePanel);
+  }, [wide, open, triggerRef, onOpenChange]);
 
   const savedThread = threads.data?.some((t) => t.id === threadId) ?? false;
   const PanelTitle = wide ? "h2" : Dialog.Title;
@@ -180,7 +198,7 @@ export default function ChatPanel({
       <div className="flex items-center gap-2.5">
         <span
           aria-hidden="true"
-          className="grid size-9 shrink-0 place-items-center text-brand"
+          className="grid size-9 shrink-0 place-items-center text-intelligence"
         >
           <RadarAiMark className="size-6" />
         </span>
@@ -196,8 +214,8 @@ export default function ChatPanel({
                 variant="ghost"
                 size="icon"
                 className="size-9"
-                aria-label="Riwayat chat"
-                title="Riwayat chat"
+                aria-label="Riwayat Chat"
+                title="Riwayat Chat"
               >
                 <History />
               </Button>
@@ -206,7 +224,7 @@ export default function ChatPanel({
               align="end"
               className="max-h-80 w-72 overflow-y-auto"
             >
-              <DropdownMenuLabel>Riwayat chat</DropdownMenuLabel>
+              <DropdownMenuLabel>Riwayat Chat</DropdownMenuLabel>
               <DropdownMenuSeparator />
               {threads.isPending ? (
                 <DropdownMenuItem disabled>Memuat...</DropdownMenuItem>
@@ -288,7 +306,7 @@ export default function ChatPanel({
           id="radar-ai"
           aria-label="RADAR AI"
           className={cn(
-            "sticky top-0 h-svh w-96 shrink-0 flex-col border-l bg-card",
+            "motion-fade sticky top-0 h-svh w-96 shrink-0 flex-col border-l glass-panel bg-card",
             open ? "flex" : "hidden",
           )}
         >
@@ -304,12 +322,12 @@ export default function ChatPanel({
         }}
       >
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 glass-overlay" />
+          <Dialog.Overlay className="motion-surface motion-dialog fixed inset-0 z-50 glass-overlay data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0" />
           <Dialog.Content
             id="radar-ai"
             aria-modal="true"
             aria-describedby={undefined}
-            className="fixed inset-0 z-50 flex flex-col bg-popover outline-none"
+            className="motion-surface motion-dialog fixed inset-0 z-50 flex flex-col glass-popup bg-popover outline-none md:left-auto md:w-96 md:border-l data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0"
             onKeyDown={(event) => {
               if (
                 (event.ctrlKey || event.metaKey) &&
@@ -535,7 +553,7 @@ function ChatSession({
             >
               <Loader2
                 aria-hidden="true"
-                className="size-4 text-brand motion-safe:animate-spin"
+                className="size-4 text-intelligence motion-safe:animate-spin"
               />
               <span>AI sedang bekerja…</span>
             </div>
@@ -799,7 +817,7 @@ function BatchApproval({
   onRespondAll: (approved: boolean) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand/20 bg-brand/5 px-3 py-2.5">
+    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-intelligence/20 bg-intelligence/5 px-3 py-2.5">
       <p className="w-full text-xs">{count} usulan menunggu keputusan</p>
       <Button size="sm" disabled={busy} onClick={() => onRespondAll(true)}>
         <Check />

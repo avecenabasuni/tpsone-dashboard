@@ -95,7 +95,7 @@ export function IssuerCombobox({
               </CommandGroup>
             ) : null}
             {options.length > 0 ? (
-              <CommandGroup heading="Pernah dipakai">
+              <CommandGroup heading="Pernah Dipakai">
                 {options.map((option) => (
                   <CommandItem
                     key={option}

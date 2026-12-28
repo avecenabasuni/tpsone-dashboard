@@ -114,7 +114,7 @@ export function GoogleConnectionCard() {
           <div className="flex flex-col gap-3 text-sm">
             <section>
               <h3 className="mb-1 flex items-center gap-1.5 font-medium">
-                <Mail className="size-4" /> Email terbaru
+                <Mail className="size-4" /> Email Terbaru
               </h3>
               {test.data.emails.length === 0 ? (
                 <p className="text-muted-foreground">Tidak ada email.</p>
@@ -125,9 +125,8 @@ export function GoogleConnectionCard() {
                       <span className="font-medium">
                         {email.subject || "(tanpa subjek)"}
                       </span>
-                      <span className="text-muted-foreground">
-                        {" "}
-                        · {email.from} ·{" "}
+                      <span className="block text-muted-foreground [overflow-wrap:anywhere]">
+                        {email.from} ·{" "}
                         {formatTanggal(toJakartaDate(email.date))}
                       </span>
                     </li>
@@ -137,18 +136,19 @@ export function GoogleConnectionCard() {
             </section>
             <section>
               <h3 className="mb-1 flex items-center gap-1.5 font-medium">
-                <Calendar className="size-4" /> Event 30 hari ke depan
+                <Calendar className="size-4" /> Agenda 30 Hari ke Depan
               </h3>
               {test.data.events.length === 0 ? (
-                <p className="text-muted-foreground">Tidak ada event.</p>
+                <p className="text-muted-foreground">
+                  Tidak ada agenda dalam 30 hari ke depan.
+                </p>
               ) : (
                 <ul className="flex flex-col gap-1">
                   {test.data.events.map((event) => (
                     <li key={event.eventId}>
                       <span className="font-medium">{event.summary}</span>
-                      <span className="text-muted-foreground">
-                        {" "}
-                        · {formatEventStart(event.start)}
+                      <span className="block text-muted-foreground">
+                        {formatEventStart(event.start)}
                       </span>
                     </li>
                   ))}

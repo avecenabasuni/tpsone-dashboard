@@ -15,6 +15,13 @@ use opentelemetry_sdk::{
 use std::{env, time::Duration};
 mod logs;
 
+static LAST_EXPORT_FAILURE: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
+pub(crate) fn last_export_failure() -> Option<i64> {
+    let time = LAST_EXPORT_FAILURE.load(std::sync::atomic::Ordering::Relaxed);
+    (time > 0).then_some(time)
+}
+
 #[cfg(test)]
 pub(crate) fn test_logger(endpoint: &str) -> opentelemetry_sdk::logs::SdkLoggerProvider {
     logs::init(endpoint, resource()).unwrap()
@@ -51,6 +58,7 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Diagnostics {
     fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
         match event.metadata().name() {
             "BatchSpanProcessor.ExportError" | "BatchLogProcessor.ExportError" => {
+                LAST_EXPORT_FAILURE.store(crate::now(), std::sync::atomic::Ordering::Relaxed);
                 if let Ok(mut last) = self.0.lock()
                     && last.is_none_or(|at| at.elapsed() >= Duration::from_secs(60))
                 {

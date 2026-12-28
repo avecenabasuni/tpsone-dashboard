@@ -106,10 +106,9 @@ pub(super) async fn candidates(db: &PgPool, settings: &Value) -> Result<Vec<Prov
         }
         readable
     });
-    if let Some(model) = settings["ai_model"]
-        .as_str()
-        .filter(|_| c.order.is_empty() || c.builtin_fallback)
-    {
+    if let Some(model) = settings["ai_model"].as_str().filter(|_| {
+        (c.order.is_empty() || c.builtin_fallback) && auth::config("OPENROUTER_API_KEY").is_ok()
+    }) {
         rows.push(Provider {
             id: "builtin".into(),
             name: "OpenRouter bawaan".into(),
@@ -126,9 +125,9 @@ pub(super) async fn candidates(db: &PgPool, settings: &Value) -> Result<Vec<Prov
             409,
             "conflict",
             if c.order.is_empty() {
-                "Model AI belum diatur. Admin perlu mengaktifkan provider di Settings > API & AI."
+                "Model AI belum diatur. Admin dapat mengaktifkan provider melalui Pengaturan → Integrasi → Kelola API & AI."
             } else {
-                "Provider AI tidak bisa dipakai (API key tidak terbaca). Admin perlu memeriksa Settings > API & AI."
+                "API key provider tidak terbaca. Admin dapat memeriksanya melalui Pengaturan → Integrasi → Kelola API & AI."
             },
             None,
         ));
@@ -145,7 +144,7 @@ pub(super) async fn list(State(db): State<PgPool>, Extension(a): Extension<Actor
         .map(|(i, r)| r.view((i < c.order.len()).then_some(i + 1)))
         .collect();
     Ok(Json(
-        json!({"providers":views,"builtin":{"configured":!settings["ai_model"].is_null(),"model":settings["ai_model"],"fallback":c.builtin_fallback}}),
+        json!({"providers":views,"builtin":{"configured":!settings["ai_model"].is_null() && auth::config("OPENROUTER_API_KEY").is_ok(),"model":settings["ai_model"],"fallback":c.builtin_fallback}}),
     ))
 }
 pub(super) async fn order(
@@ -247,6 +246,12 @@ async fn write(db: PgPool, a: Actor, k: Option<String>, v: Value) -> Reply {
         .as_ref()
         .filter(|_| v.get("api_key").is_none() || v["api_key"] == "")
     {
+        if p.base_url.as_deref() != base {
+            return Err(Error::field(
+                "api_key",
+                "Masukkan kembali API key untuk alamat provider yang baru.",
+            ));
+        }
         (p.api_key_sealed.clone(), p.api_key_hint.clone())
     } else {
         let key = required(&v, "api_key", 500)?;
@@ -316,13 +321,51 @@ pub(super) async fn test(
         .bind(k)
         .fetch_one(&db)
         .await?;
+    let result = probe(&p).await;
+    let ok = result
+        .as_ref()
+        .is_ok_and(|response| response.0["ok"] == true);
+    let mut conn = db.acquire().await?;
+    audit(
+        &mut conn,
+        &a,
+        None,
+        "ai_provider",
+        &p.id,
+        "test_connection",
+        json!({"ok":ok}),
+    )
+    .await?;
+    result
+}
+
+pub(crate) async fn connectivity(db: &PgPool) -> Result<bool, Error> {
+    let settings = preferences::load(db).await?;
+    let (chain, _) = resolve(db).await?;
+    if chain.order.is_empty() && settings["ai_model"].is_null() {
+        return Ok(false);
+    }
+    let providers = candidates(db, &settings).await?;
+    let primary = providers.first().ok_or(FAILURE)?;
+    if chain.order.first().is_some_and(|id| id != &primary.id)
+        || probe(primary).await?.0["ok"] != true
+    {
+        return Err(FAILURE);
+    }
+    Ok(true)
+}
+
+async fn probe(p: &Provider) -> Reply {
     let path = if p.kind == "anthropic" {
         "/models?limit=100"
     } else {
         "/models"
     };
-    let req = p.credentials(client()?.get(format!("{}{path}", p.base())))?;
+
     let fail = |message: String| Ok(Json(json!({"ok":false,"models":[],"message":message})));
+    let Ok(req) = p.credentials(client()?.get(format!("{}{path}", p.base()))) else {
+        return fail("API key tidak terbaca. Simpan kembali API key provider.".into());
+    };
     let Ok(response) = observability::outbound(
         observability::provider(&p.kind),
         "GET",
@@ -339,12 +382,18 @@ pub(super) async fn test(
     if !code.is_success() {
         return fail(format!("Provider membalas HTTP {}.", code.as_u16()));
     }
-    let body = response.json::<Value>().await.unwrap_or(Value::Null);
+    let Ok(body) = catalogue(response).await else {
+        return fail(
+            "Daftar model tidak valid atau tidak lengkap. Periksa alamat provider dan coba lagi."
+                .into(),
+        );
+    };
     let models: Vec<_> = body["data"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|v| v["id"].as_str())
+        .filter(|id| !id.is_empty() && id.len() <= 500)
         .take(100)
         .collect();
     let message = if models.is_empty() {

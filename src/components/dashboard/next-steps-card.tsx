@@ -11,7 +11,9 @@ import { type AttentionItem, AttentionPanel } from "./attention-panel";
 export function NextStepsCard({
   scope,
   items,
+  current,
 }: {
+  current?: boolean;
   scope: DashboardScope;
   items?: readonly AttentionItem[];
 }) {
@@ -20,7 +22,11 @@ export function NextStepsCard({
     filters: { tps: scope.owner, team: scope.division },
   });
   return (
-    <AttentionPanel items={items} actions={<GenerateButton state={state} />}>
+    <AttentionPanel
+      current={current}
+      items={items}
+      actions={<GenerateButton state={state} size="default" />}
+    >
       <NextStepsBody
         wide
         state={state}

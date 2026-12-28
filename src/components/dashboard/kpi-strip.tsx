@@ -3,7 +3,7 @@
 import { todayJakarta } from "@shared/dates";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, TrendingDown, TrendingUp } from "lucide-react";
-import type { ReactNode } from "react";
+
 import {
   type Comparison,
   isFutureQuarter,
@@ -26,14 +26,14 @@ export type Kpi = {
   link?: DashboardLink;
 };
 
-function ComparisonText({ comparison }: { comparison: Comparison }) {
+export function ComparisonText({ comparison }: { comparison: Comparison }) {
   const Icon = comparison.direction === "down" ? TrendingDown : TrendingUp;
   return (
     <span
       className={cn(
         "flex items-start gap-1 text-xs",
         comparison.tone === "good" && "text-positive",
-        comparison.tone === "bad" && "text-destructive",
+        comparison.tone === "bad" && "text-negative",
         comparison.tone === "neutral" && "text-deck-muted",
       )}
     >
@@ -45,19 +45,39 @@ function ComparisonText({ comparison }: { comparison: Comparison }) {
   );
 }
 
-function KpiBody({ kpi, compared }: { kpi: Kpi; compared: boolean }) {
+function KpiBody({
+  kpi,
+  compared,
+  primary,
+}: {
+  kpi: Kpi;
+  compared: boolean;
+  primary: boolean;
+}) {
   return (
     <>
-      <span className="flex items-center justify-between gap-2 text-deck-muted text-sm">
+      <span
+        className={cn(
+          "flex w-full items-center justify-between gap-2",
+          primary ? "text-lg font-semibold" : "text-sm text-deck-muted",
+        )}
+      >
         {kpi.label}
-        {kpi.link ? (
+        {kpi.link && (
           <ArrowUpRight
             aria-hidden="true"
             className="size-4 shrink-0 text-primary"
           />
-        ) : null}
+        )}
       </span>
-      <span className="font-medium text-2xl tabular-nums [overflow-wrap:anywhere] tracking-tight @xl/dashboard:text-[28px]">
+      <span
+        className={cn(
+          "font-semibold tabular-nums tracking-tight [overflow-wrap:anywhere]",
+          primary
+            ? "text-[clamp(2rem,5cqi,3rem)]"
+            : "text-2xl @xl/dashboard:text-[28px]",
+        )}
+      >
         {kpi.value}
       </span>
       {kpi.detail ? (
@@ -76,62 +96,64 @@ export function KpiStrip({
   scope,
   label,
   caption,
-  actions,
   items,
 }: {
   scope: Quarter;
   /** Nama region untuk pembaca layar. */
   label: string;
   caption?: string;
-  actions?: ReactNode;
   items: readonly Kpi[];
 }) {
   const compared = !isFutureQuarter(scope, todayJakarta());
-  const cell = "flex h-full flex-col gap-1 rounded-lg p-2 @xl/dashboard:p-3";
-  return (
-    <Deck label={label}>
-      {caption || actions ? (
-        <div className="mb-1 flex min-h-8 items-center justify-between gap-2 px-2 @xl/dashboard:px-3">
-          <p className="min-w-0 text-deck-muted text-xs">{caption}</p>
-          {actions}
-        </div>
-      ) : null}
-      <ul
+  const [main, ...metrics] = items;
+  if (!main) return null;
+
+  function metric(kpi: Kpi, primary = false) {
+    const body = <KpiBody kpi={kpi} primary={primary} compared={compared} />;
+    const cell = "flex h-full min-w-0 flex-col justify-center gap-1 rounded-lg";
+    return kpi.link ? (
+      <Link
+        to={kpi.link.to}
+        search={kpi.link.search ?? {}}
         className={cn(
-          "grid grid-cols-2 gap-1 @xl/dashboard:gap-2 @xl/dashboard:grid-cols-3",
-          items.length > 4
-            ? "@5xl/dashboard:grid-cols-5"
-            : "@4xl/dashboard:grid-cols-4",
+          cell,
+          "outline-none transition-colors hover:bg-deck-tint focus-visible:ring-[3px] focus-visible:ring-ring/50",
         )}
       >
-        {items.map((kpi) => (
-          <li
-            key={kpi.label}
-            className={cn(
-              "min-w-0",
-              items.length % 2 !== 0 &&
-                "last:col-span-2 @xl/dashboard:last:col-span-1",
-            )}
-          >
-            {kpi.link ? (
-              <Link
-                to={kpi.link.to}
-                search={kpi.link.search ?? {}}
-                className={cn(
-                  cell,
-                  "group outline-none transition-colors hover:bg-deck-tint focus-visible:ring-[3px] focus-visible:ring-ring/50",
-                )}
-              >
-                <KpiBody kpi={kpi} compared={compared} />
-              </Link>
-            ) : (
-              <div className={cell}>
-                <KpiBody kpi={kpi} compared={compared} />
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
+        {body}
+      </Link>
+    ) : (
+      <div className={cell}>{body}</div>
+    );
+  }
+
+  return (
+    <Deck label={label}>
+      <div className="grid min-w-0 gap-5 @min-[900px]/dashboard:grid-cols-[39%_61%] @min-[900px]/dashboard:gap-0">
+        <div className="flex min-w-0 flex-col justify-between gap-3 @min-[900px]/dashboard:pr-6">
+          {metric(main, true)}
+          {caption && <p className="text-sm text-deck-muted">{caption}</p>}
+        </div>
+        <ul
+          className={cn(
+            "grid min-w-0 grid-cols-2 gap-x-4 gap-y-5 @min-[900px]/dashboard:px-7",
+            metrics.length !== 4 && "@min-[900px]/dashboard:grid-cols-3",
+          )}
+        >
+          {metrics.map((kpi) => (
+            <li
+              key={kpi.label}
+              className={cn(
+                "min-w-0",
+                metrics.length % 2 === 1 &&
+                  "last:col-span-2 @min-[900px]/dashboard:last:col-span-1",
+              )}
+            >
+              {metric(kpi)}
+            </li>
+          ))}
+        </ul>
+      </div>
     </Deck>
   );
 }

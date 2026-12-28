@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import type { DashboardLink } from "./kpi-strip";
 
 export type AttentionItem = {
+  urgency?: "warning" | "overdue";
   label: string;
   count: number;
   detail?: string;
@@ -18,17 +19,23 @@ export function AttentionPanel({
   items,
   actions,
   children,
+  current,
 }: {
+  current?: boolean;
   items?: readonly AttentionItem[];
   actions?: ReactNode;
   children?: ReactNode;
 }) {
   const open = items?.filter((item) => item.count > 0) ?? [];
   return (
-    <Card className="motion-enter gap-3 p-4 @xl/dashboard:p-5">
+    <Card className="min-w-0 gap-3 p-4 [&_[data-slot=button]:not(.h-auto)]:min-h-10 @min-[900px]/dashboard:px-7 @min-[900px]/dashboard:py-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-medium text-lg">
-          {items ? "Tindak lanjut" : "Saran tindak lanjut"}
+        <h2 className="text-lg font-semibold tracking-tight">
+          {current
+            ? "Tindak Lanjut Saat Ini"
+            : items
+              ? "Tindak Lanjut"
+              : "Saran Tindak Lanjut"}
         </h2>
         {actions}
       </div>
@@ -39,15 +46,21 @@ export function AttentionPanel({
         </p>
       ) : (
         <ul className="grid grid-cols-1 gap-2 @xl/dashboard:grid-cols-2 @4xl/dashboard:grid-cols-3">
-          {open.map(({ label, count, detail, icon: Icon, link }) => (
+          {open.map(({ label, count, detail, icon: Icon, link, urgency }) => (
             <li key={label}>
               <Link
                 to={link.to}
                 search={link.search ?? {}}
-                className="flex h-full items-center gap-3 rounded-lg bg-raised p-3 outline-none transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                className="flex h-full items-center gap-3 rounded-lg p-2 outline-none transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
               >
                 <Icon
-                  className="size-5 shrink-0 text-warning"
+                  className={
+                    urgency === "overdue"
+                      ? "size-5 shrink-0 text-destructive"
+                      : urgency === "warning"
+                        ? "size-5 shrink-0 text-warning"
+                        : "size-5 shrink-0 text-muted-foreground"
+                  }
                   aria-hidden="true"
                 />
                 <span className="min-w-0 flex-1">

@@ -66,7 +66,7 @@ export async function verifyBrowser(cookie, origin, base) {
         throw e;
       });
     await page.keyboard.press("Control+k");
-    const search = page.getByRole("dialog", { name: "Pencarian global" });
+    const search = page.getByRole("dialog", { name: "Pencarian Global" });
     await search.getByRole("combobox").fill(summary);
     await search.getByText(summary, { exact: true }).waitFor();
     await page.keyboard.press("Enter");

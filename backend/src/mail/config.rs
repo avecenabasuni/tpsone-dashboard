@@ -25,7 +25,7 @@ impl MailConfig {
         Self::parse(|name| std::env::var(name).ok())
     }
 
-    /// `Ok(None)` when `RADAR_SMTP_HOST` is empty: email is off.
+    /// `Ok(None)` when `RADAR_SMTP_HOST` is empty: no server override.
     pub fn parse(get: impl Fn(&str) -> Option<String>) -> Result<Option<Self>, String> {
         let value = |name: &str| get(name).filter(|v| !v.trim().is_empty());
         let Some(host) = value("RADAR_SMTP_HOST") else {

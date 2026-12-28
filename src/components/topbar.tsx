@@ -5,7 +5,7 @@ import { AiTrigger } from "@/components/ai-trigger";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { TenantPicker } from "@/components/tenant-picker";
 import { Button } from "@/components/ui/button";
-import { SidebarTrigger } from "@/components/ui/sidebar";
+import { SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import {
   Tooltip,
   TooltipContent,
@@ -30,6 +30,8 @@ export function Topbar({
   const { resolvedTheme, setTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
   const scrolled = useScrolled();
+  const { isMobile } = useSidebar();
+  const team = <TenantPicker tenants={me.tenants} />;
 
   return (
     // Latar topbar hampir solid + blur supaya konten tidak tembus saat
@@ -37,29 +39,34 @@ export function Topbar({
     <header
       data-scrolled={scrolled}
       className={cn(
-        "@container/topbar sticky top-0 z-20 flex h-16 shrink-0 items-center gap-0.5 min-[350px]:gap-1 bg-(--topbar) px-2 min-[350px]:px-3 min-[420px]:px-4 backdrop-blur-xl backdrop-saturate-150 md:h-[4.25rem] xl:gap-3 xl:px-8",
+        "@container/topbar sticky top-0 z-20 flex h-14 shrink-0 items-center bg-(--topbar) px-1.5 min-[390px]:px-2.5 backdrop-blur-xl backdrop-saturate-150 md:h-[4.25rem] md:gap-1 md:px-4 xl:gap-3 xl:px-8",
         "after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border after:opacity-0 after:transition-opacity after:duration-240 after:ease-enterprise data-[scrolled=true]:after:opacity-100",
       )}
     >
       {/* Desktop: tombol ciutkan ada di tengah tepi sidebar. */}
-      <SidebarTrigger className="-ml-1 size-10 bg-raised md:hidden" />
+      <SidebarTrigger className="size-[44px] md:hidden" />
+      {isMobile && team}
       <Button
-        variant="outline"
-        aria-label="Pencarian global (Ctrl K)"
+        variant={isMobile ? "ghost" : "outline"}
+        aria-label="Pencarian Global (Ctrl K)"
         aria-keyshortcuts="Control+K Meta+K"
         onClick={onOpenPalette}
-        className="size-10 shrink-0 justify-center gap-3 bg-raised text-muted-foreground @2xl/topbar:w-auto @2xl/topbar:min-w-0 @2xl/topbar:max-w-xl @2xl/topbar:flex-1 @2xl/topbar:justify-start @2xl/topbar:px-4"
+        className={
+          isMobile
+            ? "ml-auto size-[44px] has-[>svg]:px-0"
+            : "size-10 shrink-0 justify-center gap-3 bg-raised text-muted-foreground @2xl/topbar:w-auto @2xl/topbar:min-w-0 @2xl/topbar:max-w-xl @2xl/topbar:flex-1 @2xl/topbar:justify-start @2xl/topbar:px-4"
+        }
       >
-        <Search className="text-foreground" />
-        <span className="hidden truncate @2xl/topbar:inline">
+        <Search className="text-foreground max-md:size-[19px] max-md:stroke-[1.75]" />
+        <span className="hidden truncate md:@2xl/topbar:inline">
           Cari di RADAR
         </span>
-        <kbd className="ml-auto hidden font-sans text-xs @3xl/topbar:inline">
+        <kbd className="ml-auto hidden font-sans text-xs md:@3xl/topbar:inline">
           {/Mac|iPhone|iPad/i.test(navigator.userAgent) ? "⌘ K" : "Ctrl K"}
         </kbd>
       </Button>
 
-      <div className="ml-auto flex min-w-0 items-center gap-1 @2xl/topbar:gap-2 @2xl/topbar:pl-2">
+      <div className="max-md:contents ml-auto flex min-w-0 items-center gap-1 @2xl/topbar:gap-2 @2xl/topbar:pl-2">
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -77,9 +84,9 @@ export function Topbar({
           </TooltipContent>
         </Tooltip>
         {me.tenants.access.length > 0 ? <NotificationBell me={me} /> : null}
-        <TenantPicker tenants={me.tenants} />
+        {!isMobile && team}
       </div>
-      <AiTrigger open={chatOpen} onOpen={onOpenChat} />
+      <AiTrigger compact={isMobile} open={chatOpen} onOpen={onOpenChat} />
     </header>
   );
 }

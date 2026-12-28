@@ -54,10 +54,23 @@ try {
       const params = new URL(route.request().url()).searchParams;
       const month = params.get("month");
       periods.push([month, params.get("tps")]);
+      const [year, end] = month.split("-").map(Number);
+      const trend = Array.from({ length: 6 }, (_, i) => ({
+        month: new Date(Date.UTC(year, end - 6 + i, 1))
+          .toISOString()
+          .slice(0, 7),
+        kpi: {
+          projects_handled: periods.length === 2 && i === 0 ? 3 : 0,
+          close_won: 0,
+          win_rate: null,
+          pipeline_count: 0,
+        },
+      }));
       const respond = () =>
         route.fulfill({
           json: {
             month,
+            trend,
             kpi: { projects_handled: 0 },
             kpi_delta: null,
             productivity: { series: [] },
@@ -164,23 +177,34 @@ try {
   await trigger.waitFor();
   const navbar = page.locator("header").filter({ has: trigger });
   assert.equal(await navbar.locator("input,textarea").count(), 0);
-  assert.ok(
-    await trigger.evaluate((el) => {
+  const checkTrigger = async (compact) => {
+    const valid = await trigger.evaluate((el, compact) => {
       const frame = getComputedStyle(el);
-      const halo = getComputedStyle(el.querySelector(".ai-orbit-halo"));
-      const light = getComputedStyle(
-        el.querySelector(".ai-orbit:not(.ai-orbit-halo)"),
-        "::before",
-      );
+      const loops = el
+        .getAnimations({ subtree: true })
+        .filter(
+          (animation) => animation.effect.getTiming().iterations === Infinity,
+        );
+      const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
       return (
-        frame.backgroundImage.includes("linear-gradient") &&
+        (compact
+          ? el.clientWidth >= 44 &&
+            el.clientHeight >= 44 &&
+            !el.textContent.trim()
+          : frame.backgroundImage.includes("linear-gradient")) &&
         frame.borderWidth === "0px" &&
-        light.animationName === "ai-orbit" &&
-        Number(halo.opacity) === 0 &&
+        (reduced
+          ? loops.length === 0
+          : loops.length === 1 && loops[0].animationName === "ai-orbit") &&
         parseFloat(frame.borderRadius) < el.clientHeight / 2
       );
-    }),
-  );
+    }, compact);
+    assert.ok(valid, compact ? "Mobile AI button" : "Desktop AI button");
+  };
+  await checkTrigger(true);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await checkTrigger(true);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   assert.equal(await trigger.getAttribute("aria-expanded"), "false");
   const account = page
     .locator('[data-sidebar="footer"]')
@@ -190,12 +214,33 @@ try {
   const profile = page.getByRole("menuitem", { name: "Profil Saya" });
   await profile.waitFor();
   assert.equal(await profile.getAttribute("href"), "/settings?tab=profile");
+  const accountLink = (name) => page.getByRole("menuitem", { name });
+  assert.equal(
+    await accountLink("Pengaturan").getAttribute("href"),
+    "/settings",
+  );
+  assert.equal(
+    await accountLink("Catatan Rilis").getAttribute("href"),
+    "/changelog",
+  );
+  assert.equal(
+    await accountLink("Tentang RADAR").getAttribute("href"),
+    "/about",
+  );
+  assert.equal(await accountLink("Kelola Saran").count(), 0);
   await page.getByRole("menuitem", { name: "Keluar" }).waitFor();
   await page.keyboard.press("Escape");
   await account.and(page.locator(":focus")).waitFor();
   await page.keyboard.press("Escape");
   await account.waitFor({ state: "hidden" });
   assert.equal(new URL(page.url()).hash, "#release");
+  await page.getByRole("button", { name: "Buka atau tutup navigasi" }).click();
+  await account.click();
+  await accountLink("Kirim saran").click();
+  await page.locator("#suggestion-title:focus").waitFor();
+  await page.getByRole("button", { name: "Batal" }).click();
+  await page.locator("#suggestion-title").waitFor({ state: "hidden" });
+  await account.waitFor({ state: "hidden" });
   const dialog = page.getByRole("dialog", { name: "RADAR AI" });
   const input = page.getByRole("textbox", { name: "Pesan untuk AI" });
   await page.keyboard.press("Control+j");
@@ -223,7 +268,7 @@ try {
     assert.equal(await page.getByRole("dialog").count(), 1);
   }
   await input.fill("Draf lokal");
-  await dialog.getByRole("button", { name: "Riwayat chat" }).click();
+  await dialog.getByRole("button", { name: "Riwayat Chat" }).click();
   const history = page.getByRole("menu");
   await history.waitFor();
   await page.keyboard.press("Escape");
@@ -247,19 +292,39 @@ try {
   assert.equal(await input.inputValue(), "Draf lokal");
   await page.getByRole("button", { name: "Tutup panel AI" }).click();
   await trigger.and(page.locator(":focus")).waitFor();
+  await checkTrigger(false);
   await account.waitFor();
   await page.getByRole("button", { name: "Lebarkan sidebar" }).click();
+  const links = page.locator('[data-sidebar="content"] a');
+  await links.first().waitFor();
+  assert.deepEqual(
+    await links.evaluateAll((nodes) => nodes.map((node) => node.pathname)),
+    [
+      "/dashboard",
+      "/me",
+      "/funnel",
+      "/activities",
+      "/certifications",
+      "/google-import",
+      "/hoshin",
+      "/team",
+    ],
+  );
   await account.click();
   await profile.waitFor();
   await page.keyboard.press("Escape");
   await profile.waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "Ciutkan sidebar" }).click();
+  await account.click();
+  await accountLink("Kirim saran").waitFor();
+  await page.keyboard.press("Escape");
+  await account.and(page.locator(":focus")).waitFor();
   await trigger.click();
   await page.locator("textarea:focus").waitFor();
   assert.equal(await input.inputValue(), "Draf lokal");
 
   await page.keyboard.press("Control+k");
-  const palette = page.getByRole("dialog", { name: "Pencarian global" });
+  const palette = page.getByRole("dialog", { name: "Pencarian Global" });
   await palette.locator('[cmdk-item][data-value="recent-mine"]').waitFor();
   assert.equal(
     await palette.locator('[cmdk-item][data-value^="recent-"]').count(),
@@ -281,7 +346,7 @@ try {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/google-import?tab=google");
   await page
-    .getByRole("combobox", { name: "Riwayat pindai" })
+    .getByRole("combobox", { name: "Riwayat Pindai" })
     .getByText(/09\/01\/2026 s.d. 10\/01\/2026/)
     .waitFor();
   assert.match(
@@ -325,6 +390,8 @@ try {
   );
   await page.goto("/me");
   await page.getByText("Belum ada data di periode ini.").waitFor();
+  const trend = page.getByRole("combobox", { name: "Metrik Tren Kinerja" });
+  assert.equal(await trend.count(), 0);
   const previous = await page
     .getByRole("button", { name: "Pilih bulan" })
     .textContent();
@@ -334,6 +401,18 @@ try {
   assert.ok((await stale.textContent()).includes(previous));
   releaseReport();
   await stale.waitFor({ state: "hidden" });
+  await trend.waitFor();
+  assert.deepEqual(
+    await page
+      .getByRole("radiogroup", { name: "Bulan pada Tren Kinerja" })
+      .getByRole("radio")
+      .evaluateAll((nodes) =>
+        nodes.map((el) => el.getAttribute("aria-label").split(", ").at(-1)),
+      ),
+    ["3", "0", "0", "0", "0", "0"],
+  );
+  await trend.selectOption("win_rate");
+  await page.getByText(/tidak ada deal Won atau Lost/).waitFor();
   assert.equal(periods.length, 2);
   assert.notEqual(periods[0][0], periods[1][0]);
   assert.ok(periods.every(([, id]) => id === me.actor.personnelId));
@@ -350,6 +429,15 @@ try {
   assert.equal(recovery.callbackURL, deepLink);
   assert.equal(recovery.errorCallbackURL, "/funnel?project=demo-123");
 
+  googleStatus = "connected";
+  me.permissions.manageSuggestions = true;
+  await page.goto("/changelog");
+  await account.click();
+  assert.equal(
+    await accountLink("Kelola Saran").getAttribute("href"),
+    "/suggestions",
+  );
+  await page.keyboard.press("Escape");
   me.tenants = { access: [], selected: [] };
   await page.goto("/changelog");
   await page.getByRole("heading", { name: /Hubungi admin/ }).waitFor();

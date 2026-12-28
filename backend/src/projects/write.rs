@@ -128,19 +128,114 @@ async fn links(conn: &mut PgConnection, key: &str, t: &str, pids: &[String]) -> 
     sqlx::query("insert into project_products(project_id,tenant_id,product_id) select $1,$2,unnest($3::text[]) on conflict do nothing").bind(key).bind(t).bind(pids).execute(conn).await?;
     Ok(())
 }
+async fn partners(
+    conn: &mut PgConnection,
+    team: &str,
+    person: &str,
+    pids: &[String],
+) -> Result<Vec<Value>, Error> {
+    Ok(sqlx::query_scalar(include_str!("partners.sql"))
+        .bind(team)
+        .bind(pids)
+        .bind(person)
+        .fetch_all(conn)
+        .await?)
+}
+
+pub(super) async fn partner_options(
+    State(db): State<PgPool>,
+    Extension(a): Extension<Actor>,
+    Query(q): Query<Params>,
+) -> Reply {
+    let v = json!(q);
+    let team = a.deal_tenant(&v)?;
+    let person = field(&v, "owner_id")?;
+    let pids = ids(
+        &json!(
+            q.get("product_ids")
+                .ok_or(Error::bad("Pilih produk."))?
+                .split(',')
+                .collect::<Vec<_>>()
+        ),
+        20,
+    )?;
+    let mut conn = db.acquire().await?;
+    owner(&mut conn, &a, &team, person).await?;
+    Ok(Json(json!(
+        partners(&mut conn, &team, person, &pids).await?
+    )))
+}
+
+async fn attach(
+    conn: &mut PgConnection,
+    a: &Actor,
+    key: &str,
+    origin: &str,
+    team: &str,
+    person: &str,
+) -> Result<(), Error> {
+    sqlx::query("insert into project_divisions(project_id,tenant_id,owner_id,joined_by,joined_at) values($1,$2,$3,$4,$5)")
+        .bind(key).bind(team).bind(person).bind(&a.id).bind(now()).execute(&mut *conn).await?;
+    let changes = json!({"event_id":id(),"division_joined":{"tenant_id":team,"owner_id":person}});
+    for t in [origin, team] {
+        audit(conn, a, Some(t), "project", key, "update", changes.clone()).await?;
+    }
+    notifications::tell(conn, a, person, "assigned", key).await?;
+    Ok(())
+}
+
+async fn pair(
+    conn: &mut PgConnection,
+    a: &Actor,
+    key: &str,
+    team: &str,
+    person: &str,
+    pids: &[String],
+    v: &Value,
+) -> Result<(), Error> {
+    let choices = partners(conn, team, person, pids).await?;
+    let selected = match (v.get("partner"), choices.as_slice()) {
+        (Some(wanted), _) => choices
+            .iter()
+            .find(|c| c["tenant_id"] == wanted["tenant_id"] && c["owner_id"] == wanted["owner_id"]),
+        (None, [only]) => Some(only),
+        _ => None,
+    };
+    let selected = selected.ok_or_else(|| {
+        let message = if choices.is_empty() {
+            "Belum ada PIC aktif di divisi pasangan yang memegang semua produk ini. Lengkapi penugasan produk terlebih dahulu."
+        } else {
+            "Pilih PIC pasangan yang sesuai di form project."
+        };
+        Error::field("partner", message)
+    })?;
+    attach(
+        conn,
+        a,
+        key,
+        team,
+        field(selected, "tenant_id")?,
+        field(selected, "owner_id")?,
+    )
+    .await
+}
+
 async fn find(
     conn: &mut PgConnection,
     t: &str,
     c: &str,
     products: &[String],
+    person: &str,
     only: Option<&str>,
 ) -> Result<Vec<Value>, Error> {
     Ok(sqlx::query_scalar("select jsonb_build_object('id',p.id,'project_name',p.project_name,'tenant',jsonb_build_object('id',t.id,'name',t.name),'division',t.division,'owner_short_name',o.short_name,'funnel_status',p.funnel_status,'created_at',p.created_at,'products',jsonb_agg(r.name order by r.name))
  from projects p join personnel o on o.id=p.owner_id join tenants t on t.id=p.tenant_id join project_products pp on pp.project_id=p.id join products r on r.id=pp.product_id
  where t.status='active' and p.deleted_at is null and not p.is_closed and p.customer_id=$2 and ($4::text is null or p.id=$4)
- and not exists(select from project_divisions d join tenants dt on dt.id=d.tenant_id where d.project_id=p.id and dt.division=(select division from tenants where id=$1))
+ and t.division<>(select division from tenants where id=$1) and p.owner_id<>$5
+ and (not exists(select from project_divisions d where d.project_id=p.id and d.tenant_id<>p.tenant_id)
+      or exists(select from project_divisions d where d.project_id=p.id and d.tenant_id=$1 and d.owner_id=$5))
  and radar_product_key(r.name) in (select radar_product_key(name) from products where id=any($3) and tenant_id=$1)
- group by p.id,t.id,o.id order by p.updated_at desc,p.id limit 10").bind(t).bind(c).bind(products).bind(only).fetch_all(conn).await?)
+ group by p.id,t.id,o.id order by p.updated_at desc,p.id limit 10").bind(t).bind(c).bind(products).bind(only).bind(person).fetch_all(conn).await?)
 }
 pub(super) async fn candidates(
     State(db): State<PgPool>,
@@ -160,8 +255,20 @@ pub(super) async fn candidates(
         20,
     )?;
     let mut conn = db.acquire().await?;
+    let person = q.get("owner_id").map(String::as_str).unwrap_or(&a.id);
+    if !a.can_edit(person) {
+        return Err(Error::forbidden());
+    }
     Ok(Json(json!(
-        find(&mut conn, &t, field(&v, "customer_id")?, &pids, None).await?
+        find(
+            &mut conn,
+            &t,
+            field(&v, "customer_id")?,
+            &pids,
+            person,
+            None
+        )
+        .await?
     )))
 }
 
@@ -338,11 +445,17 @@ pub(crate) async fn insert(
     } else {
         "auto"
     };
-    // "none" (used by the AI) never joins: any shared-deal candidate must be chosen by a person.
+    // "none" never joins: any shared-deal candidate must be chosen by a person.
     let strict = link == "none";
     if link != "new" {
+        // Serialize the candidate check and creation for this customer. Otherwise TPS and PS
+        // entering the same opportunity concurrently can both see an empty candidate list.
+        sqlx::query("select id from customers where id=$1 for no key update")
+            .bind(&customer)
+            .execute(&mut *conn)
+            .await?;
         let pick = (link != "auto" && !strict).then_some(link);
-        let choices = find(conn, &t, &customer, &pids, pick).await?;
+        let choices = find(conn, &t, &customer, &pids, &person, pick).await?;
         if choices.len() > 1 || (strict && !choices.is_empty()) {
             return Err(Error(
                 409,
@@ -354,28 +467,30 @@ pub(crate) async fn insert(
         if let Some(choice) = choices.first() {
             let key = field(choice, "id")?;
             sqlx::query_scalar::<_,String>("select id from projects where id=$1 and not is_closed and deleted_at is null for update").bind(key).fetch_one(&mut *conn).await?;
-            if find(conn, &t, &customer, &pids, Some(key))
+            if find(conn, &t, &customer, &pids, &person, Some(key))
                 .await?
                 .is_empty()
             {
                 return Err(conflict("Deal tidak lagi tersedia."));
             }
-            sqlx::query("insert into project_divisions(project_id,tenant_id,owner_id,joined_by,joined_at) values($1,$2,$3,$4,$5)").bind(key).bind(&t).bind(&person).bind(&a.id).bind(now()).execute(&mut *conn).await?;
-            let changes =
-                json!({"event_id":id(),"division_joined":{"tenant_id":t,"owner_id":person}});
-            audit(conn, a, Some(&t), "project", key, "update", changes.clone()).await?;
-            audit(
-                conn,
-                a,
-                Some(field(&choice["tenant"], "id")?),
-                "project",
-                key,
-                "update",
-                changes,
-            )
-            .await?;
+            let assigned: bool = sqlx::query_scalar(
+                "select exists(select from project_divisions where project_id=$1 and tenant_id=$2 and owner_id=$3)",
+            ).bind(key).bind(&t).bind(&person).fetch_one(&mut *conn).await?;
+            if !assigned {
+                let missing:bool = sqlx::query_scalar(
+                    "select exists(select from project_products pp join products p on p.id=pp.product_id
+                     where pp.project_id=$1 and not exists(select from personnel_products h join products r on r.id=h.product_id
+                     where h.tenant_id=$2 and h.personnel_id=$3 and r.active and radar_product_key(r.name)=radar_product_key(p.name)))"
+                ).bind(key).bind(&t).bind(&person).fetch_one(&mut *conn).await?;
+                if missing {
+                    return Err(Error::field(
+                        "product_ids",
+                        "PIC harus memegang semua produk pada deal.",
+                    ));
+                }
+                attach(conn, a, key, field(&choice["tenant"], "id")?, &t, &person).await?;
+            }
             renew(conn, key, renews.as_deref()).await?;
-            notifications::tell(conn, a, &person, "assigned", key).await?;
             let mut view = one(conn, a, key).await?;
             view["joined"] = json!(true);
             return Ok(view);
@@ -406,6 +521,7 @@ pub(crate) async fn insert(
         json!({"after":v}),
     )
     .await?;
+    pair(conn, a, &key, &t, &person, &pids, &v).await?;
     notifications::tell(conn, a, &person, "assigned", &key).await?;
     let mut view = one(conn, a, &key).await?;
     view["joined"] = json!(false);
@@ -433,7 +549,7 @@ pub(crate) async fn modify(
 ) -> Result<Value, Error> {
     if !SIMPLE
         .iter()
-        .chain(["stage_keys", "product_ids", "funnel_status"].iter())
+        .chain(["stage_keys", "product_ids", "funnel_status", "partner"].iter())
         .any(|k| v.get(*k).is_some())
     {
         return Err(Error::bad("Tidak ada perubahan yang dikirim."));
@@ -443,7 +559,25 @@ pub(crate) async fn modify(
     normalize(conn, &mut v, &p).await?;
     let person = v["owner_id"].as_str().unwrap_or(field(&p["owner"], "id")?);
     if person != p["owner"]["id"] {
-        owner(conn, a, t, person).await?
+        owner(conn, a, t, person).await?;
+        if p["divisions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["is_origin"] == false && d["owner"]["id"] == person)
+        {
+            return Err(Error::field(
+                "owner_id",
+                "PIC Technical dan Commercial harus berbeda.",
+            ));
+        }
+    }
+    if v.get("partner").is_some() {
+        if p["divisions"].as_array().unwrap().len() != 1 {
+            return Err(conflict("Kedua PIC sudah ditugaskan. Muat ulang project."));
+        }
+        let pids = ids(v.get("product_ids").unwrap_or(&p["product_ids"]), 20)?;
+        pair(conn, a, key, t, person, &pids, &v).await?;
     }
     let mut changed = SIMPLE.iter().any(|&k| {
         v.get(k).is_some_and(|next| {
@@ -468,6 +602,23 @@ pub(crate) async fn modify(
             outcome => outcome.is_ok(),
         };
         products(conn, a, t, person, &added, assign).await?;
+        if !added.is_empty()
+            && let Some(other) = p["divisions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|d| d["is_origin"] == false)
+        {
+            let choices = partners(conn, t, person, &added).await?;
+            if !choices.iter().any(|c| {
+                c["tenant_id"] == other["tenant"]["id"] && c["owner_id"] == other["owner"]["id"]
+            }) {
+                return Err(Error::field(
+                    "product_ids",
+                    "PIC pasangan juga harus memegang produk yang ditambahkan.",
+                ));
+            }
+        }
         if !added.is_empty() || pids.len() != p["product_ids"].as_array().unwrap().len() {
             links(conn, key, t, &pids).await?;
             changed = true;
@@ -612,94 +763,9 @@ pub(super) async fn brand_products(
     .await?)
 }
 
-pub(super) async fn leave(
-    State(db): State<PgPool>,
-    Extension(a): Extension<Actor>,
-    Path(key): Path<String>,
-    Json(v): Json<Value>,
-) -> Result<(StatusCode, Json<Value>), Error> {
-    nonempty(&v)?;
-    let t = field(&v, "tenant_id")?;
-    let mut tx = db.begin().await?;
-    let p = lock(&mut tx, &a, &key, false).await?;
-    let d = p["divisions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|d| d["tenant"]["id"] == t)
-        .ok_or(Error::missing())?;
-    if d["is_origin"] == true || p["is_closed"] == true {
-        return Err(conflict(
-            "Tim asal atau deal yang sudah ditutup tidak bisa dilepas.",
-        ));
-    }
-    if d["can_leave"] != true {
-        return Err(Error::forbidden());
-    }
-    let person = field(&d["owner"], "id")?;
-    owner(&mut tx, &a, t, person).await?;
-    let pids = brand_products(&mut tx, t, person, &key).await?;
-    if pids.is_empty() {
-        return Err(conflict(
-            "Tim ini belum punya produk yang sama. Tambahkan dulu di katalog produk.",
-        ));
-    }
-    products(&mut tx, &a, t, person, &pids, true).await?;
-    let copy = id();
-    sqlx::query("insert into projects(id,tenant_id,owner_id,customer_id,sales_person_id,sales_division_id,deal_value,deal_currency,bant_budget,bant_authority,bant_need,bant_timeline,poc_start,poc_end,poc_result,notes,funnel_status,deal_type,target_close_month,distributor,deal_reg,license_end,project_name,created_by,created_at,updated_at) select $1,$2,$3,customer_id,sales_person_id,sales_division_id,deal_value,deal_currency,bant_budget,bant_authority,bant_need,bant_timeline,poc_start,poc_end,poc_result,notes,funnel_status,deal_type,target_close_month,distributor,deal_reg,license_end,project_name,$4,$5,$5 from projects where id=$6").bind(&copy).bind(t).bind(person).bind(&a.id).bind(now()).bind(&key).execute(&mut *tx).await?;
-    links(&mut tx, &copy, t, &pids).await?;
-    // A deliberate division split moves only that tenant's data. Never clone
-    // the other team's evidence or silently activate a new project mapping.
-    for sql in [
-        "update activities set project_id=$3 where project_id=$1 and tenant_id=$2",
-        "update project_records set project_id=$3 where project_id=$1 and tenant_id=$2",
-        "update project_sources set project_id=$3,enabled=false where project_id=$1 and tenant_id=$2",
-        "update source_events set project_id=$3,baseline=baseline-'funnel_revision' where project_id=$1 and tenant_id=$2",
-        "update change_proposals set project_id=$3,version=version+1,
-          status=case when status='pending' then 'conflict' else status end,
-          reason=case when status in ('pending','conflict') then 'Tim keluar dari deal bersama. Tinjau ulang.' else reason end
-          where project_id=$1 and tenant_id=$2"
-    ]{
-        sqlx::query(sqlx::AssertSqlSafe(sql)).bind(&key).bind(t).bind(&copy).execute(&mut *tx).await?;
-    }
-    sqlx::query("delete from project_divisions where project_id=$1 and tenant_id=$2")
-        .bind(&key)
-        .bind(t)
-        .execute(&mut *tx)
-        .await?;
-    let changes =
-        json!({"event_id":id(),"division_left":{"tenant_id":t,"owner_id":person,"copy_id":copy}});
-    audit(
-        &mut tx,
-        &a,
-        Some(t),
-        "project",
-        &key,
-        "update",
-        changes.clone(),
-    )
-    .await?;
-    audit(
-        &mut tx,
-        &a,
-        Some(field(&p["tenant"], "id")?),
-        "project",
-        &key,
-        "update",
-        changes,
-    )
-    .await?;
-    audit(
-        &mut tx,
-        &a,
-        Some(t),
-        "project",
-        &copy,
-        "create",
-        json!({"after":{"copied_from":key}}),
-    )
-    .await?;
-    let res = one(&mut tx, &a, &copy).await?;
-    tx.commit().await?;
-    Ok((StatusCode::CREATED, Json(res)))
+// Old clients must not split an opportunity into two single-owner copies.
+pub(super) async fn leave() -> Reply {
+    Err(conflict(
+        "Deal wajib memiliki PIC Technical dan Commercial. Deal tidak bisa dipisah.",
+    ))
 }

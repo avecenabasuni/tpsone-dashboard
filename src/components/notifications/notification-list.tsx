@@ -4,8 +4,14 @@ import { EmptyState } from "@/components/empty-state";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { priorityLabels, priorityOf } from "@/lib/notification-text";
 import { type NotificationActions, NotificationRow } from "./notification-row";
 
+const priorityTone = {
+  urgent: "text-destructive",
+  attention: "text-warning",
+  info: "text-primary",
+};
 const EMPTY: Record<NotificationTab, { title: string; description: string }> = {
   inbox: {
     title: "Tidak ada notifikasi",
@@ -24,6 +30,8 @@ const EMPTY: Record<NotificationTab, { title: string; description: string }> = {
 type Props = NotificationActions & {
   teamNames?: ReadonlyMap<string, string>;
   tab: NotificationTab;
+  grouped?: boolean;
+  filtered?: boolean;
   /** `undefined` selama halaman pertama dimuat. */
   items: NotificationView[] | undefined;
   error: unknown;
@@ -45,6 +53,8 @@ export function NotificationList({
   loadingMore,
   onRetry,
   onLoadMore,
+  grouped = true,
+  filtered = false,
   ...actions
 }: Props) {
   if (error && !items) {
@@ -60,22 +70,51 @@ export function NotificationList({
       </div>
     );
   }
+  const groups = grouped
+    ? (["urgent", "attention", "info"] as const).map((priority) => ({
+        priority,
+        rows: items.filter((view) => priorityOf(view, today) === priority),
+      }))
+    : [{ priority: null, rows: items }];
   return (
-    <div className="flex flex-col gap-2">
-      {items.length === 0 ? (
-        <EmptyState {...EMPTY[tab]} />
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {items.map((view) => (
-            <NotificationRow
-              key={view.id}
-              view={view}
-              today={today}
-              now={now}
-              {...actions}
-            />
-          ))}
-        </ul>
+    <div className="flex flex-col">
+      {items.length === 0 &&
+        (filtered ? (
+          <EmptyState
+            title="Tidak ada notifikasi untuk filter ini"
+            description="Pilih prioritas lain atau tampilkan semua prioritas."
+          />
+        ) : (
+          <EmptyState {...EMPTY[tab]} />
+        ))}
+      {groups.map(
+        ({ priority, rows }) =>
+          rows.length > 0 && (
+            <section
+              key={priority ?? "newest"}
+              className="border-b last:border-0"
+            >
+              {priority && (
+                <h3
+                  className={`pt-4 pb-1 font-bold text-sm ${priorityTone[priority]}`}
+                >
+                  {priorityLabels[priority]}
+                </h3>
+              )}
+              <ul className="divide-y divide-border/60">
+                {rows.map((view) => (
+                  <NotificationRow
+                    key={view.id}
+                    view={view}
+                    today={today}
+                    now={now}
+                    tone={priorityTone[priorityOf(view, today)]}
+                    {...actions}
+                  />
+                ))}
+              </ul>
+            </section>
+          ),
       )}
       {hasMore ? (
         <Button

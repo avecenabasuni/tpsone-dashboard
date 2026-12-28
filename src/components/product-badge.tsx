@@ -36,7 +36,7 @@ export function ProductBadge({
         style={{ backgroundColor: color }}
       />
       {name}
-      {label ? <span className="text-muted-foreground">· {label}</span> : null}
+      {label ? <span className="text-muted-foreground">({label})</span> : null}
     </Badge>
   );
 }

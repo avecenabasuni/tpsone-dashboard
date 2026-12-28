@@ -439,3 +439,111 @@ async fn test_email_and_figures_are_for_admins(db: PgPool) {
     run(&off, "digest").await;
     assert!(outbox(&db).await.is_empty(), "nothing is queued while off");
 }
+
+#[sqlx::test]
+async fn smtp_management(db: PgPool) {
+    let smtp = Smtp::start().await;
+    let server = office(&db, smtp.port).await;
+    let r = app(db.clone());
+    let path = "/automation/smtp";
+    let probe = "/automation/smtp/test";
+    let body = json!({"revision":0,"enabled":true,"host":"127.0.0.1","port":smtp.port,
+        "security":"none","username":"","from":"RADAR <radar@berca.co.id>"});
+    for (method, url) in [("GET", path), ("POST", path), ("POST", probe)] {
+        call(&r, "staff", method, url, "", body.clone(), 403).await;
+        call(&r, "", method, url, "", body.clone(), 401).await;
+    }
+    assert_eq!(
+        call(&r, "admin", "GET", path, "", Value::Null, 200).await["source"],
+        "none"
+    );
+    call(&r, "admin", "POST", probe, "", body.clone(), 200).await;
+    assert!(smtp.messages().is_empty());
+    let saved = call(&r, "admin", "POST", path, "", body.clone(), 200).await;
+    assert_eq!(saved["revision"], 1);
+    assert!(saved.get("password").is_none());
+    let secret: String = sqlx::query_scalar("select encrypted_config from smtp_settings")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert!(!secret.contains("berca.co.id"));
+    assert!(auth::open(&secret, false).is_err());
+    assert!(auth::open(&secret, true).is_err());
+    call(&r, "admin", "POST", path, "", body.clone(), 409).await;
+    let mut bad = body.clone();
+    bad["revision"] = json!(1);
+    bad["port"] = json!(0);
+    call(&r, "admin", "POST", path, "", bad.clone(), 400).await;
+    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    bad["port"] = json!(closed.local_addr().unwrap().port());
+    drop(closed);
+    call(&r, "admin", "POST", path, "", bad, 502).await;
+    let fresh = app(db.clone());
+    assert_eq!(
+        call(&fresh, "admin", "GET", path, "", Value::Null, 200).await,
+        saved
+    );
+    call(
+        &fresh,
+        "admin",
+        "POST",
+        "/automation/test-email",
+        "",
+        json!({}),
+        200,
+    )
+    .await;
+    assert_eq!(smtp.messages().len(), 1);
+    assert_eq!(
+        call(
+            &fresh,
+            "staff",
+            "GET",
+            "/notifications/preferences",
+            "",
+            Value::Null,
+            200
+        )
+        .await["email_available"],
+        true
+    );
+    assert_eq!(
+        call(&server, "admin", "GET", path, "", Value::Null, 200).await["source"],
+        "server"
+    );
+    call(&server, "admin", "POST", path, "", body.clone(), 409).await;
+    call(&server, "admin", "POST", probe, "", body, 409).await;
+    call(&server, "admin", "POST", probe, "", json!({}), 200).await;
+    let off = call(
+        &r,
+        "admin",
+        "POST",
+        path,
+        "",
+        json!({"revision":1,"enabled":false}),
+        200,
+    )
+    .await;
+    assert_eq!(off["enabled"], false);
+    call(
+        &fresh,
+        "admin",
+        "POST",
+        "/automation/test-email",
+        "",
+        json!({}),
+        409,
+    )
+    .await;
+    let audit: Vec<String> =
+        sqlx::query_scalar("select changes_json from audit_log where entity='smtp_settings'")
+            .fetch_all(&db)
+            .await
+            .unwrap();
+    assert!(audit.len() >= 6);
+    assert!(
+        audit
+            .iter()
+            .all(|s| !s.contains("berca.co.id") && !s.contains("127.0.0.1"))
+    );
+}

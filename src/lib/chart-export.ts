@@ -58,7 +58,12 @@ const STYLE_PROPS = [
 ] as const;
 
 /** Satu baris legenda di PNG (warna sudah berupa nilai CSS terhitung). */
-export type PngLegendItem = { label: string; color: string; detail?: string };
+export type PngLegendItem = {
+  label: string;
+  color: string;
+  detail?: string;
+  dash?: string;
+};
 
 /**
  * PNG dari SVG grafik. Warna grafik memakai CSS variable yang tidak ikut
@@ -116,14 +121,26 @@ export async function svgToPng(
   context.font = "13px Urbanist, system-ui, sans-serif";
   legend.forEach((item, index) => {
     const y = height + header + 8 + index * legendRow;
-    context.fillStyle = item.color;
-    context.fillRect(12, y + 4, 10, 10);
+    if (item.dash) {
+      context.strokeStyle = item.color;
+      context.lineWidth = 2;
+      context.setLineDash(
+        item.dash === "none" ? [] : item.dash.split(" ").map(Number),
+      );
+      context.beginPath();
+      context.moveTo(12, y + 9);
+      context.lineTo(36, y + 9);
+      context.stroke();
+    } else {
+      context.fillStyle = item.color;
+      context.fillRect(12, y + 4, 10, 10);
+    }
     context.fillStyle = options.foreground;
     context.fillText(
       item.detail ? `${item.label}  ${item.detail}` : item.label,
-      30,
+      item.dash ? 42 : 30,
       y + 13,
-      width - 42,
+      width - (item.dash ? 54 : 42),
     );
   });
 

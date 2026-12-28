@@ -109,7 +109,7 @@ function MonthCell({
         ) : null}
         <Money value={actual} currency={currency} />
       </span>
-      <span className="block text-muted-foreground text-xs">
+      <span className="block text-warning text-xs">
         <span className="sr-only">Target </span>
         <Money value={target} currency={currency} />
       </span>
@@ -156,13 +156,13 @@ export function HoshinTable({
             ) : (
               <>
                 <TableHead colSpan={2} scope="colgroup" className="text-center">
-                  FY principal
+                  FY Principal
                 </TableHead>
                 <TableHead rowSpan={2} className="text-right">
                   Target {year}
                 </TableHead>
                 <TableHead colSpan={3} scope="colgroup" className="text-center">
-                  YTD principal
+                  YTD Principal
                 </TableHead>
                 <TableHead rowSpan={2} className="text-right">
                   {sourceLabel}
@@ -184,7 +184,7 @@ export function HoshinTable({
             ) : (
               <>
                 <TableHead>Periode</TableHead>
-                <TableHead className="text-right">Sisa bulan</TableHead>
+                <TableHead className="text-right">Sisa Bulan</TableHead>
                 <TableHead className="text-right">Nilai</TableHead>
                 <TableHead className="text-right">%</TableHead>
                 <TableHead className="text-right">Gap</TableHead>
@@ -210,7 +210,7 @@ export function HoshinTable({
                   {onEdit ? (
                     <IconAction
                       variant="ghost"
-                      className="size-8"
+                      size="icon-sm"
                       label={`Edit target ${row.item.product_name}`}
                       onClick={() => onEdit(row)}
                     >
@@ -232,7 +232,7 @@ export function HoshinTable({
               ) : (
                 <>
                   <TableCell className="text-muted-foreground">
-                    FY principal {shortMonth(row.fiscal.start)} –{" "}
+                    FY Principal {shortMonth(row.fiscal.start)} –{" "}
                     {shortMonth(row.fiscal.end)}
                   </TableCell>
                   <TableCell className={NUMBER}>
@@ -313,7 +313,7 @@ export function HoshinCards({
   return (
     <ul className="flex flex-col gap-2 lg:hidden">
       {rows.map((row) => (
-        <li key={row.item.id} className="rounded-2xl bg-card p-4">
+        <li key={row.item.id} className="record-card">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <p className="font-medium [overflow-wrap:anywhere]">
@@ -343,7 +343,7 @@ export function HoshinCards({
             <Stat label="Target">
               <Money value={row.target} currency={currency} />
             </Stat>
-            <Stat label="YTD principal">
+            <Stat label="YTD Principal">
               <Money value={row.principalYtd} currency={currency} />
               {row.ratio === null ? null : (
                 <span className="ml-2 text-muted-foreground">
@@ -358,7 +358,7 @@ export function HoshinCards({
               <Money value={sum(row.actualMonths)} currency={currency} />
             </Stat>
           </dl>
-          <Disclosure label="Per bulan" className="mt-3 border-t text-sm">
+          <Disclosure label="Per Bulan" className="mt-3 border-t text-sm">
             <table className="mt-2 w-full">
               <thead className="text-muted-foreground text-xs">
                 <tr>
@@ -385,7 +385,7 @@ export function HoshinCards({
                           <Money value={actual} currency={currency} />
                         </span>
                       </td>
-                      <td className="py-1 text-right text-muted-foreground tabular-nums">
+                      <td className="py-1 text-right text-warning tabular-nums">
                         <Money value={target} currency={currency} />
                       </td>
                     </tr>

@@ -114,14 +114,14 @@ function TeamPage() {
       .map((m) => m.tenant);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="page-stack">
       <PageHeader
         title="Struktur Tim"
         controls={
           <>
             <ToggleGroup
               type="single"
-              aria-label="Tampilan tim"
+              aria-label="Tampilan Tim"
               variant="outline"
               value={view ?? "list"}
               onValueChange={(next) => {
@@ -143,8 +143,8 @@ function TeamPage() {
               </ToggleGroupItem>
             </ToggleGroup>
             {permissions.manageTenants ? (
-              <Button asChild size="sm" variant="outline">
-                <Link to="/settings/tenants">Keanggotaan Tim</Link>
+              <Button asChild variant="outline">
+                <Link to="/settings/tenants">Kelola tim dan anggota</Link>
               </Button>
             ) : null}
           </>

@@ -1,16 +1,17 @@
+import { todayJakarta } from "@shared/dates";
 // Dashboard eksekutif gabungan: pencapaian perusahaan, perbandingan PS dan TPS,
 // deal terbesar, dan risiko. Admin juga melihat kelengkapan data.
+
 import { formatNumber } from "@shared/format";
 import type { DealCurrency, ProjectFocus } from "@shared/schemas/project";
 import type { CommercialReport } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { BarList } from "@/components/charts/bar-list";
 import {
   CurrencyToggle,
   defaultCurrency,
-  pickMoney,
 } from "@/components/charts/currency-toggle";
 import { QueryError } from "@/components/query-error";
 import {
@@ -19,39 +20,26 @@ import {
   technicalQueryOptions,
 } from "@/lib/dashboard-data";
 import {
-  DASHBOARD_DIVISION_LABELS,
   type DashboardScope,
   dealSearch,
-  quarterLabel,
+  isFutureQuarter,
 } from "@/lib/dashboard-views";
-import { BrandTargetCard, hasTargets, targetKpis } from "./brand-targets";
-import {
-  closeMonth,
-  commercialAttention,
-  deals,
-  money,
-  periodCaption,
-  pipelineKpi,
-  StatusDonut,
-} from "./commercial-dashboard";
+import { PROJECT_LABELS } from "@/lib/project-labels";
 import { DashboardCard } from "./dashboard-card";
 import { DashboardSkeleton } from "./dashboard-skeleton";
-import { DealList } from "./deal-list";
-import { KpiStrip } from "./kpi-strip";
-import { NextStepsCard } from "./next-steps-card";
-import { QuarterForecast } from "./quarter-forecast";
-import {
-  pocSuccessKpi,
-  technicalAttention,
-  winRateKpi,
-} from "./technical-dashboard";
+import { BrandChart } from "./executive-charts";
+import { ExecutiveLower } from "./executive-lower";
+import { ExecutiveSummary } from "./executive-summary";
+import { PipelineChanges } from "./pipeline-changes";
 
 export function ExecutiveDashboard({
   scope,
   admin,
+  toolbar,
 }: {
   scope: DashboardScope;
   admin: boolean;
+  toolbar: (toggle: ReactNode) => ReactNode;
 }) {
   const commercial = useQuery(commercialQueryOptions(scope));
   const technical = useQuery(technicalQueryOptions(scope));
@@ -60,11 +48,29 @@ export function ExecutiveDashboard({
   const failed = [commercial, technical, targets].find((q) => q.isError);
   if (failed) {
     return (
-      <QueryError error={failed.error} onRetry={() => void failed.refetch()} />
+      <>
+        {toolbar(null)}
+        <QueryError
+          error={failed.error}
+          onRetry={() => void failed.refetch()}
+        />
+      </>
     );
   }
-  if (!commercial.data || !technical.data || !targets.data) {
-    return <DashboardSkeleton />;
+  if (
+    !commercial.data ||
+    !technical.data ||
+    !targets.data ||
+    commercial.isPlaceholderData ||
+    technical.isPlaceholderData ||
+    targets.isPlaceholderData
+  ) {
+    return (
+      <>
+        {toolbar(null)}
+        <DashboardSkeleton executive />
+      </>
+    );
   }
   const data = commercial.data;
   const currency =
@@ -75,109 +81,29 @@ export function ExecutiveDashboard({
       ...targets.data.products.map((product) => product.target),
     ]);
   const view = { data, currency, scope };
-  const risk = { data: technical.data, scope };
   return (
-    <div
-      className="flex flex-col gap-6"
-      aria-busy={commercial.isPlaceholderData}
-    >
-      <KpiStrip
-        scope={scope}
-        label="Angka utama perusahaan"
-        caption={periodCaption(scope, data.usd_idr_rate)}
-        actions={<CurrencyToggle value={currency} onChange={setChosen} />}
-        items={[
-          ...targetKpis(targets.data, scope, currency),
-          ...(hasTargets(targets.data) ? [] : [pipelineKpi(view)]),
-          winRateKpi(risk),
-          pocSuccessKpi(technical.data),
-        ]}
-      />
-      <NextStepsCard
-        scope={scope}
-        items={[
-          ...commercialAttention(data, scope),
-          ...technicalAttention(technical.data, scope),
-        ]}
-      />
-      <div className="grid gap-6 @3xl/dashboard:grid-cols-2">
-        <DashboardCard
-          title={`Forecast ${scope.year}`}
-          subtitle="Close Won ditambah deal open menurut target close"
-        >
-          <QuarterForecast insights={targets.data} currency={currency} />
-        </DashboardCard>
-        <BrandTargetCard
+    <>
+      {toolbar(<CurrencyToggle value={currency} onChange={setChosen} />)}
+      <div className="flex flex-col gap-4 @min-[900px]/dashboard:gap-6">
+        <ExecutiveSummary
+          {...view}
           targets={targets.data}
-          scope={scope}
-          currency={currency}
+          technical={technical.data}
         />
-      </div>
-      <div className="grid gap-6 @3xl/dashboard:grid-cols-2">
-        {data.divisions.length > 1 ? (
-          <DivisionCard {...view} />
-        ) : (
-          <StatusDonut {...view} />
-        )}
-        <DashboardCard
-          title="Deal open terbesar"
-          empty={data.top_deals.length === 0 && "Belum ada deal open."}
+        <div
+          className={
+            data.movements && !isFutureQuarter(scope, todayJakarta())
+              ? "grid gap-4 @min-[900px]/dashboard:grid-cols-[1.45fr_1fr] @min-[900px]/dashboard:gap-6"
+              : "grid"
+          }
         >
-          <DealList
-            deals={data.top_deals.slice(0, 6)}
-            currency={currency}
-            meta={(deal) => closeMonth(deal) || "target close belum diisi"}
-          />
-        </DashboardCard>
+          <BrandChart targets={targets.data} currency={currency} />
+          <PipelineChanges report={data} expanded />
+        </div>
+        <ExecutiveLower {...view} technical={technical.data} />
+        {admin ? <DataQualityCard data={data} scope={scope} /> : null}
       </div>
-      {admin ? <DataQualityCard data={data} scope={scope} /> : null}
-    </div>
-  );
-}
-
-function DivisionCard({
-  data,
-  currency,
-  scope,
-}: {
-  data: CommercialReport;
-  currency: DealCurrency;
-  scope: DashboardScope;
-}) {
-  const rate = data.usd_idr_rate;
-  const metrics = [
-    ["won", `Close Won ${quarterLabel(scope)}`],
-    ["commit", "Commit"],
-    ["open", "Pipeline open"],
-  ] as const;
-  return (
-    <DashboardCard
-      title="PS dan TPS"
-      subtitle="Nilai deal yang diikuti tiap divisi"
-      footer={
-        <span className="text-muted-foreground">
-          Deal bersama dihitung di kedua divisi.
-        </span>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        {metrics.map(([key, label]) => (
-          <section key={key} aria-label={label}>
-            <h3 className="px-2 pb-1 text-muted-foreground text-xs">{label}</h3>
-            <BarList
-              label={`${label} per divisi`}
-              items={[...data.divisions].reverse().map((row) => ({
-                key: row.division,
-                label: DASHBOARD_DIVISION_LABELS[row.division],
-                note: deals(row[key]),
-                value: pickMoney(row[key].value, currency),
-                text: money(row[key], currency, rate),
-              }))}
-            />
-          </section>
-        ))}
-      </div>
-    </DashboardCard>
+    </>
   );
 }
 
@@ -190,15 +116,19 @@ function DataQualityCard({
 }) {
   const navigate = useNavigate();
   const rows: { focus: ProjectFocus; label: string; missing: number }[] = [
-    { focus: "no_value", label: "Nilai deal", missing: quality.no_value },
+    {
+      focus: "no_value",
+      label: PROJECT_LABELS.deal_value,
+      missing: quality.no_value,
+    },
     {
       focus: "no_target_close",
-      label: "Target close",
+      label: PROJECT_LABELS.target_close_month,
       missing: quality.no_target_close,
     },
     {
       focus: "no_deal_type",
-      label: "Jenis deal",
+      label: PROJECT_LABELS.deal_type,
       missing: quality.no_deal_type,
     },
     {
@@ -209,8 +139,8 @@ function DataQualityCard({
   ];
   return (
     <DashboardCard
-      title="Kelengkapan data"
-      subtitle={`Kolom yang belum diisi di ${formatNumber(quality.open)} deal open`}
+      title="Kelengkapan Data"
+      subtitle={`Kolom yang belum diisi di ${formatNumber(quality.open)} deal aktif saat ini`}
       empty={
         rows.every(({ missing }) => missing === 0) &&
         "Semua deal open sudah lengkap."

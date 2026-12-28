@@ -1,11 +1,14 @@
-// Forecast per kuartal: bar bertumpuk Close Won + Commit + In funnel (deal
+// Forecast per kuartal: bar bertumpuk Close Won + Commit + In Funnel (deal
 // open dengan target close di kuartal itu) dengan garis putus-putus target.
 // Satu mata uang per tampilan (digabung hanya lewat kurs target).
+import { FUNNEL_STATUS_LABELS } from "@shared/funnel-status";
 import type { InsightsResponse } from "@shared/types";
 import {
   Bar,
   CartesianGrid,
+  Cell,
   ComposedChart,
+  LabelList,
   Line,
   XAxis,
   YAxis,
@@ -21,7 +24,7 @@ import { formatCompactMoney } from "@/lib/insights";
 const config = {
   won: { label: "Close Won", color: "var(--viz-won)" },
   commit: { label: "Commit", color: "var(--viz-commit)" },
-  in_funnel: { label: "In funnel", color: "var(--viz-in)" },
+  in_funnel: { label: FUNNEL_STATUS_LABELS.in_funnel, color: "var(--viz-in)" },
   target: { label: "Target", color: "var(--foreground)" },
 } satisfies ChartConfig;
 
@@ -55,7 +58,9 @@ function ForecastTooltip({
       <span className="font-medium">{point.label}</span>
       {row("Close Won", point.won)}
       {row("Commit", point.commit)}
-      {row("In funnel", point.in_funnel)}
+      {row("Proyeksi Commit", point.won + point.commit)}
+      {row(FUNNEL_STATUS_LABELS.in_funnel, point.in_funnel)}
+      {row("Total Potensi", point.won + point.commit + point.in_funnel)}
       {point.target > 0 ? row("Target", point.target) : null}
     </div>
   );
@@ -64,31 +69,44 @@ function ForecastTooltip({
 export function QuarterForecast({
   insights,
   currency,
+  selectedQuarter,
 }: {
   insights: InsightsResponse;
   currency: "IDR" | "USD";
+  selectedQuarter?: number;
 }) {
   const reducedMotion = usePrefersReducedMotion();
   const pick = (pair: { idr: number; usd: number }) =>
     currency === "IDR" ? pair.idr : pair.usd;
   const fy = String(insights.year % 100).padStart(2, "0");
-  const data: Point[] = insights.quarters.map((q) => ({
-    label: `Q${q.quarter}-FY${fy}`,
-    won: pick(q.won),
-    commit: pick(q.commit),
-    in_funnel: pick(q.in_funnel),
-    target: pick(q.target),
-  }));
+  const data = insights.quarters.map((q) => {
+    const won = pick(q.won);
+    const commit = pick(q.commit);
+    const inFunnel = pick(q.in_funnel);
+    const total = won + commit + inFunnel;
+    // Attach the label to the highest visible segment, even for closed quarters.
+    const top = inFunnel ? "in_funnel" : commit ? "commit" : "won";
+    return {
+      label: selectedQuarter ? `Q${q.quarter}` : `Q${q.quarter}-FY${fy}`,
+      selected: q.quarter === selectedQuarter,
+      total,
+      [`${top}_label`]: total || null,
+      won,
+      commit,
+      in_funnel: inFunnel,
+      target: pick(q.target),
+    };
+  });
   const targeted = data.some((point) => point.target > 0);
   const summary = data
     .map(
       (d) =>
-        `${d.label}: Close Won ${formatCompactMoney(d.won, currency)}, Commit ${formatCompactMoney(d.commit, currency)}, In funnel ${formatCompactMoney(d.in_funnel, currency)}, target ${formatCompactMoney(d.target, currency)}`,
+        `${d.label}${d.selected ? " terpilih" : ""}: Close Won ${formatCompactMoney(d.won, currency)}, Commit ${formatCompactMoney(d.commit, currency)}, In Funnel ${formatCompactMoney(d.in_funnel, currency)}, total potensi ${formatCompactMoney(d.total, currency)}, target ${formatCompactMoney(d.target, currency)}`,
     )
     .join("; ");
 
   return (
-    <div className="flex flex-1 flex-col gap-3 px-2">
+    <div className="@container/forecast flex flex-1 flex-col gap-3 px-2">
       <ul className="flex flex-wrap gap-x-5 gap-y-1 text-muted-foreground text-xs">
         {(["won", "commit", "in_funnel"] as const).map((key) => (
           <li key={key} className="flex items-center gap-2">
@@ -121,12 +139,16 @@ export function QuarterForecast({
       <ChartContainer
         aria-hidden="true"
         config={config}
-        className="aspect-auto min-h-60 w-full flex-1"
+        className={
+          selectedQuarter
+            ? "aspect-auto h-52 w-full @min-[460px]/forecast:h-48"
+            : "aspect-auto min-h-60 w-full flex-1"
+        }
       >
         <ComposedChart
           accessibilityLayer={false}
           data={data}
-          margin={{ left: 4, right: 8, top: 8 }}
+          margin={{ left: 0, right: 4, top: selectedQuarter ? 24 : 8 }}
         >
           <CartesianGrid vertical={false} strokeDasharray="3 3" />
           <XAxis dataKey="label" tickLine={false} axisLine={false} />
@@ -142,7 +164,7 @@ export function QuarterForecast({
             cursor={{ fill: "var(--muted)", opacity: 0.5 }}
             content={<ForecastTooltip currency={currency} />}
           />
-          {(["won", "commit", "in_funnel"] as const).map((key, index) => (
+          {(["won", "commit", "in_funnel"] as const).map((key) => (
             <Bar
               key={key}
               dataKey={key}
@@ -152,9 +174,29 @@ export function QuarterForecast({
               strokeWidth={2}
               radius={0}
               isAnimationActive={!reducedMotion}
-              animationDuration={720}
-              animationBegin={index * 120}
-            />
+              animationBegin={0}
+              animationDuration={160}
+            >
+              {selectedQuarter &&
+                data.map((point) => (
+                  <Cell
+                    key={point.label}
+                    fillOpacity={point.selected ? 1 : 0.65}
+                  />
+                ))}
+              {selectedQuarter && (
+                <LabelList
+                  dataKey={`${key}_label`}
+                  position="top"
+                  className="hidden @min-[360px]/forecast:block fill-foreground text-xs"
+                  formatter={(value: unknown) =>
+                    value == null
+                      ? ""
+                      : formatCompactMoney(Number(value), currency)
+                  }
+                />
+              )}
+            </Bar>
           ))}
           {targeted ? (
             <Line
@@ -165,6 +207,8 @@ export function QuarterForecast({
               strokeDasharray="5 3"
               dot={{ r: 3, fill: "var(--foreground)" }}
               isAnimationActive={!reducedMotion}
+              animationBegin={0}
+              animationDuration={160}
             />
           ) : null}
         </ComposedChart>

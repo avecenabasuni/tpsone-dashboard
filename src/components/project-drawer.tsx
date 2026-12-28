@@ -1,6 +1,7 @@
-import { DEAL_TYPE_LABELS, formatTargetClose } from "@shared/deal-fields";
+import { DEAL_TYPE_LABELS } from "@shared/deal-fields";
 import { formatDealValue, formatTanggal } from "@shared/format";
-import { FUNNEL_STATUS_LABELS } from "@shared/funnel-status";
+import { dealParticipant } from "@shared/project-owners";
+import { TENANT_DIVISIONS } from "@shared/tenant";
 import type {
   MeResponse,
   ProjectDetailView,
@@ -10,19 +11,22 @@ import type {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouteContext, useRouter } from "@tanstack/react-router";
 import { LockKeyhole, Pencil } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { AgingCell } from "@/components/aging-cell";
 import { DealSuggestions } from "@/components/deal-suggestions";
-import { SharedDealBadge } from "@/components/funnel-status-badge";
+import {
+  FunnelStatusBadge,
+  SharedDealBadge,
+} from "@/components/funnel-status-badge";
 import { NextStepsSection } from "@/components/next-steps";
 import { PocResultBadge } from "@/components/poc-result-badge";
 import { ProjectAttachments } from "@/components/project-attachments";
 import { ProjectComments } from "@/components/project-comments";
-import { ProjectDivisions } from "@/components/project-divisions";
 import { ProjectHistory } from "@/components/project-history";
 import { ProjectUpdates } from "@/components/project-updates";
 import { QueryError } from "@/components/query-error";
 import { StageChip } from "@/components/stage-chip";
+import { TargetClose } from "@/components/target-close";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import {
@@ -37,6 +41,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWideScreen } from "@/hooks/use-wide-screen";
 import { ApiError, toastApiError } from "@/lib/api-error";
 import { saveTenantSelection } from "@/lib/me";
+import { PIC_LABELS, PROJECT_LABELS } from "@/lib/project-labels";
 import { type ProjectTab, projectDetailQueryOptions } from "@/lib/projects";
 import { getSelected } from "@/lib/tenant-selection";
 
@@ -67,6 +72,13 @@ export function ProjectDrawer({
   /** Buka project lain di panel ini (mis. salinan setelah melepas deal). */
   onOpen?: (id: string) => void;
 }) {
+  // Keep the last committed body only for Radix's exit. The route scope
+  // remounts immediately on tenant/permission changes.
+  const last = useRef<{ id: string; tab: ProjectTab } | null>(null);
+  useLayoutEffect(() => {
+    if (projectId) last.current = { id: projectId, tab };
+  }, [projectId, tab]);
+  const visible = projectId ? { id: projectId, tab } : last.current;
   return (
     <Sheet
       open={projectId !== null}
@@ -74,22 +86,24 @@ export function ProjectDrawer({
         if (!open) onClose();
       }}
     >
-      <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-xl">
-        {projectId ? (
+      <SheetContent
+        inert={!projectId}
+        onAnimationEnd={(event) => {
+          if (!projectId && event.target === event.currentTarget)
+            last.current = null;
+        }}
+        className="w-full gap-0 overflow-y-auto sm:max-w-xl"
+      >
+        {visible && (
           <ProjectDrawerBody
-            key={projectId}
-            tab={tab}
+            key={visible.id}
+            tab={visible.tab}
             onTabChange={onTabChange}
-            projectId={projectId}
+            projectId={visible.id}
             onOpen={onOpen}
             onEdit={onEdit}
             onEditRenewal={onEditRenewal}
           />
-        ) : (
-          <SheetHeader>
-            <SheetTitle>Detail project</SheetTitle>
-            <SheetDescription>Memuat data project.</SheetDescription>
-          </SheetHeader>
         )}
       </SheetContent>
     </Sheet>
@@ -116,7 +130,7 @@ function ProjectDrawerBody({
     return (
       <>
         <SheetHeader>
-          <SheetTitle>Detail project</SheetTitle>
+          <SheetTitle>Detail Project</SheetTitle>
           <SheetDescription>Memuat data project.</SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-2 px-4">
@@ -138,7 +152,7 @@ function ProjectDrawerBody({
     return (
       <>
         <SheetHeader>
-          <SheetTitle>Detail project</SheetTitle>
+          <SheetTitle>Detail Project</SheetTitle>
           <SheetDescription>Data tidak dapat dimuat.</SheetDescription>
         </SheetHeader>
         <div className="px-4">
@@ -181,7 +195,7 @@ function ProjectDrawerBody({
             className="inline-flex items-center gap-1.5 text-xs text-muted-foreground sm:min-h-8"
             title="Anda tidak memiliki izin untuk mengedit project ini."
           >
-            <LockKeyhole aria-hidden className="size-3.5" /> Hanya baca
+            <LockKeyhole aria-hidden className="size-3.5" /> Hanya Baca
           </span>
         )}
       </SheetHeader>
@@ -191,7 +205,7 @@ function ProjectDrawerBody({
         className="min-h-0 flex-1 gap-0 px-4 sm:px-6"
       >
         <TabsList
-          aria-label="Informasi project"
+          aria-label="Informasi Project"
           variant={wide ? "line" : "default"}
           className={
             wide
@@ -201,7 +215,7 @@ function ProjectDrawerBody({
         >
           <TabsTrigger value="detail">Detail</TabsTrigger>
           <TabsTrigger value="updates">Perkembangan</TabsTrigger>
-          <TabsTrigger value="history">Riwayat perubahan</TabsTrigger>
+          <TabsTrigger value="history">Riwayat Perubahan</TabsTrigger>
           <TabsTrigger value="comments">Komentar</TabsTrigger>
           <TabsTrigger value="attachments">Lampiran</TabsTrigger>
         </TabsList>
@@ -225,7 +239,6 @@ function ProjectDrawerBody({
                 </p>
               </section>
             )}
-            <ProjectDivisions project={project} onLeft={onOpen} />
             <div className="divide-y border-y">
               <DealDetails project={project} />
               <ProjectTimeline project={project} />
@@ -260,13 +273,15 @@ function ProjectSummary({ project }: { project: ProjectDetailView }) {
       project.funnel_status === "lost");
   return (
     <section
-      aria-label="Ringkasan project"
+      aria-label="Ringkasan Project"
       className="flex flex-col gap-5 text-sm"
     >
       <div className="surface-hero flex flex-col gap-4 rounded-xl p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-muted-foreground text-xs">Nilai deal</p>
+            <p className="text-muted-foreground text-xs">
+              {PROJECT_LABELS.deal_value}
+            </p>
             <p className="mt-1 font-semibold text-2xl tabular-nums leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-3xl">
               {formatDealValue(project.deal_value, project.deal_currency)}
             </p>
@@ -280,8 +295,8 @@ function ProjectSummary({ project }: { project: ProjectDetailView }) {
             </Field>
           )}
           {!sameStatus && (
-            <Field label="Status funnel">
-              {FUNNEL_STATUS_LABELS[project.funnel_status]}
+            <Field label={PROJECT_LABELS.funnel_status}>
+              <FunnelStatusBadge status={project.funnel_status} />
             </Field>
           )}
           {project.closed_on ? (
@@ -293,17 +308,28 @@ function ProjectSummary({ project }: { project: ProjectDetailView }) {
               {formatTanggal(project.closed_on)}
             </Field>
           ) : project.target_close_month ? (
-            <Field label="Target close">
-              {formatTargetClose(project.target_close_month)}
+            <Field label={PROJECT_LABELS.target_close_month}>
+              <TargetClose value={project.target_close_month} />
             </Field>
           ) : null}
         </dl>
       </div>
       <dl className="grid grid-cols-2 gap-x-5 gap-y-4">
-        <Field label="Pemilik">{project.owner.full_name}</Field>
-        <Field label="Tim">{project.tenant.name}</Field>
+        {TENANT_DIVISIONS.map((role) => {
+          const participant = dealParticipant(project, role);
+          return (
+            <Field key={role} label={PIC_LABELS[role]}>
+              {participant?.owner.full_name ?? "Belum ditugaskan"}
+              {participant && (
+                <span className="block text-xs text-muted-foreground">
+                  {participant.tenant.name}
+                </span>
+              )}
+            </Field>
+          );
+        })}
         {project.deal_type && (
-          <Field label="Jenis deal">
+          <Field label={PROJECT_LABELS.deal_type}>
             {DEAL_TYPE_LABELS[project.deal_type]}
           </Field>
         )}
@@ -311,8 +337,8 @@ function ProjectSummary({ project }: { project: ProjectDetailView }) {
           <Field
             label={
               project.stages.length
-                ? "Tanggal stage terakhir"
-                : "Tanggal dibuat"
+                ? "Tanggal Stage Terakhir"
+                : "Tanggal Dibuat"
             }
           >
             {formatTanggal(project.last_update)}
@@ -333,18 +359,18 @@ function ProjectSummary({ project }: { project: ProjectDetailView }) {
 
 function DealDetails({ project }: { project: ProjectDetailView }) {
   return (
-    <Disclosure label="Rincian deal" className="open:pb-4">
+    <Disclosure label="Rincian Deal" className="open:pb-4">
       <dl className="mt-2 grid grid-cols-2 gap-x-5 gap-y-4 text-sm">
         {project.closed_on && project.target_close_month && (
-          <Field label="Target close">
-            {formatTargetClose(project.target_close_month)}
+          <Field label={PROJECT_LABELS.target_close_month}>
+            <TargetClose value={project.target_close_month} />
           </Field>
         )}
         {project.deal_reg ? (
-          <Field label="Registrasi deal">{project.deal_reg}</Field>
+          <Field label="Registrasi Deal">{project.deal_reg}</Field>
         ) : null}
         {project.license_end ? (
-          <Field label="Lisensi berakhir">
+          <Field label={PROJECT_LABELS.license_end}>
             {formatTanggal(project.license_end)}
           </Field>
         ) : null}
@@ -358,7 +384,7 @@ function DealDetails({ project }: { project: ProjectDetailView }) {
           <Field label="Durasi POC">{project.aging_poc} hari</Field>
         ) : null}
         {project.poc_result ? (
-          <Field label="Status POC">
+          <Field label={PROJECT_LABELS.poc_result}>
             <PocResultBadge result={project.poc_result} />
           </Field>
         ) : null}
@@ -366,22 +392,24 @@ function DealDetails({ project }: { project: ProjectDetailView }) {
           <Field label="Sales">{project.sales_person.name}</Field>
         ) : null}
         {project.sales_division ? (
-          <Field label="Divisi">{project.sales_division.code}</Field>
+          <Field label={PROJECT_LABELS.sales_division_id}>
+            {project.sales_division.code}
+          </Field>
         ) : null}
         {project.distributor ? (
           <Field label="Distributor">{project.distributor}</Field>
         ) : null}
         <Field label="BANT">{project.bant_total}</Field>
-        <Field label="Usia project">{project.aging_card} hari</Field>
+        <Field label="Usia Project">{project.aging_card} hari</Field>
         {!project.is_closed &&
         !project.is_stale &&
         project.stages.length > 0 &&
         project.days_since_update !== null ? (
-          <Field label="Sejak stage terakhir">
+          <Field label="Sejak Stage Terakhir">
             {project.days_since_update} hari
           </Field>
         ) : null}
-        <Field label="ID project" wide>
+        <Field label="ID Project" wide>
           <code className="select-all text-xs">{project.id}</code>
         </Field>
       </dl>
@@ -419,7 +447,7 @@ function ProjectTimeline({ project }: { project: ProjectDetailView }) {
   );
   if (!stages.length) return null;
   return (
-    <Disclosure label="Riwayat stage">
+    <Disclosure label="Riwayat Stage">
       <ol className="mt-2 divide-y">
         {stages.map((stage) => (
           <li key={stage.id}>

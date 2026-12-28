@@ -18,7 +18,7 @@ import {
   emailStatusText,
   gapText,
   itemName,
-  itemState,
+  notificationCopy,
   notificationTitle,
   relativeTime,
   weekRange,
@@ -27,25 +27,25 @@ import { item, view } from "../helpers/notification-fixtures";
 
 const TODAY = "2026-12-22";
 const state = (extra: Partial<NotificationItem>) =>
-  itemState(item(extra), TODAY);
+  notificationCopy(item(extra), TODAY);
 // Intl memisahkan mata uang dan angka dengan spasi tak-putus.
 const plain = (text: string) => text.replaceAll("\u00a0", " ");
 
 describe("judul notifikasi", () => {
   it.each([
-    ["overdue", 3, "3 deal lewat target close"],
+    ["overdue", 3, "3 deal melewati target close"],
     ["license", 2, "2 lisensi segera berakhir"],
-    ["deal_reg", 1, "1 deal belum ada deal reg"],
+    ["deal_reg", 1, "1 deal belum memiliki data registrasi"],
     ["poc", 1, "1 POC perlu perhatian"],
-    ["stale", 5, "5 deal perlu diupdate"],
+    ["stale", 5, "5 deal perlu diperbarui"],
     ["certification", 1, "1 sertifikat segera berakhir"],
-    ["renewal", 2, "2 deal siap dibuatkan renewal"],
-    ["next_stage", 1, "1 deal bisa lanjut stage"],
+    ["renewal", 2, "2 deal siap untuk renewal"],
+    ["next_stage", 1, "1 deal siap ke tahap berikutnya"],
     ["dq", 1, "DQ bulan lalu belum diisi"],
     ["follow_up", 2, "2 tindak lanjut jatuh tempo"],
     ["assigned", 2, "2 deal diberikan kepada Anda"],
     ["mention", 1, "Anda disebut di 1 komentar"],
-    ["escalation", 4, "4 hal di tim Anda belum ditindak"],
+    ["escalation", 4, "4 pengingat tim perlu ditindaklanjuti"],
   ] as const)("%s dengan %i item", (kind, total, title) => {
     expect(notificationTitle({ kind, total, digest: null, items: [] })).toBe(
       title,
@@ -54,7 +54,7 @@ describe("judul notifikasi", () => {
 
   it("memakai jumlah seluruhnya, bukan jumlah item yang dikirim", () => {
     expect(notificationTitle(view({ total: 1200 }))).toBe(
-      "1.200 deal lewat target close",
+      "1.200 deal melewati target close",
     );
   });
 
@@ -84,9 +84,9 @@ describe("pindai Google otomatis", () => {
       notificationTitle(view({ kind: "google", items }));
     expect(title([batch, reconnect])).toBe("Usulan dari Google siap ditinjau");
     expect(title([reconnect])).toBe("Izin Google perlu dihubungkan ulang");
-    expect([itemName(batch), itemState(batch, TODAY)]).toEqual([
+    expect([itemName(batch), notificationCopy(batch, TODAY).title]).toEqual([
       "Agenda dan email 21 Des",
-      "3 usulan menunggu tinjauan",
+      "3 usulan Google siap ditinjau",
     ]);
     expect(itemName(reconnect)).toBe("Koneksi Google");
   });
@@ -153,9 +153,9 @@ describe("status email dan backup", () => {
       due: null,
       state: "failed",
     });
-    expect([itemName(backup), itemState(backup, TODAY)]).toEqual([
+    expect([itemName(backup), notificationCopy(backup, TODAY).body]).toEqual([
       "Backup terakhir gagal",
-      "Belum pernah berhasil",
+      "Belum ada backup yang berhasil.",
     ]);
   });
 });
@@ -177,30 +177,66 @@ describe("lencana lonceng", () => {
 
 describe("keadaan item", () => {
   it("menulis bulan target dan sisa hari lisensi", () => {
-    expect(state({ kind: "overdue", due: "2026-10" })).toBe(
-      "Target close Okt 2026",
+    expect(state({ kind: "overdue", due: "2026-10" }).body).toContain(
+      "Oktober 2026",
     );
-    expect(state({ kind: "license", due: "2027-01-03" })).toBe(
-      "Berakhir 12 hari lagi",
+    expect(state({ kind: "license", due: "2027-01-03" }).title).toBe(
+      "Lisensi Globex berakhir 12 hari lagi",
     );
-    expect(state({ kind: "license", due: "2026-12-19" })).toBe("Lewat 3 hari");
-    expect(state({ kind: "certification", due: TODAY })).toBe(
-      "Berakhir hari ini",
+    expect(state({ kind: "license", due: "2026-12-19" }).title).toBe(
+      "Lisensi Globex kedaluwarsa 3 hari lalu",
     );
+    expect(
+      state({
+        kind: "certification",
+        project: null,
+        certification: { id: "c", name: "Cloud", issuer: "Acme" },
+        due: TODAY,
+      }).title,
+    ).toBe("Sertifikat Cloud berakhir hari ini");
   });
 
   it("membedakan keadaan POC", () => {
-    const poc = (s: string, due: string) =>
-      state({ kind: "poc", state: s, due });
-    expect(poc("overdue", "2026-12-20")).toBe("POC lewat tenggat 2 hari");
-    expect(poc("soon", "2026-12-24")).toBe("POC berakhir 2 hari lagi");
-    expect(poc("long", "2026-10-01")).toBe("POC berjalan terlalu lama");
-    expect(poc("unresolved", "2026-12-01")).toBe("POC belum ada hasil");
+    const poc = (state: string, due: string) =>
+      notificationCopy(item({ kind: "poc", state, due }), TODAY).title;
+    expect(poc("overdue", "2026-12-20")).toBe(
+      "POC Globex melewati tenggat 2 hari lalu",
+    );
+    expect(poc("soon", "2026-12-24")).toBe("POC Globex berakhir 2 hari lagi");
+    expect(poc("long", "2026-10-01")).toContain("melebihi durasi");
+    expect(poc("unresolved", "2026-12-01")).toBe(
+      "Hasil POC Globex belum dicatat",
+    );
   });
 
   it("menghitung hari sejak update terakhir", () => {
-    expect(state({ kind: "stale", due: "2026-12-01" })).toBe(
-      "Belum diupdate 21 hari",
+    expect(state({ kind: "stale", due: "2026-12-01" }).title).toBe(
+      "Deal Globex belum diperbarui selama 21 hari",
+    );
+  });
+
+  it("menyesuaikan tindakan dengan kondisi deal", () => {
+    expect(state({ kind: "deal_reg" }).title).toBe(
+      "Registrasi deal Globex belum tercatat",
+    );
+    expect(state({ kind: "renewal", due: "2026-12-21" }).body).toContain(
+      "kedaluwarsa 1 hari lalu",
+    );
+    expect(
+      state({ kind: "next_stage", state: "tech_proposal" }).body,
+    ).toContain("Tech Proposal");
+    expect(
+      state({ kind: "follow_up", due: TODAY, excerpt: "Hubungi sales" }).body,
+    ).toBe("");
+    expect(state({ kind: "dq", project: null, due: "2026-11" }).title).toBe(
+      "DQ November 2026 belum diisi",
+    );
+    const person = { id: "u", short_name: "Raka", full_name: "Raka Demo" };
+    expect(state({ kind: "assigned", person }).title).toContain(
+      "Raka menugaskan",
+    );
+    expect(state({ kind: "mention", person }).title).toContain(
+      "Raka menyebut Anda",
     );
   });
 

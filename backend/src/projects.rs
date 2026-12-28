@@ -14,6 +14,8 @@ pub fn routes() -> Router<PgPool> {
     next_steps::routes()
         .route("/projects", get(list).post(write::create))
         .route("/projects/summary", get(summary))
+        .route("/projects/participants", get(participants))
+        .route("/projects/partner-options", get(write::partner_options))
         .route(
             "/projects/{key}",
             get(detail).patch(write::update).delete(write::remove),
@@ -159,6 +161,24 @@ pub(crate) async fn list(
     let query = filters(&q)?;
     let mut conn = db.acquire().await?;
     Ok(Json(views(&mut conn, &a, None, query, page, size).await?))
+}
+
+/// Include partners already visible on a readable deal, never the other team's roster.
+async fn participants(State(db): State<PgPool>, Extension(a): Extension<Actor>) -> Reply {
+    let rows = sqlx::query_scalar::<_, Value>(
+        "SELECT jsonb_build_object('division',t.division,'id',o.id,'short_name',o.short_name)
+         FROM projects p JOIN project_divisions d ON d.project_id=p.id
+         JOIN tenants t ON t.id=d.tenant_id JOIN personnel o ON o.id=d.owner_id
+         WHERE p.deleted_at IS NULL AND EXISTS (
+             SELECT FROM project_divisions v WHERE v.project_id=p.id
+             AND v.tenant_id=ANY($1) AND v.owner_id IN (SELECT radar_people($2)))
+         GROUP BY t.division,o.id ORDER BY o.short_name,o.id,t.division",
+    )
+    .bind(&a.selected)
+    .bind(a.scope(None))
+    .fetch_all(&db)
+    .await?;
+    Ok(Json(json!(rows)))
 }
 
 /// Status and product totals of every deal that matches the Funnel filters.
