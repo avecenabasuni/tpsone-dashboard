@@ -36,18 +36,23 @@ fn valid_trial_origin(url: &reqwest::Url) -> bool {
             .host_str()
             .and_then(|h| h.parse::<std::net::Ipv4Addr>().ok())
             .is_some_and(|ip| ip.is_private() || ip.is_loopback()),
-        "https" => url.port().is_none() && url.domain().is_some_and(|host| {
-            host.len() <= 253
-                && host.rsplit_once('.').is_some_and(|(_, tld)| {
-                    tld.len() >= 2 && tld.bytes().all(|b| b.is_ascii_alphabetic())
+        "https" => {
+            url.port().is_none()
+                && url.domain().is_some_and(|host| {
+                    host.len() <= 253
+                        && host.rsplit_once('.').is_some_and(|(_, tld)| {
+                            tld.len() >= 2 && tld.bytes().all(|b| b.is_ascii_alphabetic())
+                        })
+                        && host.split('.').all(|label| {
+                            (1..=63).contains(&label.len())
+                                && !label.starts_with('-')
+                                && !label.ends_with('-')
+                                && label
+                                    .bytes()
+                                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                        })
                 })
-                && host.split('.').all(|label| {
-                    (1..=63).contains(&label.len())
-                        && !label.starts_with('-')
-                        && !label.ends_with('-')
-                        && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-                })
-        }),
+        }
         _ => false,
     }
 }
