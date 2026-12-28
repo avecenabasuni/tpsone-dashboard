@@ -1,8 +1,12 @@
+import { useTheme } from "next-themes";
 import { useState } from "react";
 import radar from "./radar.webp";
+import radarDark from "./radar-dark.webp";
 import "./login-scene.css";
 
 export function LoginScene() {
+  const { resolvedTheme } = useTheme();
+  const dark = resolvedTheme === "dark";
   const [ready, setReady] = useState(false);
   return (
     <aside className="login-scene">
@@ -10,9 +14,18 @@ export function LoginScene() {
         <img
           src={radar}
           alt=""
-          width="1404"
-          height="1620"
-          onLoad={() => setReady(true)}
+          width="1167"
+          height="1347"
+          fetchPriority={dark ? "low" : "high"}
+          onLoad={() => !dark && setReady(true)}
+        />
+        <img
+          src={radarDark}
+          alt=""
+          width="1168"
+          height="1347"
+          fetchPriority={dark ? "high" : "low"}
+          onLoad={() => dark && setReady(true)}
         />
         {ready && (
           <svg
@@ -29,21 +42,21 @@ export function LoginScene() {
             <g className="login-trails" fill="none" strokeLinecap="round">
               <path
                 pathLength="100"
-                stroke="#fff2b7"
-                d="M145 695C235 675 276 663 256 643S280 611 367 586S370 557 425 542"
+                stroke="#e3ecff"
+                d="M145 695C235 675 276 663 257 643S280 611 367 586S370 557 424 542"
               />
               <path
                 pathLength="100"
                 stroke="#ccfff9"
-                d="M401 714C362 665 408 645 428 617S400 563 425 542"
+                d="M401 714C353 651 433 644 437 599C439 578 409 561 424 542"
               />
               <path
                 pathLength="100"
                 stroke="#e5faff"
-                d="M608 713C575 676 691 655 482 600C393 568 487 556 425 542"
+                d="M605 715C560 676 698 661 504 606C396 574 489 558 425 542"
               />
             </g>
-            <g transform="translate(456 356)">
+            <g transform="translate(455 356)">
               <g className="login-sweep">
                 <path
                   d="M0 0L423 -197A467 467 0 0 1 467 0Z"
@@ -53,7 +66,7 @@ export function LoginScene() {
               </g>
               <circle className="login-ring" r="330" />
               <circle className="login-ring" r="330" />
-              <circle className="login-beacon" r="6" fill="#fff5cd" />
+              <circle className="login-beacon" r="6" fill="#efffff" />
             </g>
           </svg>
         )}

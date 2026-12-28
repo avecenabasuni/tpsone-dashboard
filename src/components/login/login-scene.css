@@ -1,3 +1,30 @@
+.login-page {
+  background-image:
+    radial-gradient(ellipse 72% 56% at 0 100%, var(--deck-glow-2), transparent),
+    radial-gradient(ellipse 64% 60% at 80% 22%, var(--deck-glow), transparent);
+}
+
+.login-access {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.login-access::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.45;
+  background: repeating-radial-gradient(
+    circle at 100% 40%,
+    transparent 0 78px,
+    var(--deck-edge) 79px,
+    transparent 80px
+  );
+  mask-image: radial-gradient(ellipse at 100% 40%, black, transparent 72%);
+}
+
 .login-scene {
   position: relative;
   overflow: hidden;
@@ -7,13 +34,34 @@
   background: #09255c;
 }
 
+.dark .login-scene {
+  background: var(--background);
+}
+
 /* The illustration and SVG share a 780 × 900 coordinate system. */
 .login-art {
   position: absolute;
+  aspect-ratio: 780 / 900;
   width: 100%;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -52.56%);
+}
+
+.login-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.login-art img + img,
+.dark .login-art img:first-child {
+  opacity: 0;
+}
+
+.dark .login-art img + img {
+  opacity: 1;
 }
 
 .login-caption {
@@ -42,6 +90,10 @@
     line-height: 1.15;
     background: linear-gradient(transparent, #051b48cc 55%);
   }
+
+  .dark .login-caption {
+    background: linear-gradient(transparent, #030509cc 55%);
+  }
 }
 
 .login-trails path,
@@ -52,6 +104,10 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .login-art img {
+    transition: opacity 360ms ease-in-out;
+  }
+
   .login-trails path {
     stroke-dasharray: 12 110;
     filter: drop-shadow(0 0 5px currentColor);
@@ -85,7 +141,7 @@
   }
 
   .login-beacon {
-    filter: drop-shadow(0 0 8px #ffb04a);
+    filter: drop-shadow(0 0 8px #40dcff);
     animation: login-flash 2.7s ease 1.96s;
   }
 }

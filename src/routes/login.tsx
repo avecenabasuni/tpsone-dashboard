@@ -59,24 +59,24 @@ function LoginPage() {
   }
 
   return (
-    <div className="grid min-h-svh grid-rows-[auto_1fr] bg-[#fcfdff] text-[#0b2351] lg:grid-cols-[11fr_13fr] lg:grid-rows-1 dark:bg-background dark:text-foreground">
-      <div className="flex min-w-0 flex-col px-6 py-9 sm:px-10 lg:px-14 lg:py-12">
+    <div className="login-page grid min-h-svh grid-rows-[auto_1fr] bg-background text-foreground lg:grid-cols-[11fr_13fr] lg:grid-rows-1">
+      <div className="login-access flex min-w-0 flex-col px-4 py-5 sm:px-10 sm:py-9 xl:px-14 xl:py-12">
         <header className="origin-left scale-90">
           <BrandMark />
         </header>
-        <main className="flex flex-1 items-start pt-16 pb-12 sm:items-center sm:py-12">
-          <div className="mx-auto w-full max-w-[412px] text-[#455a79] dark:text-muted-foreground">
-            <h1 className="mb-4 font-[650] text-[32px] text-[#0b2351] leading-tight tracking-tight lg:text-[40px] dark:text-foreground">
+        <main className="flex flex-1 items-center py-6 sm:py-12">
+          <div className="glass-panel mx-auto w-full max-w-[480px] rounded-3xl bg-card px-5 py-7 text-deck-muted sm:p-10">
+            <h1 className="mb-4 font-[650] text-[clamp(1.625rem,8vw,2rem)] text-deck-foreground leading-tight tracking-tight lg:text-[clamp(2rem,2.8vw,2.5rem)]">
               Masuk ke {APP_NAME}
             </h1>
             {import.meta.env.VITE_RADAR_TRIAL === "true" ? (
               <TrialLogin returnTo={returnTo} />
             ) : (
               <>
-                <p className="text-base leading-6">
+                <p className="text-pretty text-sm leading-6 sm:text-base">
                   Gunakan akun Google Workspace
-                  <br />
-                  @berca.co.id yang terdaftar dan aktif.
+                  <br className="hidden sm:block" /> @berca.co.id yang terdaftar
+                  dan aktif.
                 </p>
                 {error ? (
                   <Alert variant="destructive" className="mt-5 rounded-lg">
@@ -89,7 +89,7 @@ function LoginPage() {
                 <Button
                   variant="outline"
                   size="lg"
-                  className="mt-9 h-[54px] w-full gap-3 rounded-xl border-[#99abc5] bg-white text-base text-[#0b2351] dark:border-input dark:bg-raised dark:text-foreground dark:hover:bg-control-hover"
+                  className="mt-7 h-[54px] w-full gap-2 rounded-xl border-primary/40 bg-raised text-deck-foreground shadow-sm hover:border-primary has-[>svg]:px-2 sm:gap-3 sm:text-base"
                   onClick={handleSignIn}
                   disabled={pending}
                   aria-busy={pending}
@@ -110,7 +110,7 @@ function LoginPage() {
             )}
           </div>
         </main>
-        <footer className="flex flex-wrap justify-between gap-2 text-[#455a79] text-xs dark:text-muted-foreground">
+        <footer className="flex flex-wrap justify-between gap-2 text-deck-muted text-xs">
           <span>© {new Date().getFullYear()} Berca</span>
           <span className="tabular-nums">
             {APP_NAME} v{APP_VERSION}
