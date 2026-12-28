@@ -11,6 +11,7 @@ import secrets
 import stat
 import subprocess
 import sys
+import tempfile
 
 STATE = Path(".radar-trial.json")
 PROJECT = "radar-trial"
@@ -19,7 +20,17 @@ COMPOSE = ["docker", "compose", "--project-name", PROJECT, "--env-file", os.devn
 PRIVATE = tuple(map(ipaddress.ip_network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 
 
+def https_origin(value):
+    value = value.lower().removesuffix("/")
+    label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    if len(value) > 261 or not re.fullmatch(rf"https://(?:{label}\.)+[a-z]{{2,63}}", value):
+        raise argparse.ArgumentTypeError("Use https://trial.example.com without a path or port.")
+    return value
+
+
 def validate(state):
+    if "origin" in state and https_origin(state["origin"]) != state["origin"]:
+        sys.exit("Invalid saved trial origin.")
     ip = ipaddress.IPv4Address(state["bind"])
     if str(ip) != "127.0.0.1" and not any(ip in subnet for subnet in PRIVATE):
         sys.exit("Use 127.0.0.1 or a private IPv4 address on this VM.")
@@ -70,16 +81,32 @@ def main():
     parser.add_argument("--bind", help="First install only. Default 127.0.0.1")
     parser.add_argument("--port", type=int)
     parser.add_argument("--seed", choices=["demo", "empty"])
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--origin", type=https_origin, help="HTTPS domain protected by Cloudflare Access")
+    mode.add_argument("--local-origin", action="store_true", help="Restore the original HTTP address")
     args = parser.parse_args()
+    if args.action != "deploy" and (args.origin or args.local_origin):
+        parser.error("Change origin with ./deploy.sh trial --origin URL or --local-origin.")
     state, fresh = settings(args)
+    if args.origin or args.local_origin:
+        if args.origin:
+            state["origin"] = args.origin
+        else:
+            state.pop("origin", None)
+        with tempfile.NamedTemporaryFile(mode="w", dir=".", prefix=STATE.name, delete=False) as out:
+            json.dump(state, out)
+        os.replace(out.name, STATE)
     host = state["bind"]
     port = state["port"]
+    origin = state.get("origin", f"http://{host}:{port}")
     verifier = hmac.digest(state["secret"].encode(), state["password"].encode(), "sha256")
     env = {k: v for k, v in os.environ.items() if not k.startswith(("COMPOSE_", "TRIAL_"))}
-    env.update(TRIAL_BIND=host, TRIAL_PORT=str(port), TRIAL_SEED=state["seed"],
+    env.update(TRIAL_ORIGIN=origin, TRIAL_BIND=host, TRIAL_PORT=str(port), TRIAL_SEED=state["seed"],
                TRIAL_TAG=base64.b64encode(verifier).decode(), TRIAL_SECRET=state["secret"],
                TRIAL_DB_ADMIN=state["db_admin"], TRIAL_DB_PASSWORD=state["db_password"])
-    if host != "127.0.0.1":
+    if "origin" in state:
+        print("Protect the domain with Cloudflare Access and restrict HTTP ingress to the tunnel connector.")
+    elif host != "127.0.0.1":
         print("LAN trial uses HTTP. Restrict access to a trusted test VLAN. Never publish it.")
     if args.action != "credentials":
         commands = {
@@ -89,7 +116,7 @@ def main():
         }
         subprocess.run([*COMPOSE, *commands[args.action]], env=env, check=True)
     if args.action in ("deploy", "start", "credentials"):
-        print(f"RADAR trial: http://{host}:{port}/login   Email: admin@trial.invalid")
+        print(f"RADAR trial: {origin}/login   Email: admin@trial.invalid")
         if args.action == "credentials" or (fresh and sys.stdout.isatty()):
             print("Password:", state["password"])
         else:
@@ -101,5 +128,5 @@ if __name__ == "__main__":
         main()
     except subprocess.CalledProcessError:
         sys.exit("Docker operation failed. Inspect ./deploy.sh trial status and ./deploy.sh trial logs.")
-    except (OSError, ValueError, TypeError, KeyError):
+    except (OSError, ValueError, TypeError, KeyError, argparse.ArgumentTypeError):
         sys.exit("Check Docker access, the private bind address and .radar-trial.json permissions/content.")
