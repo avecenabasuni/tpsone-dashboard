@@ -1,4 +1,3 @@
-import { InfoHint } from "@/components/info-hint";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   type SettingsUpdateInput,
@@ -9,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { InfoHint } from "@/components/info-hint";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -72,7 +72,8 @@ export function ThresholdSettings() {
       <div className="flex min-w-0 items-center gap-1">
         <h2 className="font-medium">Ambang Peringatan Organisasi</h2>
         <InfoHint label="Tentang Ambang Peringatan Organisasi">
-          Funnel menandai project aktif yang belum diperbarui dan POC yang masih berjalan jika melewati batas hari masing-masing.
+          Funnel menandai project aktif yang belum diperbarui dan POC yang masih
+          berjalan jika melewati batas hari masing-masing.
         </InfoHint>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">

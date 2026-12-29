@@ -290,11 +290,7 @@ for (const [w, h] of [
     h,
     async ({ p, go, wait, btn, focus, close, dialog, tap }) => {
       await go("/activities");
-      for (const name of [
-        /Cari di RADAR/,
-        /Notifikasi,/,
-        /Catat aktivitas/,
-      ]) {
+      for (const name of [/Cari di RADAR/, /Notifikasi,/, /Catat aktivitas/]) {
         const t = btn(name);
         await tap(t);
         await dialog.waitFor();

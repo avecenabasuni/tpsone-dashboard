@@ -124,7 +124,7 @@ export function OrgDiagram({
   const tree = buildOrgTree(people);
   const roots = tree.filter((node) => node.reports.length);
   const independent = tree.filter((node) => !node.reports.length);
-  const viewport = useRef<HTMLDivElement>(null);
+  const viewport = useRef<HTMLElement>(null);
   const content = useRef<HTMLUListElement>(null);
   const [zoom, setZoom] = useState(100);
   const drag = useRef<{
@@ -197,10 +197,10 @@ export function OrgDiagram({
               <Scan />
             </IconAction>
           </div>
-          <div
+          <section
             ref={viewport}
-            role="group"
             aria-label="Area gulir diagram tim"
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need to scroll this viewport.
             tabIndex={0}
             className="control-focus org-viewport max-h-[max(22rem,calc(100dvh-18rem))] cursor-grab overflow-auto overscroll-contain rounded-b-3xl px-1 pb-6 sm:px-3 active:cursor-grabbing"
             onPointerDown={(event) => {
@@ -255,7 +255,7 @@ export function OrgDiagram({
                 />
               ))}
             </ul>
-          </div>
+          </section>
         </section>
       ) : null}
       {independent.length > 0 ? (

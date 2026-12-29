@@ -16,12 +16,7 @@ import { MyProductsCard } from "@/components/my-products-card";
 import { QueryError } from "@/components/query-error";
 import { SaveLabel } from "@/components/save-label";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
@@ -177,7 +172,8 @@ function ProfileForm({ profile }: { profile: PersonnelView }) {
         <div className="flex min-w-0 items-center gap-1">
           <CardTitle>Profil Saya</CardTitle>
           <InfoHint label="Tentang Profil Saya">
-            Anda bisa mengubah nama dan jabatan. Admin atau manager mengatur email, peran, atasan, dan tim.
+            Anda bisa mengubah nama dan jabatan. Admin atau manager mengatur
+            email, peran, atasan, dan tim.
           </InfoHint>
         </div>
       </CardHeader>

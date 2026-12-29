@@ -30,7 +30,8 @@ import { cn } from "@/lib/utils";
 import { weekLabel } from "@/lib/week-label";
 import { PersonalTrend } from "./personal-trend";
 
-const personalPanel = "min-w-0 rounded-[18px] gap-0 px-4 py-5 @min-[840px]/dashboard:px-6 @min-[840px]/dashboard:py-6";
+const personalPanel =
+  "min-w-0 rounded-[18px] gap-0 px-4 py-5 @min-[840px]/dashboard:px-6 @min-[840px]/dashboard:py-6";
 const title = "text-lg font-semibold leading-snug tracking-tight";
 const muted = "text-muted-foreground text-xs";
 const action =
@@ -105,7 +106,7 @@ function Summary({
                   className="metric-value text-[30px] leading-tight tracking-tight tabular-nums sm:text-4xl"
                 >
                   {value === null
-                    ? "Ã¢â‚¬â€œ"
+                    ? "–"
                     : rate
                       ? `${(100 * value).toLocaleString("id-ID", {
                           maximumFractionDigits: 1,
@@ -395,7 +396,7 @@ function Weekly({
                         ? weekLabel(week)
                         : from === to
                           ? from
-                          : `${from}Ã¢â‚¬â€œ${to}`}
+                          : `${from}–${to}`}
                     </span>
                   </span>
                 );

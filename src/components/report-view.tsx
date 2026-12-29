@@ -8,11 +8,12 @@ import type {
   ReportTenantBreakdownRow,
 } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { ActivityTrendChart } from "@/components/activity-trend-chart";
 import { AttentionCard } from "@/components/attention-card";
 import { BreakdownChart } from "@/components/breakdown-chart";
 import { CertRecapChart, RECAP_LABELS } from "@/components/cert-recap-chart";
+import { SummarySkeleton } from "@/components/dashboard/dashboard-skeleton";
 import { SummaryPanel } from "@/components/dashboard/summary-panel";
 import { EmptyState } from "@/components/empty-state";
 import {
@@ -30,13 +31,17 @@ import { ReportCardHeader, ViewToggle } from "@/components/report-card-header";
 import { ReportNumber } from "@/components/report-number";
 import { TeamComparison } from "@/components/team-comparison";
 import { Card, CardContent } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { SummarySkeleton } from "@/components/dashboard/dashboard-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -60,7 +65,7 @@ import { teamScope, teamScopeLabel } from "@/lib/team-scope";
 import { cn } from "@/lib/utils";
 import { weekLabel } from "@/lib/week-label";
 
-function ReportSummaryPanel({
+const ReportSummaryPanel = memo(function ReportSummaryPanel({
   report,
   loadingMonth,
 }: {
@@ -174,7 +179,7 @@ function ReportSummaryPanel({
                     )}
                   >
                     {value == null ? (
-                      "â€“"
+                      "–"
                     ) : rate ? (
                       <ReportNumber value={value} format={formatWinRate} />
                     ) : (
@@ -229,7 +234,7 @@ function ReportSummaryPanel({
       </div>
     </SummaryPanel>
   );
-}
+});
 
 function formatWinRate(rate: number) {
   return rate.toLocaleString("id-ID", {
@@ -343,7 +348,7 @@ function BreakdownTable({
           <TableCell>{poc}</TableCell>
           <TableCell>{won}</TableCell>
           <TableCell>
-            {won + lost > 0 ? formatWinRate(won / (won + lost)) : "â€“"}
+            {won + lost > 0 ? formatWinRate(won / (won + lost)) : "–"}
           </TableCell>
         </>
       );
@@ -628,8 +633,18 @@ function ProductivityCard({
     <Card className="min-w-0">
       <ReportCardHeader
         title="Produktivitas"
-        subtitle={personal ? `${total.toLocaleString("id-ID")} aktivitas ${period}` : undefined}
-        info={personal ? undefined : scoped ? "Aktivitas per minggu" : "Aktivitas tim per minggu"}
+        subtitle={
+          personal
+            ? `${total.toLocaleString("id-ID")} aktivitas ${period}`
+            : undefined
+        }
+        info={
+          personal
+            ? undefined
+            : scoped
+              ? "Aktivitas per minggu"
+              : "Aktivitas tim per minggu"
+        }
         actions={
           personal && (
             <ViewToggle
@@ -651,8 +666,13 @@ function ProductivityCard({
             <DialogTrigger className="min-h-11 self-start rounded-md text-left text-sm font-semibold text-link control-focus hover:underline">
               Lihat rincian {productivity.series.length} anggota
             </DialogTrigger>
-            <DialogContent aria-describedby={undefined} className="sm:max-w-4xl">
-              <DialogTitle className="pr-8">Produktivitas per Anggota</DialogTitle>
+            <DialogContent
+              aria-describedby={undefined}
+              className="sm:max-w-4xl"
+            >
+              <DialogTitle className="pr-8">
+                Produktivitas per Anggota
+              </DialogTitle>
               <ProductivityHeatmap productivity={productivity} />
             </DialogContent>
           </Dialog>
@@ -781,10 +801,10 @@ function CertRecapCard({
         }
       />
       <CardContent>
-        <div
+        <section
           key={view}
-          role="region"
           aria-label="Pelatihan dan Sertifikasi"
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need to scroll this viewport.
           tabIndex={0}
           className="motion-fade h-[min(18.75rem,65dvh)] overflow-auto rounded-md control-focus [scrollbar-gutter:stable]"
         >
@@ -801,7 +821,7 @@ function CertRecapCard({
               showTotal={!scoped}
             />
           )}
-        </div>
+        </section>
       </CardContent>
     </Card>
   );
@@ -847,7 +867,7 @@ function CertTable({
             <TableRow key={row.personnel.id}>
               {multiTenant ? (
                 <TableCell className="whitespace-nowrap">
-                  {row.tenants.map((tenant) => tenant.name).join(", ") || "â€”"}
+                  {row.tenants.map((tenant) => tenant.name).join(", ") || "—"}
                 </TableCell>
               ) : null}
               <TableCell>{row.personnel.short_name}</TableCell>
@@ -965,7 +985,7 @@ export function ReportView({
           role="status"
           className="flex flex-col gap-4 @min-[900px]/dashboard:gap-6"
         >
-          <span className="sr-only">Memuat laporanâ€¦</span>
+          <span className="sr-only">Memuat laporan…</span>
           <SummarySkeleton />
           {personal ? (
             <div className="grid gap-4 @min-[840px]/dashboard:grid-cols-2 @min-[900px]/dashboard:gap-6">
@@ -1087,36 +1107,11 @@ export function ReportView({
                   onQueueChange={onQueueChange}
                 />
               </div>
-              {comparison && (
-                <div id="tim" className="min-w-0 scroll-mt-24">
-                  <TeamComparison rows={comparison} />
-                </div>
-              )}
-              <div id="rincian" className="min-w-0 scroll-mt-24">
-                <BreakdownCard
-                  personal={personal}
-                  breakdown={report.breakdown}
-                  scoped={scoped}
-                  info={
-                    scoped
-                      ? "Project yang saya tangani"
-                      : "Jumlah project yang ditangani setiap anggota"
-                  }
-                />
-              </div>
-              <div className="grid gap-4 @min-[900px]/dashboard:grid-cols-2 @min-[900px]/dashboard:gap-6">
-                <div id="produktivitas" className="min-w-0 scroll-mt-24">
-                  <ProductivityCard
-                    personal={false}
-                    month={report.month}
-                    productivity={report.productivity}
-                    scoped={scoped}
-                  />
-                </div>
-                <div id="sertifikasi" className="min-w-0 scroll-mt-24">
-                  <CertRecapCard recap={report.cert_recap} scoped={scoped} />
-                </div>
-              </div>
+              <TeamReportDetails
+                report={report}
+                comparison={comparison}
+                scoped={scoped}
+              />
             </>
           )}
         </div>
@@ -1124,3 +1119,49 @@ export function ReportView({
     </div>
   );
 }
+
+// Membuka antrean hanya mengubah URL dan dialog, bukan data tabel dan grafik.
+const TeamReportDetails = memo(function TeamReportDetails({
+  report,
+  comparison,
+  scoped,
+}: {
+  report: ReportSummary;
+  comparison: ReportSummary["by_tenant"] | null;
+  scoped: boolean;
+}) {
+  return (
+    <>
+      {comparison && (
+        <div id="tim" className="min-w-0 scroll-mt-24">
+          <TeamComparison rows={comparison} />
+        </div>
+      )}
+      <div id="rincian" className="min-w-0 scroll-mt-24">
+        <BreakdownCard
+          personal={false}
+          breakdown={report.breakdown}
+          scoped={scoped}
+          info={
+            scoped
+              ? "Project yang saya tangani"
+              : "Jumlah project yang ditangani setiap anggota"
+          }
+        />
+      </div>
+      <div className="grid gap-4 @min-[900px]/dashboard:grid-cols-2 @min-[900px]/dashboard:gap-6">
+        <div id="produktivitas" className="min-w-0 scroll-mt-24">
+          <ProductivityCard
+            personal={false}
+            month={report.month}
+            productivity={report.productivity}
+            scoped={scoped}
+          />
+        </div>
+        <div id="sertifikasi" className="min-w-0 scroll-mt-24">
+          <CertRecapCard recap={report.cert_recap} scoped={scoped} />
+        </div>
+      </div>
+    </>
+  );
+});

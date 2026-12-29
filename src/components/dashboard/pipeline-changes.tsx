@@ -1,7 +1,7 @@
-import { InfoHint } from "@/components/info-hint";
 import { todayJakarta } from "@shared/dates";
 import { formatNumber } from "@shared/format";
 import type { CommercialReport } from "@shared/types";
+import { InfoHint } from "@/components/info-hint";
 import { Card } from "@/components/ui/card";
 import { Disclosure } from "@/components/ui/disclosure";
 import {
@@ -73,7 +73,9 @@ export function PipelineChanges({
         <div className="flex min-w-0 items-center gap-1">
           <h2 className="text-lg font-semibold">Perubahan Pipeline</h2>
           <InfoHint label="Tentang Perubahan Pipeline">
-            Setiap project dihitung sekali per kategori berdasarkan waktu perubahan, terlepas dari target close. Perubahan mata uang tidak dihitung sebagai perubahan nilai.
+            Setiap project dihitung sekali per kategori berdasarkan waktu
+            perubahan, terlepas dari target close. Perubahan mata uang tidak
+            dihitung sebagai perubahan nilai.
           </InfoHint>
         </div>
         {table}

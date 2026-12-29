@@ -232,9 +232,9 @@ export function KpiTable({
     });
   return (
     <div className="flex flex-col gap-2">
-      <div
-        role="region"
+      <section
         aria-label={`KPI Marketing ${year}`}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need to scroll this viewport.
         tabIndex={0}
         className="control-focus table-surface relative max-h-[72svh] overflow-auto overscroll-x-contain scroll-pt-14 rounded-xl"
       >
@@ -280,7 +280,7 @@ export function KpiTable({
             </TableBody>
           ))}
         </table>
-      </div>
+      </section>
       <p className="text-muted-foreground text-xs">
         Di setiap kolom bulan, capaian ditampilkan di atas target.
         {nodes.some((node) => node.item.editable)

@@ -11,6 +11,9 @@
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "test": "vitest run",
+    "check:copy": "node --import tsx scripts/check-copy.mjs",
+    "check:bundle": "vite build --manifest && node scripts/check-bundle.mjs",
+    "check:ux": "vite build --config preview/vite.config.ts && node scripts/check-ux.mjs",
     "test:parity": "node --import tsx scripts/run-parity.mjs"
   },
   "dependencies": {

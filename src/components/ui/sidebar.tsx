@@ -207,7 +207,9 @@ function Sidebar({
         >
           <SheetHeader className="sr-only">
             <SheetTitle>Navigasi Utama</SheetTitle>
-            <SheetDescription>Pilih halaman RADAR yang ingin Anda buka.</SheetDescription>
+            <SheetDescription>
+              Pilih halaman RADAR yang ingin Anda buka.
+            </SheetDescription>
           </SheetHeader>
           <div className="flex h-full w-full flex-col">{children}</div>
         </SheetContent>

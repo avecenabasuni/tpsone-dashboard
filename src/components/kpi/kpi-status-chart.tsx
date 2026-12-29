@@ -1,7 +1,7 @@
 import { MONTH_LABELS } from "@shared/hoshin";
-import { InfoHint } from "@/components/info-hint";
 import { KPI_STATUS_LABELS, type KpiStatus } from "@shared/kpi";
 import { DonutChart } from "@/components/charts/donut-chart";
+import { InfoHint } from "@/components/info-hint";
 
 const COLORS: Record<KpiStatus, string> = {
   achieved: "var(--positive)",

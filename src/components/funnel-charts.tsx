@@ -53,8 +53,11 @@ export const FunnelCharts = memo(function FunnelCharts({
 
   if (query.isPending || query.isPlaceholderData) {
     return (
-      <div role="status" className="grid shrink-0 gap-4 @min-[960px]/funnel:grid-cols-3 @min-[960px]/funnel:gap-6">
-        <span className="sr-only">Memuat ringkasan Funnelâ€¦</span>
+      <div
+        role="status"
+        className="grid shrink-0 gap-4 @min-[960px]/funnel:grid-cols-3 @min-[960px]/funnel:gap-6"
+      >
+        <span className="sr-only">Memuat ringkasan Funnel…</span>
         <Skeleton className="h-72 rounded-xl" />
         <Skeleton className="h-72 rounded-xl @min-[960px]/funnel:col-span-2" />
       </div>

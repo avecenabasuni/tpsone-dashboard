@@ -12,8 +12,8 @@ import {
 } from "@/components/master-comboboxes";
 import { ProductCombobox } from "@/components/product-picker";
 import { PartnerPicker, useProjectPartner } from "@/components/project-partner";
-import { TenantField } from "@/components/tenant-field";
 import { SaveLabel } from "@/components/save-label";
+import { TenantField } from "@/components/tenant-field";
 import { Button } from "@/components/ui/button";
 import {
   Select,

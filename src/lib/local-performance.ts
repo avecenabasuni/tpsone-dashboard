@@ -7,10 +7,10 @@ function report({ id, name, value, rating }: Metric) {
 }
 
 export function observePerformance(router: RegisteredRouter) {
-  const options = { reportAllChanges: true };
-  onLCP(report, options);
-  onINP(report, options);
-  onCLS(report, options);
+  // web-vitals keys each metric's internal state by options object identity.
+  onLCP(report, { reportAllChanges: true });
+  onINP(report, { reportAllChanges: true });
+  onCLS(report, { reportAllChanges: true });
 
   // Time route rendering separately from document metrics and API completion.
   let navigation: { path: string; start: number } | undefined;

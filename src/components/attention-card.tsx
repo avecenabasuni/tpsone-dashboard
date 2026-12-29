@@ -6,7 +6,12 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -295,7 +300,7 @@ export function AttentionCard({
   );
   const activeQueue = onQueueChange ? queue : localQueue;
   const selectQueue = (value: typeof queue) => {
-    setLocalQueue(value);
+    if (!compact || !onQueueChange) setLocalQueue(value);
     onQueueChange?.(value);
   };
   const first = groups.find(([, , count]) => count > 0);
@@ -319,10 +324,18 @@ export function AttentionCard({
                     disabled={!count}
                   >
                     <span className="min-w-0 flex-1 font-medium">{label}</span>
-                    <span className="text-lg font-semibold text-link tabular-nums">{count}</span>
-                    <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+                    <span className="text-lg font-semibold text-link tabular-nums">
+                      {count}
+                    </span>
+                    <ChevronRight
+                      className="size-4 text-muted-foreground"
+                      aria-hidden
+                    />
                   </DialogTrigger>
-                  <DialogContent aria-describedby={undefined} className="sm:max-w-2xl">
+                  <DialogContent
+                    aria-describedby={undefined}
+                    className="sm:max-w-2xl"
+                  >
                     <DialogTitle className="pr-8">{label}</DialogTitle>
                     <div className="flex min-w-0 flex-col gap-2">
                       {id === "certs" ? (

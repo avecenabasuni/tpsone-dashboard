@@ -23,8 +23,8 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { BarList } from "@/components/charts/bar-list";
-import { KpiStatusChart } from "@/components/kpi/kpi-status-chart";
 import { EmptyState } from "@/components/empty-state";
+import { KpiStatusChart } from "@/components/kpi/kpi-status-chart";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import type { DashboardRole } from "@/lib/dashboard-insights";
@@ -180,7 +180,7 @@ function Content({
           },
           {
             label: `Capaian Q${scope.quarter}`,
-            value: quarter.length ? `${reached} dari ${quarter.length}` : "â€“",
+            value: quarter.length ? `${reached} dari ${quarter.length}` : "–",
             detail: quarter.length ? undefined : "Belum ada target.",
             link: link(),
           },
@@ -203,7 +203,10 @@ function Content({
         className={
           own
             ? "grid"
-            : dashboardPair(Math.min(quarter.length, QUARTER_LIMIT), people.length)
+            : dashboardPair(
+                Math.min(quarter.length, QUARTER_LIMIT),
+                people.length,
+              )
         }
       >
         <DashboardCard

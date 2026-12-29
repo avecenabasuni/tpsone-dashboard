@@ -386,14 +386,16 @@ try {
     "Restricted settings and filtered import with hidden selection passed.",
   );
   await page.goto("/me");
-  await page.getByText("Belum ada data di periode ini.").waitFor();
+  await page.getByText("Belum ada data untuk periode ini.").waitFor();
   const trend = page.getByRole("combobox", { name: "Metrik Tren Kinerja" });
   assert.equal(await trend.count(), 0);
   const previous = await page
     .getByRole("button", { name: "Pilih bulan" })
     .textContent();
   await page.getByRole("button", { name: "Bulan sebelumnya" }).click();
-  const stale = page.getByText(/Data yang terlihat masih untuk/);
+  const stale = page.getByText(
+    /Data untuk .+ masih ditampilkan\. Memuat laporan untuk/,
+  );
   await stale.waitFor();
   assert.ok((await stale.textContent()).includes(previous));
   releaseReport();
@@ -409,7 +411,11 @@ try {
     ["3", "0", "0", "0", "0", "0"],
   );
   await trend.selectOption("win_rate");
-  await page.getByText(/tidak ada deal Won atau Lost/).waitFor();
+  await page
+    .getByText(
+      /Tanda – berarti tidak ada deal yang ditutup sebagai Close Won atau Close Lost/,
+    )
+    .waitFor();
   assert.equal(periods.length, 2);
   assert.notEqual(periods[0][0], periods[1][0]);
   assert.ok(periods.every(([, id]) => id === me.actor.personnelId));

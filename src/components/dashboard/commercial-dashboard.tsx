@@ -67,8 +67,8 @@ const RENEWAL_LABELS: Record<
 > = {
   past: "90 Hari Terakhir",
   "30": "30 Hari ke Depan",
-  "60": "31â€“60 Hari",
-  "90": "61â€“90 Hari",
+  "60": "31–60 Hari",
+  "90": "61–90 Hari",
 };
 
 export function money(
@@ -497,7 +497,12 @@ function StaffCards(view: View) {
     <>
       <RenewalBars {...view} />
       <NextStepsCard scope={scope} items={commercialAttention(data, scope)} />
-      <div className={dashboardPair(data.closing_deals.length, data.unregistered_deals.length)}>
+      <div
+        className={dashboardPair(
+          data.closing_deals.length,
+          data.unregistered_deals.length,
+        )}
+      >
         <DashboardCard
           title={`${PROJECT_LABELS.target_close_month} ${quarterLabel(scope)}`}
           info="Hanya deal aktif dengan target close pada kuartal ini yang ditampilkan."
@@ -574,7 +579,12 @@ function SpvCards(view: View) {
         />
       </DashboardCard>
       <NextStepsCard scope={scope} items={commercialAttention(data, scope)} />
-      <div className={dashboardPair(data.overdue_deals.length, data.distributors.length)}>
+      <div
+        className={dashboardPair(
+          data.overdue_deals.length,
+          data.distributors.length,
+        )}
+      >
         <DashboardCard
           title={SALES_LABELS.overdue}
           info="Diurutkan dari target close yang paling lama terlewat"

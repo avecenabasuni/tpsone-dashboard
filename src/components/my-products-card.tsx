@@ -1,4 +1,3 @@
-import { InfoHint } from "@/components/info-hint";
 import { STAFF_PRODUCT_MESSAGE } from "@shared/schemas/personnel";
 import { holdsDeals } from "@shared/tenant";
 import type { MeResponse, PersonnelView } from "@shared/types";
@@ -6,15 +5,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
+import { InfoHint } from "@/components/info-hint";
 import { QueryError } from "@/components/query-error";
 import { SaveLabel } from "@/components/save-label";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -67,7 +62,8 @@ export function MyProductsCard({
         <div className="flex min-w-0 items-center gap-1">
           <CardTitle>Produk yang Saya Pegang</CardTitle>
           <InfoHint label="Tentang Produk yang Saya Pegang">
-            Centang produk yang Anda tangani. Anda juga bisa menambahkan produk yang belum terdaftar.
+            Centang produk yang Anda tangani. Anda juga bisa menambahkan produk
+            yang belum terdaftar.
           </InfoHint>
         </div>
       </CardHeader>

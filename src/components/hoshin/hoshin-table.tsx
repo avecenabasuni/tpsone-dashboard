@@ -150,9 +150,9 @@ export function HoshinTable({
     </TableCell>
   );
   return (
-    <div
-      role="region"
+    <section
       aria-label={`Target dan realisasi produk ${year}`}
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need to scroll this viewport.
       tabIndex={0}
       className="control-focus table-surface relative hidden max-h-[72svh] overflow-auto overscroll-x-contain scroll-pt-24 rounded-xl lg:block"
     >
@@ -317,7 +317,7 @@ export function HoshinTable({
           </TableRow>
         </TableFooter>
       </table>
-    </div>
+    </section>
   );
 }
 

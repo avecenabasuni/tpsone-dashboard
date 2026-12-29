@@ -53,17 +53,17 @@ Di ruang sempit gunakan TPS dan PS bersama nama PIC. Tampilkan nama peran lengka
 
 Letakkan objek dan hasil tindakan di awal. Hindari pengantar yang mengulang judul. Gunakan satu elipsis (…) untuk proses yang sedang berjalan. Hindari singkatan teknis yang tidak dikenal pengguna.
 
-| Kondisi | Contoh | Perilaku |
-| --- | --- | --- |
-| Pemuatan awal | Memuat project… | Sediakan ruang untuk hasil. Hindari angka nol sementara. |
-| Pergantian periode | Menampilkan data 2026 sambil memuat 2027… | Pertahankan label tahun milik data lama sampai data baru tersedia. |
-| Belum ada data | Belum ada KPI untuk 2027. | Tawarkan tindakan yang tersedia sesuai izin. |
-| Hasil filter kosong | Tidak ada project yang sesuai dengan filter. | Tawarkan Reset filter jika tersedia. |
-| Validasi | Pilih bulan target close. | Letakkan di dekat bidang dan pertahankan input lainnya. |
-| Akses terbatas | Anda tidak memiliki izin untuk tindakan ini. | Beri petunjuk meminta akses jika jalurnya diketahui. |
-| Penyimpanan | Menyimpan perubahan… | Cegah pengiriman ganda. |
-| Berhasil | Perubahan tersimpan. | Tampilkan setelah ada konfirmasi dari server. |
-| Hasil belum diketahui | Status penyimpanan belum dapat dipastikan. Periksa data terbaru sebelum mencoba lagi. | Hindari meminta pengguna langsung mengirim ulang. |
+| Kondisi               | Contoh                                                                                | Perilaku                                                           |
+| --------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Pemuatan awal         | Memuat project…                                                                       | Sediakan ruang untuk hasil. Hindari angka nol sementara.           |
+| Pergantian periode    | Menampilkan data 2026 sambil memuat 2027…                                             | Pertahankan label tahun milik data lama sampai data baru tersedia. |
+| Belum ada data        | Belum ada KPI untuk 2027.                                                             | Tawarkan tindakan yang tersedia sesuai izin.                       |
+| Hasil filter kosong   | Tidak ada project yang sesuai dengan filter.                                          | Tawarkan Reset filter jika tersedia.                               |
+| Validasi              | Pilih bulan target close.                                                             | Letakkan di dekat bidang dan pertahankan input lainnya.            |
+| Akses terbatas        | Anda tidak memiliki izin untuk tindakan ini.                                          | Beri petunjuk meminta akses jika jalurnya diketahui.               |
+| Penyimpanan           | Menyimpan perubahan…                                                                  | Cegah pengiriman ganda.                                            |
+| Berhasil              | Perubahan tersimpan.                                                                  | Tampilkan setelah ada konfirmasi dari server.                      |
+| Hasil belum diketahui | Status penyimpanan belum dapat dipastikan. Periksa data terbaru sebelum mencoba lagi. | Hindari meminta pengguna langsung mengirim ulang.                  |
 
 Untuk kesalahan yang bisa diperbaiki, sebutkan bidang dan cara memperbaikinya. Untuk masalah layanan, jelaskan dampaknya. Sediakan kode bantuan hanya jika ada. Jangan tampilkan stack trace atau pesan mentah browser. Gunakan toast untuk hasil singkat. Pertahankan masalah yang masih perlu diselesaikan di dekat objeknya.
 

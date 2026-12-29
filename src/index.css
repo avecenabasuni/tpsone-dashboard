@@ -988,6 +988,23 @@ main :focus-visible:not(section) {
   }
 }
 
+/* Desktop dashboard cards sit on the static canvas. Keep their tint, sheen
+   and edges without resampling the canvas whenever the rail resizes them.
+   Sticky controls, dialogs, the rail and mobile cards retain live blur. */
+@media (min-width: 768px) {
+  main
+    .dashboard-groups
+    :is(
+      .glass-card,
+      .glass-panel,
+      [data-summary-panel],
+      [data-summary-panel] > div
+    ) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
 /* Permukaan tabel mengikuti kartu. Sel sticky tetap menutup teks di bawahnya. */
 .table-surface {
   background-color: var(--card);

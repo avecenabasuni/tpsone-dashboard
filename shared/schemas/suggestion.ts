@@ -2,13 +2,9 @@
 // form UI. Agnostik runtime.
 import { z } from "zod";
 import { CHANGELOG_VERSIONS } from "../changelog";
+import { SUGGESTION_STATUSES } from "../suggestion-status";
 
-export const SUGGESTION_STATUSES = [
-  "new",
-  "in_review",
-  "implemented",
-  "rejected",
-] as const;
+export { SUGGESTION_STATUSES };
 
 export type SuggestionStatus = (typeof SUGGESTION_STATUSES)[number];
 

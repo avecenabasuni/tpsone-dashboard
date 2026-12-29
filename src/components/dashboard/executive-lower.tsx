@@ -22,7 +22,12 @@ import {
   useNextSteps,
 } from "@/components/next-steps";
 import { Card } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { SALES_LABELS } from "@/lib/dashboard-labels";
 import {
   type DashboardScope,
@@ -341,7 +346,7 @@ function DealRow({
           className="justify-self-start"
         />
         <span className="text-right font-semibold text-sm text-foreground tabular-nums">
-          {amount > 0 ? formatCompactMoney(amount, shown) : "â€“"}
+          {amount > 0 ? formatCompactMoney(amount, shown) : "–"}
         </span>
         <ChevronRight className="size-4" aria-hidden />
       </Link>

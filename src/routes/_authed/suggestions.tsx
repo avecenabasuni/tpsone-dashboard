@@ -3,9 +3,9 @@
 import { CHANGELOG_VERSIONS } from "@shared/changelog";
 import {
   SUGGESTION_STATUS_LABELS,
-  SUGGESTION_STATUSES,
   type SuggestionStatus,
 } from "@shared/schemas/suggestion";
+import { SUGGESTION_STATUSES } from "@shared/suggestion-status";
 import type { SuggestionView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";

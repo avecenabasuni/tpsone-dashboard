@@ -13,7 +13,7 @@ import { REPORT_LABELS } from "@/lib/dashboard-labels";
 import { ReportCardHeader } from "./report-card-header";
 
 function winRateText(winRate: number | null): string {
-  return winRate === null ? "â€“" : `${(winRate * 100).toFixed(0)}%`;
+  return winRate === null ? "–" : `${(winRate * 100).toFixed(0)}%`;
 }
 
 /**
@@ -49,9 +49,7 @@ export function TenantKpiTable({
           <TableHead className="text-right">
             {REPORT_LABELS.pipeline_count}
           </TableHead>
-          <TableHead className="text-right">
-            {REPORT_LABELS.win_rate}
-          </TableHead>
+          <TableHead className="text-right">{REPORT_LABELS.win_rate}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -67,9 +65,7 @@ export function TenantKpiTable({
             <TableCell className="text-right tabular-nums">
               {kpi.close_lost}
             </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {kpi.poc}
-            </TableCell>
+            <TableCell className="text-right tabular-nums">{kpi.poc}</TableCell>
             <TableCell className="text-right tabular-nums">
               {kpi.bundle}
             </TableCell>

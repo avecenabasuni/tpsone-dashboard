@@ -18,6 +18,7 @@ export function SummaryPanel({
   return (
     <section
       id={id}
+      data-summary-panel=""
       aria-label={label}
       className={cn(
         "grid min-w-0 gap-4 @min-[900px]/dashboard:grid-cols-[39%_61%] @min-[900px]/dashboard:gap-0 @min-[900px]/dashboard:glass-card",

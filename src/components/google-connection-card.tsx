@@ -1,10 +1,10 @@
-import { InfoHint } from "@/components/info-hint";
 import { toJakartaDate } from "@shared/dates";
 import { formatTanggal } from "@shared/format";
 import type { GoogleStatus } from "@shared/google";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Calendar, Mail } from "lucide-react";
 import { useState } from "react";
+import { InfoHint } from "@/components/info-hint";
 import { QueryError } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -80,7 +80,9 @@ export function GoogleConnectionCard() {
             </Badge>
           ) : null}
         </div>
-        <CardDescription>Akses hanya baca ke Gmail dan Google Calendar.</CardDescription>
+        <CardDescription>
+          Akses hanya baca ke Gmail dan Google Calendar.
+        </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {query.isPending ? (

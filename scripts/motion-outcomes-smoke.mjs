@@ -116,9 +116,9 @@ async function pending(page, button) {
 async function inlineError(row) {
   const error = row.getByRole("alert");
   await error.waitFor();
-  assert.match(
+  assert.equal(
     await error.textContent(),
-    /akses|ditolak|gagal|error/i,
+    "Anda tidak memiliki izin untuk tindakan ini.",
     "error must be understandable and local to the affected row",
   );
   await new Promise((resolve) => setTimeout(resolve, 4000));

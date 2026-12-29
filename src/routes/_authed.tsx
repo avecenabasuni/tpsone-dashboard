@@ -24,7 +24,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useChatDocked } from "@/hooks/use-chat-docked";
 import { focusDestination } from "@/hooks/use-overlay-focus";
-import { googleStatusQueryOptions } from "@/lib/google";
+import { googleStatusQueryOptions } from "@/lib/google-status";
 import { loginDestination } from "@/lib/login-destination";
 import { meQueryOptions, UnauthorizedError } from "@/lib/me";
 import { selectionKey, subscribeSelection } from "@/lib/tenant-selection";
@@ -156,12 +156,6 @@ function AuthedLayout() {
         <a
           href="#konten-utama"
           className="control-focus fixed top-2 left-2 z-50 -translate-y-[150%] rounded-lg bg-popover px-4 py-2 text-popover-foreground focus:translate-y-0"
-          onClick={(event) => {
-            event.preventDefault();
-            const main = document.getElementById("konten-utama");
-            main?.focus({ preventScroll: true });
-            main?.scrollIntoView({ block: "start" });
-          }}
         >
           Lewati navigasi
         </a>

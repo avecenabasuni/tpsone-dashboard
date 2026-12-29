@@ -240,7 +240,10 @@ export function UpdateInbox() {
       {query.isError ? (
         <QueryError error={query.error} onRetry={() => void query.refetch()} />
       ) : query.isPending ? (
-        <ListSkeleton kind="usulan" />
+        <InboxPanel>
+          <QueueShortcuts pending />
+          <ListSkeleton kind="usulan" />
+        </InboxPanel>
       ) : items.length === 0 ? (
         adding ? null : (
           <EmptyState
@@ -276,13 +279,7 @@ export function UpdateInbox() {
         )
       ) : (
         <InboxPanel>
-          {items.length > 1 && (
-            <p className="hidden border-b px-5 py-2 text-muted-foreground text-xs sm:block">
-              Saat fokus berada di nama project atau tombol Tinjau sekarang,
-              tekan <kbd>J</kbd> untuk usulan berikutnya atau <kbd>K</kbd> untuk
-              sebelumnya.
-            </p>
-          )}
+          {items.length > 1 && <QueueShortcuts />}
           <ul aria-label="Daftar Usulan" className="min-w-0 divide-y">
             {ordered.map((item) => (
               <ProposalRow
@@ -1245,5 +1242,17 @@ function ProposalRow({
         />
       )}
     </li>
+  );
+}
+
+function QueueShortcuts({ pending = false }: { pending?: boolean }) {
+  return (
+    <p
+      aria-hidden={pending}
+      className="hidden border-b px-5 py-2 text-muted-foreground text-xs aria-hidden:invisible sm:block"
+    >
+      Saat fokus berada di nama project atau tombol Tinjau sekarang, tekan{" "}
+      <kbd>J</kbd> untuk usulan berikutnya atau <kbd>K</kbd> untuk sebelumnya.
+    </p>
   );
 }

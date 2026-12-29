@@ -149,14 +149,23 @@ try {
       await page.locator("#tim").getByText("PS 1", { exact: true }).count(),
       0,
     );
-    await page
-      .getByRole("button", { name: /Project Perlu Diperbarui/ })
-      .click();
-    const href = await page
-      .locator("#tindakan a[data-attention-row]")
+    const trigger = page.getByRole("button", {
+      name: /Project Perlu Diperbarui/,
+    });
+    await trigger.click();
+    const queue = page.getByRole("dialog", {
+      name: "Project Perlu Diperbarui",
+    });
+    const href = await queue
+      .locator("a[data-attention-row]")
       .first()
       .getAttribute("href");
     assert.equal(new URL(href, baseURL).searchParams.get("team"), "tps");
+    await page.keyboard.press("Escape");
+    await queue.waitFor({ state: "hidden" });
+    assert.ok(
+      await trigger.evaluate((node) => document.activeElement === node),
+    );
     await page.getByRole("button", { name: "Pilih bulan" }).click();
     await page
       .getByRole("button", { name: "Semua periode", exact: true })

@@ -54,11 +54,57 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm run check:copy
       - run: npm audit --audit-level=moderate
       - run: npm run typecheck
       - run: npm run lint
       - name: Frontend, shared and reference Worker tests
         run: npm test
+
+  ux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run check:ux
+
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build -- --manifest
+      - uses: actions/checkout@v4
+        if: env.BASE_SHA && env.BASE_SHA != '0000000000000000000000000000000000000000'
+        with:
+          ref: ${{ env.BASE_SHA }}
+          path: .bundle-base
+          persist-credentials: false
+      - name: Build matching production baseline
+        if: env.BASE_SHA && env.BASE_SHA != '0000000000000000000000000000000000000000'
+        working-directory: .bundle-base
+        run: |
+          npm ci
+          npm run build -- --manifest
+          echo "RADAR_BASE_DIST=$PWD/dist" >> "$GITHUB_ENV"
+      - run: node scripts/check-bundle.mjs
 
   parity:
     runs-on: ubuntu-latest

@@ -23,7 +23,12 @@ export function DashboardCard({
 }) {
   return (
     <Card className="min-w-0 gap-4 [--panel-space:1rem] @min-[900px]/dashboard:[--panel-space:1.5rem]">
-      <ReportCardHeader title={title} subtitle={subtitle} info={info} actions={actions} />
+      <ReportCardHeader
+        title={title}
+        subtitle={subtitle}
+        info={info}
+        actions={actions}
+      />
       <CardContent className="flex flex-1 flex-col gap-3 px-(--panel-space)">
         {empty ? (
           <p className="rounded-xl bg-raised px-4 py-6 text-center text-muted-foreground text-sm">
@@ -44,7 +49,8 @@ export const CARD_LINK =
 /** Gunakan jumlah baris yang benar-benar tampil setelah pembatasan daftar. */
 export function dashboardPair(left = 0, right = 0) {
   const difference = Math.abs(left - right);
-  const stack = difference >= 4 || (Math.min(left, right) === 0 && difference >= 2);
+  const stack =
+    difference >= 4 || (Math.min(left, right) === 0 && difference >= 2);
   return stack
     ? "grid min-w-0 grid-cols-1 gap-4 @min-[900px]/dashboard:gap-6"
     : "grid min-w-0 grid-cols-1 gap-4 @min-[900px]/dashboard:gap-6 @min-[900px]/dashboard:grid-cols-2";

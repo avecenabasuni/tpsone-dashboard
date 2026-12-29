@@ -1,4 +1,3 @@
-import { InfoHint } from "@/components/info-hint";
 // Settings > API (admin saja), bagian bawah: model OpenRouter bawaan, ZDR,
 // batas harian, dan biaya per orang bulan berjalan. Penegakan tetap di server (`canManageSettings`).
 import {
@@ -10,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { InfoHint } from "@/components/info-hint";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import {
@@ -127,9 +127,13 @@ export function AiSettings() {
     <div className="flex flex-col gap-8">
       <div className="flex w-full flex-col gap-1">
         <div className="flex min-w-0 items-center gap-1">
-          <h2 className="font-medium text-lg">OpenRouter dan Batas Organisasi</h2>
+          <h2 className="font-medium text-lg">
+            OpenRouter dan Batas Organisasi
+          </h2>
           <InfoHint label="Tentang OpenRouter dan Batas Organisasi">
-            RADAR menggunakan OpenRouter jika belum ada provider aktif atau sebagai cadangan terakhir. Batas harian berlaku untuk semua provider.
+            RADAR menggunakan OpenRouter jika belum ada provider aktif atau
+            sebagai cadangan terakhir. Batas harian berlaku untuk semua
+            provider.
           </InfoHint>
         </div>
       </div>

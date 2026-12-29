@@ -45,7 +45,10 @@ describe("daftar notifikasi", () => {
   });
 
   it("menampilkan kerangka selama dimuat", () => {
-    expect(render({ items: undefined })).toContain("Memuat notifikasi.");
+    const html = render({ items: undefined });
+    expect(html).toContain('role="status"');
+    expect(html).toContain("Memuat notifikasi…");
+    expect(html).toContain('data-slot="skeleton"');
   });
 
   it("menandai yang belum dibaca dengan label, bukan hanya warna", () => {

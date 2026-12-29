@@ -4,8 +4,8 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { MoreHorizontal } from "lucide-react";
 import {
   lazy,
-  Suspense,
   type ReactNode,
+  Suspense,
   useEffect,
   useState,
   useSyncExternalStore,
@@ -13,8 +13,8 @@ import {
 import { createPortal } from "react-dom";
 import { z } from "zod";
 import { CommercialDashboard } from "@/components/dashboard/commercial-dashboard";
-import { ExecutiveDashboard } from "@/components/dashboard/executive-dashboard";
 import { DashboardSkeleton } from "@/components/dashboard/dashboard-skeleton";
+import { ExecutiveDashboard } from "@/components/dashboard/executive-dashboard";
 import { QuarterPicker } from "@/components/dashboard/quarter-picker";
 import { TechnicalDashboard } from "@/components/dashboard/technical-dashboard";
 import { MonthPicker } from "@/components/month-picker";

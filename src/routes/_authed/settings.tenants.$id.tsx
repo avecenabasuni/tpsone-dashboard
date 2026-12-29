@@ -23,9 +23,9 @@ import { IconAction } from "@/components/icon-action";
 import { ProductBadge } from "@/components/product-badge";
 import { ProductChecklist } from "@/components/product-checklist";
 import { QueryError } from "@/components/query-error";
+import { SaveLabel } from "@/components/save-label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { SaveLabel } from "@/components/save-label";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {

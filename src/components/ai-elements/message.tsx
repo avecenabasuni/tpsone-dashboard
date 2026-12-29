@@ -5,8 +5,7 @@
 // gambar dibuang (lihat DISALLOWED_ELEMENTS).
 import type { UIMessage } from "ai";
 import type { ComponentProps, HTMLAttributes } from "react";
-import { memo } from "react";
-import { Streamdown } from "streamdown";
+import { lazy, memo, Suspense } from "react";
 import { cn } from "@/lib/utils";
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
@@ -44,6 +43,10 @@ export const MessageContent = ({
   </div>
 );
 
+const Streamdown = lazy(async () => ({
+  default: (await import("streamdown")).Streamdown,
+}));
+
 export type MessageResponseProps = ComponentProps<typeof Streamdown>;
 
 /**
@@ -55,16 +58,20 @@ const DISALLOWED_ELEMENTS = ["img"];
 
 export const MessageResponse = memo(
   ({ className, ...props }: MessageResponseProps) => (
-    <Streamdown
-      className={cn(
-        "size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
-        // Baris kedua sebuah butir sejajar dengan teksnya, bukan dengan tandanya.
-        "[&_ol]:list-outside [&_ol]:pl-5 [&_ul]:list-outside [&_ul]:pl-4",
-        className,
-      )}
-      disallowedElements={DISALLOWED_ELEMENTS}
-      {...props}
-    />
+    <Suspense
+      fallback={<p className="whitespace-pre-wrap">{props.children}</p>}
+    >
+      <Streamdown
+        className={cn(
+          "size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
+          // Baris kedua sebuah butir sejajar dengan teksnya, bukan dengan tandanya.
+          "[&_ol]:list-outside [&_ol]:pl-5 [&_ul]:list-outside [&_ul]:pl-4",
+          className,
+        )}
+        disallowedElements={DISALLOWED_ELEMENTS}
+        {...props}
+      />
+    </Suspense>
   ),
   (prevProps, nextProps) =>
     prevProps.children === nextProps.children &&

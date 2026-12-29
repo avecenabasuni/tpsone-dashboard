@@ -242,7 +242,7 @@ function managerKpis(view: View): Kpi[] {
     pocSuccessKpi(view.data),
     {
       label: "Lama POC",
-      value: kpi.poc_days === null ? "Ã¢â‚¬â€œ" : days(kpi.poc_days),
+      value: kpi.poc_days === null ? "–" : days(kpi.poc_days),
       detail: "Rata-rata durasi POC yang sudah selesai",
       comparison: compare(kpi.poc_days, kpi.poc_days_previous, days, "down"),
     },
@@ -478,7 +478,7 @@ function StaffDashboard({
       ) : (
         <>
           <span className="sr-only" role="status">
-            Memuat ringkasan TPSÃ¢â‚¬Â¦
+            Memuat ringkasan TPS…
           </span>
           <SummarySkeleton />
         </>
@@ -487,7 +487,10 @@ function StaffDashboard({
       <div
         className={
           view && report.data
-            ? dashboardPair(Math.min(tasks.length, TASK_LIMIT), view.data.pocs.length)
+            ? dashboardPair(
+                Math.min(tasks.length, TASK_LIMIT),
+                view.data.pocs.length,
+              )
             : dashboardPair()
         }
       >
@@ -512,7 +515,7 @@ function StaffDashboard({
             onRetry={() => void report.refetch()}
           />
         ) : (
-          <DashboardCard title="Tugas Bulan Ini" subtitle="Memuat tugasÃ¢â‚¬Â¦">
+          <DashboardCard title="Tugas Bulan Ini" subtitle="Memuat tugas…">
             <div className="grid gap-1.5 content-start" aria-hidden>
               {["a", "b", "c", "d", "e", "f"].map((key) => (
                 <Skeleton className="h-14" key={key} />
@@ -529,7 +532,12 @@ function StaffDashboard({
         )}
       </div>
       {view && (
-        <div className={dashboardPair(Math.min(view.data.activity_types.length, 6), Math.min(view.data.certifications.expiring_items.length, 6))}>
+        <div
+          className={dashboardPair(
+            Math.min(view.data.activity_types.length, 6),
+            Math.min(view.data.certifications.expiring_items.length, 6),
+          )}
+        >
           <ActivityCard {...view} />
           <ExpiringCerts {...view} />
         </div>
@@ -601,7 +609,12 @@ function SpvCards(view: View) {
         scope={view.scope}
         items={technicalAttention(view.data, view.scope)}
       />
-      <div className={dashboardPair(view.data.pocs.length, Math.min(view.data.certifications.expiring_items.length, 6))}>
+      <div
+        className={dashboardPair(
+          view.data.pocs.length,
+          Math.min(view.data.certifications.expiring_items.length, 6),
+        )}
+      >
         <PocCard {...view} />
         <ExpiringCerts {...view} />
       </div>
@@ -642,7 +655,12 @@ function ManagerCards(view: View) {
   ];
   return (
     <>
-      <div className={dashboardPair(statuses.some((row) => row.value > 0) ? statuses.length : 0, Math.min(view.data.certifications.brands.length, 8))}>
+      <div
+        className={dashboardPair(
+          statuses.some((row) => row.value > 0) ? statuses.length : 0,
+          Math.min(view.data.certifications.brands.length, 8),
+        )}
+      >
         <DashboardCard
           title="Status POC"
           subtitle={quarterLabel(view.scope)}
@@ -668,7 +686,12 @@ function ManagerCards(view: View) {
         scope={view.scope}
         items={technicalAttention(view.data, view.scope)}
       />
-      <div className={dashboardPair(view.data.pocs.length, Math.min(view.data.certifications.expiring_items.length, 6))}>
+      <div
+        className={dashboardPair(
+          view.data.pocs.length,
+          Math.min(view.data.certifications.expiring_items.length, 6),
+        )}
+      >
         <PocCard {...view} />
         <ExpiringCerts {...view} />
       </div>

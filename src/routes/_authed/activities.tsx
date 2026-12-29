@@ -263,7 +263,12 @@ function ActivitiesPage() {
         </Button>
       )}
       {activities.isPending ? (
-        <div aria-hidden="true" className="h-10 lg:h-5" />
+        (wide || batch > 0) && (
+          <div
+            aria-hidden="true"
+            className={batch > 0 ? "h-11 sm:h-8" : "h-5"}
+          />
+        )
       ) : range && activities.isSuccess && (wide || batch > 0) ? (
         <div className="flex flex-wrap items-center gap-2">
           {wide && (

@@ -174,7 +174,9 @@ export function KpiStrip({
           )}
         </div>
         {metrics.length > 0 && (
-          <div className={cn("grid gap-2", metrics.length > 1 && "grid-cols-2")}>
+          <div
+            className={cn("grid gap-2", metrics.length > 1 && "grid-cols-2")}
+          >
             {metrics.slice(0, 2).map((kpi) => (
               <div key={kpi.label} className="min-w-0">
                 {metric(kpi)}

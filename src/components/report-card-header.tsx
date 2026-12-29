@@ -1,5 +1,5 @@
-import { InfoHint } from "@/components/info-hint";
 import type { ReactNode } from "react";
+import { InfoHint } from "@/components/info-hint";
 import { SegmentedControl } from "@/components/segmented-control";
 import { CardHeader, CardTitle } from "@/components/ui/card";
 

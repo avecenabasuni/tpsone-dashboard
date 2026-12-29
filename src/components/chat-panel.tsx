@@ -31,9 +31,9 @@ import {
 import { Dialog } from "radix-ui";
 import {
   lazy,
-  Suspense,
   type ReactNode,
   type RefObject,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -68,9 +68,9 @@ import {
 } from "@/components/ai-elements/message";
 import { ActionCard } from "@/components/approval-card";
 import { EmptyState } from "@/components/empty-state";
-import { QueryError } from "@/components/query-error";
 import { EvidenceSources } from "@/components/evidence-card";
 import { IconAction } from "@/components/icon-action";
+import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,

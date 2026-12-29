@@ -134,7 +134,7 @@ function DeferredDialog({
           <DialogContent>
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription role="status">
-              Memuat formulirâ€¦
+              Memuat formulir…
             </DialogDescription>
             <Skeleton className="h-40" />
           </DialogContent>
@@ -312,7 +312,7 @@ function FunnelPage() {
         value: focus,
         label: PROJECT_FOCUS_LABELS[focus],
       })),
-      shared: [{ value: "1", label: "Deal Bersama TPSâ€“PS" }],
+      shared: [{ value: "1", label: "Deal Bersama TPS–PS" }],
     };
   }, [
     participants,
@@ -507,8 +507,11 @@ function FunnelPage() {
         <div id="funnel-charts" className="funnel-disclosure min-w-0 shrink-0">
           <Suspense
             fallback={
-              <div role="status" className="grid gap-4 @min-[960px]/funnel:grid-cols-3 @min-[960px]/funnel:gap-6">
-                <span className="sr-only">Memuat ringkasan Funnelâ€¦</span>
+              <div
+                role="status"
+                className="grid gap-4 @min-[960px]/funnel:grid-cols-3 @min-[960px]/funnel:gap-6"
+              >
+                <span className="sr-only">Memuat ringkasan Funnel…</span>
                 <Skeleton className="h-72 rounded-xl" />
                 <Skeleton className="h-72 rounded-xl @min-[960px]/funnel:col-span-2" />
               </div>
@@ -559,8 +562,8 @@ function FunnelPage() {
             }
           >
             {projectsQuery.isPlaceholderData
-              ? `Memuat halaman ${search.page ?? 1}â€¦`
-              : !projectsQuery.isPending && "Memperbarui projectâ€¦"}
+              ? `Memuat halaman ${search.page ?? 1}…`
+              : !projectsQuery.isPending && "Memperbarui project…"}
           </span>
         )}
         {!wide && mode === "table" && data && data.total > 0 && (

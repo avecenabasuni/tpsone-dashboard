@@ -2,7 +2,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
-  const container = React.useRef<HTMLDivElement>(null);
+  const container = React.useRef<HTMLElement>(null);
   const [scrollable, setScrollable] = React.useState(false);
   React.useEffect(() => {
     const viewport = container.current;
@@ -17,10 +17,9 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
   }, []);
 
   return (
-    <div
+    <section
       ref={container}
       tabIndex={scrollable ? 0 : undefined}
-      role={scrollable ? "group" : undefined}
       aria-label={
         scrollable ? "Tabel dapat digeser ke kiri dan kanan" : undefined
       }
@@ -32,7 +31,7 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
         className={cn("w-full caption-bottom text-sm tabular-nums", className)}
         {...props}
       />
-    </div>
+    </section>
   );
 }
 

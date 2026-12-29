@@ -22,15 +22,17 @@ import {
 } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { BarList } from "@/components/charts/bar-list";
+import { SummarySkeleton } from "@/components/dashboard/dashboard-skeleton";
+import { KpiStrip } from "@/components/dashboard/kpi-strip";
 import { EmptyState } from "@/components/empty-state";
 import { HoshinCards, HoshinTable } from "@/components/hoshin/hoshin-table";
 import { ProductSyncDialog } from "@/components/hoshin/product-sync-dialog";
 import { RateEditor } from "@/components/hoshin/rate-editor";
-import { BarList } from "@/components/charts/bar-list";
-import { KpiStrip } from "@/components/dashboard/kpi-strip";
 import { TargetEditor } from "@/components/hoshin/target-editor";
 import { TargetImportDialog } from "@/components/hoshin/target-import-dialog";
 import { IconAction } from "@/components/icon-action";
+import { InfoHint } from "@/components/info-hint";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
 import { SegmentedControl } from "@/components/segmented-control";
@@ -41,7 +43,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { InfoHint } from "@/components/info-hint";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -50,7 +51,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { SummarySkeleton } from "@/components/dashboard/dashboard-skeleton";
 import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import { useWideScreen } from "@/hooks/use-wide-screen";
 import { toastApiError } from "@/lib/api-error";
@@ -378,20 +378,14 @@ export function ProductPlan({
             aria-labelledby="brand-targets"
             className="flex min-w-0 flex-col gap-4"
           >
-            <div className="flex flex-col gap-1">
-              <div className="flex items-center gap-1">
-                <h2 id="brand-targets" className="text-lg font-semibold">
-                  Target dan Realisasi per Brand
-                </h2>
-                <InfoHint label="Dasar perhitungan per brand">
-                  Pencapaian dan sisa target menggunakan YTD Principal.
-                </InfoHint>
-              </div>
-              {wide && search.columns === "monthly" && (
-                <p className="text-sm text-muted-foreground">
-                  Di setiap kolom bulan, realisasi ditampilkan di atas target.
-                </p>
-              )}
+            <div className="flex items-center gap-1">
+              <h2 id="brand-targets" className="text-lg font-semibold">
+                Target dan Realisasi per Brand
+              </h2>
+              <InfoHint label="Dasar perhitungan per brand">
+                Pencapaian dan sisa target menggunakan YTD Principal. Pada
+                tampilan Per Bulan, realisasi ditampilkan di atas target.
+              </InfoHint>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Input
@@ -572,9 +566,14 @@ function Summary({
       <div>
         <h2 className="text-lg font-semibold">Realisasi per Kuartal</h2>
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          <span>{sourceLabel} {year}</span>
+          <span>
+            {sourceLabel} {year}
+          </span>
           <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden className="h-2 w-4 rounded-r bg-[var(--viz-seq)]" />
+            <span
+              aria-hidden
+              className="h-2 w-4 rounded-r bg-[var(--viz-seq)]"
+            />
             Realisasi
           </span>
           <span className="inline-flex items-center gap-1.5">

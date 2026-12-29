@@ -1,4 +1,3 @@
-import { InfoHint } from "@/components/info-hint";
 import { useQuery } from "@tanstack/react-query";
 import {
   CircleAlert,
@@ -8,6 +7,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useState } from "react";
+import { InfoHint } from "@/components/info-hint";
 import { api } from "@/lib/api";
 import { unwrap } from "@/lib/api-error";
 import { backupStatusText } from "@/lib/notification-text";

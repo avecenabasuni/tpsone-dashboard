@@ -46,19 +46,29 @@ try {
       console.log(name, width, "OK");
     };
     await go("/activities");
-    await button("Lebih lama").click();
-    await page.waitForURL(/batch=1/);
-    await page.getByText(/^Aktivitas 201/).waitFor();
+    const older = async () => {
+      if (width < 430)
+        await page
+          .getByRole("combobox", { name: /Pindah halaman aktivitas/ })
+          .selectOption("10");
+      else await button("Halaman 10").click();
+      await page.locator('main section[aria-label^="Halaman 10,"]').waitFor();
+      await button("Halaman berikutnya").click();
+      await page.waitForURL(/batch=1/);
+      await button("Lebih baru").waitFor();
+    };
+    await older();
+    if (width >= 1024) await page.getByText(/^Aktivitas 201/).waitFor();
     await check("history");
     await button("Lebih baru").click();
-    await page.getByText(/^Aktivitas 1–200/).waitFor();
-    await button("Lebih lama").click();
-    await button("Lebih baru").waitFor();
+    await page.waitForURL((url) => !url.searchParams.has("batch"));
+    if (width >= 1024) await page.getByText(/^Aktivitas 1–200/).waitFor();
+    await older();
     await page
       .getByRole("searchbox", { name: "Cari aktivitas" })
       .fill("no-results-000");
     await button("Reset filter").click();
-    await button("Lebih lama").waitFor();
+    await button("Halaman berikutnya").waitFor();
     assert.equal(new URL(page.url()).search, "");
     await go("/certifications");
     await page
@@ -74,9 +84,12 @@ try {
     await page.getByText(/Ringkasan 2026 mencakup 1 brand/).waitFor();
     await brand.fill("no-results-000");
     await button("Reset pencarian").waitFor();
-    assert.equal(await page.getByText("Target Tahun Kalender").count(), 0);
+    const summary = page.getByRole("region", {
+      name: "Ringkasan Target Produk 2026",
+    });
+    assert.equal(await summary.count(), 0);
     await button("Reset pencarian").click();
-    await page.getByText("Target Tahun Kalender").waitFor();
+    await summary.waitFor();
     assert.equal(new URL(page.url()).searchParams.get("currency"), "USD");
     await check("hoshin");
     await go("/hoshin?year=2026&plan=marketing");

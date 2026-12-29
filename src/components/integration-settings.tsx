@@ -1,7 +1,7 @@
-import { InfoHint } from "@/components/info-hint";
 import { useQuery } from "@tanstack/react-query";
 import { Mail, MessagesSquare, Sparkles } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { InfoHint } from "@/components/info-hint";
 import { aiProvidersQueryOptions } from "@/lib/ai-providers";
 import { api } from "@/lib/api";
 import { unwrap } from "@/lib/api-error";

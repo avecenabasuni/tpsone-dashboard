@@ -1,4 +1,3 @@
-import { InfoHint } from "@/components/info-hint";
 // Settings > API (khusus admin): provider AI dan urutan failover. Asisten
 // mencoba provider aktif dari atas ke bawah; bila satu gagal (error, timeout,
 // key salah) sebelum menjawab, provider berikutnya dipakai. OpenRouter bawaan
@@ -23,8 +22,8 @@ import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AiProviderFormDialog } from "@/components/ai-provider-form";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-
 import { IconAction } from "@/components/icon-action";
+import { InfoHint } from "@/components/info-hint";
 import { QueryError } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
 
@@ -121,8 +120,8 @@ export function AiProvidersPanel() {
         <div className="flex max-w-2xl flex-col gap-1">
           <div className="flex min-w-0 items-center gap-1">
             <h2 id="ai-providers-h" className="font-medium text-lg">
-                      Urutan Provider AI
-                    </h2>
+              Urutan Provider AI
+            </h2>
             <InfoHint label="Tentang Urutan Provider AI">
               Jika satu provider gagal, RADAR mencoba provider berikutnya.
             </InfoHint>

@@ -39,7 +39,7 @@ import { QueryError } from "@/components/query-error";
 import { RecordSearch } from "@/components/record-search";
 import { SearchDetailSheet } from "@/components/search-detail";
 import { Button } from "@/components/ui/button";
-import { ListSkeleton } from "@/components/ui/skeleton";
+import { ListSkeleton, Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -251,6 +251,15 @@ function CertificationsPage() {
           },
         ]}
       />
+      {list.isPending && !search.status && (
+        <div aria-hidden="true" className="flex flex-wrap gap-2">
+          {CERTIFICATION_STATUSES.map((status) => (
+            <Skeleton key={status} className="h-11 px-3 text-sm sm:h-8">
+              <span className="invisible">{STATUS_LABELS[status]} 00</span>
+            </Skeleton>
+          ))}
+        </div>
+      )}
       {items.length > 0 && !search.status && (
         <fieldset
           aria-label="Ringkasan Status"

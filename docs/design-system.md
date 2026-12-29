@@ -81,13 +81,13 @@ Terapkan panduan ini pada Dashboard Eksekutif dan divisi, Laporan Saya, Laporan 
 
 Gunakan 12 kolom sebagai acuan proporsi untuk area yang cukup lebar. Gunakan kembali grid dan komponen yang ada. Pertahankan proporsi khusus `SummaryPanel` di bagian berikutnya.
 
-| Isi | Susunan awal | Kapan perlu diubah |
-| --- | --- | --- |
-| Tiga atau empat KPI setara | 4 + 4 + 4 atau 3 + 3 + 3 + 3 | Kurangi jumlah kolom jika label, angka, atau satuan terpotong. |
-| Dua grafik yang perlu dibandingkan | 6 + 6 | Tumpuk jika legenda atau sumbu sulit dibaca. |
-| Grafik utama dan ringkasan pendukung | 8 + 4 | Jika tinggi sangat berbeda, pindahkan ringkasan ke baris tersendiri. |
-| Daftar tindakan singkat | 12, dengan kategori berjajar | Susun vertikal saat label dan jumlah tidak lagi muat. |
-| Tabel, heatmap, dan perbandingan banyak tim | 12 | Pertahankan identitas baris dan akses ke semua nilai pada layar sempit. |
+| Isi                                         | Susunan awal                 | Kapan perlu diubah                                                      |
+| ------------------------------------------- | ---------------------------- | ----------------------------------------------------------------------- |
+| Tiga atau empat KPI setara                  | 4 + 4 + 4 atau 3 + 3 + 3 + 3 | Kurangi jumlah kolom jika label, angka, atau satuan terpotong.          |
+| Dua grafik yang perlu dibandingkan          | 6 + 6                        | Tumpuk jika legenda atau sumbu sulit dibaca.                            |
+| Grafik utama dan ringkasan pendukung        | 8 + 4                        | Jika tinggi sangat berbeda, pindahkan ringkasan ke baris tersendiri.    |
+| Daftar tindakan singkat                     | 12, dengan kategori berjajar | Susun vertikal saat label dan jumlah tidak lagi muat.                   |
+| Tabel, heatmap, dan perbandingan banyak tim | 12                           | Pertahankan identitas baris dan akses ke semua nilai pada layar sempit. |
 
 **Contoh Laporan Tim.** Letakkan Tindak Lanjut Hari Ini selebar kontainer di atas Perbandingan Tim. Saat ada tiga kategori, sejajarkan Project Perlu Diperbarui, POC Lewat Batas, dan Sertifikat Segera Berakhir dalam satu kartu. Setiap kategori memiliki label, jumlah, dan tombol untuk membuka rincian. Sesuaikan kolom dengan jumlah kategori yang tampil. Jika Perbandingan Tim tidak tersedia, lanjutkan langsung ke bagian berikutnya.
 
@@ -126,7 +126,7 @@ Gunakan satu [Titik Fokus](../src/components/focus-point.tsx) berukuran 24 px pe
 
 Sapphire Glass memakai kanvas biru muda pada tema terang dan hitam kebiruan pada tema gelap, kilau biru es, dan gradien safir untuk aksi utama. Gunakan `text-link` untuk tautan, `text-activity` untuk aktivitas dan progres, serta `text-intelligence` untuk RADAR AI. Pada tema gelap, pertahankan dasar hampir hitam pada kartu dan navigasi. Batasi pendar safir pada sudut dan aksen. Pertahankan animasi cahaya pada tombol Tanya RADAR AI.
 
-Kartu memakai `glass-panel bg-card`. Untuk Ringkasan Eksekutif, gunakan `glass-card` pada panel gabungan mulai lebar kontainer 900 px dan pada tiap kartu di bawahnya. Keduanya memakai blur, kilau tepi, dan bayangan yang sama dengan Card. Hindari menumpuk dua lapisan kaca.
+Kartu memakai `glass-panel bg-card`. Untuk Ringkasan Eksekutif, gunakan `glass-card` pada panel gabungan mulai lebar kontainer 900 px dan pada tiap kartu di bawahnya. Hindari menumpuk dua lapisan kaca. Pada layar mulai 768 px, kartu di dalam `.dashboard-groups` mempertahankan warna transparan, kilau tepi, dan bayangan tanpa menghitung ulang blur kanvas saat sidebar berubah lebar. Sidebar, dialog, dan kartu pada layar kecil tetap memakai blur.
 
 | Status       | Warna          | Token Grafik    |
 | ------------ | -------------- | --------------- |

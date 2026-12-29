@@ -21,9 +21,9 @@ import {
   UserRoundCheck,
 } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
-import { EmptyState } from "@/components/empty-state";
+import { SummarySkeleton } from "@/components/dashboard/dashboard-skeleton";
 import { KpiStrip } from "@/components/dashboard/kpi-strip";
-import { KpiStatusChart } from "./kpi-status-chart";
+import { EmptyState } from "@/components/empty-state";
 import { IconAction } from "@/components/icon-action";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
@@ -37,7 +37,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { SummarySkeleton } from "@/components/dashboard/dashboard-skeleton";
 import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import { useWideScreen } from "@/hooks/use-wide-screen";
 import { MARKETING_FILTERS } from "@/lib/hoshin-filters";
@@ -47,6 +46,7 @@ import { KpiEditor } from "./kpi-editor";
 import { KpiImportDialog } from "./kpi-import-dialog";
 import { KpiPeopleDialog } from "./kpi-people-dialog";
 import { KpiResultDialog } from "./kpi-result-dialog";
+import { KpiStatusChart } from "./kpi-status-chart";
 import { KpiCards, KpiTable } from "./kpi-table";
 
 type MarketingFilter = (typeof MARKETING_FILTERS)[number];
@@ -579,7 +579,12 @@ function Summary({
         { label: "PIC", value: String(people) },
       ]}
     >
-      <KpiStatusChart done={done} title="Status KPI Utama" year={year} counts={counts} />
+      <KpiStatusChart
+        done={done}
+        title="Status KPI Utama"
+        year={year}
+        counts={counts}
+      />
     </KpiStrip>
   );
 }

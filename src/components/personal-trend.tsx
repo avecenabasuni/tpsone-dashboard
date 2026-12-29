@@ -41,7 +41,7 @@ export function PersonalTrend({ trend }: { trend: ReportSummary["trend"] }) {
     metric === "pipeline_count"
       ? "Project yang ditangani tiap bulan dan masih aktif hari ini. Satu project bisa muncul di beberapa bulan."
       : rate && points.some(({ kpi }) => kpi.win_rate === null)
-        ? "Tanda â€“ berarti tidak ada deal yang ditutup sebagai Close Won atau Close Lost pada bulan tersebut."
+        ? "Tanda – berarti tidak ada deal yang ditutup sebagai Close Won atau Close Lost pada bulan tersebut."
         : null;
   return (
     <Card className="min-w-0 gap-0 rounded-[18px] px-4 py-5 @min-[840px]/dashboard:px-6 @min-[840px]/dashboard:py-6">
@@ -52,7 +52,7 @@ export function PersonalTrend({ trend }: { trend: ReportSummary["trend"] }) {
           {first.month.slice(0, 4) !== last.month.slice(0, 4)
             ? ` ${first.month.slice(0, 4)}`
             : ""}
-          â€“{range(last.month)} {last.month.slice(0, 4)}
+          –{range(last.month)} {last.month.slice(0, 4)}
         </p>
       </div>
       <label className="relative -my-1 self-start">
@@ -101,7 +101,7 @@ function TrendPlot({
     const value = kpi[metric];
     const text =
       value === null
-        ? "â€“"
+        ? "–"
         : metric === "win_rate"
           ? `${Math.round(value * 100)}%`
           : value.toLocaleString("id-ID");
