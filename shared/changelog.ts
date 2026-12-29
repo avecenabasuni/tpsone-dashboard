@@ -32,7 +32,7 @@
 // - Tulis yang bisa dilakukan atau dirasakan pengguna, bukan cara
 //   implementasinya. Detail teknis cukup diringkas di "Di balik layar".
 // - `highlight` hanya untuk rilis besar (fitur utama baru, misalnya
-//   multi-tenant di 1.4.0): `label` badge (misal "Baru · Multi-tenant"),
+//   multi-tenant di 1.4.0): `label` badge (misal "Baru"),
 //   `title` satu kalimat, `text` penjelas opsional. Rilis kecil dan patch
 //   (perbaikan, perapian tampilan, fitur kecil) TIDAK diberi `highlight`,
 //   kecuali pemilik aplikasi memintanya secara eksplisit.
@@ -51,8 +51,9 @@ export type ChangelogSection = {
 
 /** Sorotan rilis besar, tampil menonjol di atas kelompok perubahan. */
 export type ChangelogHighlight = {
-  /** Teks badge, misalnya "Baru · Multi-tenant". */
+  /** Teks badge, misalnya "Baru". */
   label: string;
+  topic?: string;
   /** Kalimat utama, ditebalkan. */
   title: string;
   /** Kalimat penjelas opsional sesudah judul. */
@@ -241,7 +242,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: "1.11.0",
     date: "2026-12-24",
     highlight: {
-      label: "Baru · Next step",
+      label: "Baru",
+      topic: "Tindak Lanjut",
       title: "AI menyarankan langkah berikutnya untuk deal Anda.",
       text: 'Tekan "Buat dengan AI" di detail deal, Dashboard, atau Funnel. Anda yang memutuskan; AI tidak mengirim apa pun.',
     },
@@ -333,7 +335,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: "1.7.0",
     date: "2026-12-23",
     highlight: {
-      label: "Baru · Notifikasi",
+      label: "Baru",
+      topic: "Notifikasi",
       title: "RADAR mengingatkan Anda.",
       text: "Deal dan sertifikat yang perlu ditindak, komentar yang menyebut Anda, dan ringkasan tiap Senin ada di ikon lonceng.",
     },
@@ -367,7 +370,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: "1.6.0",
     date: "2026-12-22",
     highlight: {
-      label: "Baru · Dashboard per divisi",
+      label: "Baru",
+      topic: "Dashboard per Divisi",
       title: "Dashboard sesuai pekerjaan Anda.",
       text: "PS melihat target, commit, dan lisensi. TPS melihat POC, stage, dan sertifikasi.",
     },
@@ -417,7 +421,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: "1.5.0",
     date: "2026-12-22",
     highlight: {
-      label: "Baru · Hoshin Plan",
+      label: "Baru",
+      topic: "Hoshin Plan",
       title: "Target dan realisasi per brand, per bulan.",
       text: "Buka menu Hoshin Plan untuk melihat target, realisasi, dan gap setiap brand.",
     },
@@ -460,7 +465,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: "1.4.0",
     date: "2026-11-30",
     highlight: {
-      label: "Baru · Multi-tenant",
+      label: "Baru",
+      topic: "Multi-tenant",
       title: "Satu dashboard untuk banyak tim.",
       text: "Pilih tim di topbar untuk melihat datanya. Admin mengelola tim di Settings > Tim.",
     },
@@ -502,7 +508,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: "1.3.0",
     date: "2026-11-28",
     highlight: {
-      label: "Persiapan · Multi-tenant",
+      label: "Persiapan",
+      topic: "Multi-tenant",
       title: "Fondasi untuk banyak tim.",
       text: "Untuk TPS 1 tampilan dan angka tidak berubah. Dukungan banyak tim dibuka di v1.4.0.",
     },

@@ -19,9 +19,16 @@ export function shiftMonth(month: string, delta: number): string {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
-/** Label panjang bulan, contoh "November 2026". `ALL` menjadi "Semua bulan". */
+/** Sebutkan kedua periode selama data sebelumnya masih terlihat. */
+export function reportLoadingText(previous: string, next: string): string {
+  const period = (month: string) =>
+    month === ALL_MONTHS ? "semua periode" : monthLabel(month);
+  return `Data untuk ${period(previous)} masih ditampilkan. Memuat laporan untuk ${period(next)}…`;
+}
+
+/** Label panjang bulan, contoh "November 2026". `ALL` menjadi "Semua periode". */
 export function monthLabel(month: string): string {
-  if (month === ALL_MONTHS) return "Semua bulan";
+  if (month === ALL_MONTHS) return "Semua periode";
   const [year = 0, monthNumber = 1] = month.split("-").map(Number);
   const date = new Date(Date.UTC(year, monthNumber - 1, 1));
   return date.toLocaleDateString("id-ID", {

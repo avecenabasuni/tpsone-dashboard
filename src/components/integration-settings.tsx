@@ -1,3 +1,4 @@
+import { InfoHint } from "@/components/info-hint";
 import { useQuery } from "@tanstack/react-query";
 import { Mail, MessagesSquare, Sparkles } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -14,6 +15,7 @@ function IntegrationRow({
   icon: Icon,
   title,
   description,
+  info,
   status,
   action,
   onClick,
@@ -21,7 +23,8 @@ function IntegrationRow({
 }: {
   icon: typeof Mail;
   title: string;
-  description: string;
+  description?: string;
+  info: string;
   status?: ReactNode;
   disabled?: boolean;
   action: string;
@@ -32,10 +35,15 @@ function IntegrationRow({
       <span className="text-primary md:row-span-2 md:grid md:size-11 md:place-items-center md:rounded-xl md:bg-primary/10">
         <Icon aria-hidden className="size-5" />
       </span>
-      <h3 className="font-semibold md:self-end">{title}</h3>
-      <p className="col-span-full row-start-2 text-sm text-muted-foreground [overflow-wrap:anywhere] md:col-span-1 md:col-start-2 md:self-start">
-        {description}
-      </p>
+      <div className="flex min-w-0 items-center gap-1">
+        <h3 className="font-semibold">{title}</h3>
+        <InfoHint label={`Tentang ${title}`}>{info}</InfoHint>
+      </div>
+      {description && (
+        <p className="col-span-full row-start-2 text-sm text-muted-foreground [overflow-wrap:anywhere] md:col-span-1 md:col-start-2">
+          {description}
+        </p>
+      )}
       <span className="col-start-3 row-start-1 text-xs text-muted-foreground md:row-span-2">
         {status}
       </span>
@@ -99,10 +107,12 @@ export function IntegrationSettings({
   return (
     <Card className="gap-0 px-(--panel-space)">
       <header className="hidden pb-5 lg:block">
-        <h2 className="font-semibold text-lg">Integrasi</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Kelola layanan yang digunakan bersama oleh semua tim.
-        </p>
+        <div className="flex min-w-0 items-center gap-1">
+          <h2 className="font-semibold text-lg">Integrasi</h2>
+          <InfoHint label="Tentang Integrasi">
+            Semua tim menggunakan layanan ini bersama.
+          </InfoHint>
+        </div>
       </header>
       <IntegrationRow
         icon={MessagesSquare}
@@ -111,7 +121,7 @@ export function IntegrationSettings({
           wa &&
           (!wa.available ? "Tidak Tersedia" : wa.live ? "WAHA" : "Impor Manual")
         }
-        description="Kelola akun dan grup WhatsApp untuk Update Inbox."
+        info="Kelola akun dan grup WhatsApp untuk Update Inbox."
         action="Kelola WhatsApp"
         onClick={() => choose("whatsapp")}
       />
@@ -121,11 +131,12 @@ export function IntegrationSettings({
         <IntegrationRow
           icon={Mail}
           title="Email (SMTP)"
+          info="Atur pengirim email untuk notifikasi RADAR."
           status={smtp.data && <SmtpStatus config={smtp.data} />}
           description={
             smtp.isPending
               ? "Memuat pengaturan email…"
-              : smtp.data.from || "Atur pengirim email untuk notifikasi RADAR."
+              : smtp.data.from || undefined
           }
           action="Kelola email"
           onClick={() => setEditing(true)}
@@ -136,10 +147,11 @@ export function IntegrationSettings({
         <IntegrationRow
           icon={Sparkles}
           title="API & AI"
+          info="Kelola pengaturan RADAR AI."
           description={
             canViewProviders && provider
-              ? `Provider utama RADAR AI adalah ${provider}.`
-              : "Kelola pengaturan RADAR AI."
+              ? `Provider utama ${provider}`
+              : undefined
           }
           status={
             ai.data && canViewProviders

@@ -1,5 +1,5 @@
 import { FUNNEL_STATUS_LABELS } from "@shared/funnel-status";
-import type { StageKey } from "@shared/stages";
+import { STAGES, type StageKey } from "@shared/stages";
 
 /** Kelompok stage di laporan (header grup tabel breakdown dan fase di grafik Funnel). */
 export const BREAKDOWN_GROUPS = [
@@ -11,20 +11,13 @@ export const BREAKDOWN_GROUPS = [
     label: FUNNEL_STATUS_LABELS.in_funnel,
     keys: ["sizing", "assessment", "poc"],
   },
-  { label: "Commit", keys: ["tech_proposal"] },
+  { label: FUNNEL_STATUS_LABELS.commit, keys: ["tech_proposal"] },
   { label: "Final", keys: ["close_won", "close_lost"] },
 ] as const satisfies readonly { label: string; keys: readonly StageKey[] }[];
 
-export const STAGE_HEADERS: Record<StageKey, string> = {
-  presentation: "Presentation",
-  demo_solution: "Demo Solution",
-  sizing: "Sizing",
-  assessment: "Assessment",
-  poc: "POC",
-  tech_proposal: "Tech Proposal",
-  close_won: "Close Won",
-  close_lost: "Close Lost",
-};
+export const STAGE_HEADERS = Object.fromEntries(
+  STAGES.map(({ key, label }) => [key, label]),
+) as Record<StageKey, string>;
 
 /** Fase (label grup) untuk tiap stage. */
 export const STAGE_PHASE = Object.fromEntries(

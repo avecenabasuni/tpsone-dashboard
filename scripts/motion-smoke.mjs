@@ -102,7 +102,9 @@ for (const [w, h] of [
     await go("/me");
     await p.locator("[data-slot=report-number]").first().waitFor();
     await wait(350);
-    const chart = p.locator('main svg[tabindex="0"]').first();
+    const chart = p
+      .getByRole("radiogroup", { name: "Bulan pada Tren Kinerja" })
+      .getByRole("radio", { checked: true });
     await chart.focus();
     await chart.evaluate((el) => {
       const cards = [...document.querySelectorAll("main [data-slot=card]")];
@@ -144,6 +146,10 @@ for (const [w, h] of [
       await go("/me");
       const deck = p.getByRole("region", { name: "KPI Laporan" });
       await deck.waitFor();
+      // Compare settled positions, excluding the initial 6px group entrance.
+      await deck.evaluate(async (node) => {
+        await Promise.allSettled(node.getAnimations().map((a) => a.finished));
+      });
       const before = await deck.boundingBox();
       const oldMonth = await btn(/^Pilih bulan$/).textContent();
       await p.evaluate(() => {
@@ -285,7 +291,7 @@ for (const [w, h] of [
     async ({ p, go, wait, btn, focus, close, dialog, tap }) => {
       await go("/activities");
       for (const name of [
-        /Pencarian Global/,
+        /Cari di RADAR/,
         /Notifikasi,/,
         /Catat aktivitas/,
       ]) {
@@ -317,7 +323,7 @@ for (const [w, h] of [
           new MutationObserver(() => {
             if (
               el.dataset.state === "closed" &&
-              el.textContent.includes("Memuat data project")
+              el.textContent.includes("Memuat detail project")
             )
               window.badExit = true;
           }).observe(el, { attributes: true, childList: true, subtree: true });
@@ -347,7 +353,7 @@ for (const [w, h] of [
       await go("/funnel?project=missing");
       await dialog.waitFor();
       await wait(500);
-      assert.doesNotMatch(await dialog.textContent(), /Memuat data project/);
+      assert.doesNotMatch(await dialog.textContent(), /Memuat detail project/);
       await watchExit();
       await close();
       assert.equal(await p.evaluate(() => window.badExit), false);
@@ -478,10 +484,7 @@ await check("numbers", 1402, 876, async ({ p, go, btn }) => {
         )?.textContent === String(v),
       n,
     );
-    assert.match(
-      await p.locator('[aria-label="KPI Laporan"]').textContent(),
-      /-Rp\s*123\.456/,
-    );
+    assert.match(await p.locator("main").textContent(), /-Rp\s*123\.456/);
     assert.equal(await p.locator(".route-progress[data-active]").count(), 0);
   }
   assert.deepEqual(await p.evaluate(() => window.badTotals), []);
@@ -929,11 +932,11 @@ await check("surfaces", 1366, 768, async ({ p, go, btn, focus }) => {
     return surface;
   };
   for (const [path, trigger, slot, ms, overlay] of [
-    ["/activities", /Catat aktivitas/, "dialog-content", 170, "dialog-overlay"],
-    ["/funnel", /^Example Banking 011$/, "sheet-content", 220, "sheet-overlay"],
-    ["/funnel", /Filter lainnya/, "popover-content", 120],
-    ["/team", /Aksi untuk /, "dropdown-menu-content", 120],
-    ["/dashboard", null, "select-content", 120],
+    ["/activities", /Catat aktivitas/, "dialog-content", 240, "dialog-overlay"],
+    ["/funnel", /^Example Banking 011$/, "sheet-content", 320, "sheet-overlay"],
+    ["/funnel", /Filter lainnya/, "popover-content", 180],
+    ["/team", /Aksi untuk /, "dropdown-menu-content", 180],
+    ["/dashboard", null, "select-content", 180],
   ]) {
     if (new URL(p.url()).pathname !== path) await go(path);
     const opener = trigger
@@ -960,4 +963,53 @@ await check("surfaces", 1366, 768, async ({ p, go, btn, focus }) => {
     .waitFor();
   await focus(p.locator("main h1").first());
 });
+for (const width of [390, 1402]) {
+  await check("selection", width, 876, async ({ p, go, tap }) => {
+    await go("/dashboard");
+    if (width < 768) {
+      const picker = p.getByRole("combobox", { name: "Isi Dashboard" });
+      for (const label of ["Laporan Tim", "Ringkasan"]) {
+        await tap(picker);
+        await tap(p.getByRole("option", { name: label, exact: true }));
+        await p
+          .getByRole("heading", {
+            name: label === "Ringkasan" ? "Dashboard Eksekutif" : label,
+            exact: true,
+          })
+          .waitFor();
+        assert.equal(await picker.textContent(), label);
+        await p.emulateMedia({ reducedMotion: "reduce" });
+      }
+      return;
+    }
+    const group = p.getByRole("radiogroup", { name: "Isi Dashboard" });
+    const handle = await group.elementHandle();
+    const report = group.locator('[data-segment="report"]');
+    await tap(report);
+    await p.waitForFunction(() =>
+      document.querySelector('[data-segment="report"][data-travel]'),
+    );
+    assert.equal(await handle.evaluate((node) => node.isConnected), true);
+    assert.equal(await report.getAttribute("aria-checked"), "true");
+    assert.equal(
+      await report.evaluate(
+        (node) => getComputedStyle(node, "::before").animationName,
+      ),
+      "selection-travel",
+    );
+    await p.emulateMedia({ reducedMotion: "reduce" });
+    const summary = group.locator('[data-segment="summary"]');
+    await tap(summary);
+    await p.waitForFunction(() =>
+      document.querySelector('[data-segment="summary"][aria-checked="true"]'),
+    );
+    assert.equal(await summary.getAttribute("data-travel"), null);
+    assert.equal(
+      await p.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      true,
+    );
+  });
+}
 if (failures) process.exitCode = 1;

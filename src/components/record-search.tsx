@@ -39,6 +39,7 @@ export function RecordSearch({
   apply,
   fields,
   total,
+  failed,
   range,
   reset,
 }: {
@@ -48,6 +49,7 @@ export function RecordSearch({
   apply: (next: string) => void;
   fields: Field[];
   total?: number;
+  failed: boolean;
   range?: string;
   reset: () => void;
 }) {
@@ -203,7 +205,7 @@ export function RecordSearch({
           )}
         </div>
       )}
-      {!wide && (
+      {!wide && !failed && (
         <p
           ref={summary}
           tabIndex={-1}

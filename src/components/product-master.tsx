@@ -5,14 +5,16 @@ import {
 } from "@shared/schemas/product";
 import type { ProductView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MoreHorizontal, Package, Plus } from "lucide-react";
+import { MoreHorizontal, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { FormDialog } from "@/components/form-dialog";
 import { IconAction } from "@/components/icon-action";
+import { EmptyState } from "@/components/empty-state";
 import { QueryError } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
+import { SaveLabel } from "@/components/save-label";
 import { Button } from "@/components/ui/button";
 import {
   DialogClose,
@@ -29,7 +31,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -119,7 +121,8 @@ function ProductDialog({
       <DialogHeader>
         <DialogTitle>{product ? "Edit produk" : "Tambah produk"}</DialogTitle>
         <DialogDescription>
-          Produk dipakai untuk penugasan staff dan pilihan project.
+          Produk ini bisa dipilih saat menugaskan anggota tim atau mengisi data
+          project.
         </DialogDescription>
       </DialogHeader>
       <form
@@ -173,8 +176,17 @@ function ProductDialog({
             Batal
           </Button>
         </DialogClose>
-        <Button type="submit" form="product-form" disabled={mutation.isPending}>
-          {mutation.isPending ? "Menyimpan..." : "Simpan"}
+        <Button
+          aria-busy={mutation.isPending}
+          type="submit"
+          form="product-form"
+          disabled={mutation.isPending}
+        >
+          <SaveLabel
+            pending={mutation.isPending}
+            saved={false}
+            label="Simpan"
+          />
         </Button>
       </DialogFooter>
     </FormDialog>
@@ -258,30 +270,30 @@ export function ProductMaster() {
       </div>
 
       {isPending ? (
-        <div className="flex flex-col gap-2">
+        <LoadingBlock label="Memuat produk…">
           <Skeleton className="h-10" />
           <Skeleton className="h-10" />
           <Skeleton className="h-10" />
-        </div>
+        </LoadingBlock>
       ) : isError ? (
         <QueryError error={error} onRetry={() => void refetch()} />
       ) : data.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-foreground/15 border-dashed p-10 text-center">
-          <Package className="size-8 text-muted-foreground" />
-          <div className="flex flex-col gap-1">
-            <p className="font-medium">Belum ada produk</p>
-            <p className="text-muted-foreground text-sm">
-              Tambahkan produk (contoh Veeam, Trellix) supaya staff bisa
-              ditugaskan dan project bisa dibuat.
-            </p>
-          </div>
-          {canAdd ? (
-            <Button size="sm" onClick={openCreate}>
-              <Plus />
-              Tambah produk pertama
-            </Button>
-          ) : null}
-        </div>
+        <EmptyState
+          title="Belum ada produk"
+          description={
+            canAdd
+              ? "Tambahkan produk agar bisa dipilih saat membuat project dan menugaskan anggota tim."
+              : "Produk akan muncul setelah ditambahkan oleh pengelola tim."
+          }
+          action={
+            canAdd ? (
+              <Button size="sm" onClick={openCreate}>
+                <Plus />
+                Tambah produk pertama
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         <div className="rounded-xl table-surface px-2 pb-2">
           <Table className="max-sm:table-fixed">

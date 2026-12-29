@@ -90,6 +90,7 @@ export function EditableCell<T>({
     });
 
   const start = () => {
+    buttonRef.current?.closest("tr")?.removeAttribute("data-saved");
     if (!failure) {
       draftRef.current = value;
       setDraft(value);
@@ -130,6 +131,7 @@ export function EditableCell<T>({
       restoreFocus();
       return;
     }
+    buttonRef.current?.closest("tr")?.setAttribute("data-saved", "");
     setAnnouncement(`${label} tersimpan.`);
     setMode("idle");
     restoreFocus();

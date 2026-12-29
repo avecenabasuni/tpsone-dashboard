@@ -12,6 +12,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { REPORT_LABELS } from "@/lib/dashboard-labels";
 import { meQueryOptions } from "@/lib/me";
 import {
   COMPARISON_METRIC_LABELS,
@@ -19,13 +20,11 @@ import {
   type ComparisonMetric,
   type ComparisonTeam,
   DIVISION_COLOR,
-  type DivisionSummary,
   formatMetric,
   metricMax,
   metricValue,
   summarizeDivisions,
 } from "@/lib/team-comparison";
-import { cn } from "@/lib/utils";
 
 type View = "chart" | "table";
 const VIEWS: { value: View; label: string }[] = [
@@ -35,7 +34,7 @@ const VIEWS: { value: View; label: string }[] = [
 
 /**
  * Perbandingan tim (Pilihan_Tenant > 1): bar per tim dikelompokkan per divisi
- * untuk satu metrik pilihan, plus porsi TPS vs PS bila keduanya terpilih.
+ * pada skala yang sama. Satu deal dapat ditangani TPS dan PS sekaligus.
  */
 export function TeamComparison({
   rows,
@@ -61,7 +60,7 @@ export function TeamComparison({
   const max = metricMax(teams, metric);
 
   return (
-    <Card className="min-w-0">
+    <Card className="min-w-0 gap-4 [--panel-space:1rem] @min-[900px]/dashboard:[--panel-space:1.5rem]">
       <ReportCardHeader
         title="Perbandingan Tim"
         subtitle={`${teams.length} tim terpilih${summaries.length > 1 ? " dari TPS dan PS" : ""}`}
@@ -74,7 +73,10 @@ export function TeamComparison({
           />
         }
       />
-      <CardContent key={view} className="motion-fade flex flex-col gap-6">
+      <CardContent
+        key={view}
+        className="@container/comparison motion-fade flex min-w-0 flex-col gap-3"
+      >
         {view === "table" ? (
           <TenantKpiTable rows={rows} bare />
         ) : (
@@ -83,128 +85,28 @@ export function TeamComparison({
               value={metric}
               onChange={setMetric}
               label="Metrik Perbandingan"
-              className="grid h-auto w-full grid-cols-2 gap-1 min-[390px]:inline-flex min-[390px]:w-fit min-[390px]:flex-wrap max-sm:[&>button]:min-h-10 max-sm:[&>button]:whitespace-normal"
+              className="grid h-auto max-w-full w-full grid-cols-2 gap-1 @min-[440px]/comparison:grid-cols-4 [&>button]:min-h-9 [&>button]:whitespace-normal [&>button]:px-1.5"
               options={COMPARISON_METRICS.map((m) => ({
                 value: m,
                 label: COMPARISON_METRIC_LABELS[m],
               }))}
             />
-            {summaries.length > 1 ? (
-              <DivisionSplit summaries={summaries} metric={metric} />
-            ) : null}
-            <div
-              className={cn(
-                "grid gap-6",
-                summaries.length > 1 && "lg:grid-cols-2",
+            <ul className="flex flex-col">
+              {summaries.flatMap(({ teams }) =>
+                teams.map((team) => (
+                  <TeamBar
+                    key={team.id}
+                    team={team}
+                    metric={metric}
+                    max={max}
+                  />
+                )),
               )}
-            >
-              {summaries.map((summary) => (
-                <DivisionBars
-                  key={summary.division}
-                  summary={summary}
-                  metric={metric}
-                  max={max}
-                />
-              ))}
-            </div>
+            </ul>
           </>
         )}
       </CardContent>
     </Card>
-  );
-}
-
-/** Porsi TPS vs PS. Win rate tidak aditif, jadi ditampilkan berdampingan tanpa bar porsi. */
-function DivisionSplit({
-  summaries,
-  metric,
-}: {
-  summaries: DivisionSummary[];
-  metric: ComparisonMetric;
-}) {
-  const additive = metric !== "win_rate";
-  const total = summaries.reduce((sum, s) => sum + (s.value ?? 0), 0);
-  return (
-    <div className="flex flex-col gap-3 rounded-xl bg-raised p-4">
-      <div className="grid grid-cols-1 gap-4 min-[390px]:grid-cols-2">
-        {summaries.map((s) => (
-          <div key={s.division} className="flex min-w-0 flex-col gap-1">
-            <span className="flex items-center gap-2 text-muted-foreground text-xs">
-              <span
-                aria-hidden="true"
-                className="h-2 w-4 rounded-none"
-                style={{ background: DIVISION_COLOR[s.division] }}
-              />
-              {TENANT_DIVISION_LABELS[s.division]} ({s.teams.length} tim)
-            </span>
-            <span className="break-words font-medium text-2xl tabular-nums tracking-tight">
-              {formatMetric(s.value, metric)}
-            </span>
-            {additive && total > 0 ? (
-              <span className="text-muted-foreground text-xs tabular-nums">
-                {Math.round(((s.value ?? 0) / total) * 100)}% dari total
-              </span>
-            ) : null}
-          </div>
-        ))}
-      </div>
-      {additive && total > 0 ? (
-        <div
-          className="flex h-2.5 gap-0.5 overflow-hidden rounded-none"
-          role="img"
-          aria-label={summaries
-            .map(
-              (s) =>
-                `${TENANT_DIVISION_LABELS[s.division]} ${Math.round(((s.value ?? 0) / total) * 100)}%`,
-            )
-            .join(", ")}
-        >
-          {summaries.map((s) => (
-            <span
-              key={s.division}
-              className="motion-grow-x h-full"
-              style={{
-                flexGrow: s.value ?? 0,
-                flexBasis: 0,
-                background: DIVISION_COLOR[s.division],
-              }}
-            />
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function DivisionBars({
-  summary,
-  metric,
-  max,
-}: {
-  summary: DivisionSummary;
-  metric: ComparisonMetric;
-  max: number;
-}) {
-  return (
-    <section
-      aria-label={`${TENANT_DIVISION_LABELS[summary.division]}, ${COMPARISON_METRIC_LABELS[metric]}`}
-      className="flex min-w-0 flex-col gap-1"
-    >
-      <header className="flex items-baseline justify-between gap-2 border-b pb-2">
-        <h3 className="font-medium text-sm">
-          {TENANT_DIVISION_LABELS[summary.division]}
-        </h3>
-        <span className="text-muted-foreground text-xs tabular-nums">
-          {metric === "win_rate" ? "Gabungan" : "Total"}{" "}
-          {formatMetric(summary.value, metric)}
-        </span>
-      </header>
-      <ul className="flex flex-col">
-        {summary.teams.map((team) => (
-          <TeamBar key={team.id} team={team} metric={metric} max={max} />
-        ))}
-      </ul>
-    </section>
   );
 }
 
@@ -228,12 +130,12 @@ function TeamBar({
           <div
             // biome-ignore lint/a11y/noNoninteractiveTabindex: baris perlu fokus keyboard supaya tooltip rincian KPI bisa dibuka tanpa mouse.
             tabIndex={0}
-            className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_auto] items-center gap-3 rounded-lg px-2 py-2.5 outline-none transition-colors duration-150 ease-enterprise hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring"
+            className="grid min-h-14 grid-cols-[minmax(0,min(30%,14rem))_minmax(0,1fr)_minmax(5rem,auto)] items-center gap-3 rounded-lg px-2 py-2.5 outline-none transition-colors duration-150 ease-enterprise hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span className="wrap-anywhere text-sm">{team.name}</span>
-            <span className="h-3 overflow-hidden rounded-r-[4px]">
+            <span className="h-2 overflow-hidden rounded-full bg-muted">
               <span
-                className="motion-grow-x block h-full rounded-r-[4px]"
+                className="data-bar block h-full rounded-full"
                 style={{
                   width: `${ratio * 100}%`,
                   background: DIVISION_COLOR[team.division],
@@ -249,10 +151,13 @@ function TeamBar({
           side="top"
           className="flex flex-col gap-1 rounded-xl px-3 py-2 text-xs"
         >
-          <span className="font-medium">{team.name}</span>
+          <span className="font-medium">
+            {team.name} ({TENANT_DIVISION_LABELS[team.division]})
+          </span>
           <span>
-            {kpi.projects_handled} project ({kpi.close_won} Close Won,{" "}
-            {kpi.close_lost} Close Lost)
+            {kpi.projects_handled} project ({kpi.close_won}{" "}
+            {REPORT_LABELS.close_won}, {kpi.close_lost}{" "}
+            {REPORT_LABELS.close_lost})
           </span>
           <span className="tabular-nums">
             {kpi.pipeline_count} deal dalam pipeline
@@ -261,7 +166,9 @@ function TeamBar({
             {formatRupiah(kpi.pipeline_value_idr)} dan{" "}
             {formatUsd(kpi.pipeline_value_usd)}
           </span>
-          <span>Win Rate {formatMetric(kpi.win_rate, "win_rate")}</span>
+          <span>
+            {REPORT_LABELS.win_rate} {formatMetric(kpi.win_rate, "win_rate")}
+          </span>
         </TooltipContent>
       </Tooltip>
     </li>

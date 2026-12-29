@@ -206,8 +206,8 @@ function Sidebar({
           side={side}
         >
           <SheetHeader className="sr-only">
-            <SheetTitle>Sidebar</SheetTitle>
-            <SheetDescription>Navigasi Utama</SheetDescription>
+            <SheetTitle>Navigasi Utama</SheetTitle>
+            <SheetDescription>Pilih halaman RADAR yang ingin Anda buka.</SheetDescription>
           </SheetHeader>
           <div className="flex h-full w-full flex-col">{children}</div>
         </SheetContent>
@@ -268,12 +268,14 @@ function SidebarTrigger({
   onClick,
   ...props
 }: React.ComponentProps<typeof Button>) {
-  const { toggleSidebar } = useSidebar();
+  const { toggleSidebar, isMobile, openMobile, open } = useSidebar();
 
   return (
     <Button
       data-sidebar="trigger"
       data-slot="sidebar-trigger"
+      aria-expanded={isMobile ? openMobile : open}
+      aria-haspopup={isMobile ? "dialog" : undefined}
       variant="ghost"
       size="icon"
       className={cn("size-7", className)}

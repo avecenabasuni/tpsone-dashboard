@@ -128,6 +128,7 @@ function CertificationsPage() {
     certificationsQueryOptions(search, (count) => setProgress({ key, count })),
   );
   const items = list.data?.items ?? [];
+  const filtered = Object.values(search).some(Boolean);
   const target = certificate
     ? items.find((c) => c.id === certificate)
     : undefined;
@@ -191,6 +192,7 @@ function CertificationsPage() {
         }
       />
       <RecordSearch
+        failed={list.isError}
         total={list.data?.items.length}
         value={search.q}
         label="Cari sertifikasi atau pelatihan"
@@ -292,7 +294,7 @@ function CertificationsPage() {
             ? `Memuat daftar berikutnya. ${progress.count} data sudah diterima.`
             : "Memperbarui daftar…"}
         </p>
-      )}{" "}
+      )}
       {list.isPending ? <ListSkeleton kind="sertifikasi" /> : null}
       {list.isError ? (
         <QueryError error={list.error} onRetry={() => void list.refetch()} />
@@ -632,10 +634,28 @@ function CertificationsPage() {
           untuk melihat data yang lebih lama.
         </p>
       ) : null}
-      {list.data && list.data.items.length === 0 ? (
+      {list.isSuccess && items.length === 0 ? (
         <EmptyState
-          title="Tidak ada pelatihan atau sertifikasi yang cocok"
-          description="Ubah filter atau tambahkan data baru."
+          title={
+            filtered
+              ? "Tidak ada pelatihan atau sertifikasi yang cocok"
+              : "Belum ada pelatihan atau sertifikasi"
+          }
+          description={
+            filtered
+              ? "Coba kata kunci lain atau reset filter."
+              : "Tambahkan pelatihan atau sertifikasi untuk memantau status dan masa berlakunya."
+          }
+          action={
+            filtered ? (
+              <Button
+                variant="outline"
+                onClick={() => void navigate({ search: {} })}
+              >
+                Reset filter
+              </Button>
+            ) : undefined
+          }
         />
       ) : null}
       {formOpen ? (

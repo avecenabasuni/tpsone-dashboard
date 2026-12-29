@@ -41,7 +41,9 @@ export function RateEditor({
         }),
       ),
     onSuccess: async () => {
-      toast.success(value ? "Kurs disimpan." : "Kurs dihapus.");
+      toast.success(
+        value ? "Kurs berhasil disimpan." : "Kurs berhasil dihapus.",
+      );
       setOpen(false);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.targets(year) }),
@@ -67,30 +69,44 @@ export function RateEditor({
       <PopoverTrigger asChild>
         <Button variant="outline">{rateText(rate)}</Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72">
+      <PopoverContent
+        aria-label={`Atur kurs USD tahun ${year}`}
+        align="end"
+        className="w-80 max-w-[calc(100vw-2rem)]"
+      >
         <form
           className="flex flex-col gap-3"
           onSubmit={(event) => {
             event.preventDefault();
-            if (valid) save.mutate();
+            if (valid && !save.isPending) save.mutate();
           }}
         >
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={id}>Kurs 1 USD tahun {year}</Label>
+            <Label htmlFor={id}>Kurs 1 USD ({year})</Label>
             <MoneyInput
               id={id}
               value={value}
               onChange={setValue}
               invalid={!valid}
             />
+            {!valid && (
+              <p role="alert" className="text-destructive text-xs">
+                Masukkan kurs antara Rp{formatNumber(USD_IDR_MIN)} dan Rp
+                {formatNumber(USD_IDR_MAX)} atau kosongkan kolom ini.
+              </p>
+            )}
             <p className="text-muted-foreground text-xs">
-              Dipakai menggabungkan target USD dan deal IDR, di halaman ini dan
-              di Dashboard. Brand bisa punya kurs sendiri lewat form targetnya.
-              Kosongkan untuk memisahkan keduanya.
+              Kurs ini berlaku di Hoshin Plan dan Dashboard. Kosongkan untuk
+              menampilkan target USD dan deal IDR secara terpisah. Atur kurs
+              khusus per brand di formulir target.
             </p>
           </div>
-          <Button type="submit" size="sm" disabled={!valid || save.isPending}>
-            {save.isPending ? "Menyimpan..." : "Simpan kurs"}
+          <Button
+            type="submit"
+            aria-busy={save.isPending}
+            disabled={!valid || save.isPending}
+          >
+            {save.isPending ? "Menyimpan…" : "Simpan kurs"}
           </Button>
         </form>
       </PopoverContent>

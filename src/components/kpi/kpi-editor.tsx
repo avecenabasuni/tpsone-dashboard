@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FormDialog } from "@/components/form-dialog";
 import { FormField } from "@/components/form-field";
+import { SaveLabel } from "@/components/save-label";
 import { Button } from "@/components/ui/button";
 import {
   DialogDescription,
@@ -80,7 +81,7 @@ export function KpiEditor({
     mutationFn: (input: KpiUpdateInput) =>
       unwrap(api.api.kpis[":id"].$put({ param: { id: item.id }, json: input })),
     onSuccess: async () => {
-      toast.success(`${item.code} disimpan.`);
+      toast.success(`KPI ${item.code} berhasil disimpan.`);
       onClose();
       await refresh();
     },
@@ -93,7 +94,7 @@ export function KpiEditor({
     mutationFn: () =>
       unwrap(api.api.kpis[":id"].$delete({ param: { id: item.id } })),
     onSuccess: async () => {
-      toast.success(`${item.code} dihapus.`);
+      toast.success(`KPI ${item.code} berhasil dihapus.`);
       onClose();
       await refresh();
     },
@@ -117,8 +118,8 @@ export function KpiEditor({
         <DialogHeader>
           <DialogTitle>Ubah KPI {item.code}</DialogTitle>
           <DialogDescription>
-            Impor berikutnya mengganti isian ini dengan isi file. Capaian yang
-            sudah diisi tidak berubah.
+            Impor berikutnya akan mengganti data KPI ini sesuai isi file.
+            Capaian yang sudah tercatat tetap tersimpan.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -126,6 +127,7 @@ export function KpiEditor({
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
+            if (pending || !dirty) return;
             const { input, errors: found } = read(draft);
             setErrors(found);
             if (input) save.mutate(input);
@@ -233,8 +235,16 @@ export function KpiEditor({
               <Trash2 />
               Hapus KPI
             </Button>
-            <Button type="submit" disabled={pending || !dirty}>
-              {save.isPending ? "Menyimpan..." : "Simpan"}
+            <Button
+              aria-busy={save.isPending}
+              type="submit"
+              disabled={pending || !dirty}
+            >
+              <SaveLabel
+                pending={save.isPending}
+                saved={false}
+                label="Simpan perubahan"
+              />
             </Button>
           </DialogFooter>
         </form>

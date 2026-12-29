@@ -1,3 +1,4 @@
+import { InfoHint } from "@/components/info-hint";
 import { toJakartaDate } from "@shared/dates";
 import { formatTanggal } from "@shared/format";
 import type { GoogleStatus } from "@shared/google";
@@ -14,7 +15,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import { connectGoogleWorkspace, googleStatusQueryOptions } from "@/lib/google";
@@ -67,21 +68,25 @@ export function GoogleConnectionCard() {
     >
       <CardHeader>
         <div className="flex items-center justify-between gap-2">
-          <CardTitle>Google Workspace</CardTitle>
+          <div className="flex min-w-0 items-center gap-1">
+            <CardTitle>Google Workspace</CardTitle>
+            <InfoHint label="Tentang Google Workspace">
+              RADAR mencari bukti aktivitas di email dan agenda Anda.
+            </InfoHint>
+          </div>
           {status ? (
             <Badge variant={STATUS_VARIANT[status]}>
               {STATUS_LABEL[status]}
             </Badge>
           ) : null}
         </div>
-        <CardDescription>
-          Akses hanya baca ke Gmail dan Google Calendar untuk mencari bukti
-          aktivitas.
-        </CardDescription>
+        <CardDescription>Akses hanya baca ke Gmail dan Google Calendar.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {query.isPending ? (
-          <Skeleton className="h-9 w-56" />
+          <LoadingBlock label="Memuat status Google Workspace…">
+            <Skeleton className="h-10 w-56 max-w-full" />
+          </LoadingBlock>
         ) : query.isError ? (
           <QueryError
             error={query.error}
@@ -92,19 +97,23 @@ export function GoogleConnectionCard() {
             <Button
               variant={status === "connected" ? "outline" : "default"}
               onClick={handleConnect}
+              aria-busy={connecting}
               disabled={connecting}
             >
-              {status === "not_connected"
-                ? "Hubungkan Google Workspace"
-                : "Hubungkan ulang"}
+              {connecting
+                ? "Menghubungkan…"
+                : status === "not_connected"
+                  ? "Hubungkan Google Workspace"
+                  : "Hubungkan ulang"}
             </Button>
             {status === "connected" ? (
               <Button
                 variant="outline"
                 onClick={() => test.mutate()}
+                aria-busy={test.isPending}
                 disabled={test.isPending}
               >
-                {test.isPending ? "Menguji..." : "Tes koneksi"}
+                {test.isPending ? "Menguji koneksi…" : "Tes koneksi"}
               </Button>
             ) : null}
           </div>
@@ -126,8 +135,12 @@ export function GoogleConnectionCard() {
                         {email.subject || "(tanpa subjek)"}
                       </span>
                       <span className="block text-muted-foreground [overflow-wrap:anywhere]">
-                        {email.from} ·{" "}
-                        {formatTanggal(toJakartaDate(email.date))}
+                        {email.from && (
+                          <span className="block">{email.from}</span>
+                        )}
+                        <span className="block">
+                          {formatTanggal(toJakartaDate(email.date))}
+                        </span>
                       </span>
                     </li>
                   ))}

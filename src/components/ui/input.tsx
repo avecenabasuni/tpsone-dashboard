@@ -1,7 +1,9 @@
 import type * as React from "react";
+import { useFieldAttributes } from "@/components/ui/field-context";
 import { cn } from "@/lib/utils";
 
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
+  const field = useFieldAttributes(props);
   return (
     <input
       type={type}
@@ -13,6 +15,7 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
         className,
       )}
       {...props}
+      {...field}
     />
   );
 }

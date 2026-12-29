@@ -39,7 +39,7 @@ try {
   await visit("/dashboard?view=ps", "[data-segment=report]");
   await page.locator("[data-segment=report]").click();
   await page
-    .getByRole("heading", { name: "Laporan Bulanan", exact: true })
+    .getByRole("heading", { name: "Laporan Tim", exact: true })
     .waitFor();
   await page.getByRole("region", { name: "KPI Laporan" }).waitFor();
   assert.equal(
@@ -49,7 +49,9 @@ try {
   assert.equal(new URL(page.url()).searchParams.get("view"), "ps");
   await check("report");
   await page.locator("[data-segment=summary]").click();
-  await page.locator("[data-segment=ps][aria-checked=true]").waitFor();
+  await page
+    .getByRole("heading", { name: "Dashboard PS", exact: true })
+    .waitFor();
   await page.keyboard.press("Control+k");
   const search = page.getByRole("dialog").getByRole("combobox");
   await search.fill("demo");
@@ -132,7 +134,7 @@ try {
       ["inbox", "/google-import", "[role=tabpanel]"],
       ["certifications", "/certifications", "input[type=search]"],
       ["updates", "/changelog", "summary"],
-      ["dashboard", "/dashboard", "[data-segment=summary]"],
+      ["dashboard", "/dashboard", "[aria-label='Isi Dashboard']"],
       ["me", "/me", "#tindakan a"],
     ]) {
       await visit(path, selector);

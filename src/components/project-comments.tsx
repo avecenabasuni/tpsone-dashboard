@@ -17,7 +17,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { toastApiError } from "@/lib/api-error";
 import { personnelQueryOptions } from "@/lib/master-data";
@@ -360,8 +360,10 @@ function CommentItem({
               dateTime={new Date(comment.created_at).toISOString()}
             >
               {activityDateFormat.format(comment.created_at)}
-              {comment.edited ? " · diedit" : ""}
             </time>
+            {comment.edited && (
+              <span className="text-muted-foreground text-xs">(diedit)</span>
+            )}
           </div>
           {(comment.can_edit || comment.can_delete) && !editing ? (
             <DropdownMenu>
@@ -437,16 +439,16 @@ export function ProjectComments({ projectId }: { projectId: string }) {
   return (
     <div className="flex flex-col gap-5">
       {query.isPending ? (
-        <div className="flex flex-col gap-3">
+        <LoadingBlock label="Memuat komentar project…" className="gap-3">
           <Skeleton className="h-14" />
           <Skeleton className="h-14" />
-        </div>
+        </LoadingBlock>
       ) : query.isError ? (
         <QueryError error={query.error} onRetry={() => void query.refetch()} />
       ) : query.data.items.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          Belum ada komentar. Tulis catatan, pertanyaan, atau sebut rekan dengan
-          @.
+          Belum ada komentar. Tulis catatan atau pertanyaan. Gunakan @ untuk
+          menyebut rekan.
         </p>
       ) : (
         <ol className="flex flex-col gap-4" aria-label="Komentar">

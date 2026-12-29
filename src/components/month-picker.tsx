@@ -24,7 +24,7 @@ const PERIOD_OPTIONS: { value: "month" | "all"; label: string }[] = [
 ];
 const PERSONAL_PERIODS: typeof PERIOD_OPTIONS = [
   { value: "month", label: "Bulanan" },
-  { value: "all", label: "Semua Periode" },
+  { value: "all", label: monthLabel(ALL_MONTHS) },
 ];
 
 const MONTH_SHORT = [
@@ -51,11 +51,13 @@ export function MonthPicker({
   onChange,
   className,
   personal = false,
+  compact = false,
 }: {
   value: string;
   onChange: (month: string) => void;
   className?: string;
   personal?: boolean;
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const isAll = value === ALL_MONTHS;
@@ -78,14 +80,18 @@ export function MonthPicker({
 
   return (
     <div className={cn("flex flex-wrap items-center gap-2", className)}>
-      <SegmentedControl
-        size="default"
-        value={isAll ? "all" : "month"}
-        onChange={(next) => onChange(next === "all" ? ALL_MONTHS : current)}
-        options={personal ? PERSONAL_PERIODS : PERIOD_OPTIONS}
-        className={personal ? "hidden sm:flex [&_button]:min-w-24" : undefined}
-        label="Periode Laporan"
-      />
+      {!compact && (
+        <SegmentedControl
+          size="default"
+          value={isAll ? "all" : "month"}
+          onChange={(next) => onChange(next === "all" ? ALL_MONTHS : current)}
+          options={personal ? PERSONAL_PERIODS : PERIOD_OPTIONS}
+          className={
+            personal ? "hidden sm:flex [&_button]:min-w-24" : undefined
+          }
+          label="Periode Laporan"
+        />
+      )}
       {personal && (
         <label className="relative order-last min-w-0 sm:hidden">
           <select
@@ -112,45 +118,82 @@ export function MonthPicker({
         </label>
       )}
 
-      {isAll ? null : (
+      {isAll && !compact ? null : (
         <div
           className={
-            personal
-              ? "flex min-w-[204px] flex-1 items-center rounded-lg bg-raised py-1 ring-1 ring-inset ring-input sm:min-w-56 sm:flex-none"
-              : "flex w-full min-w-0 items-center rounded-lg bg-raised py-1 ring-1 ring-inset ring-input sm:w-auto"
+            compact
+              ? "flex h-10 min-w-0 items-center rounded-lg bg-raised ring-1 ring-inset ring-input"
+              : personal
+                ? "flex min-w-[204px] flex-1 items-center rounded-lg bg-raised py-1 ring-1 ring-inset ring-input sm:min-w-56 sm:flex-none"
+                : "flex w-full min-w-0 items-center rounded-lg bg-raised py-1 ring-1 ring-inset ring-input sm:w-auto"
           }
         >
-          <IconAction
-            variant="ghost"
-            size="icon-sm"
-            className="text-muted-foreground"
-            label="Bulan sebelumnya"
-            disabled={value <= oldest}
-            onClick={() => onChange(shiftMonth(value, -1))}
-          >
-            <ChevronLeft />
-          </IconAction>
+          {!isAll && (
+            <IconAction
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground"
+              label="Bulan sebelumnya"
+              disabled={value <= oldest}
+              onClick={() => onChange(shiftMonth(value, -1))}
+            >
+              <ChevronLeft />
+            </IconAction>
+          )}
           <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
               <Button
                 variant="ghost"
                 className={
-                  personal
-                    ? "h-8 min-w-0 flex-1 px-0"
-                    : "h-8 min-w-0 flex-1 gap-2 px-2"
+                  compact
+                    ? "h-10 min-w-0 flex-1 gap-1 px-1 sm:px-2"
+                    : personal
+                      ? "h-8 min-w-0 flex-1 px-0"
+                      : "h-8 min-w-0 flex-1 gap-2 px-2"
                 }
                 aria-label="Pilih bulan"
               >
-                {!personal && <Calendar />}
-                <span className="truncate">{monthLabel(value)}</span>
-                {!personal && <ChevronDown className="text-muted-foreground" />}
+                {!personal && (
+                  <Calendar
+                    className={compact ? "hidden sm:block" : undefined}
+                  />
+                )}
+                {compact && !isAll ? (
+                  <>
+                    <span className="sm:hidden">
+                      {MONTH_SHORT[Number(value.slice(5)) - 1]}{" "}
+                      {value.slice(0, 4)}
+                    </span>
+                    <span className="hidden sm:inline">
+                      {monthLabel(value)}
+                    </span>
+                  </>
+                ) : (
+                  <span className="truncate">{monthLabel(value)}</span>
+                )}
+                {!personal && (
+                  <ChevronDown
+                    className={
+                      compact ? "hidden sm:block" : "text-muted-foreground"
+                    }
+                  />
+                )}
               </Button>
             </PopoverTrigger>
             <PopoverContent
+              aria-label="Pilih bulan"
               align="center"
               collisionPadding={16}
-              className="flex w-[268px] flex-col gap-3 p-3"
+              className="flex max-h-[var(--radix-popover-content-available-height)] overflow-y-auto w-[268px] flex-col gap-3 p-3"
             >
+              {compact && (
+                <Button
+                  variant={isAll ? "default" : "outline"}
+                  onClick={() => pick(ALL_MONTHS)}
+                >
+                  {monthLabel(ALL_MONTHS)}
+                </Button>
+              )}
               {years.map((year) => (
                 <div key={year} className="flex flex-col gap-1.5">
                   <span className="font-medium text-sm">{year}</span>
@@ -183,16 +226,18 @@ export function MonthPicker({
               </Button>
             </PopoverContent>
           </Popover>
-          <IconAction
-            variant="ghost"
-            size="icon-sm"
-            className="text-muted-foreground"
-            label="Bulan berikutnya"
-            disabled={value >= current}
-            onClick={() => onChange(shiftMonth(value, 1))}
-          >
-            <ChevronRight />
-          </IconAction>
+          {!isAll && (
+            <IconAction
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground"
+              label="Bulan berikutnya"
+              disabled={value >= current}
+              onClick={() => onChange(shiftMonth(value, 1))}
+            >
+              <ChevronRight />
+            </IconAction>
+          )}
         </div>
       )}
     </div>

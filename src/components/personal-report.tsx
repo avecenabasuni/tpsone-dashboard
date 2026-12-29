@@ -24,12 +24,13 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { ALL_MONTHS, monthLabel } from "@/lib/report-month";
+import { REPORT_LABELS } from "@/lib/dashboard-labels";
+import { ALL_MONTHS, monthLabel, reportLoadingText } from "@/lib/report-month";
 import { cn } from "@/lib/utils";
 import { weekLabel } from "@/lib/week-label";
 import { PersonalTrend } from "./personal-trend";
 
-const personalPanel = "min-w-0 rounded-[18px] gap-0 px-4 py-5 sm:px-7 sm:py-6";
+const personalPanel = "min-w-0 rounded-[18px] gap-0 px-4 py-5 @min-[840px]/dashboard:px-6 @min-[840px]/dashboard:py-6";
 const title = "text-lg font-semibold leading-snug tracking-tight";
 const muted = "text-muted-foreground text-xs";
 const action =
@@ -41,13 +42,19 @@ const arrow = (
   <ChevronRight className="size-4 shrink-0 text-primary" aria-hidden />
 );
 
-function Summary({ report }: { report: ReportSummary }) {
+function Summary({
+  report,
+  loadingMonth,
+}: {
+  report: ReportSummary;
+  loadingMonth?: string;
+}) {
   const { kpi, kpi_delta: delta, previous_month: previous } = report;
   const metrics = [
-    ["projects_handled", "Project Ditangani"],
-    ["poc", "Project Masuk POC"],
-    ["close_won", "Close Won"],
-    ["win_rate", "Win Rate"],
+    ["projects_handled", REPORT_LABELS.projects_handled],
+    ["poc", REPORT_LABELS.poc],
+    ["close_won", REPORT_LABELS.close_won],
+    ["win_rate", REPORT_LABELS.win_rate],
   ] as const;
   return (
     <Card
@@ -61,10 +68,17 @@ function Summary({ report }: { report: ReportSummary }) {
     >
       <div className={heading}>
         <h2 className={title}>Ringkasan Kinerja</h2>
-        {previous && delta && (
-          <p className={cn(muted, "max-sm:w-full")}>
-            Dibanding {monthLabel(previous)}
+        {loadingMonth ? (
+          <p role="status" className={cn(muted, "max-sm:w-full")}>
+            {reportLoadingText(report.month, loadingMonth)}
           </p>
+        ) : (
+          previous &&
+          delta && (
+            <p className={cn(muted, "max-sm:w-full")}>
+              Dibanding {monthLabel(previous)}
+            </p>
+          )
         )}
       </div>
       <dl className="mt-5 grid grid-cols-2 gap-x-3 gap-y-6 pb-3 sm:mt-6 sm:pb-0 @min-[840px]/dashboard:grid-cols-4 @min-[840px]/dashboard:gap-x-8">
@@ -85,9 +99,13 @@ function Summary({ report }: { report: ReportSummary }) {
                 {label}
               </dt>
               <dd className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 sm:gap-x-5">
-                <strong className="text-[30px] leading-tight tracking-tight tabular-nums sm:text-4xl">
+                <strong
+                  data-slot="report-number"
+                  key={value}
+                  className="metric-value text-[30px] leading-tight tracking-tight tabular-nums sm:text-4xl"
+                >
                   {value === null
-                    ? "–"
+                    ? "Ã¢â‚¬â€œ"
                     : rate
                       ? `${(100 * value).toLocaleString("id-ID", {
                           maximumFractionDigits: 1,
@@ -187,7 +205,7 @@ function Priorities({
         id: poc.id,
         kind: "poc",
         name: poc.customer_name,
-        description: `POC lewat batas (durasi ${poc.days} hari)`,
+        description: `Durasi POC melewati batas waktu (${poc.days} hari)`,
         label: "Tinjau POC",
         icon: TimerReset,
         color: "text-warning",
@@ -198,7 +216,7 @@ function Priorities({
         id: project.id,
         kind: "stale",
         name: project.customer_name,
-        description: `Terakhir diperbarui ${project.days} hari lalu`,
+        description: `Terakhir diperbarui ${project.days} hari yang lalu`,
         label: "Buka project",
         icon: ClipboardList,
         color: "text-primary",
@@ -264,7 +282,7 @@ function Priorities({
                   {arrow}
                 </>
               );
-              const classes = cn(row, "min-h-[86px]");
+              const classes = cn(row, "min-h-[72px]");
               return (
                 <li key={kind + id}>
                   {kind === "cert" ? (
@@ -363,9 +381,10 @@ function Weekly({
                   >
                     <span className="flex h-28 w-full items-end justify-center border-b sm:h-36">
                       <span
-                        className="relative w-[48%] max-w-12 rounded-t-[5px] bg-brand-gradient"
+                        className="data-segment relative w-[48%] max-w-12"
                         style={{ height: `${(count / max) * 100}%` }}
                       >
+                        <span className="data-column absolute inset-0 rounded-t-[5px] bg-brand-gradient" />
                         <span className="absolute -top-6 left-1/2 -translate-x-1/2 font-semibold tabular-nums text-primary">
                           {formatNumber(count)}
                         </span>
@@ -376,7 +395,7 @@ function Weekly({
                         ? weekLabel(week)
                         : from === to
                           ? from
-                          : `${from}–${to}`}
+                          : `${from}Ã¢â‚¬â€œ${to}`}
                     </span>
                   </span>
                 );
@@ -392,6 +411,7 @@ function Weekly({
 }
 
 export function PersonalReport({
+  loadingMonth,
   report,
   tps,
   attention,
@@ -405,6 +425,7 @@ export function PersonalReport({
 }: {
   report: ReportSummary;
   tps: string;
+  loadingMonth?: string;
   attention: ReactNode;
   funnel: ReactNode;
   breakdown: ReactNode;
@@ -419,19 +440,30 @@ export function PersonalReport({
     month,
     cert_recap: { total },
   } = report;
-  const period = month === ALL_MONTHS ? "Semua Periode" : monthLabel(month);
+  const period = monthLabel(month);
+  const { stale, poc_too_long, expiring_certs } = report.attention;
+  const priorities = stale.length + poc_too_long.length + expiring_certs.length;
   return (
     <>
-      <Summary report={report} />
-      <div className="grid min-w-0 gap-4 lg:gap-6 @min-[840px]/dashboard:grid-cols-[minmax(0,0.96fr)_minmax(0,1fr)]">
-        <Priorities
-          attention={report.attention}
-          queue={queue}
-          onQueueChange={onQueueChange}
+      <Summary report={report} loadingMonth={loadingMonth} />
+      <div className="grid min-w-0 gap-4 @min-[900px]/dashboard:gap-6 @min-[840px]/dashboard:grid-cols-2">
+        <div
+          className={cn(
+            "grid min-w-0 grid-cols-1 gap-4 @min-[840px]/dashboard:col-span-2 @min-[900px]/dashboard:gap-6",
+            report.trend?.length && priorities >= 2
+              ? "@min-[840px]/dashboard:grid-cols-2"
+              : undefined,
+          )}
         >
-          {attention}
-        </Priorities>
-        <PersonalTrend trend={report.trend} />
+          <Priorities
+            attention={report.attention}
+            queue={queue}
+            onQueueChange={onQueueChange}
+          >
+            {attention}
+          </Priorities>
+          <PersonalTrend trend={report.trend} />
+        </div>
         <Card className={personalPanel}>
           <div className={heading}>
             <h2 className={title}>Pipeline Saya</h2>
@@ -486,7 +518,7 @@ export function PersonalReport({
                     <strong className="block font-semibold text-base">
                       {total.training_done
                         ? `Menyelesaikan ${total.training_done} pelatihan`
-                        : "Belum ada pelatihan yang selesai"}
+                        : "Belum ada pelatihan yang selesai."}
                     </strong>
                     <span className={muted}>
                       {total.training_planned} pelatihan direncanakan
@@ -510,7 +542,7 @@ export function PersonalReport({
                     <strong className="block font-semibold text-base">
                       {total.certification_passed
                         ? `Lulus ${total.certification_passed} ujian sertifikasi`
-                        : "Belum ada ujian yang lulus"}
+                        : "Belum ada ujian sertifikasi yang dinyatakan lulus."}
                     </strong>
                     <span className={muted}>
                       {total.certification_planned} ujian direncanakan
@@ -525,7 +557,7 @@ export function PersonalReport({
           </div>
         </Card>
         <Card id="rincian" className={cn(personalPanel, "scroll-mt-24")}>
-          <h2 className={cn(title, "mb-4 sm:mb-7")}>Rincian Laporan</h2>
+          <h2 className={cn(title, "mb-4")}>Rincian Laporan</h2>
           {[
             { label: "Tahap Project", content: funnel, id: "funnel" },
             {

@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { FormDialog } from "@/components/form-dialog";
 import { QueryError } from "@/components/query-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { SaveLabel } from "@/components/save-label";
 import { Button } from "@/components/ui/button";
 import {
   DialogClose,
@@ -36,7 +37,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { unwrap } from "@/lib/api-error";
 import { queryKeys } from "@/lib/query-keys";
@@ -373,7 +374,9 @@ export function PersonnelCreateDialog({
               Pilih tim dulu untuk memilih produk.
             </p>
           ) : productsQuery.isPending ? (
-            <Skeleton className="h-16" />
+            <LoadingBlock label="Memuat produk…">
+              <Skeleton className="h-16" />
+            </LoadingBlock>
           ) : productsQuery.isError ? (
             <QueryError
               error={productsQuery.error}
@@ -441,6 +444,7 @@ export function PersonnelCreateDialog({
           </Button>
         </DialogClose>
         <Button
+          aria-busy={mutation.isPending}
           type="submit"
           form="personnel-create-form"
           disabled={
@@ -448,7 +452,11 @@ export function PersonnelCreateDialog({
             (tenantId !== undefined && role === "staff" && noProducts)
           }
         >
-          {mutation.isPending ? "Menyimpan..." : "Tambah anggota"}
+          <SaveLabel
+            pending={mutation.isPending}
+            saved={false}
+            label="Tambah anggota"
+          />
         </Button>
       </DialogFooter>
     </FormDialog>
@@ -531,7 +539,7 @@ export function PersonnelEditDialog({
       <DialogHeader>
         <DialogTitle>Ubah profil anggota</DialogTitle>
         <DialogDescription className="sr-only">
-          Penugasan produk diatur lewat aksi "Atur produk".
+          Untuk mengubah penugasan produk, pilih "Atur produk".
         </DialogDescription>
       </DialogHeader>
       <form
@@ -642,11 +650,16 @@ export function PersonnelEditDialog({
           </Button>
         </DialogClose>
         <Button
+          aria-busy={mutation.isPending}
           type="submit"
           form="personnel-edit-form"
           disabled={mutation.isPending}
         >
-          {mutation.isPending ? "Menyimpan..." : "Simpan profil"}
+          <SaveLabel
+            pending={mutation.isPending}
+            saved={false}
+            label="Simpan profil"
+          />
         </Button>
       </DialogFooter>
     </FormDialog>
@@ -742,7 +755,7 @@ export function PersonnelProductsDialog({
         <DialogDescription>
           {person?.role === "staff"
             ? STAFF_PRODUCT_MESSAGE
-            : "Manager boleh tanpa produk."}
+            : "Penugasan produk untuk manager bersifat opsional."}
         </DialogDescription>
       </DialogHeader>
       {tenantOptions.length > 1 ? (
@@ -802,10 +815,15 @@ export function PersonnelProductsDialog({
           </Button>
         </DialogClose>
         <Button
+          aria-busy={mutation.isPending}
           disabled={mutation.isPending || staffWithoutProduct}
           onClick={() => mutation.mutate(selected)}
         >
-          {mutation.isPending ? "Menyimpan..." : "Simpan produk"}
+          <SaveLabel
+            pending={mutation.isPending}
+            saved={false}
+            label="Simpan produk"
+          />
         </Button>
       </DialogFooter>
     </FormDialog>

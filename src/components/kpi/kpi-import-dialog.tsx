@@ -33,7 +33,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -69,6 +69,7 @@ export function KpiImportDialog({
   onImported: (year: number) => void;
 }) {
   const inputId = useId();
+  const [reading, setReading] = useState(false);
   const [file, setFile] = useState<KpiFile | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [planYear, setPlanYear] = useState(year);
@@ -77,6 +78,7 @@ export function KpiImportDialog({
     setFile(null);
     setFileError(null);
     if (!selected) return;
+    setReading(true);
     try {
       const parsed = await readKpiFile(selected);
       if (parsed.rows.length === 0) {
@@ -87,6 +89,8 @@ export function KpiImportDialog({
       setFile(parsed);
     } catch (error) {
       setFileError(errorMessage(error));
+    } finally {
+      setReading(false);
     }
   }
 
@@ -96,20 +100,30 @@ export function KpiImportDialog({
         <DialogHeader>
           <DialogTitle>Impor Hoshin Plan Marketing</DialogTitle>
           <DialogDescription>
-            Pakai file dengan kolom Nomor Strategy, Nama Strategy, PIC, dan
-            target per bulan. Capaian yang sudah diisi di RADAR tidak ditimpa.
+            Gunakan file dengan kolom Nomor Strategy, Nama Strategy, PIC, dan
+            target bulanan. Capaian yang sudah tercatat di RADAR tetap
+            tersimpan.
           </DialogDescription>
         </DialogHeader>
         <FormField id={inputId} label="File XLSX">
           <Input
             id={inputId}
             type="file"
+            disabled={reading}
+            aria-busy={reading}
+            aria-invalid={!!fileError}
+            aria-describedby={fileError ? `${inputId}-error` : undefined}
             accept=".xlsx"
             onChange={(event) => void pick(event.target.files?.[0])}
           />
         </FormField>
+        {reading && (
+          <p role="status" className="text-muted-foreground text-sm">
+            Membaca file KPI…
+          </p>
+        )}
         {fileError ? (
-          <Alert variant="destructive">
+          <Alert id={`${inputId}-error`} variant="destructive">
             <AlertDescription>{fileError}</AlertDescription>
           </Alert>
         ) : null}
@@ -140,7 +154,12 @@ type ReviewProps = {
 
 function ImportReview(props: ReviewProps) {
   const stored = useQuery(kpisQueryOptions(props.year));
-  if (stored.isPending) return <Skeleton className="h-64 rounded-xl" />;
+  if (stored.isPending)
+    return (
+      <LoadingBlock label="Memuat KPI pembanding…">
+        <Skeleton className="h-64 rounded-xl" />
+      </LoadingBlock>
+    );
   if (stored.isError) {
     return (
       <QueryError error={stored.error} onRetry={() => void stored.refetch()} />
@@ -207,7 +226,9 @@ function Review({
         }),
       ),
     onSuccess: async (result) => {
-      toast.success(`${result.saved} KPI ${result.year} disimpan.`);
+      toast.success(
+        `${result.saved} KPI untuk tahun ${result.year} berhasil disimpan.`,
+      );
       onImported();
       await refresh();
     },
@@ -239,7 +260,7 @@ function Review({
             </Select>
           </FormField>
         ) : null}
-        <FormField id={`${id}-year`} label="Simpan ke tahun">
+        <FormField id={`${id}-year`} label="Tahun Rencana">
           <Select
             value={String(year)}
             onValueChange={(value) => onYearChange(Number(value))}
@@ -263,7 +284,7 @@ function Review({
       {file.errors.length > 0 ? (
         <Alert>
           <AlertDescription>
-            <span>{file.errors.length} baris dilewati:</span>
+            <span>{file.errors.length} baris dilewati.</span>
             <ul className="list-disc pl-4">
               {file.errors.slice(0, 5).map((message) => (
                 <li key={message}>{message}</li>
@@ -275,13 +296,13 @@ function Review({
       {missing.length > 0 ? (
         <Alert>
           <AlertDescription>
-            {missing.length} KPI di RADAR tidak ada di file ini dan tidak
-            dihapus:{" "}
+            {missing.length} KPI yang tidak ada di file tetap tersimpan di RADAR
+            (
             {missing
               .slice(0, 5)
               .map((item) => item.code)
               .join(", ")}
-            {missing.length > 5 ? ", dan lainnya" : ""}.
+            {missing.length > 5 ? ", dan lainnya" : ""}).
           </AlertDescription>
         </Alert>
       ) : null}
@@ -297,9 +318,10 @@ function Review({
         />
         {unlinked.length > 0 ? (
           <p className="text-muted-foreground text-xs">
-            {unlinked.length} PIC belum punya akun di tim {team?.name}. Import
-            tetap bisa disimpan; hubungkan lagi nanti lewat tombol Hubungkan
-            PIC.
+            {unlinked.length} PIC belum terhubung ke akun
+            {team?.name ? ` di tim ${team.name}` : ""}. Anda dapat menyimpan
+            rencana sekarang dan menghubungkan akun nanti melalui tombol
+            Hubungkan PIC.
           </p>
         ) : null}
       </section>
@@ -341,6 +363,7 @@ function Review({
       </div>
       <DialogFooter>
         <Button
+          aria-busy={save.isPending}
           disabled={
             save.isPending ||
             !team ||
@@ -349,7 +372,7 @@ function Review({
           onClick={() => save.mutate()}
         >
           {save.isPending
-            ? "Menyimpan..."
+            ? "Menyimpan…"
             : pending.length > 0
               ? `Simpan ${pending.length} KPI`
               : relinked.length > 0

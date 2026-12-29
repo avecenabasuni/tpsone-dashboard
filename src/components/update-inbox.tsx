@@ -25,7 +25,7 @@ import {
   RotateCcw,
   X,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { activityTypesQueryOptions } from "@/lib/activities";
@@ -109,7 +109,18 @@ export function UpdateInbox() {
   );
   // Keep the filter triggers mounted while replacing the results. Never
   // carry evidence or actions from the previous query into the new list.
-  const { items = [], projects = [], records = [] } = query.data ?? {};
+  const { items = [], projects = [] } = query.data ?? {};
+  const records = query.data?.records;
+  const recordsByProject = useMemo(() => {
+    const grouped = new Map<string, ProjectRecord[]>();
+    for (const record of records ?? []) {
+      const key = JSON.stringify([record.tenant_id, record.project_id]);
+      const group = grouped.get(key);
+      if (group) group.push(record);
+      else grouped.set(key, [record]);
+    }
+    return grouped;
+  }, [records]);
   const [later, setLater] = useState<Set<string>>(() => new Set());
   const deferred = (item: Proposal) => later.has(reviewKey(item));
   const ordered = [
@@ -180,7 +191,11 @@ export function UpdateInbox() {
           />
         </div>
         <span className="sr-only" aria-live="polite">
-          {query.isSuccess && `${items.length} usulan ditampilkan`}
+          {query.isRefetching
+            ? "Memperbarui usulan…"
+            : query.isSuccess && items.length > 0
+              ? `Menampilkan usulan ${offset + 1} sampai ${offset + items.length}.`
+              : null}
         </span>
         <div className="ml-auto flex items-center gap-2">
           {hasFilters && !adding && items.length > 0 && (
@@ -194,6 +209,7 @@ export function UpdateInbox() {
           )}
           <IconAction
             label="Muat ulang"
+            aria-busy={query.isFetching}
             variant="outline"
             disabled={query.isFetching}
             onClick={() => void query.refetch()}
@@ -213,7 +229,7 @@ export function UpdateInbox() {
         <NewUpdate
           projects={editable}
           initialProject={project}
-          records={records}
+          records={records ?? []}
           onCancel={() => setAdding(false)}
           onDone={(id) => {
             setAdding(false);
@@ -229,21 +245,32 @@ export function UpdateInbox() {
         adding ? null : (
           <EmptyState
             action={
-              hasFilters || offset ? (
+              offset > 0 ? (
+                <Button
+                  variant="outline"
+                  onClick={() => change({ offset: undefined })}
+                >
+                  Kembali ke halaman pertama
+                </Button>
+              ) : hasFilters ? (
                 <Button variant="outline" onClick={() => reset()}>
                   Reset filter
                 </Button>
               ) : undefined
             }
             title={
-              hasFilters || offset
-                ? "Tidak ada usulan untuk filter ini"
-                : "Tidak ada usulan yang perlu ditinjau"
+              offset > 0
+                ? "Tidak ada usulan di halaman ini"
+                : hasFilters
+                  ? "Tidak ada usulan untuk filter ini"
+                  : "Tidak ada usulan yang perlu ditinjau"
             }
             description={
-              hasFilters || offset
-                ? "Coba filter lain atau kembali ke daftar usulan."
-                : "Pilih Semua status untuk melihat riwayat usulan."
+              offset > 0
+                ? "Kembali ke halaman pertama untuk melihat usulan dengan filter yang sama."
+                : hasFilters
+                  ? "Coba filter lain atau reset filter."
+                  : "Pilih Semua status untuk melihat riwayat usulan."
             }
           />
         )
@@ -251,8 +278,9 @@ export function UpdateInbox() {
         <InboxPanel>
           {items.length > 1 && (
             <p className="hidden border-b px-5 py-2 text-muted-foreground text-xs sm:block">
-              Saat nama project atau tombol Tinjau sekarang mendapat fokus,
-              tekan J untuk usulan berikutnya atau K untuk sebelumnya.
+              Saat fokus berada di nama project atau tombol Tinjau sekarang,
+              tekan <kbd>J</kbd> untuk usulan berikutnya atau <kbd>K</kbd> untuk
+              sebelumnya.
             </p>
           )}
           <ul aria-label="Daftar Usulan" className="min-w-0 divide-y">
@@ -271,11 +299,11 @@ export function UpdateInbox() {
                 item={item}
                 showPending={status !== "active"}
                 project={byId.get(`${item.tenant_id}:${item.project_id}`)}
-                records={records.filter(
-                  (r) =>
-                    r.project_id === item.project_id &&
-                    r.tenant_id === item.tenant_id,
-                )}
+                records={
+                  recordsByProject.get(
+                    JSON.stringify([item.tenant_id, item.project_id]),
+                  ) ?? []
+                }
               />
             ))}
           </ul>

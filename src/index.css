@@ -595,17 +595,34 @@ body {
 
 /* One entry per committed view. Focus and selection never wait for the effect. */
 :root {
-  --motion-view: 140ms;
+  --motion-press: 80ms;
+  --motion-standard: 180ms;
+  --motion-content: 240ms;
+  --motion-view: 320ms;
+  --motion-data: 440ms;
   --motion-control: 120ms;
-  --motion-dialog: 170ms;
-  --motion-sheet: 220ms;
+  --motion-dialog: var(--motion-content);
+  --motion-sheet: var(--motion-view);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --ease-reverse: cubic-bezier(0.4, 0, 0.2, 1);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .motion-page > :first-child,
-  .motion-fade {
-    transition: opacity var(--motion-view) var(--ease-enterprise);
+  .motion-page > :first-child {
+    transition: opacity var(--motion-content) var(--ease-enterprise);
+    @starting-style {
+      opacity: 0.45;
+    }
+  }
+  .motion-page h1 {
+    transition: translate var(--motion-view) var(--ease-enterprise);
+    @starting-style {
+      translate: 0 6px;
+    }
+  }
+  [data-slot="collapsible-content"][data-state="open"],
+  .motion-fade,
+  [data-slot="tabs-content"][data-state="active"] {
+    transition: opacity var(--motion-standard) var(--ease-enterprise);
     @starting-style {
       opacity: 0;
     }
@@ -632,10 +649,11 @@ body {
   }
   .motion-press:active {
     filter: brightness(0.94);
-    transition-duration: 80ms;
+    scale: 0.98;
+    transition-duration: var(--motion-press);
   }
   .motion-surface {
-    animation-duration: var(--motion-control);
+    animation-duration: var(--motion-standard);
     animation-timing-function: var(--ease-enterprise);
   }
   .motion-surface[data-state="closed"] {
@@ -893,6 +911,12 @@ main :focus-visible:not(section) {
     saturate(var(--glass-saturate));
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
 }
+/* Smaller sampling radius on touch screens. Keep the same tint and sheen. */
+@media (max-width: 767px) and (pointer: coarse) {
+  [data-slot="sidebar-wrapper"] {
+    --glass-blur: 14px;
+  }
+}
 :is(.glass-panel, .table-surface):not(:where(.glass-panel *, .glass-popup *)),
 .glass-popup,
 .surface-hero,
@@ -967,6 +991,11 @@ main :focus-visible:not(section) {
 /* Permukaan tabel mengikuti kartu. Sel sticky tetap menutup teks di bawahnya. */
 .table-surface {
   background-color: var(--card);
+}
+/* A table inside an existing glass card already has a filtered backdrop. */
+[data-slot="sidebar-wrapper"] .glass-card .table-surface {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 [data-slot="table"] {
   font-variant-numeric: tabular-nums;
@@ -1064,5 +1093,135 @@ main :focus-visible:not(section) {
     );
     animation: scroll-fade-x linear both;
     animation-timeline: scroll(self inline);
+  }
+}
+
+/* Selection travels independently of focus, label and contrast. */
+@keyframes selection-travel {
+  from {
+    opacity: 1;
+    transform: translate(var(--from-x), var(--from-y)) scaleX(var(--from-scale));
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes saved-row {
+  from {
+    background-color: color-mix(in srgb, var(--primary) 16%, transparent);
+  }
+}
+@keyframes rail-symbol {
+  from {
+    transform: translateX(-3px);
+    opacity: 0.65;
+  }
+}
+@keyframes rail-symbol-compact {
+  from {
+    transform: translateX(3px);
+    opacity: 0.65;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="sidebar-menu-button"][aria-current="page"] {
+    position: relative;
+    overflow: visible;
+  }
+  [data-travel]::before {
+    opacity: 0;
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px
+      color-mix(in srgb, var(--primary) 42%, transparent);
+    background-color: color-mix(in srgb, var(--primary) 9%, transparent);
+    transform-origin: left center;
+    animation: selection-travel var(--motion-standard) var(--ease-enterprise);
+  }
+  [data-variant="line"] [data-travel]::before {
+    content: none;
+  }
+  [data-variant="line"] [data-travel]::after {
+    transform-origin: left center;
+    animation: selection-travel var(--motion-standard) var(--ease-enterprise);
+  }
+  [data-slot="sidebar"][data-state="expanded"] [data-sidebar="content"] {
+    animation: rail-symbol var(--motion-standard) var(--ease-enterprise);
+  }
+  [data-slot="sidebar"][data-state="collapsed"] [data-sidebar="content"] {
+    animation: rail-symbol-compact var(--motion-standard) var(--ease-enterprise);
+  }
+  :where(
+    body,
+    [data-slot="sidebar-inner"],
+    .glass-card,
+    .glass-panel,
+    .table-surface
+  ) {
+    transition:
+      background-color var(--motion-content) var(--ease-enterprise),
+      color var(--motion-standard) var(--ease-enterprise);
+  }
+  [data-slot="input"]:focus-visible,
+  [data-slot="textarea"]:focus-visible {
+    transition:
+      border-color var(--motion-control),
+      box-shadow var(--motion-control);
+  }
+  [data-slot="select-trigger"] > svg:last-child {
+    transition: rotate var(--motion-standard) var(--ease-enterprise);
+  }
+  [data-slot="select-trigger"][data-state="open"] > svg:last-child {
+    rotate: 180deg;
+  }
+  [data-saved] {
+    animation: saved-row 760ms ease-out;
+  }
+  [data-sonner-toaster] [data-sonner-toast] {
+    transition-duration: var(--motion-content);
+  }
+  [data-slot="badge"],
+  [data-slot="filter-chip"] {
+    transition-property:
+      opacity, scale, background-color, color, border-color, box-shadow;
+    transition-duration: var(--motion-standard);
+  }
+  [data-slot="filter-chip"] {
+    @starting-style {
+      opacity: 0;
+      scale: 0.96;
+    }
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :where(.glass-card, .glass-panel, .table-surface):not(
+    :where(.chat-panel, :focus-visible)
+  ) {
+    outline: 1px solid transparent;
+    outline-offset: -1px;
+    transition:
+      outline-color var(--motion-standard),
+      background-color var(--motion-content);
+    &:hover {
+      outline-color: color-mix(in srgb, var(--primary) 18%, transparent);
+    }
+  }
+  :is(button, a, [role="button"]):is(.glass-panel, .glass-card),
+  .org-person:has(button),
+  .dashboard-groups a.hover\:bg-deck-tint {
+    transition:
+      translate var(--motion-standard) var(--ease-enterprise),
+      background-color var(--motion-content),
+      box-shadow var(--motion-standard);
+    &:hover {
+      translate: 0 -2px;
+      box-shadow:
+        inset 0 1px 0 var(--glass-highlight),
+        inset 0 0 0 1px var(--brand-bright),
+        var(--shadow-soft);
+    }
   }
 }

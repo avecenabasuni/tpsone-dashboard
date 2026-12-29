@@ -71,12 +71,13 @@ export function IssuerCombobox({
         </Button>
       </PopoverTrigger>
       <PopoverContent
+        aria-label="Pilih atau ketik penerbit"
         className="w-(--radix-popover-trigger-width) p-0"
         align="start"
       >
         <Command>
           <CommandInput
-            placeholder="Cari atau ketik penerbit..."
+            placeholder="Cari atau ketik penerbit"
             value={search}
             onValueChange={setSearch}
             maxLength={ISSUER_MAX}

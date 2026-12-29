@@ -150,7 +150,7 @@ export function KpiDetailDialog({
           <DialogDescription>
             {item.category} {item.year} ({item.code})
           </DialogDescription>
-          <DialogTitle className="text-lg leading-snug">
+          <DialogTitle className="text-lg leading-snug [overflow-wrap:anywhere]">
             {item.title}
           </DialogTitle>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
@@ -162,7 +162,7 @@ export function KpiDetailDialog({
         </DialogHeader>
         {node.notes.length > 0 ? (
           <Alert>
-            <AlertTitle>Perlu Dicek</AlertTitle>
+            <AlertTitle>Perlu Diperiksa</AlertTitle>
             <AlertDescription>
               {node.notes.map((note) => (
                 <p key={note}>{note}</p>
@@ -170,15 +170,15 @@ export function KpiDetailDialog({
             </AlertDescription>
           </Alert>
         ) : null}
-        <dl className="grid gap-4 sm:grid-cols-2">
+        <dl className="grid gap-4 rounded-xl bg-raised p-4 [overflow-wrap:anywhere] sm:grid-cols-2">
           <Text label="PIC">
             {picName(item)}
             {item.pic.id === null ? " (belum terhubung ke akun)" : ""}
           </Text>
           <Text label="Satuan">{item.unit}</Text>
           <div className="flex flex-col gap-4 sm:col-span-2">
-            <Text label="Objective">{item.objective}</Text>
-            <Text label="Goal">{item.goal}</Text>
+            <Text label="Tujuan">{item.objective}</Text>
+            <Text label="Sasaran">{item.goal}</Text>
             <Text label="Cara Ukur">{item.measurement}</Text>
           </div>
         </dl>
@@ -186,7 +186,7 @@ export function KpiDetailDialog({
         {node.children.length > 0 ? (
           <section className="flex flex-col gap-2">
             <h3 className="font-medium text-sm">
-              {node.children.length} turunan
+              KPI Turunan ({node.children.length})
             </h3>
             <ul className="flex flex-col gap-1">
               {node.children.map((child) => (
@@ -197,7 +197,9 @@ export function KpiDetailDialog({
                     onClick={() => onOpen(child.item.id)}
                   >
                     <span className="min-w-0">
-                      <span className="line-clamp-1">{child.item.title}</span>
+                      <span className="line-clamp-2 [overflow-wrap:anywhere]">
+                        {child.item.title}
+                      </span>
                       <span className="text-muted-foreground text-xs">
                         {picName(child.item)}
                       </span>

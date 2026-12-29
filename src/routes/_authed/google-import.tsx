@@ -44,7 +44,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -233,6 +233,7 @@ function GoogleImportPage({ initialBatch }: { initialBatch?: string }) {
             <Button
               type="submit"
               className="sm:justify-self-start"
+              aria-busy={scan.isPending}
               disabled={scan.isPending || sources.length === 0}
             >
               {scan.isPending ? (
@@ -240,7 +241,7 @@ function GoogleImportPage({ initialBatch }: { initialBatch?: string }) {
               ) : (
                 <ScanSearch />
               )}
-              {scan.isPending ? "Memindai..." : "Pindai"}
+              {scan.isPending ? "Memindai…" : "Pindai"}
             </Button>
           </form>
           <p className="text-muted-foreground text-xs">
@@ -254,7 +255,9 @@ function GoogleImportPage({ initialBatch }: { initialBatch?: string }) {
       <GoogleAutoScanCard />
 
       {batches.isPending ? (
-        <Skeleton className="h-64 rounded-3xl" />
+        <LoadingBlock label="Memuat data impor…">
+          <Skeleton className="h-64 rounded-3xl" />
+        </LoadingBlock>
       ) : batches.isError ? (
         <QueryError
           error={batches.error}
@@ -528,7 +531,12 @@ function BatchReview({ batchId }: { batchId: string }) {
     onError: toastApiError,
   });
 
-  if (batch.isPending) return <Skeleton className="h-64 rounded-3xl" />;
+  if (batch.isPending)
+    return (
+      <LoadingBlock label="Memuat data impor…">
+        <Skeleton className="h-64 rounded-3xl" />
+      </LoadingBlock>
+    );
   if (batch.isError) {
     return (
       <QueryError error={batch.error} onRetry={() => void batch.refetch()} />
@@ -592,7 +600,7 @@ function BatchReview({ batchId }: { batchId: string }) {
         <Input
           type="search"
           className="min-w-0 flex-1 basis-64"
-          placeholder="Cari judul, ringkasan, customer..."
+          placeholder="Cari judul, ringkasan, atau customer"
           aria-label="Cari usulan"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
@@ -643,7 +651,7 @@ function BatchReview({ batchId }: { batchId: string }) {
                 className="h-9 w-auto min-w-40"
                 aria-label="Ubah tujuan terpilih"
               >
-                <SelectValue placeholder="Ubah tujuan..." />
+                <SelectValue placeholder="Pilih tujuan" />
               </SelectTrigger>
               <SelectContent>
                 {IMPORT_TARGET_VALUES.map((t) => (
@@ -1119,7 +1127,7 @@ function ProjectMatch({
               ? `Pilih project ${candidate.fields.customer}`
               : "Pilih project yang diupdate"
         }
-        searchPlaceholder="Cari customer..."
+        searchPlaceholder="Cari customer"
         queryKey={(q) => [selectionKey(), "google-import", "project-search", q]}
         search={async (q) => {
           const result = await unwrap(

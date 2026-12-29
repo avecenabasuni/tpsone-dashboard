@@ -56,7 +56,7 @@ export function CustomerCombobox({
       {...props}
       onChange={onChange}
       placeholder="Pilih customer"
-      searchPlaceholder="Cari customer..."
+      searchPlaceholder="Cari customer"
       queryKey={queryKeys.customers.options}
       search={async (q) =>
         (await unwrap(api.api.customers.$get({ query: { q } }))).map(
@@ -109,7 +109,7 @@ export function SalesCombobox({
       {...props}
       onChange={(option) => onChange(option as SalesOption | null)}
       placeholder="Pilih sales"
-      searchPlaceholder="Cari sales..."
+      searchPlaceholder="Cari sales"
       queryKey={(q) => queryKeys.salesPeople.options(q, divisionId)}
       search={async (q) =>
         (
@@ -168,9 +168,7 @@ export function ActivityTypeCombobox({
       {...props}
       onChange={onChange}
       placeholder="Pilih tipe"
-      searchPlaceholder={
-        canCreate ? "Cari atau ketik tipe baru..." : "Cari tipe..."
-      }
+      searchPlaceholder={canCreate ? "Cari atau ketik tipe baru" : "Cari tipe"}
       queryKey={queryKeys.activityTypes.options}
       search={async (q) =>
         (await unwrap(api.api["activity-types"].$get({ query: { q } }))).map(

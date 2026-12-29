@@ -54,7 +54,7 @@ export function SearchDetailSheet({
         <SheetContent className="w-full gap-0 overflow-y-auto [overflow-wrap:anywhere] sm:max-w-lg">
           <SheetHeader className="pr-12">
             {back}
-            <SheetTitle className="text-xl">
+            <SheetTitle>
               {detail.kind === "activity"
                 ? activityLabel(detail.item.type.name)
                 : detail.item.name}

@@ -16,6 +16,11 @@ export type TaskItem = {
   certificateId?: string;
 };
 
+function taskMeta(text: string, person: string) {
+  const name = person?.trim();
+  return name ? `${text} (${name})` : text;
+}
+
 /** Gabungan "Perlu perhatian" jadi satu daftar tugas, paling mendesak dulu per jenis. */
 export function buildTasks(attention: ReportSummary["attention"]): TaskItem[] {
   return [
@@ -23,7 +28,7 @@ export function buildTasks(attention: ReportSummary["attention"]): TaskItem[] {
       id: `stale-${p.id}`,
       kind: "stale" as const,
       title: p.customer_name,
-      meta: `Belum diperbarui · ${p.owner_short_name}`,
+      meta: taskMeta("Belum diperbarui", p.owner_short_name),
       days: p.days,
       projectId: p.id,
     })),
@@ -31,7 +36,7 @@ export function buildTasks(attention: ReportSummary["attention"]): TaskItem[] {
       id: `poc-${p.id}`,
       kind: "poc" as const,
       title: p.customer_name,
-      meta: `POC berjalan lama · ${p.owner_short_name}`,
+      meta: taskMeta("POC melewati batas waktu", p.owner_short_name),
       days: p.days,
       projectId: p.id,
     })),
@@ -39,7 +44,7 @@ export function buildTasks(attention: ReportSummary["attention"]): TaskItem[] {
       id: `cert-${c.id}`,
       kind: "cert" as const,
       title: c.name,
-      meta: `Sertifikat segera berakhir · ${c.personnel_short_name}`,
+      meta: taskMeta("Sertifikat segera berakhir", c.personnel_short_name),
       days: null,
       due: c.expiry,
       certificateId: c.id,

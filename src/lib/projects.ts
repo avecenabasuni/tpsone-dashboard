@@ -69,10 +69,21 @@ function toQuery(filters: FunnelFilters): Record<string, string> {
 /** `GET /api/projects` dengan filter, sort, dan pagination server-side. */
 export function projectsQueryOptions(filters: FunnelFilters) {
   const query = toQuery(filters);
+  const key = queryKeys.projects.list(query);
   return queryOptions({
-    queryKey: queryKeys.projects.list(query),
+    queryKey: key,
     queryFn: () => unwrap(api.api.projects.$get({ query })),
-    placeholderData: keepPreviousData,
+    // Keep the table mounted for pagination only. Never show selectable rows
+    // from another team, search, filter or sort under the new controls.
+    placeholderData: (data, previous) => {
+      if (!previous || previous.queryKey[0] !== key[0]) return undefined;
+      const before = previous.queryKey[3];
+      const keys = new Set([...Object.keys(before), ...Object.keys(query)]);
+      for (const name of keys) {
+        if (name !== "page" && before[name] !== query[name]) return undefined;
+      }
+      return data;
+    },
   });
 }
 

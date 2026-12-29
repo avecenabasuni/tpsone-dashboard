@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FormDialog } from "@/components/form-dialog";
 import { MoneyInput } from "@/components/money-input";
+import { SaveLabel } from "@/components/save-label";
 import { Button } from "@/components/ui/button";
 import {
   DialogDescription,
@@ -153,7 +154,7 @@ export function TargetEditor({
         }),
       ),
     onSuccess: async (saved) => {
-      toast.success(`Target ${saved.product_name} disimpan.`);
+      toast.success(`Target ${saved.product_name} berhasil disimpan.`);
       await refresh();
       onOpenChange(false);
     },
@@ -163,7 +164,7 @@ export function TargetEditor({
     mutationFn: (id: string) =>
       unwrap(api.api.targets[":id"].$delete({ param: { id } })),
     onSuccess: async () => {
-      toast.success("Target dihapus.");
+      toast.success("Target berhasil dihapus.");
       await refresh();
       setDeleting(false);
       onOpenChange(false);
@@ -177,6 +178,12 @@ export function TargetEditor({
   const rateValid =
     draft.usd_idr_rate === 0 ||
     (draft.usd_idr_rate >= USD_IDR_MIN && draft.usd_idr_rate <= USD_IDR_MAX);
+  const canSave =
+    !pending &&
+    dirty &&
+    duplicate === undefined &&
+    rateValid &&
+    draft.product_name.trim() !== "";
 
   return (
     <>
@@ -189,10 +196,10 @@ export function TargetEditor({
       >
         <DialogHeader>
           <DialogTitle>
-            {item ? item.product_name : "Tambah target brand"}
+            {item ? `Edit target ${item.product_name}` : "Tambah brand"}
           </DialogTitle>
           <DialogDescription>
-            Target dan realisasi {year}, berlaku untuk seluruh perusahaan.
+            Target dan realisasi {year} berlaku untuk seluruh perusahaan.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -200,7 +207,7 @@ export function TargetEditor({
           className="-mx-3 flex min-w-0 flex-col gap-6 overflow-y-auto px-3 py-1.5"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!duplicate && rateValid) save.mutate();
+            if (canSave) save.mutate();
           }}
         >
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -241,8 +248,9 @@ export function TargetEditor({
                           id={`${id}-duplicate`}
                           className="text-destructive text-xs"
                         >
-                          Sudah ada sebagai {duplicate.product_name}. Edit
-                          target itu dari tabel.
+                          Brand ini sudah terdaftar sebagai{" "}
+                          {duplicate.product_name}. Edit targetnya di daftar
+                          brand.
                         </p>
                       ) : null}
                     </>
@@ -301,8 +309,8 @@ export function TargetEditor({
               )}
             </Field>
             <Field
-              label="Target Setahun"
-              hint="Mengisi total membagi rata ke 12 bulan."
+              label="Target Tahunan"
+              hint="Target tahunan dibagi rata ke 12 bulan."
             >
               {(id) => (
                 <MoneyInput
@@ -315,13 +323,13 @@ export function TargetEditor({
             </Field>
           </div>
           <Disclosure
-            label="Realisasi, Kurs Khusus dan Nama Lain"
+            label="Realisasi, Kurs Khusus, dan Nama Lain"
             open={!rateValid}
           >
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <Field
-                label="YTD Versi Principal"
-                hint="Jika kosong, gunakan total tahun fiskal ini."
+                label="YTD Principal"
+                hint="Kosongkan untuk menggunakan total Laporan DQ tahun fiskal ini."
               >
                 {(id) => (
                   <MoneyInput
@@ -334,7 +342,7 @@ export function TargetEditor({
               </Field>
               <Field
                 label={`Realisasi ${year - 1}`}
-                hint="Jika kosong, gunakan data tahun lalu."
+                hint="Kosongkan untuk menggunakan data tahun lalu."
               >
                 {(id) => (
                   <MoneyInput
@@ -384,7 +392,7 @@ export function TargetEditor({
                 Target
               </span>
               <span className="text-right text-muted-foreground text-xs">
-                Realisasi (laporan DQ)
+                Realisasi (Laporan DQ)
               </span>
               {MONTH_LABELS.map((month, index) => (
                 <MonthInputs
@@ -423,17 +431,16 @@ export function TargetEditor({
             </Button>
           ) : null}
           <Button
+            aria-busy={save.isPending}
             form={listId + "-form"}
             type="submit"
-            disabled={
-              pending ||
-              !dirty ||
-              duplicate !== undefined ||
-              !rateValid ||
-              draft.product_name.trim() === ""
-            }
+            disabled={!canSave}
           >
-            {save.isPending ? "Menyimpan..." : "Simpan target"}
+            <SaveLabel
+              pending={save.isPending}
+              saved={false}
+              label="Simpan target"
+            />
           </Button>
         </DialogFooter>
       </FormDialog>
@@ -443,7 +450,7 @@ export function TargetEditor({
           if (!remove.isPending) setDeleting(next);
         }}
         title={`Hapus target ${item?.product_name ?? ""} ${year}?`}
-        description="Target, realisasi per bulan, dan data FY brand ini untuk tahun tersebut ikut terhapus."
+        description="Target, realisasi bulanan, dan data tahun fiskal brand ini akan dihapus untuk tahun yang dipilih."
         confirmLabel="Hapus"
         destructive
         pending={remove.isPending}

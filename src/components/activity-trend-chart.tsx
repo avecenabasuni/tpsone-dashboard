@@ -4,6 +4,7 @@ import {
   BarChart,
   CartesianGrid,
   LabelList,
+  matchByDataKey,
   XAxis,
   YAxis,
 } from "recharts";
@@ -12,6 +13,7 @@ import {
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
+  chartMotion,
 } from "@/components/ui/chart";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { weekLabel } from "@/lib/week-label";
@@ -35,6 +37,7 @@ export function ActivityTrendChart({
 }) {
   const reducedMotion = usePrefersReducedMotion();
   const data = productivity.weeks.map((week, index) => ({
+    start: week.start,
     label: weekLabel(week),
     total: productivity.series.reduce(
       (sum, series) => sum + (series.counts[index] ?? 0),
@@ -60,16 +63,19 @@ export function ActivityTrendChart({
           interval="preserveStartEnd"
         />
         <YAxis allowDecimals={false} tickLine={false} axisLine={false} />
-        <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
+        <ChartTooltip
+          isAnimationActive={false}
+          cursor={false}
+          content={<ChartTooltipContent />}
+        />
         <Bar
           dataKey="total"
           fill="var(--color-total)"
           radius={0}
           maxBarSize={28}
           isAnimationActive={!reducedMotion}
-          animationBegin={0}
-          animationDuration={160}
-          animationEasing="ease-out"
+          {...chartMotion}
+          animationMatchBy={matchByDataKey("start")}
         >
           {showLabels ? (
             <LabelList

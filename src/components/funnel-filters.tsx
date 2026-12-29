@@ -4,7 +4,7 @@
 
 import { PROJECT_SORTS, type ProjectSort } from "@shared/schemas/project";
 import { Search, SlidersHorizontal, X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { FilterField } from "@/components/filter-field";
 import { IconAction } from "@/components/icon-action";
 import { MobileFilters } from "@/components/mobile-filters";
@@ -156,6 +156,7 @@ function FilterChip({
   return (
     <button
       type="button"
+      data-slot="filter-chip"
       aria-label={`Hapus filter ${label}: ${value}`}
       onClick={onRemove}
       className="inline-flex h-10 lg:h-7 max-w-64 items-center gap-1.5 rounded-sm bg-raised pr-2 pl-3 text-xs outline-none transition-colors hover:bg-raised/70 focus-visible:ring-[3px] focus-visible:ring-ring/50"
@@ -219,6 +220,7 @@ export function FunnelFilterBar({
 }) {
   const wide = useWideScreen();
   const [popoverOpen, setPopoverOpen] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
   const selectedOf = (key: FunnelFilterKey): string | undefined => values[key];
   const popoverActive = POPOVER_FILTERS.filter((def) => selectedOf(def.key));
   const chips = [...INLINE_FILTERS, ...POPOVER_FILTERS].filter((def) =>
@@ -232,6 +234,7 @@ export function FunnelFilterBar({
   const clearQuery = () => {
     onQInputChange("");
     onFilterChange({ q: undefined });
+    searchInput.current?.focus({ preventScroll: true });
   };
 
   const sort = (
@@ -294,10 +297,22 @@ export function FunnelFilterBar({
             aria-hidden
           />
           <Input
+            ref={searchInput}
+            enterKeyHint="search"
             className="pl-9"
             placeholder={wide ? "Cari customer atau project" : "Cari project"}
             value={qInput}
             onChange={(event) => onQInputChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (
+                event.key === "Escape" &&
+                qInput &&
+                !event.nativeEvent.isComposing
+              ) {
+                event.preventDefault();
+                clearQuery();
+              }
+            }}
             aria-label="Cari customer atau project"
           />
         </div>
@@ -336,6 +351,7 @@ export function FunnelFilterBar({
                   </IconAction>
                 </PopoverTrigger>
                 <PopoverContent
+                  aria-label="Filter Funnel"
                   collisionPadding={16}
                   align="start"
                   className="flex max-h-[var(--radix-popover-content-available-height)] w-[min(30rem,calc(100vw-2rem))] flex-col overflow-hidden p-0"

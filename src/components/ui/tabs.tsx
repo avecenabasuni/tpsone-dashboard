@@ -1,6 +1,7 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import { Tabs as TabsPrimitive } from "radix-ui";
 import type * as React from "react";
+import { trackSelection } from "@/lib/selection-motion";
 import { cn } from "@/lib/utils";
 
 function Tabs({
@@ -45,6 +46,7 @@ function TabsList({
   VariantProps<typeof tabsListVariants>) {
   return (
     <TabsPrimitive.List
+      ref={trackSelection}
       data-slot="tabs-list"
       data-variant={variant}
       className={cn(tabsListVariants({ variant }), className)}

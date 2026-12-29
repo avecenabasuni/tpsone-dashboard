@@ -16,7 +16,7 @@ import { toast } from "sonner";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import {
@@ -51,7 +51,11 @@ export function AutomationSettings() {
   const query = useQuery(automationQueryOptions);
 
   if (query.isPending) {
-    return <Skeleton className="h-72 w-full rounded-xl" />;
+    return (
+      <LoadingBlock label="Memuat pengaturan otomatisasi…">
+        <Skeleton className="h-72 w-full rounded-xl" />
+      </LoadingBlock>
+    );
   }
   if (query.isError) {
     return (
@@ -166,15 +170,29 @@ function LimitForm({ name, label, hint, value, min, max, step }: LimitProps) {
           step={step}
           className="w-32"
           aria-invalid={Boolean(error)}
-          aria-describedby={`${name}-hint`}
+          aria-describedby={
+            error ? `${name}-hint ${name}-error` : `${name}-hint`
+          }
           {...register(name, { valueAsNumber: true })}
         />
-        <Button type="submit" disabled={!isDirty || mutation.isPending}>
-          {name === "escalate_days" ? "Simpan tenggat" : "Simpan batas biaya"}
+        <Button
+          type="submit"
+          aria-busy={mutation.isPending}
+          disabled={!isDirty || mutation.isPending}
+        >
+          {mutation.isPending
+            ? "Menyimpan…"
+            : name === "escalate_days"
+              ? "Simpan tenggat"
+              : "Simpan batas biaya"}
         </Button>
       </div>
       {error ? (
-        <p role="alert" className="text-destructive text-xs">
+        <p
+          id={`${name}-error`}
+          role="alert"
+          className="text-destructive text-xs"
+        >
           {error}
         </p>
       ) : null}
@@ -225,11 +243,12 @@ function RunButton({ job }: { job: AutomationJob }) {
       size="sm"
       className="self-start border-border"
       aria-label={`Jalankan sekarang: ${JOB_INFO[job].title}`}
+      aria-busy={run.isPending}
       disabled={run.isPending}
       onClick={() => run.mutate()}
     >
       <Play />
-      {run.isPending ? "Menjalankan..." : "Jalankan sekarang"}
+      {run.isPending ? "Menjalankan…" : "Jalankan sekarang"}
     </Button>
   );
 }
@@ -261,11 +280,12 @@ function EmailStatus({ email }: { email: AutomationView["email"] }) {
             variant="outline"
             size="sm"
             className="self-start border-border"
+            aria-busy={test.isPending}
             disabled={test.isPending}
             onClick={() => test.mutate()}
           >
             <Mail />
-            {test.isPending ? "Mengirim..." : "Kirim email percobaan"}
+            {test.isPending ? "Mengirim…" : "Kirim email percobaan"}
           </Button>
         ) : null}
       </div>

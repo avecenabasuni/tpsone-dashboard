@@ -1,3 +1,4 @@
+import { InfoHint } from "@/components/info-hint";
 import { STAFF_PRODUCT_MESSAGE } from "@shared/schemas/personnel";
 import { holdsDeals } from "@shared/tenant";
 import type { MeResponse, PersonnelView } from "@shared/types";
@@ -6,11 +7,11 @@ import { Plus } from "lucide-react";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { QueryError } from "@/components/query-error";
+import { SaveLabel } from "@/components/save-label";
 import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -22,7 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { ApiError, toastApiError, unwrap } from "@/lib/api-error";
 import { productsQueryOptions } from "@/lib/master-data";
@@ -63,11 +64,12 @@ export function MyProductsCard({
   return (
     <Card className="max-w-xl">
       <CardHeader>
-        <CardTitle>Produk yang Saya Pegang</CardTitle>
-        <CardDescription>
-          Centang produk yang Anda tangani. Produk yang belum ada bisa
-          ditambahkan sendiri.
-        </CardDescription>
+        <div className="flex min-w-0 items-center gap-1">
+          <CardTitle>Produk yang Saya Pegang</CardTitle>
+          <InfoHint label="Tentang Produk yang Saya Pegang">
+            Centang produk yang Anda tangani. Anda juga bisa menambahkan produk yang belum terdaftar.
+          </InfoHint>
+        </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {teams.length === 0 ? (
@@ -150,7 +152,11 @@ function TeamProducts({
   });
 
   if (productsQuery.isPending) {
-    return <Skeleton className="h-32" />;
+    return (
+      <LoadingBlock label="Memuat produk Anda…">
+        <Skeleton className="h-32" />
+      </LoadingBlock>
+    );
   }
   if (productsQuery.isError) {
     return (
@@ -200,10 +206,15 @@ function TeamProducts({
           Batal
         </Button>
         <Button
+          aria-busy={save.isPending}
           disabled={!dirty || staffWithoutProduct || save.isPending}
           onClick={() => save.mutate(selected)}
         >
-          {save.isPending ? "Menyimpan..." : "Simpan produk"}
+          <SaveLabel
+            pending={save.isPending}
+            saved={save.isSuccess && !dirty}
+            label="Simpan produk"
+          />
         </Button>
       </div>
     </div>
@@ -312,11 +323,12 @@ function AddProductForm({
           <Button
             type="submit"
             variant="outline"
+            aria-busy={create.isPending}
             disabled={create.isPending}
             className="shrink-0"
           >
             <Plus aria-hidden="true" />
-            {create.isPending ? "Menambah..." : "Tambah"}
+            {create.isPending ? "Menambahkan…" : "Tambah"}
           </Button>
         </div>
       </FormField>

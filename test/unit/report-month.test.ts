@@ -2,13 +2,24 @@ import { describe, expect, it } from "vitest";
 import {
   ALL_MONTHS,
   currentMonth,
+  monthLabel,
   monthToRestore,
   oldestMonth,
   rememberMonth,
+  reportLoadingText,
   shiftMonth,
 } from "../../src/lib/report-month";
 
 describe("report-month", () => {
+  it("menjelaskan periode data yang terlihat dan periode yang dimuat", () => {
+    expect(monthLabel(ALL_MONTHS)).toBe("Semua periode");
+    expect(reportLoadingText("2026-12", ALL_MONTHS)).toBe(
+      "Data untuk Desember 2026 masih ditampilkan. Memuat laporan untuk semua periode…",
+    );
+    expect(reportLoadingText(ALL_MONTHS, "2027-01")).toBe(
+      "Data untuk semua periode masih ditampilkan. Memuat laporan untuk Januari 2027…",
+    );
+  });
   it("shiftMonth melewati batas tahun", () => {
     expect(shiftMonth("2026-01", -1)).toBe("2025-12");
     expect(shiftMonth("2026-11", 1)).toBe("2026-12");

@@ -3,9 +3,10 @@ import { EXPIRY_WARN_DAYS } from "@shared/expiry";
 import { formatTanggal } from "@shared/format";
 import type { ReportAttentionProject, ReportSummary } from "@shared/types";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -81,7 +82,7 @@ function AttentionList<T extends { id: string }>({
           >
             {expanded
               ? "Tampilkan lebih sedikit"
-              : "Tampilkan semua (" + items.length + ")"}
+              : `Tampilkan semua (${items.length})`}
           </button>
         )}
         {action}
@@ -108,10 +109,12 @@ function RecordName({ name, owner }: { name: string; owner?: string }) {
 function Projects({
   items,
   tps,
+  division,
   poc = false,
 }: {
   items: ReportAttentionProject[];
   tps?: string;
+  division?: "ps" | "tps";
   poc?: boolean;
 }) {
   const [owner, setOwner] = useState("");
@@ -129,7 +132,9 @@ function Projects({
     <>
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5">
         <p className="text-xs text-muted-foreground">
-          {poc ? "Durasi POC di atas batas waktu" : "Sejak pembaruan terakhir"}
+          {poc
+            ? "Durasi POC yang melewati batas waktu"
+            : "Sejak pembaruan terakhir"}
         </p>
         {!tps && owners.size > 1 && (
           <Select
@@ -145,7 +150,7 @@ function Projects({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">
-                Semua anggota ({items.length})
+                Semua anggota ({items.length} project)
               </SelectItem>
               {[...owners.entries()]
                 .sort(
@@ -169,7 +174,7 @@ function Projects({
         empty={
           poc
             ? "Tidak ada POC yang melewati batas waktu."
-            : "Semua project sudah diperbarui."
+            : "Tidak ada project yang perlu diperbarui."
         }
         render={(item, remember) => (
           <Link
@@ -177,7 +182,7 @@ function Projects({
             data-attention-row={item.id}
             onClick={remember}
             to="/funnel"
-            search={{ project: item.id }}
+            search={{ project: item.id, team: division }}
           >
             <RecordName
               name={item.customer_name}
@@ -197,11 +202,16 @@ function Projects({
             search={
               poc
                 ? {
+                    team: division,
                     stage: "poc",
                     status: "open",
                     tps: tps || active || undefined,
                   }
-                : { status: "needs_update", tps: tps || active || undefined }
+                : {
+                    team: division,
+                    status: "needs_update",
+                    tps: tps || active || undefined,
+                  }
             }
           >
             {poc ? "Buka POC aktif di Funnel" : "Buka di Funnel"}
@@ -214,26 +224,135 @@ function Projects({
 
 export function AttentionCard({
   attention,
+  division,
+  compact = false,
   tps,
   queue,
   onQueueChange,
 }: {
   attention: ReportSummary["attention"];
+  compact?: boolean;
   tps?: string;
+  division?: "ps" | "tps";
   queue?: "stale" | "poc" | "certs";
-  onQueueChange?: (queue: "stale" | "poc" | "certs") => void;
+  onQueueChange?: (queue: "stale" | "poc" | "certs" | undefined) => void;
 }) {
   const today = todayJakarta();
   const [localQueue, setLocalQueue] = useState<
     "stale" | "poc" | "certs" | undefined
   >();
   const groups = [
-    ["stale", "Project Perlu Update", attention.stale.length],
+    ["stale", "Project Perlu Diperbarui", attention.stale.length],
     ["poc", "POC Lewat Batas", attention.poc_too_long.length],
-    ["certs", "Sertifikat", attention.expiring_certs.length],
+    ["certs", "Sertifikat Segera Berakhir", attention.expiring_certs.length],
   ] as const;
+  const certificates = (
+    <AttentionList
+      group="certs"
+      items={attention.expiring_certs}
+      empty={
+        "Tidak ada sertifikat yang berakhir dalam " +
+        EXPIRY_WARN_DAYS +
+        " hari."
+      }
+      render={(cert, remember) => {
+        const days = daysBetween(today, cert.expiry);
+        return (
+          <Link
+            to="/certifications"
+            data-attention-row={cert.id}
+            onClick={remember}
+            search={{ certificate: cert.id }}
+            className={rowClass}
+          >
+            <RecordName
+              name={cert.name}
+              owner={tps ? undefined : cert.personnel_short_name}
+            />
+            <span className="shrink-0 tabular-nums min-[390px]:text-right">
+              {formatTanggal(cert.expiry)}
+              <span className="block text-xs text-muted-foreground">
+                {days === 0 ? "Hari ini" : `${days} hari lagi`}
+              </span>
+            </span>
+            <ArrowUpRight
+              className="size-4 shrink-0 text-primary"
+              aria-hidden="true"
+            />
+          </Link>
+        );
+      }}
+      action={
+        <Link
+          to="/certifications"
+          search={{ expiry: "expiring", tps }}
+          className={`${linkClass} inline-flex min-h-10 items-center`}
+        >
+          Lihat sertifikat yang berakhir dalam {EXPIRY_WARN_DAYS} hari
+        </Link>
+      }
+    />
+  );
+  const activeQueue = onQueueChange ? queue : localQueue;
+  const selectQueue = (value: typeof queue) => {
+    setLocalQueue(value);
+    onQueueChange?.(value);
+  };
   const first = groups.find(([, , count]) => count > 0);
   const content = "flex min-h-0 flex-col gap-2";
+  if (compact) {
+    return (
+      <Card className="min-w-0 gap-3 p-4 @min-[900px]/dashboard:p-6">
+        <h2 className="text-lg font-semibold">Tindak Lanjut Hari Ini</h2>
+        {first ? (
+          <div className="grid divide-y divide-border/60 @min-[900px]/dashboard:grid-cols-3 @min-[900px]/dashboard:divide-x @min-[900px]/dashboard:divide-y-0">
+            {groups.map(([id, label, count]) => {
+              const expanded = activeQueue === id && count > 0;
+              return (
+                <Dialog
+                  key={id}
+                  open={expanded}
+                  onOpenChange={(open) => selectQueue(open ? id : undefined)}
+                >
+                  <DialogTrigger
+                    className="flex min-h-11 w-full min-w-0 items-center gap-2 rounded-lg @min-[900px]/dashboard:px-4 text-left text-sm control-focus enabled:hover:bg-raised disabled:text-muted-foreground"
+                    disabled={!count}
+                  >
+                    <span className="min-w-0 flex-1 font-medium">{label}</span>
+                    <span className="text-lg font-semibold text-link tabular-nums">{count}</span>
+                    <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+                  </DialogTrigger>
+                  <DialogContent aria-describedby={undefined} className="sm:max-w-2xl">
+                    <DialogTitle className="pr-8">{label}</DialogTitle>
+                    <div className="flex min-w-0 flex-col gap-2">
+                      {id === "certs" ? (
+                        certificates
+                      ) : (
+                        <Projects
+                          items={
+                            id === "poc"
+                              ? attention.poc_too_long
+                              : attention.stale
+                          }
+                          tps={tps}
+                          division={division}
+                          poc={id === "poc"}
+                        />
+                      )}
+                    </div>
+                  </DialogContent>
+                </Dialog>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Tidak ada project, POC, atau sertifikat yang perlu ditinjau.
+          </p>
+        )}
+      </Card>
+    );
+  }
   return (
     <Card className="surface-hero min-w-0 gap-4 p-4 @xl/dashboard:p-6 @5xl/dashboard:h-[480px]">
       <h2 className="text-lg font-medium">Tindak Lanjut Hari Ini</h2>
@@ -251,8 +370,7 @@ export function AttentionCard({
           }
           onValueChange={(value) => {
             const next = value as "stale" | "poc" | "certs";
-            setLocalQueue(next);
-            onQueueChange?.(next);
+            selectQueue(next);
           }}
           className="min-h-0 flex-1 gap-3"
         >
@@ -273,57 +391,18 @@ export function AttentionCard({
             ))}
           </TabsList>
           <TabsContent className={content} value="stale">
-            <Projects items={attention.stale} tps={tps} />
+            <Projects division={division} items={attention.stale} tps={tps} />
           </TabsContent>
           <TabsContent className={content} value="poc">
-            <Projects items={attention.poc_too_long} tps={tps} poc />
+            <Projects
+              division={division}
+              items={attention.poc_too_long}
+              tps={tps}
+              poc
+            />
           </TabsContent>
           <TabsContent className={content} value="certs">
-            <AttentionList
-              group="certs"
-              items={attention.expiring_certs}
-              empty={
-                "Tidak ada sertifikat yang berakhir dalam " +
-                EXPIRY_WARN_DAYS +
-                " hari."
-              }
-              render={(cert, remember) => {
-                const days = daysBetween(today, cert.expiry);
-                return (
-                  <Link
-                    to="/certifications"
-                    data-attention-row={cert.id}
-                    onClick={remember}
-                    search={{ certificate: cert.id }}
-                    className={rowClass}
-                  >
-                    <RecordName
-                      name={cert.name}
-                      owner={tps ? undefined : cert.personnel_short_name}
-                    />
-                    <span className="shrink-0 tabular-nums min-[390px]:text-right">
-                      {formatTanggal(cert.expiry)}
-                      <span className="block text-xs text-muted-foreground">
-                        {days === 0 ? "Hari ini" : days + " hari lagi"}
-                      </span>
-                    </span>
-                    <ArrowUpRight
-                      className="size-4 shrink-0 text-primary"
-                      aria-hidden="true"
-                    />
-                  </Link>
-                );
-              }}
-              action={
-                <Link
-                  to="/certifications"
-                  search={{ expiry: "expiring", tps }}
-                  className={`${linkClass} inline-flex min-h-10 items-center`}
-                >
-                  Lihat sertifikat yang berakhir dalam {EXPIRY_WARN_DAYS} hari
-                </Link>
-              }
-            />
+            {certificates}
           </TabsContent>
         </Tabs>
       )}

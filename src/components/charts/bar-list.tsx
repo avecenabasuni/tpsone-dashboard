@@ -1,5 +1,6 @@
 // Batang mendatar berperingkat, satu warna. Nama dan nilai tertulis di setiap
 // baris. Garis tegak = target, batang pudar = forecast di atas pencapaian.
+import "../dashboard/data-motion.css";
 import { cn } from "@/lib/utils";
 
 export type BarItem = {
@@ -20,6 +21,8 @@ export function BarList({
   selected,
   onSelect,
   className,
+  compact = false,
+  highlight,
 }: {
   items: readonly BarItem[];
   /** Nama grafik untuk pembaca layar. */
@@ -27,6 +30,8 @@ export function BarList({
   selected?: string;
   onSelect?: (key: string) => void;
   className?: string;
+  compact?: boolean;
+  highlight?: string;
 }) {
   const max = Math.max(
     1,
@@ -36,12 +41,25 @@ export function BarList({
   );
   const width = (value: number) => `${(value / max) * 100}%`;
   return (
-    <ol aria-label={label} className={cn("flex flex-col gap-1", className)}>
+    <ol
+      aria-label={label}
+      className={cn(
+        "flex flex-col gap-1",
+        compact && "@container/bars gap-0",
+        className,
+      )}
+    >
       {items.map((item) => {
         const content = (
           <>
-            <span className="flex flex-col gap-0.5 text-sm min-[390px]:flex-row min-[390px]:items-baseline min-[390px]:justify-between min-[390px]:gap-3">
-              <span className="min-w-0 break-words">
+            <span
+              className={
+                compact
+                  ? "contents"
+                  : "flex flex-col gap-0.5 text-sm min-[390px]:flex-row min-[390px]:items-baseline min-[390px]:justify-between min-[390px]:gap-3"
+              }
+            >
+              <span className="min-w-0 [overflow-wrap:anywhere]">
                 {item.label}
                 {item.note ? (
                   <span className="text-muted-foreground text-xs">
@@ -50,18 +68,41 @@ export function BarList({
                   </span>
                 ) : null}
               </span>
-              <span className="shrink-0 tabular-nums">{item.text}</span>
+              <span
+                className={cn(
+                  "shrink-0 tabular-nums",
+                  compact &&
+                    "text-right font-semibold @min-[265px]/bars:order-last",
+                )}
+              >
+                {item.text}
+              </span>
             </span>
-            <span aria-hidden="true" className="relative block h-2">
-              <span className="absolute inset-0 overflow-hidden bg-muted">
-                <span className="motion-grow-x flex h-full">
+            <span
+              aria-hidden="true"
+              className={cn(
+                "relative block h-2",
+                compact && "col-span-2 @min-[265px]/bars:col-span-1",
+              )}
+            >
+              <span
+                className={cn(
+                  "absolute inset-0 overflow-hidden bg-muted",
+                  compact && "rounded-full",
+                )}
+              >
+                <span className="flex h-full">
                   <span
-                    className="h-full rounded-r bg-[var(--viz-seq)]"
+                    className={cn(
+                      "data-bar h-full rounded-r bg-[var(--viz-seq)]",
+                      compact && "rounded-full bg-[var(--viz-in)]",
+                      compact && item.key === highlight && "bg-activity",
+                    )}
                     style={{ width: width(item.value) }}
                   />
                   {item.forecast ? (
                     <span
-                      className="h-full rounded-r bg-[var(--viz-seq)] opacity-35"
+                      className="data-bar h-full rounded-r bg-[var(--viz-seq)] opacity-35"
                       style={{ width: width(item.forecast) }}
                     />
                   ) : null}
@@ -69,14 +110,16 @@ export function BarList({
               </span>
               {item.target ? (
                 <span
-                  className="-top-1 -translate-x-1/2 absolute h-4 w-0.5 rounded-sm bg-foreground"
+                  className="data-marker -top-1 -translate-x-1/2 absolute h-4 w-0.5 rounded-sm bg-foreground"
                   style={{ left: width(item.target) }}
                 />
               ) : null}
             </span>
           </>
         );
-        const row = "flex w-full flex-col gap-1.5 px-2 py-1.5 text-left";
+        const row = compact
+          ? "grid w-full min-h-10 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-1.5 text-left text-xs @min-[265px]/bars:grid-cols-[minmax(0,32%)_1fr_minmax(4rem,auto)] @min-[440px]/bars:gap-x-5 @min-[440px]/bars:text-sm"
+          : "flex w-full flex-col gap-1.5 px-2 py-1.5 text-left";
         return (
           <li key={item.key}>
             {onSelect ? (

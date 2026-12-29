@@ -114,13 +114,13 @@ fn reminders_are_escaped_counted_and_capped() {
     assert!(!mail.html.contains("<b>Globex"));
     assert!(mail.html.contains("Cert &lt;1&gt;"));
     assert!(mail.text.contains(
-        "- <b>Globex</b> \"X\" · Acme, Umbra · November 2026\n  https://radar.example.invalid/funnel?project=a+b%26c\n"
+        "- <b>Globex</b> \"X\"\n  Acme, Umbra\n  November 2026\n  https://radar.example.invalid/funnel?project=a+b%26c\n"
     ));
-    assert!(mail.text.contains("Initech · 5 Desember 2026"));
+    assert!(mail.text.contains("Initech\n  5 Desember 2026"));
     assert!(mail.text.contains("- Dan 1 lainnya.\n"));
     assert!(
         mail.text
-            .contains("Cert <1> · 2 Januari 2027 · Sertifikasi akan atau sudah berakhir · milik S\n  https://radar.example.invalid/dashboard")
+            .contains("Cert <1>\n  2 Januari 2027\n  Sertifikasi akan atau sudah berakhir\n  Milik S\n  https://radar.example.invalid/dashboard")
     );
     // Escalations come first.
     assert!(mail.text.find("Eskalasi").unwrap() < mail.text.find("Lewat target closing").unwrap());

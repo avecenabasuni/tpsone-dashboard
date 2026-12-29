@@ -113,8 +113,8 @@ export const queryKeys = {
     get all() {
       return [selectionKey(), "reports"] as const;
     },
-    summary: (month: string, tps: string | null) =>
-      [selectionKey(), "reports", "summary", { month, tps }] as const,
+    summary: (month: string, tps: string | null, teams?: string) =>
+      [selectionKey(), "reports", "summary", { month, tps, teams }] as const,
     insights: (query: Record<string, string>) =>
       [selectionKey(), "reports", "insights", query] as const,
     commercial: (query: Record<string, string>) =>

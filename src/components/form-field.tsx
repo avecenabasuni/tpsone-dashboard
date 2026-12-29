@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import type { FieldValues, Path, UseFormSetError } from "react-hook-form";
+import { FieldContext } from "@/components/ui/field-context";
 import { Label } from "@/components/ui/label";
 import { ApiError, apiErrorToastMessage, toastApiError } from "@/lib/api-error";
 import { cn } from "@/lib/utils";
@@ -22,8 +23,14 @@ export function FormField({
   className?: string;
   children: ReactNode;
 }) {
+  const descriptionId = useId();
   return (
-    <div className={cn("flex flex-col gap-1.5", className)}>
+    <div
+      className={cn(
+        "flex min-w-0 flex-col gap-1.5 [overflow-wrap:anywhere]",
+        className,
+      )}
+    >
       <Label htmlFor={id}>
         {label}
         {required && (
@@ -32,12 +39,23 @@ export function FormField({
           </span>
         )}
       </Label>
-      {children}
+      <FieldContext.Provider
+        value={{
+          id,
+          descriptionId: error || hint ? descriptionId : undefined,
+          invalid: Boolean(error),
+          required,
+        }}
+      >
+        {children}
+      </FieldContext.Provider>
       {hint && !error ? (
-        <p className="text-muted-foreground text-xs">{hint}</p>
+        <p id={descriptionId} className="text-muted-foreground text-xs">
+          {hint}
+        </p>
       ) : null}
       {error ? (
-        <p className="text-destructive text-xs" role="alert">
+        <p id={descriptionId} className="text-destructive text-xs" role="alert">
           {error}
         </p>
       ) : null}

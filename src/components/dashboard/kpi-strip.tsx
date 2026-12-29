@@ -1,16 +1,17 @@
-// Baris angka utama dashboard: 4 sampai 5 KPI, masing-masing dengan pembanding
-// dan tautan ke daftar deal di baliknya.
+import "./data-motion.css";
 import { todayJakarta } from "@shared/dates";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, TrendingDown, TrendingUp } from "lucide-react";
-
+import type { ReactNode } from "react";
+import { FocusPoint } from "@/components/focus-point";
+import { Disclosure } from "@/components/ui/disclosure";
 import {
   type Comparison,
   isFutureQuarter,
   type Quarter,
 } from "@/lib/dashboard-views";
 import { cn } from "@/lib/utils";
-import { Deck } from "./deck";
+import { SummaryPanel } from "./summary-panel";
 
 export type DashboardLink = {
   to: "/funnel" | "/hoshin" | "/activities" | "/certifications";
@@ -71,17 +72,23 @@ function KpiBody({
         )}
       </span>
       <span
+        key={kpi.value}
         className={cn(
-          "font-semibold tabular-nums tracking-tight [overflow-wrap:anywhere]",
+          "metric-value font-semibold tabular-nums tracking-tight [overflow-wrap:anywhere]",
           primary
-            ? "text-[clamp(2rem,5cqi,3rem)]"
-            : "text-2xl @xl/dashboard:text-[28px]",
+            ? "text-[clamp(2rem,11.4cqi,3rem)]"
+            : "text-xl @min-[330px]/dashboard:text-[22px] @xl/dashboard:text-[26px]",
         )}
       >
         {kpi.value}
       </span>
       {kpi.detail ? (
-        <span className="text-deck-muted text-xs tabular-nums">
+        <span
+          className={cn(
+            "text-deck-muted tabular-nums",
+            primary ? "text-sm font-medium" : "text-xs",
+          )}
+        >
           {kpi.detail}
         </span>
       ) : null}
@@ -97,20 +104,32 @@ export function KpiStrip({
   label,
   caption,
   items,
+  progress,
+  scale,
+  children,
 }: {
-  scope: Quarter;
+  scope?: Quarter;
   /** Nama region untuk pembaca layar. */
   label: string;
-  caption?: string;
+  caption?: ReactNode;
   items: readonly Kpi[];
+  progress?: number | null;
+  scale?: ReactNode;
+  children: ReactNode;
 }) {
-  const compared = !isFutureQuarter(scope, todayJakarta());
+  const compared =
+    scope !== undefined && !isFutureQuarter(scope, todayJakarta());
   const [main, ...metrics] = items;
+  const width =
+    progress == null ? null : `${Math.min(1, Math.max(0, progress)) * 100}%`;
   if (!main) return null;
 
   function metric(kpi: Kpi, primary = false) {
     const body = <KpiBody kpi={kpi} primary={primary} compared={compared} />;
-    const cell = "flex h-full min-w-0 flex-col justify-center gap-1 rounded-lg";
+    const cell = cn(
+      "flex min-w-0 flex-col gap-1 rounded-lg p-1.5 text-left",
+      primary && "gap-2",
+    );
     return kpi.link ? (
       <Link
         to={kpi.link.to}
@@ -128,32 +147,58 @@ export function KpiStrip({
   }
 
   return (
-    <Deck label={label}>
-      <div className="grid min-w-0 gap-5 @min-[900px]/dashboard:grid-cols-[39%_61%] @min-[900px]/dashboard:gap-0">
-        <div className="flex min-w-0 flex-col justify-between gap-3 @min-[900px]/dashboard:pr-6">
+    <SummaryPanel
+      label={label}
+      chart={<div className="flex min-w-0 flex-col gap-3">{children}</div>}
+    >
+      <div className="flex flex-col gap-4">
+        <div>
           {metric(main, true)}
-          {caption && <p className="text-sm text-deck-muted">{caption}</p>}
-        </div>
-        <ul
-          className={cn(
-            "grid min-w-0 grid-cols-2 gap-x-4 gap-y-5 @min-[900px]/dashboard:px-7",
-            metrics.length !== 4 && "@min-[900px]/dashboard:grid-cols-3",
-          )}
-        >
-          {metrics.map((kpi) => (
-            <li
-              key={kpi.label}
-              className={cn(
-                "min-w-0",
-                metrics.length % 2 === 1 &&
-                  "last:col-span-2 @min-[900px]/dashboard:last:col-span-1",
-              )}
+          {scale}
+          {width !== null && (
+            <div
+              aria-hidden="true"
+              className="relative mx-2 my-3 h-2 rounded-full bg-activity/15"
             >
-              {metric(kpi)}
-            </li>
-          ))}
-        </ul>
+              <div
+                className="data-bar h-full rounded-full bg-activity"
+                style={{ width }}
+              />
+              <div
+                className="data-marker absolute top-1/2"
+                style={{ left: width }}
+              >
+                <FocusPoint />
+              </div>
+            </div>
+          )}
+        </div>
+        {metrics.length > 0 && (
+          <div className={cn("grid gap-2", metrics.length > 1 && "grid-cols-2")}>
+            {metrics.slice(0, 2).map((kpi) => (
+              <div key={kpi.label} className="min-w-0">
+                {metric(kpi)}
+              </div>
+            ))}
+          </div>
+        )}
+        {caption && (
+          <div className="px-1.5 text-sm font-medium text-deck-muted">
+            {caption}
+          </div>
+        )}
+        {metrics.length > 2 && (
+          <Disclosure label="Metrik lainnya" className="mx-1.5">
+            <div className="grid grid-cols-2 gap-2">
+              {metrics.slice(2).map((kpi) => (
+                <div key={kpi.label} className="min-w-0">
+                  {metric(kpi)}
+                </div>
+              ))}
+            </div>
+          </Disclosure>
+        )}
       </div>
-    </Deck>
+    </SummaryPanel>
   );
 }

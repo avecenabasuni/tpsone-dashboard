@@ -1,3 +1,4 @@
+import { InfoHint } from "@/components/info-hint";
 // Settings > API (admin saja), bagian bawah: model OpenRouter bawaan, ZDR,
 // batas harian, dan biaya per orang bulan berjalan. Penegakan tetap di server (`canManageSettings`).
 import {
@@ -24,7 +25,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
   Table,
@@ -100,7 +101,11 @@ export function AiSettings() {
   });
 
   if (settings.isPending) {
-    return <Skeleton className="h-60 w-full" />;
+    return (
+      <LoadingBlock label="Memuat pengaturan AI…">
+        <Skeleton className="h-60 w-full" />
+      </LoadingBlock>
+    );
   }
   if (settings.isError) {
     return (
@@ -121,17 +126,18 @@ export function AiSettings() {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex w-full flex-col gap-1">
-        <h2 className="font-medium text-lg">OpenRouter dan Batas Organisasi</h2>
-        <p className="text-muted-foreground text-sm">
-          Model OpenRouter dipakai bila belum ada provider aktif atau sebagai
-          cadangan terakhir. Batas harian berlaku untuk semua provider.
-        </p>
+        <div className="flex min-w-0 items-center gap-1">
+          <h2 className="font-medium text-lg">OpenRouter dan Batas Organisasi</h2>
+          <InfoHint label="Tentang OpenRouter dan Batas Organisasi">
+            RADAR menggunakan OpenRouter jika belum ada provider aktif atau sebagai cadangan terakhir. Batas harian berlaku untuk semua provider.
+          </InfoHint>
+        </div>
       </div>
       <form
         className="flex w-full flex-col gap-5"
         onSubmit={(event) => {
           event.preventDefault();
-          if (limitValid) save.mutate();
+          if (dirty && limitValid && !save.isPending) save.mutate();
         }}
       >
         <div className="flex flex-col gap-1">
@@ -146,22 +152,30 @@ export function AiSettings() {
             <label className="font-medium text-sm" htmlFor="ai-zdr">
               Hanya endpoint Zero Data Retention
             </label>
-            <p className="text-muted-foreground text-xs">
-              Penyedia model tidak menyimpan prompt. Pilihan model bisa
-              berkurang. Data collection selalu ditolak.
+            <p id="ai-zdr-hint" className="text-muted-foreground text-xs">
+              Pilihan model bisa berkurang jika diaktifkan. RADAR selalu meminta
+              OpenRouter untuk menolak pengumpulan data.
             </p>
           </div>
-          <Switch id="ai-zdr" checked={zdr} onCheckedChange={setZdr} />
+          <Switch
+            id="ai-zdr"
+            aria-describedby="ai-zdr-hint"
+            checked={zdr}
+            onCheckedChange={setZdr}
+          />
         </div>
         <div className="flex flex-col gap-1">
           <label className="font-medium text-sm" htmlFor="ai-limit">
             Batas Pemakaian AI per Orang per Hari
           </label>
-          <p className="text-muted-foreground text-xs">
-            Pesan chat dan saran Next step dihitung bersama.
+          <p id="ai-limit-hint" className="text-muted-foreground text-xs">
+            Batas ini mencakup pesan chat dan permintaan saran tindak lanjut.
           </p>
           <Input
             id="ai-limit"
+            aria-describedby={
+              limitValid ? "ai-limit-hint" : "ai-limit-hint ai-limit-error"
+            }
             type="number"
             inputMode="numeric"
             min={AI_DAILY_LIMIT_MIN}
@@ -172,7 +186,11 @@ export function AiSettings() {
             aria-invalid={!limitValid || undefined}
           />
           {!limitValid ? (
-            <p className="text-destructive text-xs">
+            <p
+              id="ai-limit-error"
+              role="alert"
+              className="text-destructive text-xs"
+            >
               Batas harian harus {AI_DAILY_LIMIT_MIN} sampai{" "}
               {AI_DAILY_LIMIT_MAX}.
             </p>
@@ -181,9 +199,10 @@ export function AiSettings() {
         <div>
           <Button
             type="submit"
+            aria-busy={save.isPending}
             disabled={!dirty || !limitValid || save.isPending}
           >
-            Simpan pengaturan AI
+            {save.isPending ? "Menyimpan…" : "Simpan pengaturan AI"}
           </Button>
         </div>
       </form>
@@ -225,18 +244,22 @@ function ModelCombobox({
         </Button>
       </PopoverTrigger>
       <PopoverContent
+        aria-label="Pilih model AI"
         className="w-(--radix-popover-trigger-width) max-w-[calc(100vw-2rem)] p-0"
         align="start"
       >
         <Command>
-          <CommandInput placeholder="Cari model..." />
+          <CommandInput aria-label="Cari model AI" placeholder="Cari model" />
           <CommandList>
             {models.isPending ? (
-              <div className="p-3 text-muted-foreground text-sm">
-                Memuat daftar model...
+              <div role="status" className="p-3 text-muted-foreground text-sm">
+                Memuat daftar model…
               </div>
             ) : models.isError ? (
-              <div className="p-3 text-destructive text-sm">
+              <div
+                role="alert"
+                className="p-3 text-destructive text-sm [overflow-wrap:anywhere]"
+              >
                 {errorMessage(models.error)}
                 <Button
                   type="button"
@@ -306,7 +329,9 @@ function AiUsageTable() {
         Pemakaian AI {usage.data ? monthLabel(usage.data.month) : "bulan ini"}
       </h3>
       {usage.isPending ? (
-        <Skeleton className="h-24" />
+        <LoadingBlock label="Memuat pemakaian AI…">
+          <Skeleton className="h-24" />
+        </LoadingBlock>
       ) : usage.isError ? (
         <QueryError error={usage.error} onRetry={() => void usage.refetch()} />
       ) : usage.data.rows.length === 0 ? (

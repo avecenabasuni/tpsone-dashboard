@@ -21,6 +21,7 @@ import {
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { trackSelection } from "@/lib/selection-motion";
 import { type NavItem, visibleNavItems } from "./app-nav";
 
 /**
@@ -106,7 +107,7 @@ export function AppSidebar({ me }: { me: MeResponse }) {
         >
           <SidebarGroup className="pt-4">
             <SidebarGroupContent>
-              <SidebarMenu className="gap-1">
+              <SidebarMenu ref={trackSelection} className="gap-1">
                 {items.map(renderLink)}
               </SidebarMenu>
             </SidebarGroupContent>

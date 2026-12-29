@@ -25,6 +25,7 @@ export function brandOptions(
 export function productsQueryOptions(activeOnly: boolean, tenantId?: string) {
   return queryOptions({
     queryKey: queryKeys.products.list(activeOnly, tenantId),
+    staleTime: 30_000,
     queryFn: () =>
       unwrap(
         api.api.products.$get({
@@ -40,6 +41,7 @@ export function productsQueryOptions(activeOnly: boolean, tenantId?: string) {
 /** Daftar divisi penjualan. */
 export const divisionsQueryOptions = queryOptions({
   queryKey: queryKeys.divisions.all,
+  staleTime: 30_000,
   queryFn: () => unwrap(api.api.divisions.$get()),
 });
 
@@ -50,6 +52,7 @@ export function personnelQueryOptions(
 ) {
   return queryOptions({
     queryKey: queryKeys.personnel.list(includeInactive, tenantId),
+    staleTime: 30_000,
     queryFn: () =>
       unwrap(
         api.api.personnel.$get({

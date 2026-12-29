@@ -1,0 +1,38 @@
+@media (prefers-reduced-motion: no-preference) {
+  .funnel-page > .funnel-scroll,
+  .funnel-page > ul,
+  .funnel-board,
+  .funnel-disclosure {
+    transition:
+      opacity var(--motion-standard) var(--ease-enterprise),
+      translate var(--motion-content) var(--ease-enterprise);
+    @starting-style {
+      opacity: 0.6;
+      translate: 0 4px;
+    }
+  }
+
+  .funnel-card[draggable="true"] {
+    transition:
+      opacity var(--motion-control) var(--ease-enterprise),
+      transform var(--motion-standard) var(--ease-enterprise),
+      box-shadow var(--motion-standard) var(--ease-enterprise);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .funnel-card[draggable="true"]:hover {
+      transform: translateY(-2px);
+    }
+  }
+  .funnel-board .funnel-card.funnel-dragging {
+    transform: translateY(-3px) scale(1.015);
+  }
+  .funnel-landed {
+    animation: funnel-settle var(--motion-content) var(--ease-enterprise);
+  }
+  @keyframes funnel-settle {
+    from {
+      translate: 0 -5px;
+      scale: 0.985;
+    }
+  }
+}

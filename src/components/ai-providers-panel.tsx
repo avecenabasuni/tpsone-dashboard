@@ -1,3 +1,4 @@
+import { InfoHint } from "@/components/info-hint";
 // Settings > API (khusus admin): provider AI dan urutan failover. Asisten
 // mencoba provider aktif dari atas ke bawah; bila satu gagal (error, timeout,
 // key salah) sebelum menjawab, provider berikutnya dipakai. OpenRouter bawaan
@@ -28,7 +29,7 @@ import { QueryError } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
 
 import { Card, CardContent } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { aiProvidersQueryOptions } from "@/lib/ai-providers";
 import { api } from "@/lib/api";
@@ -118,12 +119,14 @@ export function AiProvidersPanel() {
     <section className="flex flex-col gap-4" aria-labelledby="ai-providers-h">
       <div className="flex items-start justify-between gap-3">
         <div className="flex max-w-2xl flex-col gap-1">
-          <h2 id="ai-providers-h" className="font-medium text-lg">
-            Urutan Provider AI
-          </h2>
-          <p className="text-muted-foreground text-sm">
-            Jika satu provider gagal, RADAR mencoba provider berikutnya.
-          </p>
+          <div className="flex min-w-0 items-center gap-1">
+            <h2 id="ai-providers-h" className="font-medium text-lg">
+                      Urutan Provider AI
+                    </h2>
+            <InfoHint label="Tentang Urutan Provider AI">
+              Jika satu provider gagal, RADAR mencoba provider berikutnya.
+            </InfoHint>
+          </div>
         </div>
         <IconAction
           label="Tambah provider"
@@ -137,10 +140,10 @@ export function AiProvidersPanel() {
       </div>
 
       {query.isPending ? (
-        <div className="flex flex-col gap-3">
+        <LoadingBlock label="Memuat penyedia AI…" className="gap-3">
           <Skeleton className="h-24" />
           <Skeleton className="h-24" />
-        </div>
+        </LoadingBlock>
       ) : query.isError ? (
         <QueryError error={query.error} onRetry={() => void query.refetch()} />
       ) : data && chain ? (

@@ -193,7 +193,7 @@ fn item(i: &Value, origin: &str) -> Line {
         let late = ESCALATED.iter().find(|(kind, _)| i["kind"] == *kind);
         parts.extend(late.map(|(_, label)| label.to_string()));
     }
-    parts.extend(text("person").map(|name| format!("milik {name}")));
+    parts.extend(text("person").map(|name| format!("Milik {name}")));
     let link = match i["project_id"].as_str() {
         Some(project) => {
             reqwest::Url::parse_with_params(&format!("{origin}/funnel"), [("project", project)])
@@ -202,7 +202,7 @@ fn item(i: &Value, origin: &str) -> Line {
         None => format!("{origin}/dashboard"),
     };
     Line {
-        text: parts.join(" · "),
+        text: parts.join("\n  "),
         link: Some(link),
     }
 }
@@ -265,7 +265,7 @@ fn write(letter: Letter, origin: &str) -> Rendered {
         ));
         for line in &section.lines {
             text.push_str(&format!("- {}\n", line.text));
-            let words = escape(&line.text);
+            let words = escape(&line.text).replace("\n  ", "<br>");
             match &line.link {
                 Some(link) => {
                     text.push_str(&format!("  {link}\n"));

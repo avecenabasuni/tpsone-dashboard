@@ -10,7 +10,6 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Info } from "lucide-react";
 import { useState } from "react";
 import { pickMoney } from "@/components/charts/currency-toggle";
-import { FocusPoint } from "@/components/focus-point";
 import { DisclosureChevron } from "@/components/ui/disclosure";
 import {
   Sheet,
@@ -19,6 +18,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { REPORT_LABELS, SALES_LABELS } from "@/lib/dashboard-labels";
 import {
   type DashboardScope,
   dealSearch,
@@ -34,6 +34,8 @@ import { quarterAmounts } from "./brand-targets";
 import { periodCaption, pipelineKpi } from "./commercial-dashboard";
 import { SalesChart } from "./executive-charts";
 import { ComparisonText, type Kpi } from "./kpi-strip";
+import { SummaryPanel } from "./summary-panel";
+import { TargetScale } from "./target-scale";
 import { pocSuccessKpi, winRateKpi } from "./technical-dashboard";
 
 type Props = {
@@ -66,15 +68,15 @@ export function ExecutiveSummary({
   const items: [Metric, ...Metric[]] = [
     {
       key: "won",
-      label: "Pencapaian Target",
+      label: SALES_LABELS.achievement,
       value: progress === null ? money(won) : percentText(progress),
       detail: target
         ? `${money(won)} dari ${money(target)}`
-        : "Target kuartal belum diatur",
+        : "Target kuartal belum ditetapkan.",
     },
     {
       key: "projection",
-      label: "Forecast",
+      label: SALES_LABELS.forecast,
       value: target
         ? percentText(ratio(projection, target))
         : money(projection),
@@ -82,7 +84,7 @@ export function ExecutiveSummary({
     },
     {
       key: "forecast",
-      label: "Potensi Maksimum",
+      label: SALES_LABELS.potential,
       value: target ? percentText(ratio(forecast, target)) : money(forecast),
       detail: money(forecast),
     },
@@ -91,20 +93,19 @@ export function ExecutiveSummary({
           key: "gap",
           label:
             gap > 0
-              ? "Potensi Surplus"
+              ? SALES_LABELS.surplus
               : gap < 0
-                ? "Potensi Kekurangan"
-                : "Potensi Sesuai Target",
+                ? SALES_LABELS.shortfall
+                : SALES_LABELS.onTarget,
           value: money(Math.abs(gap)),
           detail:
             commit || inFunnel
-              ? "Jika semua Commit dan In Funnel berhasil"
+              ? "Jika semua deal Commit dan In Funnel dimenangkan"
               : "Berdasarkan Close Won saja",
         }
       : {
           ...pipelineKpi({ data, currency, scope }),
           key: "open",
-          label: "Pipeline Aktif Saat Ini",
         },
     { ...winRateKpi({ data: technical, scope }), key: "rate" },
     { ...pocSuccessKpi(technical), key: "poc" },
@@ -150,13 +151,17 @@ export function ExecutiveSummary({
             <DisclosureChevron />
           </span>
           <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span className="text-[clamp(2rem,11.4cqi,3rem)] font-semibold tabular-nums tracking-tight [overflow-wrap:anywhere]">
+            <span
+              key={money(won)}
+              className="metric-value text-[clamp(2rem,11.4cqi,3rem)] font-semibold tabular-nums tracking-tight [overflow-wrap:anywhere]"
+            >
               {money(won)}
             </span>
             {progress !== null && (
               <span
+                key={value}
                 data-achieved={progress >= 1}
-                className="rounded-lg bg-activity/8 px-3 py-1 text-sm font-semibold text-activity data-[achieved=true]:bg-positive/10 data-[achieved=true]:text-positive"
+                className="metric-value rounded-lg bg-activity/8 px-3 py-1 text-sm font-semibold text-activity data-[achieved=true]:bg-positive/10 data-[achieved=true]:text-positive"
               >
                 {value}
               </span>
@@ -202,8 +207,9 @@ export function ExecutiveSummary({
             )}
           </span>
           <span
+            key={projected ? detail : value}
             className={cn(
-              "font-semibold tabular-nums leading-tight tracking-tight [overflow-wrap:anywhere]",
+              "metric-value font-semibold tabular-nums leading-tight tracking-tight [overflow-wrap:anywhere]",
               key === "rate" || key === "poc"
                 ? "text-2xl"
                 : "text-xl @min-[330px]/dashboard:text-[22px] @xl/dashboard:text-[26px]",
@@ -259,19 +265,16 @@ export function ExecutiveSummary({
     );
   };
   return (
-    <section
-      aria-label="Angka Utama Perusahaan"
-      className="grid gap-4 @min-[900px]/dashboard:grid-cols-[39%_61%] @min-[900px]/dashboard:gap-0 @min-[900px]/dashboard:glass-card"
-    >
-      <div className="flex min-w-0 flex-col justify-between p-3 @max-[900px]/dashboard:glass-card @min-[900px]/dashboard:p-6">
+    <>
+      <SummaryPanel
+        label="Angka Utama Perusahaan"
+        chart={<SalesChart targets={targets} currency={currency} />}
+      >
         {renderMetric(items[0])}
         <div className="mt-6 grid grid-cols-[.95fr_1.05fr] gap-x-2 @min-[900px]/dashboard:mt-8">
           {items.slice(1, 3).map(renderMetric)}
         </div>
-      </div>
-      <div className="grid min-w-0 p-4 @max-[900px]/dashboard:glass-card @min-[900px]/dashboard:my-6 @min-[900px]/dashboard:px-7 @min-[900px]/dashboard:py-0">
-        <SalesChart targets={targets} currency={currency} />
-      </div>
+      </SummaryPanel>
       <Sheet
         open={!!current}
         onOpenChange={(open) => {
@@ -282,7 +285,8 @@ export function ExecutiveSummary({
           <SheetHeader>
             <SheetTitle>Rincian {current?.label}</SheetTitle>
             <SheetDescription>
-              {quarterLabel(scope)} · {periodCaption(scope, data.usd_idr_rate)}
+              <span className="block">{quarterLabel(scope)}</span>
+              {periodCaption(scope, data.usd_idr_rate)}
             </SheetDescription>
           </SheetHeader>
           <div className="px-5 pb-6 text-sm">
@@ -299,21 +303,22 @@ export function ExecutiveSummary({
                 </p>
                 {active === "won" && (
                   <>
-                    {deal("won", "Close Won", money(won))}
+                    {deal("won", REPORT_LABELS.close_won, money(won))}
                     <Link
                       to="/hoshin"
                       search={{ year: scope.year, source: "won", currency }}
                       className="flex min-h-10 items-center justify-between gap-3 underline underline-offset-4"
                     >
-                      Target {quarterLabel(scope)} di Hoshin Plan {scope.year}
-                      <span>{money(target)}</span>
+                      Target {quarterLabel(scope)} di Hoshin Plan
+                      <span>{target ? money(target) : "Belum ditetapkan"}</span>
                     </Link>
                     {target > 0 && (
                       <p>
-                        {won > target
-                          ? "Realisasi melebihi target "
-                          : "Sisa ke target "}
-                        {money(Math.abs(target - won))}
+                        {won === target
+                          ? "Target tercapai."
+                          : won > target
+                            ? `Realisasi melebihi target sebesar ${money(won - target)}.`
+                            : `Masih perlu ${money(target - won)} untuk mencapai target.`}
                       </p>
                     )}
                   </>
@@ -321,11 +326,11 @@ export function ExecutiveSummary({
                 {active === "projection" && (
                   <>
                     <p className="text-deck-muted">
-                      Forecast mengasumsikan semua deal Commit dengan target
-                      close di kuartal ini berhasil.
+                      Forecast adalah jumlah Close Won dan nilai deal Commit
+                      dengan target close pada kuartal ini.
                     </p>
-                    {deal("won", "Close Won", money(won))}
-                    {deal("commit", "Commit", money(commit))}
+                    {deal("won", REPORT_LABELS.close_won, money(won))}
+                    {deal("commit", FUNNEL_STATUS_LABELS.commit, money(commit))}
                     <p className="flex justify-between gap-2 font-semibold">
                       Total Forecast <span>{money(projection)}</span>
                     </p>
@@ -334,11 +339,11 @@ export function ExecutiveSummary({
                 {active === "forecast" && (
                   <>
                     <p className="text-deck-muted">
-                      Potensi maksimum mengasumsikan semua deal Commit dan In
-                      Funnel dengan target close di kuartal ini berhasil.
+                      Potensi maksimum adalah jumlah forecast dan nilai deal In
+                      Funnel dengan target close pada kuartal ini.
                     </p>
-                    {deal("won", "Close Won", money(won))}
-                    {deal("commit", "Commit", money(commit))}
+                    {deal("won", REPORT_LABELS.close_won, money(won))}
+                    {deal("commit", FUNNEL_STATUS_LABELS.commit, money(commit))}
                     {deal(
                       "in_funnel",
                       FUNNEL_STATUS_LABELS.in_funnel,
@@ -364,15 +369,24 @@ export function ExecutiveSummary({
                 )}
                 {active === "rate" && (
                   <>
-                    {deal("won", "Close Won", String(technical.kpi.won))}
-                    {deal("lost", "Close Lost", String(technical.kpi.lost))}
+                    {deal(
+                      "won",
+                      REPORT_LABELS.close_won,
+                      String(technical.kpi.won),
+                    )}
+                    {deal(
+                      "lost",
+                      REPORT_LABELS.close_lost,
+                      String(technical.kpi.lost),
+                    )}
                   </>
                 )}
                 {active === "gap" && (
                   <>
                     <p className="text-deck-muted">
                       Total potensi {money(forecast)} dikurangi target{" "}
-                      {money(target)}. Deal multi-produk dibagi per brand.
+                      {money(target)}. Nilai deal dengan beberapa produk dibagi
+                      per brand.
                     </p>
                     <ul className="mt-2 max-h-64 divide-y divide-border/60 overflow-y-auto">
                       {targets.products
@@ -420,44 +434,6 @@ export function ExecutiveSummary({
           </div>
         </SheetContent>
       </Sheet>
-    </section>
-  );
-}
-
-function TargetScale({
-  progress,
-  target,
-  zero,
-}: {
-  progress: number;
-  target: string;
-  zero: string;
-}) {
-  const scale = Math.max(1.2, Math.ceil(progress * 5 + 0.5) / 5);
-  const end = Math.max(0, progress / scale) * 100;
-  return (
-    <span className="block w-full px-3 pt-4">
-      <span
-        aria-hidden="true"
-        className="relative block h-1.5 rounded-full bg-activity/15"
-      >
-        <span className="absolute -top-2 h-1 w-full bg-[repeating-linear-gradient(to_right,currentColor_0_1px,transparent_1px_3.125%)] text-activity/30" />
-        <span
-          className="absolute inset-y-0 left-0 rounded-full bg-activity"
-          style={{ width: `${end}%` }}
-        />
-        <span
-          className="absolute -top-2 h-[22px] w-0.5 bg-current"
-          style={{ left: `${100 / scale}%` }}
-        />
-        <span className="absolute top-1/2" style={{ left: `${end}%` }}>
-          <FocusPoint />
-        </span>
-      </span>
-      <span className="mt-3 flex flex-wrap justify-between gap-1 text-xs">
-        <span className="text-deck-muted">{zero}</span>
-        <span className="font-semibold">Target {target}</span>
-      </span>
-    </span>
+    </>
   );
 }

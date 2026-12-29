@@ -462,7 +462,7 @@ pub(super) async fn enrich(db: &PgPool, a: &Actor, items: &mut [Value]) -> Resul
                 .filter(|u| named.is_some_and(|name| matches_name(u, name)))
                 .collect()
         };
-        let choice = |u: &Value| json!({"personnel_id":u["id"],"tenant_id":u["team"],"label":format!("{} · {}",u["name"].as_str().unwrap(),u["label"].as_str().unwrap())});
+        let choice = |u: &Value| json!({"personnel_id":u["id"],"tenant_id":u["team"],"label":format!("{} ({})",u["name"].as_str().unwrap(),u["label"].as_str().unwrap())});
         let remember = a.admin
             && known.is_none()
             && event["can_bind"] == true

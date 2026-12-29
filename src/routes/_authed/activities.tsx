@@ -153,6 +153,7 @@ function ActivitiesPage() {
       search: { ...search, batch: next || undefined },
     });
   const items = activities.data?.items ?? [];
+  const filtered = Object.values(search).some(Boolean);
   const range =
     activities.isSuccess && (batch > 0 || activities.data.has_more)
       ? items.length
@@ -208,6 +209,7 @@ function ActivitiesPage() {
       />
 
       <RecordSearch
+        failed={activities.isError}
         total={activities.data?.items.length}
         range={range}
         value={search.q}
@@ -524,10 +526,10 @@ function ActivitiesPage() {
         />
       ) : null}
 
-      {batch === 0 && activities.data && activities.data.items.length === 0 ? (
+      {batch === 0 && activities.isSuccess && items.length === 0 ? (
         <EmptyState
           action={
-            Object.values(search).some(Boolean) ? (
+            filtered ? (
               <Button
                 variant="outline"
                 onClick={() => void navigate({ search: {} })}
@@ -536,11 +538,15 @@ function ActivitiesPage() {
               </Button>
             ) : undefined
           }
-          title="Tidak ada aktivitas yang cocok"
+          title={
+            filtered ? "Tidak ada aktivitas yang cocok" : "Belum ada aktivitas"
+          }
           description={
-            canCreate
-              ? "Ubah filter atau catat aktivitas baru."
-              : "Ubah filter untuk melihat aktivitas lain."
+            filtered
+              ? "Coba kata kunci lain atau reset filter."
+              : canCreate
+                ? "Catat aktivitas pertama untuk memulai laporan."
+                : "Aktivitas akan muncul setelah dicatat oleh anggota tim."
           }
         />
       ) : null}

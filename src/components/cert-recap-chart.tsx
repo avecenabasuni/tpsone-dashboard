@@ -78,7 +78,7 @@ function StackedBar({
   return (
     <div className="flex min-w-0 items-center gap-1.5">
       <div
-        className="motion-grow-x flex h-3 gap-0.5 overflow-hidden rounded-none"
+        className="data-bar flex h-3 gap-0.5 overflow-hidden rounded-none"
         style={{ width: `calc((100% - 2rem) * ${ratio})` }}
       >
         {segments
@@ -87,7 +87,7 @@ function StackedBar({
             <Tooltip key={segment.label}>
               <TooltipTrigger asChild>
                 <span
-                  className="h-full basis-0"
+                  className="data-share h-full basis-0"
                   style={{ ...segment.style, flexGrow: segment.value }}
                 />
               </TooltipTrigger>
@@ -140,14 +140,14 @@ export function CertRecapChart({
   );
   return (
     <TooltipProvider>
-      <div className="flex flex-col gap-4">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+      <div className="@container/recap flex min-w-0 flex-col gap-4">
+        <div className="grid grid-cols-2 gap-2 @min-[360px]/recap:grid-cols-3 @min-[840px]/recap:grid-cols-6">
           {METRICS.map((key) => (
             <Tile key={key} label={RECAP_LABELS[key]} value={total[key]} />
           ))}
         </div>
         {!scoped && (
-          <ul className="flex max-h-96 flex-col divide-y divide-border/60 overflow-y-auto sm:hidden">
+          <ul className="flex flex-col divide-y divide-border/60 @min-[400px]/recap:hidden">
             {visibleRows.map((row) => (
               <li key={row.personnel.id} className="py-3 text-sm">
                 <p className="font-medium break-words">
@@ -170,7 +170,7 @@ export function CertRecapChart({
             ))}
           </ul>
         )}
-        <div className="hidden max-h-96 overflow-y-auto sm:block">
+        <div className="hidden @min-[400px]/recap:block">
           <div className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 text-sm">
             <div className="sticky top-0 z-10 col-span-full grid grid-cols-subgrid items-center border-b border-border/60 bg-card-solid py-2 font-medium text-muted-foreground text-xs">
               <span>Nama</span>
@@ -207,7 +207,7 @@ export function CertRecapChart({
               : `Tampilkan semua anggota (${rows.length})`}
           </button>
         )}
-        <div className="hidden sm:block">
+        <div className="hidden @min-[400px]/recap:block">
           <VizLegend items={LEGEND} />
         </div>
       </div>

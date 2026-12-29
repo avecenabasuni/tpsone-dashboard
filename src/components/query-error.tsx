@@ -17,15 +17,19 @@ export function QueryError({
       role="alert"
       className="flex min-w-0 flex-col items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-sm"
     >
-      <p className="break-words text-destructive">{errorMessage(error)}</p>
+      <p className="max-w-full text-destructive [overflow-wrap:anywhere]">
+        {error instanceof ApiError
+          ? errorMessage(error)
+          : "Data gagal dimuat. Coba lagi."}
+      </p>
       {error instanceof ApiError && error.requestId && (
         <details className="max-w-full text-muted-foreground text-xs">
           <summary className="cursor-pointer">Kode Bantuan</summary>
           <code className="break-all">{error.requestId}</code>
         </details>
       )}
-      <Button variant="outline" size="sm" onClick={onRetry}>
-        <RotateCcw />
+      <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+        <RotateCcw aria-hidden />
         Coba lagi
       </Button>
     </div>

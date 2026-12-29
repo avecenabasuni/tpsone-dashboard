@@ -3,6 +3,7 @@
 
 import { TENANT_DIVISIONS, type TenantDivision } from "../../shared/tenant";
 import type { ReportKpi } from "../../shared/types";
+import { REPORT_LABELS } from "./dashboard-labels";
 
 export const COMPARISON_METRICS = [
   "pipeline",
@@ -15,8 +16,8 @@ export type ComparisonMetric = (typeof COMPARISON_METRICS)[number];
 export const COMPARISON_METRIC_LABELS: Record<ComparisonMetric, string> = {
   pipeline: "Pipeline (Rp)",
   projects: "Project",
-  close_won: "Close Won",
-  win_rate: "Win Rate",
+  close_won: REPORT_LABELS.close_won,
+  win_rate: REPORT_LABELS.win_rate,
 };
 
 export type ComparisonTeam = {

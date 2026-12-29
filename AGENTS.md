@@ -1,9 +1,17 @@
 # Panduan kontribusi RADAR
 
+## Kualitas pengalaman pengguna
+
+- Untuk Dashboard, Laporan, Hoshin Plan, dan Funnel, ikuti [panduan tata letak analitik](docs/design-system.md#tata-letak-dashboard-dan-laporan). Hindari memasangkan daftar pendek dengan grafik tinggi jika menyisakan ruang kosong besar. Periksa komposisi saat jumlah data dan lebar kontainer berubah.
+- Gunakan [komponen bersama](docs/design-system.md), [panduan aksesibilitas](docs/accessibility.md) dan [anggaran performa](docs/performance.md). Pertahankan Sapphire Glass di kedua tema, animasi radar saat login, serta orbit dan pendar Tanya RADAR AI. Hormati preferensi pengurangan gerakan.
+- Bedakan pemuatan awal, pembaruan, hasil kosong, kegagalan, dan keberhasilan. Pertahankan konteks data lama saat berganti periode atau tim. Tampilkan hasil penyimpanan hanya setelah terkonfirmasi.
+- Pertahankan fokus keyboard, nama aksesibel, dan posisi kontrol saat data berubah. Sediakan alternatif untuk tindakan yang memerlukan hover atau seret.
+- Bedakan pengamatan kode, hasil pengukuran lokal dan data pengguna nyata. Laporkan batas pengukuran. Jangan menyimpulkan kelulusan Core Web Vitals atau WCAG dari pemeriksaan kode.
+
 ## Penulisan antarmuka
 
 - Ikuti [Panduan Penulisan RADAR](docs/ux-writing.md) dan [Panduan Komponen RADAR](docs/design-system.md). Gunakan bahasa Indonesia yang langsung menjelaskan apa yang terjadi dan apa yang bisa dilakukan pengguna.
-- Gunakan paling banyak satu titik tengah (`·`) per kelompok keterangan sekunder yang pendek. Untuk label dan nilai, metrik, instruksi, konfirmasi, serta perbandingan perubahan, gunakan struktur komponen atau kalimat utuh.
+- Jangan gunakan titik tengah (`·`) sebagai pemisah dalam teks antarmuka RADAR, termasuk metadata, tooltip, nama aksesibel, notifikasi, email, dan teks dinamis dari API. Pisahkan informasi melalui struktur komponen, jarak, atau kalimat utuh. Jangan menggantinya secara massal dengan `•`, `|`, atau tanda pisah. Pertahankan isi asli pengguna, data master, dan kontrak file.
 - Periksa teks dinamis dari API sampai tampilan akhir. Hindari pengulangan, pemisah tanpa isi, kode mentah, dan hilangnya konteks saat data kosong. Pertahankan identitas record yang dibutuhkan untuk membedakan pilihan.
 
 ## Kapitalisasi teks antarmuka

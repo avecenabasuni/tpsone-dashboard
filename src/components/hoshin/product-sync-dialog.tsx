@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import { queryKeys } from "@/lib/query-keys";
@@ -83,7 +83,7 @@ export function ProductSyncDialog({
         }),
       ),
     onSuccess: async (result) => {
-      toast.success(`${result.created} produk dibuat.`);
+      toast.success(`${result.created} produk berhasil dibuat.`);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.products.all }),
         queryClient.invalidateQueries({ queryKey: queryKeys.personnel.all }),
@@ -102,17 +102,25 @@ export function ProductSyncDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
+    <Dialog
+      open
+      onOpenChange={(open) => !open && !create.isPending && onClose()}
+    >
+      <DialogContent
+        showCloseButton={!create.isPending}
+        className="max-h-[90svh] overflow-y-auto sm:max-w-xl"
+      >
         <DialogHeader>
           <DialogTitle>Samakan produk {year}</DialogTitle>
           <DialogDescription>
-            Brand target yang belum ada di katalog tim dibuat sebagai produk.
-            Produk yang sudah ada atau nonaktif tidak diubah.
+            Pilih tim untuk menambahkan brand yang belum ada di katalog. Produk
+            yang sudah terdaftar, termasuk yang nonaktif, tetap sama.
           </DialogDescription>
         </DialogHeader>
         {preview.isPending ? (
-          <Skeleton className="h-48 rounded-xl" />
+          <LoadingBlock label="Memuat produk per tim…">
+            <Skeleton className="h-48 rounded-xl" />
+          </LoadingBlock>
         ) : preview.isError ? (
           <QueryError
             error={preview.error}
@@ -120,7 +128,7 @@ export function ProductSyncDialog({
           />
         ) : teams.length === 0 ? (
           <EmptyState
-            title="Belum ada yang bisa disamakan"
+            title="Belum ada produk yang bisa ditambahkan"
             description={`Tidak ada target ${year} atau tim aktif.`}
           />
         ) : (
@@ -128,7 +136,7 @@ export function ProductSyncDialog({
             {teams.every((team) => team.missing.length === 0) ? (
               <p className="font-medium text-sm">Semua produk sudah ada.</p>
             ) : null}
-            <ul className="flex flex-col gap-3">
+            <ul className="flex flex-col gap-3" inert={create.isPending}>
               {teams.map((team) => (
                 <TeamRow
                   key={team.id}
@@ -142,15 +150,16 @@ export function ProductSyncDialog({
         )}
         <DialogFooter>
           <DialogClose asChild>
-            <Button type="button" variant="outline">
+            <Button type="button" variant="outline" disabled={create.isPending}>
               Batal
             </Button>
           </DialogClose>
           <Button
+            aria-busy={create.isPending}
             disabled={total === 0 || create.isPending}
             onClick={() => create.mutate()}
           >
-            {create.isPending ? "Membuat..." : `Buat ${total} produk`}
+            {create.isPending ? "Membuat produk…" : `Buat ${total} produk`}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -171,7 +180,7 @@ function TeamRow({
   const known = [...team.existing, ...team.inactive];
   return (
     <li className="flex flex-col gap-2 rounded-lg bg-raised p-3 text-sm">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Checkbox
           id={id}
           checked={checked}
@@ -185,11 +194,14 @@ function TeamRow({
         </span>
       </div>
       {team.missing.length > 0 ? (
-        <p className="break-words">Dibuat: {team.missing.join(", ")}</p>
+        <div className="grid gap-1">
+          <p className="font-semibold">Produk Baru</p>
+          <p className="[overflow-wrap:anywhere]">{team.missing.join(", ")}</p>
+        </div>
       ) : null}
       {known.length > 0 ? (
         <Disclosure
-          label="Yang sudah ada di tim"
+          label="Produk di Katalog Tim"
           className="text-muted-foreground"
         >
           <ul className="mt-1 flex flex-col gap-0.5">

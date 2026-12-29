@@ -1,0 +1,72 @@
+@media (prefers-reduced-motion: no-preference) {
+  /* Batasi jeda pada tiga kelompok, termasuk saat kartu tambahan tersedia. */
+  .dashboard-groups > :not([role="status"]) {
+    transition:
+      opacity var(--motion-content) var(--ease-enterprise),
+      translate var(--motion-content) var(--ease-enterprise);
+    @starting-style {
+      opacity: 0;
+      translate: 0 6px;
+    }
+  }
+  .dashboard-groups > :nth-child(2) {
+    transition-delay: 36ms;
+  }
+  .dashboard-groups > :nth-child(n + 3) {
+    transition-delay: 72ms;
+  }
+  .dashboard-groups > :focus-within {
+    transition: none;
+  }
+
+  /* Nilai akhir langsung tersedia. Hanya teks yang berubah yang masuk lagi. */
+  .metric-value {
+    transition:
+      translate var(--motion-standard) var(--ease-enterprise),
+      opacity var(--motion-standard) var(--ease-enterprise);
+    @starting-style {
+      translate: 0 4px;
+      opacity: 0.55;
+    }
+  }
+
+  .data-bar {
+    transform-origin: left center;
+    transition:
+      transform var(--motion-data) var(--ease-enterprise),
+      width var(--motion-data) var(--ease-enterprise);
+    @starting-style {
+      transform: scaleX(0);
+    }
+  }
+  .data-marker {
+    transition: left var(--motion-data) var(--ease-enterprise);
+  }
+  .data-column {
+    transform-origin: center bottom;
+    transition:
+      height var(--motion-data) var(--ease-enterprise),
+      transform var(--motion-data) var(--ease-enterprise);
+    @starting-style {
+      transform: scaleY(0);
+    }
+  }
+  .data-segment {
+    transition: height var(--motion-data) var(--ease-enterprise);
+  }
+  .column-marker {
+    transition: bottom var(--motion-data) var(--ease-enterprise);
+  }
+  .data-share {
+    transition: flex-grow var(--motion-data) var(--ease-enterprise);
+  }
+  [data-slot="chart"] .recharts-tooltip-wrapper > * {
+    transition:
+      opacity var(--motion-control) var(--ease-enterprise),
+      translate var(--motion-control) var(--ease-enterprise);
+    @starting-style {
+      opacity: 0;
+      translate: 0 3px;
+    }
+  }
+}

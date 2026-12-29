@@ -30,6 +30,7 @@ import { QueryError } from "@/components/query-error";
 import { SegmentedControl } from "@/components/segmented-control";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { SaveLabel } from "@/components/save-label";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -50,7 +51,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -156,7 +157,9 @@ function TenantList() {
       </div>
 
       {list.isPending ? (
-        <Skeleton className="h-40" />
+        <LoadingBlock label="Memuat daftar tim…">
+          <Skeleton className="h-40" />
+        </LoadingBlock>
       ) : list.isError ? (
         <QueryError error={list.error} onRetry={() => void list.refetch()} />
       ) : list.data.length === 0 ? (
@@ -431,11 +434,16 @@ function TenantNameDialog({
           </Button>
         </DialogClose>
         <Button
+          aria-busy={mutation.isPending}
           type="submit"
           form="tenant-name-form"
           disabled={mutation.isPending}
         >
-          {mutation.isPending ? "Menyimpan..." : "Simpan"}
+          <SaveLabel
+            pending={mutation.isPending}
+            saved={false}
+            label="Simpan"
+          />
         </Button>
       </DialogFooter>
     </FormDialog>
@@ -500,7 +508,9 @@ function ReactivateDialog({
           </DialogDescription>
         </DialogHeader>
         {preview.isPending ? (
-          <Skeleton className="h-24" />
+          <LoadingBlock label="Memuat rincian aktivasi tim…">
+            <Skeleton className="h-24" />
+          </LoadingBlock>
         ) : preview.isError ? (
           <QueryError
             error={preview.error}
@@ -557,12 +567,13 @@ function ReactivateDialog({
             </Button>
           </DialogClose>
           <Button
+            aria-busy={mutation.isPending}
             disabled={!preview.isSuccess || mutation.isPending}
             onClick={() => {
               if (tenant) mutation.mutate(tenant.id);
             }}
           >
-            {mutation.isPending ? "Memproses..." : "Aktifkan kembali"}
+            {mutation.isPending ? "Mengaktifkan kembali…" : "Aktifkan kembali"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -647,7 +658,9 @@ function DeleteDialog({
           </DialogDescription>
         </DialogHeader>
         {preview.isPending ? (
-          <Skeleton className="h-40" />
+          <LoadingBlock label="Memuat dampak penghapusan tim…">
+            <Skeleton className="h-40" />
+          </LoadingBlock>
         ) : preview.isError ? (
           <QueryError
             error={preview.error}
@@ -735,7 +748,7 @@ function DeleteDialog({
               }
             }}
           >
-            {mutation.isPending ? "Menghapus..." : "Hapus permanen"}
+            {mutation.isPending ? "Menghapus…" : "Hapus permanen"}
           </Button>
         </DialogFooter>
       </DialogContent>

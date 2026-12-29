@@ -24,7 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import { useMultiTenant } from "@/hooks/use-multi-tenant";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
@@ -95,10 +95,10 @@ function SuggestionsPage() {
       </div>
 
       {list.isPending ? (
-        <div className="flex flex-col gap-3">
+        <LoadingBlock label="Memuat saran…" className="gap-3">
           <Skeleton className="h-32" />
           <Skeleton className="h-32" />
-        </div>
+        </LoadingBlock>
       ) : list.isError && !list.data ? (
         <QueryError error={list.error} onRetry={() => void list.refetch()} />
       ) : list.data.length === 0 ? (
@@ -185,8 +185,12 @@ function SuggestionCard({ suggestion }: { suggestion: SuggestionView }) {
             {suggestion.title}
           </CardTitle>
           <p className="text-muted-foreground text-xs">
-            {suggestion.author.full_name} ·{" "}
-            {dateTimeFormat.format(new Date(suggestion.created_at))}
+            <span className="block font-medium [overflow-wrap:anywhere]">
+              {suggestion.author.full_name}
+            </span>
+            <time>
+              {dateTimeFormat.format(new Date(suggestion.created_at))}
+            </time>
             {multiTenant && suggestion.sender_tenants.length > 0 ? (
               <span className="block">
                 Tim pengirim:{" "}

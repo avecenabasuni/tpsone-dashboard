@@ -1,3 +1,4 @@
+import { FUNNEL_STATUS_LABELS } from "@shared/funnel-status";
 import type { DealCurrency } from "@shared/schemas/project";
 import type { InsightsResponse } from "@shared/types";
 import { ArrowRight } from "lucide-react";
@@ -9,38 +10,65 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { SALES_LABELS } from "@/lib/dashboard-labels";
 import { formatCompactMoney } from "@/lib/insights";
 
 type Props = { targets: InsightsResponse; currency: DealCurrency };
-function Legend({ commit = true }: { commit?: boolean }) {
+function Legend({
+  commit = true,
+  potential = false,
+}: {
+  commit?: boolean;
+  potential?: boolean;
+}) {
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted-foreground">
       <span className="flex items-center gap-2">
         <i className="size-2.5 rounded-[3px] bg-[var(--viz-won)]" />
-        Realisasi
+        {SALES_LABELS.actual}
       </span>
       {commit && (
         <span className="flex items-center gap-2">
           <i className="size-2.5 rounded-[3px] bg-[var(--viz-commit)]" />
-          Commit
+          {FUNNEL_STATUS_LABELS.commit}
+        </span>
+      )}
+      {potential && (
+        <span className="flex items-center gap-2">
+          <i className="size-2.5 rounded-[3px] bg-[var(--viz-in)]" />
+          {FUNNEL_STATUS_LABELS.in_funnel}
         </span>
       )}
       <span className="flex items-center gap-2">
-        <i className="h-3.5 w-[3px] bg-foreground" />
+        <i
+          className={
+            potential
+              ? "h-[3px] w-3.5 bg-foreground"
+              : "h-3.5 w-[3px] bg-foreground"
+          }
+        />
         Target
       </span>
     </div>
   );
 }
-export function SalesChart({ targets, currency }: Props) {
+export function SalesChart({
+  targets,
+  currency,
+  potential = false,
+  rateLabel,
+}: Props & { potential?: boolean; rateLabel?: string }) {
+  const title = potential ? "Realisasi dan Potensi" : "Kinerja Penjualan";
   const rows = targets.quarters.map((q) => {
     const won = pickMoney(q.won, currency),
       commit = pickMoney(q.commit, currency);
+    const inFunnel = potential ? pickMoney(q.in_funnel, currency) : 0;
     return {
       q: q.quarter,
       won,
       commit,
-      total: won + commit,
+      inFunnel,
+      total: won + commit + inFunnel,
       target: pickMoney(q.target, currency),
     };
   });
@@ -54,31 +82,38 @@ export function SalesChart({ targets, currency }: Props) {
   const unit = max >= 1e9 ? 1e9 : max >= 1e6 ? 1e6 : max >= 1e3 ? 1e3 : 1;
   const denom =
     unit === 1e9
-      ? "miliar"
+      ? "Miliar"
       : unit === 1e6
-        ? "juta"
+        ? "Juta"
         : unit === 1e3
-          ? "ribu"
+          ? "Ribu"
           : "";
   const fmt = (v: number) =>
     (v / unit).toLocaleString("id-ID", { maximumFractionDigits: 1 });
   const money = (v: number) => formatCompactMoney(v, currency);
   return (
     <section
-      aria-label="Kinerja Penjualan"
-      className="relative flex min-w-0 flex-col gap-3"
+      aria-label={title}
+      className="relative flex min-w-0 flex-1 flex-col gap-3"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 className="text-lg font-semibold">
-          Kinerja Penjualan {targets.year}
+          {title} {targets.year}
         </h2>
-        <Legend />
+        <Legend potential={potential} />
       </div>
-      <p className="text-xs text-muted-foreground min-[375px]:max-sm:absolute min-[375px]:max-sm:right-0 min-[375px]:max-sm:top-1 min-[375px]:max-sm:text-[12px]">
-        {[denom, currency === "IDR" ? "rupiah" : "dolar AS"]
-          .filter(Boolean)
-          .join(" ")
-          .replace(/^./, (c) => c.toUpperCase())}
+      <p
+        className={
+          potential
+            ? "text-xs text-muted-foreground"
+            : "text-xs text-muted-foreground min-[375px]:max-sm:absolute min-[375px]:max-sm:right-0 min-[375px]:max-sm:top-1 min-[375px]:max-sm:text-[12px]"
+        }
+      >
+        {denom
+          ? `${denom} ${currency === "IDR" ? "rupiah" : "dolar AS"}`
+          : currency === "IDR"
+            ? "Rupiah"
+            : "Dolar AS"}
       </p>
       <div className="mb-8 mt-6 flex min-h-36 flex-1 pl-9 tabular-nums @min-[900px]/dashboard:min-h-52">
         <div className="relative flex flex-1">
@@ -93,8 +128,20 @@ export function SalesChart({ targets, currency }: Props) {
               </span>
             </div>
           ))}
-          {rows.map(({ q, won, commit, total, target }) => {
-            const detail = `Q${q} · Realisasi ${money(won)}, Commit ${money(commit)}, Forecast ${money(total)}, ${target ? `Target ${money(target)}` : "target belum diatur"}`;
+          {rows.map(({ q, won, commit, inFunnel, total, target }) => {
+            const values = [
+              [SALES_LABELS.actual, money(won)],
+              [FUNNEL_STATUS_LABELS.commit, money(commit)],
+              [SALES_LABELS.forecast, money(won + commit)],
+              ...(potential
+                ? [
+                    [FUNNEL_STATUS_LABELS.in_funnel, money(inFunnel)],
+                    [SALES_LABELS.potential, money(total)],
+                  ]
+                : []),
+              ["Target", target ? money(target) : "Belum ditetapkan"],
+            ];
+            const detail = `Q${q} ${targets.year}. ${values.map(([label, value]) => `${label} ${value}`).join(". ")}.`;
             return (
               <Popover key={q}>
                 <PopoverTrigger asChild>
@@ -105,11 +152,21 @@ export function SalesChart({ targets, currency }: Props) {
                     className="group relative flex flex-1 justify-center rounded-md control-focus hover:bg-primary/5"
                   >
                     <span
-                      className="absolute bottom-0 flex w-1/2 max-w-[74px] flex-col justify-end overflow-hidden rounded-t-md bg-[var(--viz-commit)]"
+                      className="data-column absolute bottom-0 flex w-1/2 max-w-[74px] flex-col justify-end overflow-hidden rounded-t-md bg-[var(--viz-commit)]"
                       style={{ height: `${(total / max) * 100}%` }}
                     >
+                      {potential && (
+                        <span
+                          className="data-segment absolute inset-x-0 top-0 bg-[var(--viz-in)]"
+                          style={{
+                            height: total
+                              ? `${(inFunnel / total) * 100}%`
+                              : "0%",
+                          }}
+                        />
+                      )}
                       <span
-                        className="w-full bg-[var(--viz-won)]"
+                        className="data-segment w-full bg-[var(--viz-won)]"
                         style={{
                           height: total ? `${(won / total) * 100}%` : "0%",
                         }}
@@ -117,12 +174,12 @@ export function SalesChart({ targets, currency }: Props) {
                     </span>
                     {target > 0 && (
                       <span
-                        className="absolute h-[3px] w-3/5 max-w-[84px] translate-y-1/2 rounded-full bg-foreground"
+                        className="column-marker absolute h-[3px] w-3/5 max-w-[84px] translate-y-1/2 rounded-full bg-foreground"
                         style={{ bottom: `${(target / max) * 100}%` }}
                       />
                     )}
                     <span
-                      className="absolute mb-1.5 text-xs font-semibold sm:text-sm"
+                      className="column-marker absolute mb-1.5 text-xs font-semibold sm:text-sm"
                       style={{
                         bottom: `${((target > total && (target - total) / max < 0.19 ? target : total) / max) * 100}%`,
                       }}
@@ -135,23 +192,21 @@ export function SalesChart({ targets, currency }: Props) {
                   </button>
                 </PopoverTrigger>
                 <PopoverContent
-                  aria-label={"Kinerja Q" + q}
+                  aria-label={`Kinerja Q${q} ${targets.year}`}
                   className="max-w-64 space-y-2 text-sm"
                 >
                   <strong>
                     Kinerja Q{q} {targets.year}
                   </strong>
-                  {[
-                    ["Realisasi", money(won)],
-                    ["Commit", money(commit)],
-                    ["Forecast", money(total)],
-                    ["Target", target ? money(target) : "Belum diatur"],
-                  ].map(([label, amount]) => (
+                  {values.map(([label, amount]) => (
                     <div key={label} className="flex justify-between gap-4">
                       <span>{label}</span>
                       <span className="font-semibold">{amount}</span>
                     </div>
                   ))}
+                  {rateLabel && (
+                    <p className="text-xs text-muted-foreground">{rateLabel}</p>
+                  )}
                 </PopoverContent>
               </Popover>
             );
@@ -177,7 +232,7 @@ export function BrandChart({ targets, currency }: Props) {
   return (
     <Card className="min-w-0 gap-4 px-4 sm:px-7">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Pencapaian per Brand</h2>
+        <h2 className="text-lg font-semibold">{SALES_LABELS.brand}</h2>
         {rows.length > 0 && (
           <button
             type="button"
@@ -220,16 +275,16 @@ export function BrandChart({ targets, currency }: Props) {
                   className="relative h-2.5 rounded-full bg-muted"
                 >
                   <div
-                    className="absolute h-full rounded-full bg-[var(--viz-commit)]"
+                    className="data-bar absolute h-full rounded-full bg-[var(--viz-commit)]"
                     style={{ width: `${((won + commit) / max) * 100}%` }}
                   />
                   <div
-                    className="absolute h-full rounded-full bg-[var(--viz-won)]"
+                    className="data-bar absolute h-full rounded-full bg-[var(--viz-won)]"
                     style={{ width: `${(won / max) * 100}%` }}
                   />
                   {target > 0 && (
                     <div
-                      className="absolute -top-1.5 h-[22px] w-[3px] rounded-full bg-foreground"
+                      className="data-marker absolute -top-1.5 h-[22px] w-[3px] rounded-full bg-foreground"
                       style={{ left: `${(target / max) * 100}%` }}
                     />
                   )}
@@ -240,7 +295,14 @@ export function BrandChart({ targets, currency }: Props) {
                       all ? "text-xs text-muted-foreground" : "sr-only"
                     }
                   >
-                    Commit {money(commit)} · Forecast {money(won + commit)}
+                    <span className="flex flex-wrap gap-x-4">
+                      <span>
+                        {FUNNEL_STATUS_LABELS.commit} {money(commit)}
+                      </span>
+                      <span>
+                        {SALES_LABELS.forecast} {money(won + commit)}
+                      </span>
+                    </span>
                   </span>
                 )}
               </li>

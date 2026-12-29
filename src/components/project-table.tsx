@@ -772,15 +772,13 @@ const ProjectCardList = memo(function ProjectCardList({
 /** Kolom centang untuk bulk edit. Membaca seleksi lewat ref (kolom tetap stabil). */
 function selectColumn(
   selectionRef: { current: ProjectSelection | undefined },
-  dataRef: { current: ProjectView[] },
+  editableRef: { current: string[] },
 ) {
   return helper.display({
     id: "select",
     header: () => {
       const selection = selectionRef.current;
-      const editable = dataRef.current
-        .filter((p) => p.can_edit)
-        .map((p) => p.id);
+      const editable = editableRef.current;
       const all =
         editable.length > 0 &&
         editable.every((id) => selection?.selected.has(id));
@@ -989,12 +987,14 @@ export function TableScrollButtons({
 
 export function ProjectTable({
   viewportRef,
+  changingPage = false,
   data,
   actions,
   hiddenColumns = [],
   selection,
 }: {
   viewportRef?: (element: HTMLElement | null) => void;
+  changingPage?: boolean;
   data: ProjectView[];
   actions: ProjectTableActions;
   /** ID kolom yang disembunyikan (lihat FUNNEL_COLUMN_OPTIONS). */
@@ -1006,8 +1006,12 @@ export function ProjectTable({
   const wide = useWideScreen();
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
-  const dataRef = useRef(data);
-  dataRef.current = data;
+  const editableIds = useMemo(
+    () => data.filter((p) => p.can_edit).map((p) => p.id),
+    [data],
+  );
+  const editableRef = useRef(editableIds);
+  editableRef.current = editableIds;
   const selectable = selection !== undefined;
   const hiddenKey = hiddenColumns.join(",");
   // Kolom harus stabil: FlexRender memperlakukan fungsi cell sebagai komponen,
@@ -1038,7 +1042,7 @@ export function ProjectTable({
       return !id || !hidden.has(id);
     });
     if (!selectable) return visible;
-    return [selectColumn(selectionRef, dataRef), ...visible];
+    return [selectColumn(selectionRef, editableRef), ...visible];
   }, [multiTenant, stableActions, hiddenKey, selectable]);
   const table = useTable({
     features,
@@ -1049,16 +1053,19 @@ export function ProjectTable({
 
   if (!wide) {
     return (
-      <ProjectCardList
-        data={data}
-        actions={stableActions}
-        showTenant={multiTenant}
-      />
+      <div className="contents" inert={changingPage}>
+        <ProjectCardList
+          data={data}
+          actions={stableActions}
+          showTenant={multiTenant}
+        />
+      </div>
     );
   }
   return (
     <section
       ref={viewportRef}
+      inert={changingPage}
       aria-label="Tabel Project"
       // biome-ignore lint/a11y/noNoninteractiveTabindex: fokus di area gulir memungkinkan navigasi dua arah dengan tombol panah.
       tabIndex={0}

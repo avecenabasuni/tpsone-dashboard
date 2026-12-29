@@ -14,8 +14,10 @@ import { toast } from "sonner";
 import { FormDialog } from "@/components/form-dialog";
 import { IconAction } from "@/components/icon-action";
 import { PageJump } from "@/components/list-pagination";
+import { EmptyState } from "@/components/empty-state";
 import { QueryError } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
+import { SaveLabel } from "@/components/save-label";
 import { Button } from "@/components/ui/button";
 import {
   DialogClose,
@@ -38,7 +40,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -183,8 +185,17 @@ function RenameDialog({
             Batal
           </Button>
         </DialogClose>
-        <Button type="submit" form="rename-form" disabled={mutation.isPending}>
-          {mutation.isPending ? "Menyimpan..." : "Simpan"}
+        <Button
+          aria-busy={mutation.isPending}
+          type="submit"
+          form="rename-form"
+          disabled={mutation.isPending}
+        >
+          <SaveLabel
+            pending={mutation.isPending}
+            saved={false}
+            label="Simpan"
+          />
         </Button>
       </DialogFooter>
     </FormDialog>
@@ -283,10 +294,11 @@ function MergeDialog({
         </DialogClose>
         <Button
           variant="destructive"
+          aria-busy={mutation.isPending}
           disabled={!target || mutation.isPending}
           onClick={() => mutation.mutate()}
         >
-          {mutation.isPending ? "Memproses..." : "Gabungkan"}
+          {mutation.isPending ? "Menggabungkan…" : "Gabungkan"}
         </Button>
       </DialogFooter>
     </FormDialog>
@@ -359,7 +371,9 @@ function AddSalesDialog({
             onRetry={() => void divisions.refetch()}
           />
         ) : divisions.isPending ? (
-          <Skeleton className="h-10" />
+          <LoadingBlock label="Memuat divisi sales…">
+            <Skeleton className="h-10" />
+          </LoadingBlock>
         ) : !choices.length ? (
           <p>
             Belum ada divisi sales aktif. Hubungi admin untuk mengaktifkan
@@ -461,8 +475,8 @@ export function CustomerSalesMaster({
       <div className="flex flex-wrap items-center justify-between gap-4">
         {kind === "customer" && (
           <p className="text-muted-foreground text-sm">
-            Entri baru dibuat lewat form project. Di sini admin bisa mengubah
-            dan menggabungkan data ganda.
+            Tambahkan customer melalui formulir project. Admin bisa mengubah
+            nama atau menggabungkan data ganda di sini.
           </p>
         )}
         <div className="relative min-w-0 flex-1 basis-64">
@@ -471,7 +485,7 @@ export function CustomerSalesMaster({
             type="search"
             aria-label={`Cari ${LABELS[kind].noun}`}
             className="pl-8"
-            placeholder={`Cari ${LABELS[kind].noun}...`}
+            placeholder={`Cari ${LABELS[kind].noun}`}
             value={input}
             onChange={(event) => {
               const value = event.target.value;
@@ -497,15 +511,39 @@ export function CustomerSalesMaster({
         />
       )}
       {isPending ? (
-        <Skeleton className="h-40" />
+        <LoadingBlock label={`Memuat ${LABELS[kind].noun}…`}>
+          <Skeleton className="h-40" />
+        </LoadingBlock>
       ) : isError ? (
         <QueryError error={error} onRetry={() => void refetch()} />
       ) : data.length === 0 ? (
-        <p className="rounded-xl border border-foreground/15 border-dashed p-8 text-center text-muted-foreground text-sm">
-          {q
-            ? "Tidak ada entri yang cocok."
-            : `Belum ada ${LABELS[kind].noun}.`}
-        </p>
+        <EmptyState
+          title={
+            q
+              ? `Tidak ada ${LABELS[kind].noun} yang cocok`
+              : `Belum ada ${LABELS[kind].noun}`
+          }
+          description={
+            q
+              ? "Coba kata kunci lain atau hapus pencarian."
+              : kind === "customer"
+                ? "Customer akan muncul setelah ditambahkan melalui formulir project."
+                : "Tambahkan sales agar bisa dipilih saat membuat project."
+          }
+          action={
+            q ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setInput("");
+                  if (kind === "customer") onSearchChange?.("");
+                }}
+              >
+                Hapus pencarian
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         <div className="rounded-xl table-surface px-2 pb-2">
           {kind === "customer" && data.length > 10 ? (

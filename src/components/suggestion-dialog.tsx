@@ -72,7 +72,7 @@ export function SuggestionDialog({
       <DialogHeader>
         <DialogTitle>Kirim saran</DialogTitle>
         <DialogDescription>
-          Saran tentang aplikasi atau cara kerja tim. Saran dibaca oleh admin.
+          Sampaikan saran tentang RADAR atau cara kerja tim kepada admin.
         </DialogDescription>
       </DialogHeader>
       <form
@@ -119,7 +119,7 @@ export function SuggestionDialog({
           form="suggestion-form"
           disabled={mutation.isPending}
         >
-          {mutation.isPending ? "Mengirim..." : "Kirim"}
+          {mutation.isPending ? "Mengirim…" : "Kirim saran"}
         </Button>
       </DialogFooter>
     </FormDialog>

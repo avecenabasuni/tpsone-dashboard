@@ -6,7 +6,6 @@ import {
   countStatuses,
   flattenKpis,
   KPI_STATUS_LABELS,
-  KPI_STATUSES,
   type KpiNode,
   kpiPeople,
   kpiTree,
@@ -23,7 +22,8 @@ import {
 } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
-import { PlanSummary, StatTile } from "@/components/hoshin/stat-tile";
+import { KpiStrip } from "@/components/dashboard/kpi-strip";
+import { KpiStatusChart } from "./kpi-status-chart";
 import { IconAction } from "@/components/icon-action";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
@@ -37,8 +37,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
+import { SummarySkeleton } from "@/components/dashboard/dashboard-skeleton";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import { useWideScreen } from "@/hooks/use-wide-screen";
+import { MARKETING_FILTERS } from "@/lib/hoshin-filters";
 import { kpisQueryOptions } from "@/lib/kpi";
 import { KpiDetailDialog } from "./kpi-detail-dialog";
 import { KpiEditor } from "./kpi-editor";
@@ -47,18 +49,12 @@ import { KpiPeopleDialog } from "./kpi-people-dialog";
 import { KpiResultDialog } from "./kpi-result-dialog";
 import { KpiCards, KpiTable } from "./kpi-table";
 
-/** Status, ditambah KPI yang belum dilaporkan dan yang targetnya perlu dicek. */
-export const MARKETING_FILTERS = [
-  ...KPI_STATUSES,
-  "unreported",
-  "check",
-] as const;
 type MarketingFilter = (typeof MARKETING_FILTERS)[number];
 
 const FILTER_LABELS: Record<MarketingFilter, string> = {
   ...KPI_STATUS_LABELS,
   unreported: "Belum Dilaporkan",
-  check: "Perlu Dicek",
+  check: "Perlu Diperiksa",
 };
 
 export type MarketingPlanSearch = {
@@ -124,7 +120,7 @@ export function MarketingPlan({
   const years = [...new Set([thisYear, thisYear + 1, year, ...planned])].sort();
 
   return (
-    <div className="page-stack">
+    <div className="@container/dashboard page-stack">
       <PageHeader
         title="Hoshin Plan"
         controls={
@@ -176,19 +172,22 @@ export function MarketingPlan({
       {query.isError ? (
         <QueryError error={query.error} onRetry={() => void query.refetch()} />
       ) : query.isPending ? (
-        <>
-          <Skeleton className="h-52 rounded-xl lg:h-32" />
+        <LoadingBlock
+          label={`Memuat rencana Marketing ${year}…`}
+          className="gap-4 @min-[900px]/dashboard:gap-6"
+        >
+          <SummarySkeleton />
           <Skeleton className="h-96 rounded-xl" />
-        </>
+        </LoadingBlock>
       ) : query.data.items.length === 0 ? (
         <EmptyState
-          title={`Belum ada rencana Marketing ${year}`}
+          title={`Belum ada rencana Marketing untuk ${year}`}
           description={
             planned.length > 0
-              ? `Rencana yang tersedia: ${planned.join(", ")}.`
+              ? `Pilih tahun lain untuk melihat rencana yang tersedia.`
               : canEdit
                 ? "Impor rencana Marketing untuk melihat capaian tiap KPI."
-                : "Admin belum mengimpor rencana untuk tahun ini."
+                : "Hubungi admin untuk menambahkan rencana pada tahun yang dipilih."
           }
           action={
             planned.length > 0 ? (
@@ -199,7 +198,7 @@ export function MarketingPlan({
                     variant="outline"
                     onClick={() => setSearch({ year: option })}
                   >
-                    Buka {option}
+                    Buka rencana {option}
                   </Button>
                 ))}
               </div>
@@ -287,7 +286,9 @@ function Plan({
 
   const parents = all.filter((node) => node.children.length > 0);
   const categories = [...new Set(data.items.map((item) => item.category))];
-  const check = all.filter((node) => node.notes.length > 0).length;
+  const check = all.filter(
+    matches({ ...search, show: "check" }, text, today),
+  ).length;
   const unlinked = people.filter((person) => !person.linked);
   const nested = !(search.pic || search.category || search.show || text.trim());
   const resetFilters = () =>
@@ -312,15 +313,23 @@ function Plan({
 
   return (
     <>
+      <Summary
+        roots={roots}
+        all={all}
+        people={people.length}
+        {...{ year, today }}
+      />
       {due[0] && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-card p-4">
+        <div className="glass-panel flex flex-wrap items-center justify-between gap-4 rounded-xl bg-card p-4 sm:px-6">
           <div className="min-w-0">
-            <h2 className="font-semibold">Perlu Dilaporkan</h2>
-            <p className="text-sm break-words">
+            <h2 className="text-lg font-semibold">
+              Capaian yang Belum Dilaporkan
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">
               {due[0].item.title} ({due[0].item.code})
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>button]:h-auto max-sm:[&>button]:w-full max-sm:[&>button]:whitespace-normal">
             {due.length > 1 && (
               <Button
                 variant="ghost"
@@ -333,7 +342,7 @@ function Plan({
                   })
                 }
               >
-                Semua KPI tertunda
+                Lihat semua yang belum dilaporkan
               </Button>
             )}
             <Button
@@ -347,16 +356,6 @@ function Plan({
           </div>
         </div>
       )}
-      <p className="text-sm text-muted-foreground">
-        Ringkasan {year} hanya menghitung KPI utama. Buka KPI utama untuk
-        melihat target dan capaian turunannya.
-      </p>
-      <Summary
-        roots={roots}
-        all={all}
-        people={people.length}
-        {...{ year, today }}
-      />
       {canEdit && unlinked.length > 0 ? (
         <Alert>
           <AlertDescription>
@@ -366,110 +365,121 @@ function Plan({
           </AlertDescription>
         </Alert>
       ) : null}
-      <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap">
-        <Input
-          type="search"
-          placeholder="Cari KPI"
-          aria-label="Cari KPI"
-          className="col-span-2 min-w-0 sm:flex-1 sm:basis-44"
-          value={text}
-          onChange={(event) =>
-            setSearch({ kpi: event.target.value || undefined })
-          }
-        />
-        <Filter
-          label="PIC"
-          all="Semua PIC"
-          value={search.pic}
-          onChange={(pic) => setSearch({ pic })}
-          options={people.map((person) => ({
-            value: person.key,
-            label: `${person.name} (${person.rows.length})`,
-          }))}
-        />
-        {categories.length > 1 ? (
-          <Filter
-            label="Kategori"
-            all="Semua kategori"
-            value={search.category}
-            onChange={(category) => setSearch({ category })}
-            options={categories.map((value) => ({ value, label: value }))}
-          />
-        ) : null}
-        <Filter
-          label="Status"
-          all="Semua status"
-          value={search.show}
-          onChange={(show) => setSearch({ show: show as MarketingFilter })}
-          options={MARKETING_FILTERS.map((value) => ({
-            value,
-            label: FILTER_LABELS[value],
-          }))}
-        />
-        {check > 0 && search.show !== "check" ? (
-          <Button
-            variant="outline"
-            className="border-border max-sm:px-2"
-            onClick={() => setSearch({ show: "check" })}
-          >
-            <SearchCheck />
-            {check} perlu dicek
-          </Button>
-        ) : null}
-        {nested && parents.length > 0 ? (
-          <Button
-            variant="ghost"
-            className="max-sm:col-span-2 max-sm:px-2 sm:ml-auto"
-            aria-label={allOpen ? "Tutup semua turunan" : "Buka semua turunan"}
-            onClick={() =>
-              setExpanded(
-                new Set(allOpen ? [] : parents.map((node) => node.item.id)),
-              )
-            }
-          >
-            {allOpen ? <ChevronsDownUp /> : <ChevronsUpDown />}
-            {allOpen ? "Tutup semua" : "Buka semua"}
-          </Button>
-        ) : null}
-      </div>
-      {!nested && nodes.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <p role="status" className="text-muted-foreground">
-            {nodes.length} KPI sesuai filter. Ringkasan tetap mencakup semua KPI
-            utama.
-          </p>
-          <Button variant="outline" size="sm" onClick={resetFilters}>
-            Reset filter
-          </Button>
+      <section
+        aria-labelledby="marketing-kpis"
+        className="flex min-w-0 flex-col gap-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="marketing-kpis" className="text-lg font-semibold">
+            Target dan Capaian Bulanan
+          </h2>
+          {nested && parents.length > 0 ? (
+            <Button
+              variant="ghost"
+              className="px-2"
+              aria-label={
+                allOpen ? "Tutup semua turunan" : "Buka semua turunan"
+              }
+              onClick={() =>
+                setExpanded(
+                  new Set(allOpen ? [] : parents.map((node) => node.item.id)),
+                )
+              }
+            >
+              {allOpen ? <ChevronsDownUp /> : <ChevronsUpDown />}
+              {allOpen ? "Tutup semua turunan" : "Buka semua turunan"}
+            </Button>
+          ) : null}
         </div>
-      )}
-      {nodes.length === 0 ? (
-        <EmptyState
-          title="Tidak ada KPI yang cocok"
-          description="Ubah pencarian atau filternya."
-          action={
+        <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap max-sm:[&>button:last-child:nth-child(even)]:col-span-2">
+          <Input
+            type="search"
+            placeholder="Cari nama, kode, atau tujuan KPI"
+            aria-label="Cari KPI"
+            className="col-span-2 min-w-0 sm:flex-1 sm:basis-64"
+            value={text}
+            onChange={(event) =>
+              setSearch({ kpi: event.target.value || undefined })
+            }
+          />
+          <Filter
+            label="PIC"
+            all="Semua PIC"
+            value={search.pic}
+            onChange={(pic) => setSearch({ pic })}
+            options={people.map((person) => ({
+              value: person.key,
+              label: `${person.name} (${person.rows.length})`,
+            }))}
+          />
+          {categories.length > 1 ? (
+            <Filter
+              label="Kategori"
+              all="Semua kategori"
+              value={search.category}
+              onChange={(category) => setSearch({ category })}
+              options={categories.map((value) => ({ value, label: value }))}
+            />
+          ) : null}
+          <Filter
+            label="Status"
+            all="Semua status"
+            value={search.show}
+            onChange={(show) => setSearch({ show: show as MarketingFilter })}
+            options={MARKETING_FILTERS.map((value) => ({
+              value,
+              label: FILTER_LABELS[value],
+            }))}
+          />
+          {check > 0 && search.show !== "check" ? (
             <Button
               variant="outline"
-              className="border-border"
-              onClick={resetFilters}
+              className="col-span-2 border-border max-sm:px-2"
+              onClick={() => setSearch({ show: "check" })}
             >
+              <SearchCheck />
+              Periksa {check} KPI
+            </Button>
+          ) : null}
+        </div>
+        {!nested && nodes.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <p role="status" className="text-muted-foreground">
+              {nodes.length} KPI sesuai filter. Ringkasan tetap mencakup semua
+              KPI utama.
+            </p>
+            <Button variant="outline" size="sm" onClick={resetFilters}>
               Reset filter
             </Button>
-          }
-        />
-      ) : (
-        <List
-          nodes={nodes}
-          year={year}
-          today={today}
-          nested={nested}
-          expanded={expanded}
-          onToggle={toggle}
-          onOpen={open}
-          onReport={report}
-        />
-      )}
-
+          </div>
+        )}
+        {nodes.length === 0 ? (
+          <EmptyState
+            title="Tidak ada KPI yang cocok"
+            description="Coba kata kunci lain atau reset filter."
+            action={
+              <Button
+                variant="outline"
+                className="border-border"
+                onClick={resetFilters}
+              >
+                Reset filter
+              </Button>
+            }
+          />
+        ) : (
+          <List
+            nodes={nodes}
+            year={year}
+            today={today}
+            nested={nested}
+            expanded={expanded}
+            onToggle={toggle}
+            onOpen={open}
+            onReport={report}
+          />
+        )}
+      </section>
       {selected && dialog?.kind === "detail" ? (
         <KpiDetailDialog
           key={selected.item.id}
@@ -522,7 +532,7 @@ function Filter({
       onValueChange={(next) => onChange(next === ALL ? undefined : next)}
     >
       <SelectTrigger
-        className="w-full min-w-0 px-3 max-sm:px-2! sm:w-40"
+        className="w-full min-w-0 px-3 max-sm:px-2! sm:w-44"
         aria-label={label}
       >
         <SelectValue />
@@ -554,32 +564,22 @@ function Summary({
 }) {
   const counts = countStatuses(roots);
   const done = monthsDone(year, today);
-  const until =
-    done === 0
-      ? "Belum ada bulan yang selesai"
-      : `Sampai ${MONTH_LABELS[done - 1]}`;
+  const achieved = counts.achieved / roots.length;
   return (
-    <PlanSummary>
-      <StatTile
-        label={`KPI Utama ${year}`}
-        value={String(roots.length)}
-        note={`${all.length - roots.length} turunan, ${people} PIC`}
-      />
-      <StatTile
-        label="Target Tercapai"
-        value={String(counts.achieved)}
-        note={null}
-      />
-      <StatTile
-        label={KPI_STATUS_LABELS.on_track}
-        value={String(counts.on_track)}
-        note={
-          counts.upcoming > 0
-            ? `${counts.upcoming} lainnya belum jatuh tempo`
-            : null
-        }
-      />
-      <StatTile label="Tertinggal" value={String(counts.behind)} note={until} />
-    </PlanSummary>
+    <KpiStrip
+      label={`Ringkasan KPI Marketing ${year}`}
+      progress={achieved}
+      items={[
+        {
+          label: "Pencapaian KPI Tahunan",
+          value: `${counts.achieved} dari ${roots.length}`,
+          detail: `${Math.round(achieved * 100)}% KPI utama mencapai target tahun ${year}.`,
+        },
+        { label: "KPI Turunan", value: String(all.length - roots.length) },
+        { label: "PIC", value: String(people) },
+      ]}
+    >
+      <KpiStatusChart done={done} title="Status KPI Utama" year={year} counts={counts} />
+    </KpiStrip>
   );
 }

@@ -2,10 +2,11 @@ import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 import type * as React from "react";
 
+import { useFieldAttributes } from "@/components/ui/field-context";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-semibold transition-[color,background-color,border-color,filter] duration-120 ease-enterprise motion-press disabled:pointer-events-none disabled:opacity-50 aria-busy:opacity-80 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 control-focus aria-invalid:border-destructive",
+  "inline-flex touch-manipulation items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-semibold transition-[color,background-color,border-color,filter,scale,box-shadow] duration-120 ease-enterprise motion-press disabled:pointer-events-none disabled:opacity-50 aria-busy:opacity-80 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 control-focus aria-invalid:border-destructive",
   {
     variants: {
       variant: {
@@ -45,6 +46,7 @@ function Button({
     asChild?: boolean;
   }) {
   const Comp = asChild ? Slot : "button";
+  const field = useFieldAttributes(props);
 
   return (
     <Comp
@@ -52,6 +54,7 @@ function Button({
       data-button-size={size ?? "default"}
       className={cn(buttonVariants({ variant, size }), className)}
       {...props}
+      {...field}
     />
   );
 }

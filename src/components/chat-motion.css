@@ -1,0 +1,46 @@
+.chat-wave {
+  position: relative;
+  width: 2rem;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 24%, transparent);
+}
+.chat-wave::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, currentColor, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #radar-ai.chat-panel:not([data-state="closed"]) {
+    animation: chat-open var(--motion-sheet) var(--ease-enterprise);
+  }
+  @keyframes chat-open {
+    from {
+      opacity: 0.45;
+      transform: scale(0.975);
+    }
+  }
+  .chat-wave::after {
+    animation: chat-processing 1100ms ease-in-out 4;
+  }
+  @keyframes chat-processing {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(100%);
+    }
+  }
+  .chat-copied {
+    animation: chat-confirm var(--motion-standard) var(--ease-enterprise);
+  }
+  @keyframes chat-confirm {
+    from {
+      opacity: 0;
+      transform: scale(0.75);
+    }
+  }
+}

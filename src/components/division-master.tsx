@@ -8,8 +8,10 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { FormDialog } from "@/components/form-dialog";
 import { IconAction } from "@/components/icon-action";
+import { EmptyState } from "@/components/empty-state";
 import { QueryError } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
+import { SaveLabel } from "@/components/save-label";
 import { Button } from "@/components/ui/button";
 import {
   DialogClose,
@@ -19,7 +21,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
   Table,
@@ -122,11 +124,16 @@ function DivisionDialog({
           </Button>
         </DialogClose>
         <Button
+          aria-busy={mutation.isPending}
           type="submit"
           form="division-form"
           disabled={mutation.isPending}
         >
-          {mutation.isPending ? "Menyimpan..." : "Simpan"}
+          <SaveLabel
+            pending={mutation.isPending}
+            saved={false}
+            label="Simpan"
+          />
         </Button>
       </DialogFooter>
     </FormDialog>
@@ -174,9 +181,16 @@ export function DivisionMaster() {
         </Button>
       </div>
       {isPending ? (
-        <Skeleton className="h-40" />
+        <LoadingBlock label="Memuat divisi sales…">
+          <Skeleton className="h-40" />
+        </LoadingBlock>
       ) : isError ? (
         <QueryError error={error} onRetry={() => void refetch()} />
+      ) : data.length === 0 ? (
+        <EmptyState
+          title="Belum ada divisi sales"
+          description="Tambahkan divisi sebelum mendaftarkan sales."
+        />
       ) : (
         <div className="rounded-xl table-surface px-2 pb-2">
           <Table>
@@ -185,7 +199,9 @@ export function DivisionMaster() {
                 <TableHead>Kode</TableHead>
                 <TableHead>Nama</TableHead>
                 <TableHead>Aktif</TableHead>
-                <TableHead className="w-20" />
+                <TableHead className="w-20">
+                  <span className="sr-only">Tindakan</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

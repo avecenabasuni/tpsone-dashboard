@@ -7,7 +7,6 @@ import {
   type HoshinRow,
   hoshinRows,
   hoshinTotals,
-  MONTH_LABELS,
   monthsDone,
   sum,
 } from "@shared/hoshin";
@@ -21,13 +20,14 @@ import {
   Plus,
   RefreshCw,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/empty-state";
 import { HoshinCards, HoshinTable } from "@/components/hoshin/hoshin-table";
 import { ProductSyncDialog } from "@/components/hoshin/product-sync-dialog";
 import { RateEditor } from "@/components/hoshin/rate-editor";
-import { PlanSummary, StatTile } from "@/components/hoshin/stat-tile";
+import { BarList } from "@/components/charts/bar-list";
+import { KpiStrip } from "@/components/dashboard/kpi-strip";
 import { TargetEditor } from "@/components/hoshin/target-editor";
 import { TargetImportDialog } from "@/components/hoshin/target-import-dialog";
 import { IconAction } from "@/components/icon-action";
@@ -41,6 +41,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { InfoHint } from "@/components/info-hint";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -49,22 +50,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
+import { SummarySkeleton } from "@/components/dashboard/dashboard-skeleton";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import { useWideScreen } from "@/hooks/use-wide-screen";
 import { toastApiError } from "@/lib/api-error";
+import { PRODUCT_SORTS } from "@/lib/hoshin-filters";
 import {
   formatCompactMoney,
   monthlyWonQueryOptions,
   targetsQueryOptions,
 } from "@/lib/insights";
 
-export const PRODUCT_SORTS = [
-  "tier",
-  "brand",
-  "target",
-  "ratio",
-  "gap",
-] as const;
 type Sort = (typeof PRODUCT_SORTS)[number];
 
 export type ProductPlanSearch = {
@@ -78,10 +74,10 @@ export type ProductPlanSearch = {
 
 const SORT_LABELS: Record<Sort, string> = {
   tier: "Tier, lalu target",
-  brand: "Nama Brand",
+  brand: "Nama brand",
   target: "Target terbesar",
   ratio: "Pencapaian terendah",
-  gap: "Gap Terbesar",
+  gap: "Sisa target terbesar",
 };
 
 function compareRows(sort: Sort) {
@@ -152,22 +148,38 @@ export function ProductPlan({
     (items.length > 0 && items.every((item) => item.currency === "IDR")
       ? "IDR"
       : "USD");
-  const rows = hoshinRows({
-    year,
-    itemsByYear: new Map([
-      [year - 1, previous.data?.items ?? []],
-      [year, items],
-      [year + 1, next.data?.items ?? []],
-    ]),
-    won: won.data?.items ?? [],
-    source,
-    currency,
-    rate,
-    today,
-  })
+  const availableRows = useMemo(
+    () =>
+      hoshinRows({
+        year,
+        itemsByYear: new Map([
+          [year - 1, previous.data?.items ?? []],
+          [year, current.data?.items ?? []],
+          [year + 1, next.data?.items ?? []],
+        ]),
+        won: won.data?.items ?? [],
+        source,
+        currency,
+        rate,
+        today,
+      }),
+    [
+      year,
+      previous.data,
+      current.data,
+      next.data,
+      won.data,
+      source,
+      currency,
+      rate,
+      today,
+    ],
+  );
+  const term = brandKey(filter);
+  const rows = availableRows
     .filter((row) =>
       [row.item.product_name, ...row.item.aliases].some((name) =>
-        brandKey(name).includes(brandKey(filter)),
+        brandKey(name).includes(term),
       ),
     )
     .sort(compareRows(sort));
@@ -200,7 +212,7 @@ export function ProductPlan({
   };
 
   return (
-    <div className="page-stack">
+    <div className="@container/dashboard page-stack">
       <PageHeader
         title="Hoshin Plan"
         controls={
@@ -210,7 +222,10 @@ export function ProductPlan({
               value={String(year)}
               onValueChange={(value) => setSearch({ year: Number(value) })}
             >
-              <SelectTrigger className="ml-auto w-24" aria-label="Tahun Target">
+              <SelectTrigger
+                className="ml-auto w-24"
+                aria-label="Tahun Rencana"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -226,9 +241,13 @@ export function ProductPlan({
         actions={
           <>
             <DropdownMenu>
+              <span role="status" className="sr-only">
+                {exporting ? "Menyiapkan ekspor Excel…" : ""}
+              </span>
               <DropdownMenuTrigger asChild>
                 <IconAction
                   label="Tindakan Hoshin Plan"
+                  aria-busy={exporting}
                   variant="outline"
                   className="border-border"
                 >
@@ -241,7 +260,9 @@ export function ProductPlan({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem
-                  disabled={rows.length === 0 || loading || exporting}
+                  disabled={
+                    rows.length === 0 || loading || !!failed || exporting
+                  }
                   onSelect={() => void runExport()}
                 >
                   <Download />{" "}
@@ -284,17 +305,20 @@ export function ProductPlan({
           }}
         />
       ) : loading ? (
-        <>
-          <Skeleton className="h-52 rounded-xl lg:h-32" />
+        <LoadingBlock
+          label={`Memuat target produk ${year}…`}
+          className="gap-4 @min-[900px]/dashboard:gap-6"
+        >
+          <SummarySkeleton />
           <Skeleton className="h-96 rounded-xl" />
-        </>
+        </LoadingBlock>
       ) : items.length === 0 ? (
         <EmptyState
-          title={`Belum ada target ${year}`}
+          title={`Belum ada target produk untuk ${year}`}
           description={
             canEdit
               ? "Impor target dari Excel atau tambahkan brand satu per satu."
-              : "Admin belum mengisi target untuk tahun ini."
+              : "Hubungi admin untuk menambahkan target produk pada tahun yang dipilih."
           }
           action={
             canEdit ? (
@@ -307,7 +331,7 @@ export function ProductPlan({
         />
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-3 max-sm:[&>*:first-child]:w-full">
             <SegmentedControl
               label="Sumber Realisasi"
               value={source}
@@ -326,7 +350,12 @@ export function ProductPlan({
                 { value: "IDR", label: "Rp" },
               ]}
             />
-            <div className="lg:ml-auto">
+            <InfoHint label="Cara menghitung realisasi">
+              {source === "won"
+                ? "Target mencakup seluruh perusahaan. Realisasi hanya mencakup deal Close Won yang bisa Anda lihat di tim terpilih. Nilai deal dibagi rata antarproduk."
+                : "Realisasi mengikuti Laporan DQ untuk tahun yang dipilih."}
+            </InfoHint>
+            <div className="ml-auto">
               <RateEditor year={year} rate={rate} editable={canEdit} />
             </div>
           </div>
@@ -342,81 +371,105 @@ export function ProductPlan({
               done={done}
               currency={currency}
               sourceLabel={sourceLabel}
+              year={year}
             />
           )}
-          <div className="flex flex-wrap items-center gap-2">
-            <Input
-              type="search"
-              placeholder="Cari brand"
-              aria-label="Cari brand"
-              className="min-w-0 flex-1 basis-32"
-              value={filter}
-              onChange={(event) =>
-                setSearch({ brand: event.target.value || undefined })
-              }
-            />
-            <Select
-              value={sort}
-              onValueChange={(value) => setSearch({ sort: value as Sort })}
-            >
-              <SelectTrigger className="w-[49%] sm:w-48" aria-label="Urutkan">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {PRODUCT_SORTS.map((option) => (
-                  <SelectItem key={option} value={option}>
-                    {SORT_LABELS[option]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            {wide ? (
-              <SegmentedControl
-                label="Kolom Hoshin Plan"
-                value={search.columns ?? "summary"}
-                onChange={(columns) =>
-                  setSearch({
-                    columns: columns === "summary" ? undefined : columns,
-                  })
+          <section
+            aria-labelledby="brand-targets"
+            className="flex min-w-0 flex-col gap-4"
+          >
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center gap-1">
+                <h2 id="brand-targets" className="text-lg font-semibold">
+                  Target dan Realisasi per Brand
+                </h2>
+                <InfoHint label="Dasar perhitungan per brand">
+                  Pencapaian dan sisa target menggunakan YTD Principal.
+                </InfoHint>
+              </div>
+              {wide && search.columns === "monthly" && (
+                <p className="text-sm text-muted-foreground">
+                  Di setiap kolom bulan, realisasi ditampilkan di atas target.
+                </p>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                type="search"
+                placeholder="Cari nama atau alias brand"
+                aria-label="Cari brand"
+                className="min-w-0 flex-1 basis-56"
+                value={filter}
+                onChange={(event) =>
+                  setSearch({ brand: event.target.value || undefined })
                 }
-                options={[
-                  { value: "summary", label: "Ringkasan" },
-                  { value: "monthly", label: "Per Bulan" },
-                ]}
               />
-            ) : null}
-          </div>
-          {rows.length === 0 ? (
-            <EmptyState
-              title="Tidak ada brand yang cocok"
-              action={
-                filter ? (
-                  <Button
-                    variant="outline"
-                    onClick={() => setSearch({ brand: undefined })}
-                  >
-                    Reset pencarian
-                  </Button>
-                ) : undefined
-              }
-              description={
-                filter
-                  ? "Ubah kata pencarian."
-                  : `Tidak ada target dalam ${currency}. Isi kurs supaya mata uang lain ikut dihitung.`
-              }
-            />
-          ) : wide ? (
-            <HoshinTable {...table} monthly={search.columns === "monthly"} />
-          ) : (
-            <HoshinCards {...table} />
-          )}
-          {source === "won" ? (
-            <p className="text-muted-foreground text-xs">
-              Close Won dihitung dari tim yang sedang dipilih dan deal yang bisa
-              Anda lihat. Deal dengan beberapa produk dibagi rata.
-            </p>
-          ) : null}
+              <Select
+                value={sort}
+                onValueChange={(value) => setSearch({ sort: value as Sort })}
+              >
+                <SelectTrigger
+                  className="w-full sm:w-56"
+                  aria-label="Urutkan brand"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PRODUCT_SORTS.map((option) => (
+                    <SelectItem key={option} value={option}>
+                      {SORT_LABELS[option]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              {wide ? (
+                <SegmentedControl
+                  label="Kolom Hoshin Plan"
+                  value={search.columns ?? "summary"}
+                  onChange={(columns) =>
+                    setSearch({
+                      columns: columns === "summary" ? undefined : columns,
+                    })
+                  }
+                  options={[
+                    { value: "summary", label: "Ringkasan" },
+                    { value: "monthly", label: "Per Bulan" },
+                  ]}
+                />
+              ) : null}
+            </div>
+            {rows.length === 0 ? (
+              <EmptyState
+                title={
+                  filter
+                    ? "Tidak ada brand yang cocok"
+                    : `Belum ada target dalam ${currency}`
+                }
+                action={
+                  filter ? (
+                    <Button
+                      variant="outline"
+                      onClick={() => setSearch({ brand: undefined })}
+                    >
+                      Reset pencarian
+                    </Button>
+                  ) : undefined
+                }
+                description={
+                  filter
+                    ? "Coba kata kunci lain atau reset pencarian."
+                    : canEdit
+                      ? "Atur kurs untuk menampilkan target dalam mata uang lain."
+                      : "Pilih mata uang lain atau hubungi admin untuk mengatur kurs."
+                }
+              />
+            ) : wide ? (
+              <HoshinTable {...table} monthly={search.columns === "monthly"} />
+            ) : (
+              <HoshinCards {...table} />
+            )}
+          </section>
         </>
       )}
 
@@ -428,7 +481,7 @@ export function ProductPlan({
           years={years}
           onImported={(imported) => {
             setSearch({ year: imported });
-            toast.info("Jadikan brand target sebagai produk tim?", {
+            toast.info("Tambahkan brand dari rencana ini ke katalog tim?", {
               action: {
                 label: "Samakan produk",
                 onClick: () => setSyncing(true),
@@ -460,59 +513,81 @@ function Summary({
   done,
   currency,
   sourceLabel,
+  year,
 }: {
   rows: readonly HoshinRow[];
   done: number;
   currency: "IDR" | "USD";
   sourceLabel: string;
+  year: number;
 }) {
   const totals = hoshinTotals(rows);
   const money = (value: number) => formatCompactMoney(value, currency);
-  const running = sum(totals.targetMonths.slice(0, done));
-  const actual = sum(totals.actualMonths.slice(0, done));
-  const share =
-    totals.target > 0
-      ? Math.round((totals.actualTotal / totals.target) * 100)
-      : 0;
+  const ratio = totals.target > 0 ? totals.actualTotal / totals.target : null;
   const rest = totals.target - totals.actualTotal;
+  const quarters = [0, 3, 6, 9].map((start, index) => {
+    const value = sum(totals.actualMonths.slice(start, start + 3));
+    const target = sum(totals.targetMonths.slice(start, start + 3));
+    const label = `Q${index + 1}`;
+    return {
+      key: label,
+      label,
+      value,
+      target,
+      note: target > 0 ? `target ${money(target)}` : "Belum ada target",
+      text: money(value),
+    };
+  });
   return (
-    <PlanSummary>
-      <StatTile
-        label="Target Tahun Kalender"
-        value={money(totals.target)}
-        note={`Rata-rata ${money(totals.target / 12)} per bulan`}
+    <KpiStrip
+      label={`Ringkasan Target Produk ${year}`}
+      progress={ratio ?? undefined}
+      items={[
+        {
+          label: "Realisasi Tahunan",
+          value: money(totals.actualTotal),
+          detail:
+            ratio === null
+              ? "Belum ada target tahunan."
+              : `${Math.round(ratio * 100)}% dari target tahun ${year}`,
+        },
+        {
+          label: "Target Tahunan",
+          value: ratio === null ? "—" : money(totals.target),
+          detail:
+            ratio === null
+              ? undefined
+              : `Rata-rata ${money(totals.target / 12)} per bulan`,
+        },
+        {
+          label: ratio !== null && rest < 0 ? "Surplus" : "Sisa Target",
+          value: ratio === null ? "—" : money(Math.abs(rest)),
+          detail:
+            done < 12 && rest > 0
+              ? `${money(rest / (12 - done))} per bulan`
+              : undefined,
+        },
+      ]}
+    >
+      <div>
+        <h2 className="text-lg font-semibold">Realisasi per Kuartal</h2>
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          <span>{sourceLabel} {year}</span>
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden className="h-2 w-4 rounded-r bg-[var(--viz-seq)]" />
+            Realisasi
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden className="h-4 w-0.5 rounded-sm bg-foreground" />
+            Target
+          </span>
+        </div>
+      </div>
+      <BarList
+        className="my-auto"
+        label={`Realisasi dan target per kuartal untuk ${year}`}
+        items={quarters}
       />
-      <StatTile
-        label={`Realisasi ${sourceLabel}`}
-        value={money(totals.actualTotal)}
-        note={totals.target > 0 ? `${share}% dari target` : null}
-      />
-      <StatTile
-        label={
-          done === 0
-            ? "Target Berjalan"
-            : `Target sampai ${MONTH_LABELS[done - 1]}`
-        }
-        value={money(running)}
-        note={
-          done === 0
-            ? "Belum ada bulan yang selesai"
-            : actual === running
-              ? "Realisasi sesuai target"
-              : actual > running
-                ? `Realisasi lebih ${money(actual - running)}`
-                : `Realisasi kurang ${money(running - actual)}`
-        }
-      />
-      <StatTile
-        label={rest >= 0 ? "Sisa ke Target" : "Surplus"}
-        value={money(Math.abs(rest))}
-        note={
-          done < 12 && rest > 0
-            ? `${money(rest / (12 - done))} per bulan`
-            : null
-        }
-      />
-    </PlanSummary>
+    </KpiStrip>
   );
 }

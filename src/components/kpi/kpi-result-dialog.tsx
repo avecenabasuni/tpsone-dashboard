@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FormDialog } from "@/components/form-dialog";
 import { FormField } from "@/components/form-field";
+import { SaveLabel } from "@/components/save-label";
 import { Button } from "@/components/ui/button";
 import {
   DialogDescription,
@@ -102,8 +103,8 @@ export function KpiResultDialog({
     onSuccess: async (_, input) => {
       toast.success(
         input.value === null
-          ? `Capaian ${label} dihapus.`
-          : `Capaian ${label} disimpan.`,
+          ? `Capaian ${label} ${item.year} berhasil dihapus.`
+          : `Capaian ${label} ${item.year} berhasil disimpan.`,
       );
       onClose();
       await refresh();
@@ -130,7 +131,9 @@ export function KpiResultDialog({
         className="max-h-[92svh] overflow-y-auto"
       >
         <DialogHeader>
-          <DialogTitle>Isi capaian {item.code}</DialogTitle>
+          <DialogTitle>
+            {stored ? "Ubah" : "Isi"} capaian KPI {item.code}
+          </DialogTitle>
           <DialogDescription className="line-clamp-3">
             {item.title}
           </DialogDescription>
@@ -140,6 +143,7 @@ export function KpiResultDialog({
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
+            if (save.isPending || !dirty) return;
             const { input, errors: found } = read(draft);
             setErrors(found);
             if (input) save.mutate(input);
@@ -149,7 +153,11 @@ export function KpiResultDialog({
             <FormField
               id={`${id}-month`}
               label="Bulan"
-              hint={dirty ? "Simpan dulu sebelum pindah bulan." : undefined}
+              hint={
+                dirty
+                  ? "Simpan perubahan sebelum memilih bulan lain."
+                  : undefined
+              }
             >
               <Select
                 value={String(month)}
@@ -202,9 +210,9 @@ export function KpiResultDialog({
           ) : null}
           <FormField
             id={`${id}-evidence`}
-            label="Link Bukti"
+            label="Tautan Bukti"
             error={errors.evidence}
-            hint={`Satu link per baris, maksimal ${KPI_EVIDENCE_MAX}. Contoh: link post, folder foto, atau daftar hadir.`}
+            hint={`Masukkan satu tautan per baris, maksimal ${KPI_EVIDENCE_MAX} tautan. Gunakan tautan unggahan, folder foto, atau daftar hadir.`}
           >
             <Textarea
               id={`${id}-evidence`}
@@ -227,7 +235,7 @@ export function KpiResultDialog({
           <p className="text-muted-foreground text-xs">
             PIC: {picName(item)}
             {stored?.updated_by
-              ? `. Terakhir diisi oleh ${stored.updated_by}.`
+              ? `. Terakhir diperbarui oleh ${stored.updated_by}.`
               : ""}
           </p>
           <DialogFooter>
@@ -243,8 +251,16 @@ export function KpiResultDialog({
                 Hapus capaian {label}
               </Button>
             ) : null}
-            <Button type="submit" disabled={save.isPending || !dirty}>
-              {save.isPending ? "Menyimpan..." : "Simpan"}
+            <Button
+              aria-busy={save.isPending}
+              type="submit"
+              disabled={save.isPending || !dirty}
+            >
+              <SaveLabel
+                pending={save.isPending}
+                saved={false}
+                label="Simpan capaian"
+              />
             </Button>
           </DialogFooter>
         </form>

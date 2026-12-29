@@ -65,7 +65,7 @@ function CheckNote({ count }: { count: number }) {
   return (
     <span className="inline-flex items-center gap-1 text-warning">
       <SearchCheck className="size-3" aria-hidden="true" />
-      Perlu Dicek
+      Perlu Diperiksa
     </span>
   );
 }
@@ -88,7 +88,10 @@ function MonthValue({ row, index }: { row: KpiRow; index: number }) {
         {result ? (
           formatKpi(result.value)
         ) : (
-          <span className="text-muted-foreground">–</span>
+          <span className="text-muted-foreground">
+            <span aria-hidden>—</span>
+            <span className="sr-only">Belum dilaporkan</span>
+          </span>
         )}
       </span>
       <span className="block text-muted-foreground text-xs">
@@ -145,7 +148,7 @@ const KpiTableRow = memo(function KpiTableRow({
           <span className="min-w-0 flex-1">
             <button
               type="button"
-              className="line-clamp-2 rounded-sm text-left font-medium outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              className="line-clamp-2 rounded-sm text-left font-semibold [overflow-wrap:anywhere] outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
               onClick={() => onOpen(item.id)}
             >
               {item.title}
@@ -153,7 +156,7 @@ const KpiTableRow = memo(function KpiTableRow({
             <span className="flex flex-wrap gap-x-2 text-muted-foreground text-xs">
               {item.code}
               {open === null && item.parent_code && (
-                <span>Induk {item.parent_code}</span>
+                <span>KPI induk {item.parent_code}</span>
               )}
               {node.children.length > 0 ? (
                 <span>{node.children.length} turunan</span>
@@ -180,11 +183,12 @@ const KpiTableRow = memo(function KpiTableRow({
           {item.editable ? (
             <button
               type="button"
-              className="w-full rounded-md px-2 py-1 text-right outline-none hover:bg-raised focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              className="control-focus w-full rounded-md px-2 py-1 text-right hover:bg-raised"
               onClick={() => onReport(item.id, index + 1)}
             >
               <span className="sr-only">
-                Isi capaian {month} {item.code}.{" "}
+                {node.results[index] ? "Ubah" : "Isi"} capaian KPI {item.code}{" "}
+                untuk {month}.{" "}
               </span>
               <MonthValue row={node} index={index} />
             </button>
@@ -228,13 +232,18 @@ export function KpiTable({
     });
   return (
     <div className="flex flex-col gap-2">
-      <div className="table-surface relative max-h-[72svh] overflow-auto rounded-xl">
+      <div
+        role="region"
+        aria-label={`KPI Marketing ${year}`}
+        tabIndex={0}
+        className="control-focus table-surface relative max-h-[72svh] overflow-auto overscroll-x-contain scroll-pt-14 rounded-xl"
+      >
         <table
           data-slot="table"
           className="w-full caption-bottom border-separate border-spacing-0 text-sm [&_td]:border-b"
         >
           <caption className="sr-only">
-            Hoshin Plan Marketing {year}: capaian per bulan, target di bawahnya
+            Target dan capaian KPI Marketing per bulan pada {year}
           </caption>
           <TableHeader className="sticky -top-px z-20 bg-card-solid [&_th]:border-b">
             <TableRow>
@@ -243,7 +252,7 @@ export function KpiTable({
               <TableHead>Status</TableHead>
               <TableHead className="text-right">Target {year}</TableHead>
               <TableHead className="text-right">Capaian</TableHead>
-              <TableHead className="text-right">%</TableHead>
+              <TableHead className="text-right">Pencapaian</TableHead>
               {MONTH_LABELS.map((month) => (
                 <TableHead key={month} className="min-w-18 pr-3 text-right">
                   {month}
@@ -257,7 +266,7 @@ export function KpiTable({
                 <th
                   scope="rowgroup"
                   colSpan={COLUMNS}
-                  className="border-b bg-raised px-3 py-2 text-left font-medium text-xs"
+                  className="border-b bg-activity/5 px-3 py-2 text-left font-semibold text-sm"
                 >
                   <span className="sticky left-3">
                     {category}{" "}
@@ -273,9 +282,9 @@ export function KpiTable({
         </table>
       </div>
       <p className="text-muted-foreground text-xs">
-        Kolom bulan: capaian di atas, target di bawahnya.
+        Di setiap kolom bulan, capaian ditampilkan di atas target.
         {nodes.some((node) => node.item.editable)
-          ? " Klik angkanya untuk mengisi."
+          ? " Pilih sel bulan untuk mengisi atau mengubah capaian."
           : ""}
       </p>
     </div>
@@ -298,14 +307,14 @@ function KpiCard({
         <span className="text-muted-foreground text-xs">
           {item.code}
           {open === null && item.parent_code && (
-            <span className="ml-2">Induk {item.parent_code}</span>
+            <span className="ml-2">KPI induk {item.parent_code}</span>
           )}
         </span>
         <KpiStatusBadge status={node.status} />
       </div>
       <button
         type="button"
-        className="mt-2 line-clamp-3 rounded-sm text-left font-medium outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        className="mt-2 line-clamp-3 rounded-sm text-left font-semibold [overflow-wrap:anywhere] outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
         onClick={() => onOpen(item.id)}
       >
         {item.title}
@@ -314,13 +323,16 @@ function KpiCard({
         {picName(item)}
         <CheckNote count={node.notes.length} />
       </p>
-      <p className="mt-3 text-sm tabular-nums">
+      <p className="mt-3 text-sm font-semibold tabular-nums [overflow-wrap:anywhere]">
         {formatKpi(node.actual)} dari {formatKpi(node.target)} {item.unit}
         <span className="text-muted-foreground"> ({percent(node.ratio)})</span>
       </p>
-      <div className="mt-2 h-2 overflow-hidden bg-muted" aria-hidden="true">
+      <div
+        className="mt-2 h-2 overflow-hidden rounded-full bg-activity/15"
+        aria-hidden="true"
+      >
         <div
-          className="h-full rounded-r bg-activity"
+          className="h-full rounded-full bg-activity"
           style={{ width: `${Math.min(1, node.ratio ?? 0) * 100}%` }}
         />
       </div>
@@ -383,7 +395,7 @@ export function KpiCards({ nodes, nested, expanded, ...rest }: KpiListProps) {
     <div className="flex flex-col gap-6">
       {byCategory(nodes).map(([category, list]) => (
         <section key={category} className="flex flex-col gap-2">
-          <h2 className="font-medium text-sm">
+          <h2 className="font-semibold text-sm">
             {category}{" "}
             <span className="font-normal text-muted-foreground">
               {list.length} KPI

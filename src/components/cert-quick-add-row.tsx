@@ -15,6 +15,7 @@ import { Plus } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { IconAction } from "@/components/icon-action";
+import { SaveLabel } from "@/components/save-label";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
@@ -231,12 +232,19 @@ export function CertQuickAddRow({ me }: { me: MeResponse }) {
         >
           Tutup
         </Button>
-        <Button type="submit" size="sm" disabled={!ready || create.isPending}>
-          {create.isPending
-            ? "Menyimpan..."
-            : kind === "training"
-              ? "Simpan pelatihan"
-              : "Simpan sertifikasi"}
+        <Button
+          aria-busy={create.isPending}
+          type="submit"
+          size="sm"
+          disabled={!ready || create.isPending}
+        >
+          <SaveLabel
+            pending={create.isPending}
+            saved={false}
+            label={
+              kind === "training" ? "Simpan pelatihan" : "Simpan sertifikasi"
+            }
+          />
         </Button>
       </div>
     </form>

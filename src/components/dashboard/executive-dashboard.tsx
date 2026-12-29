@@ -68,7 +68,7 @@ export function ExecutiveDashboard({
     return (
       <>
         {toolbar(null)}
-        <DashboardSkeleton executive />
+        <DashboardSkeleton />
       </>
     );
   }
@@ -84,7 +84,12 @@ export function ExecutiveDashboard({
   return (
     <>
       {toolbar(<CurrencyToggle value={currency} onChange={setChosen} />)}
-      <div className="flex flex-col gap-4 @min-[900px]/dashboard:gap-6">
+      <div
+        aria-busy={
+          commercial.isFetching || technical.isFetching || targets.isFetching
+        }
+        className="dashboard-groups flex flex-col gap-4 @min-[900px]/dashboard:gap-6"
+      >
         <ExecutiveSummary
           {...view}
           targets={targets.data}
@@ -140,14 +145,17 @@ function DataQualityCard({
   return (
     <DashboardCard
       title="Kelengkapan Data"
-      subtitle={`Kolom yang belum diisi di ${formatNumber(quality.open)} deal aktif saat ini`}
+      subtitle={`${formatNumber(quality.open)} deal aktif`}
+      info="Setiap kategori menunjukkan jumlah deal aktif yang belum memiliki data tersebut."
       empty={
         rows.every(({ missing }) => missing === 0) &&
-        "Semua deal open sudah lengkap."
+        (quality.open
+          ? "Data semua deal aktif sudah lengkap."
+          : "Belum ada deal aktif.")
       }
     >
       <BarList
-        label="Deal open dengan kolom kosong"
+        label="Deal Aktif dengan Data Belum Lengkap"
         onSelect={(focus) =>
           void navigate({ to: "/funnel", search: dealSearch(scope, { focus }) })
         }
@@ -158,7 +166,7 @@ function DataQualityCard({
             key: focus,
             label,
             value: missing,
-            text: `${missing} deal kosong`,
+            text: `${formatNumber(missing)} deal`,
           }))}
       />
     </DashboardCard>

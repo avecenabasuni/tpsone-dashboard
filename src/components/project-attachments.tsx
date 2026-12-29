@@ -23,7 +23,7 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { IconAction } from "@/components/icon-action";
 import { QueryError } from "@/components/query-error";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import { errorMessage, toastApiError } from "@/lib/api-error";
 import {
   activityDateFormat,
@@ -95,10 +95,8 @@ function AttachmentRow({
         </span>
         <span className="flex flex-wrap gap-x-3 text-muted-foreground text-xs [overflow-wrap:anywhere]">
           <span>{formatFileSize(attachment.size)}</span>
-          <span>
-            {attachment.uploader.full_name} ·{" "}
-            {activityDateFormat.format(attachment.created_at)}
-          </span>
+          <span>{attachment.uploader.full_name}</span>
+          <span>{activityDateFormat.format(attachment.created_at)}</span>
         </span>
       </div>
       <IconAction
@@ -243,15 +241,15 @@ export function ProjectAttachments({ projectId }: { projectId: string }) {
         </ul>
       ) : null}
       {query.isPending ? (
-        <div className="flex flex-col gap-2">
+        <LoadingBlock label="Memuat lampiran project…" className="gap-2">
           <Skeleton className="h-14" />
           <Skeleton className="h-14" />
-        </div>
+        </LoadingBlock>
       ) : query.isError ? (
         <QueryError error={query.error} onRetry={() => void query.refetch()} />
       ) : query.data.items.length === 0 ? (
         <p className="flex items-center gap-2 text-muted-foreground text-sm">
-          <Paperclip className="size-4" />
+          <Paperclip aria-hidden className="size-4 shrink-0" />
           Belum ada lampiran. Simpan proposal, PO, atau dokumen deal di sini.
         </p>
       ) : (

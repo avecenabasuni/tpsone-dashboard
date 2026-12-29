@@ -195,8 +195,10 @@ export function ProjectImportDialog({
     }
     setResults(collected);
     setStep("done");
-    await queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
-    await queryClient.invalidateQueries({ queryKey: queryKeys.personnel.all });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.projects.all }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.personnel.all }),
+    ]);
     const saved = collected.filter(
       (r) => r.status === "created" || r.status === "updated",
     ).length;
@@ -224,10 +226,10 @@ export function ProjectImportDialog({
     >
       <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-5xl">
         <DialogHeader>
-          <DialogTitle>Impor project dari XLSX/CSV</DialogTitle>
+          <DialogTitle>Impor project dari XLSX atau CSV</DialogTitle>
           <DialogDescription>
-            Periksa pratinjau sebelum disimpan. Setiap baris memakai aturan yang
-            sama dengan form Tambah project.
+            Periksa setiap baris sebelum menyimpan. Aturan pengisian sama dengan
+            formulir Tambah project.
           </DialogDescription>
         </DialogHeader>
 
@@ -445,7 +447,7 @@ export function ProjectImportDialog({
         {step === "saving" ? (
           <div className="flex flex-col gap-3 py-6" role="status">
             <span className="text-sm">
-              Menyimpan {progress.done} dari {progress.total} baris...
+              Menyimpan {progress.done} dari {progress.total} baris…
             </span>
             <div className="h-2 overflow-hidden rounded-none bg-muted">
               <div

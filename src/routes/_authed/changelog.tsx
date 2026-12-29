@@ -41,7 +41,10 @@ function ChangelogPage() {
             .map((s) => ({ key: s.id, text: s.title })),
         ];
         return (
-          <Card key={entry.version} className="px-6 py-3">
+          <Card
+            key={entry.version}
+            className="min-w-0 px-4 py-3 [overflow-wrap:anywhere] sm:px-6"
+          >
             <Disclosure
               label={
                 <span className="flex flex-row flex-wrap items-center gap-2">
@@ -61,15 +64,22 @@ function ChangelogPage() {
               <CardContent className="flex flex-col gap-4 px-0 pt-2 pb-3">
                 {entry.highlight ? (
                   <div className="flex flex-col items-start gap-2 rounded-lg bg-raised p-4">
-                    <Badge
-                      className={
-                        entry === latestHighlighted
-                          ? "border-transparent bg-brand text-white"
-                          : undefined
-                      }
-                    >
-                      {entry.highlight.label}
-                    </Badge>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge
+                        className={
+                          entry === latestHighlighted
+                            ? "border-transparent bg-brand text-white"
+                            : undefined
+                        }
+                      >
+                        {entry.highlight.label}
+                      </Badge>
+                      {entry.highlight.topic && (
+                        <span className="text-sm font-semibold">
+                          {entry.highlight.topic}
+                        </span>
+                      )}
+                    </div>
                     <p className="text-sm">
                       <span className="font-semibold">
                         {entry.highlight.title}
@@ -108,11 +118,13 @@ function ChangelogPage() {
       {CHANGELOG.length > 1 && (
         <button
           type="button"
-          className="self-start text-sm text-primary font-medium hover:underline"
+          className="control-focus min-h-11 self-start rounded-md text-sm text-link font-medium hover:underline"
           aria-expanded={showHistory}
           onClick={() => setShowHistory(!showHistory)}
         >
-          {showHistory ? "Sembunyikan versi sebelumnya" : "Versi Sebelumnya"}
+          {showHistory
+            ? "Sembunyikan versi sebelumnya"
+            : "Lihat versi sebelumnya"}
         </button>
       )}
     </div>

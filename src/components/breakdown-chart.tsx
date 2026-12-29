@@ -4,6 +4,7 @@ import {
   BarChart,
   CartesianGrid,
   LabelList,
+  matchByDataKey,
   XAxis,
   YAxis,
 } from "recharts";
@@ -11,6 +12,7 @@ import {
   type ChartConfig,
   ChartContainer,
   ChartTooltip,
+  chartMotion,
 } from "@/components/ui/chart";
 import {
   LOST_STRIPE_BACKGROUND,
@@ -20,29 +22,25 @@ import {
 } from "@/components/viz";
 import { useMultiTenant } from "@/hooks/use-multi-tenant";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
+import { REPORT_LABELS } from "@/lib/dashboard-labels";
 
 const config = {
-  open: { label: "Masih Jalan" },
-  won: { label: "Close Won" },
-  lost: { label: "Close Lost" },
+  open: { label: "Tanpa Close Won atau Close Lost" },
+  won: { label: REPORT_LABELS.close_won },
+  lost: { label: REPORT_LABELS.close_lost },
 } satisfies ChartConfig;
 
-const SEGMENT_LABEL: Record<string, string> = {
-  open: "Masih Jalan",
-  won: "Close Won",
-  lost: "Close Lost",
-};
-
 const LEGEND = [
-  { label: "Masih Jalan", style: { background: "var(--viz-in)" } },
-  { label: "Close Won", style: { background: "var(--viz-won)" } },
-  { label: "Close Lost", style: { background: LOST_STRIPE_BACKGROUND } },
+  { label: config.open.label, style: { background: "var(--viz-in)" } },
+  { label: config.won.label, style: { background: "var(--viz-won)" } },
+  { label: config.lost.label, style: { background: LOST_STRIPE_BACKGROUND } },
 ];
 
 const ROW_HEIGHT = 32;
 const CHART_PADDING = 40;
 
 type Datum = {
+  rowId: string;
   name: string;
   handled: number;
   open: number;
@@ -53,7 +51,10 @@ type Datum = {
 
 function winRateText(won: number, lost: number): string {
   if (won + lost === 0) return "–";
-  return `${Math.round((won / (won + lost)) * 100)}%`;
+  return (won / (won + lost)).toLocaleString("id-ID", {
+    style: "percent",
+    maximumFractionDigits: 1,
+  });
 }
 
 function SegmentTooltip({
@@ -72,16 +73,20 @@ function SegmentTooltip({
   if (!active || !entry || !datum) return null;
   const key = String(entry.dataKey ?? "");
   return (
-    <div className="grid min-w-[10rem] gap-1 rounded-md bg-popover px-3 py-2 text-popover-foreground text-xs shadow-popover">
+    <div className="grid min-w-[10rem] gap-1 rounded-lg glass-popup bg-popover px-3 py-2 text-popover-foreground text-xs shadow-popover">
       <div className="font-medium">{datum.name}</div>
       <div className="flex justify-between gap-4">
         <span className="text-muted-foreground">
-          {SEGMENT_LABEL[key] ?? key}
+          {key === "open" || key === "won" || key === "lost"
+            ? config[key].label
+            : "Project"}
         </span>
         <span className="tabular-nums">{String(entry.value)}</span>
       </div>
       <div className="flex justify-between gap-4">
-        <span className="text-muted-foreground">Projects Handled</span>
+        <span className="text-muted-foreground">
+          {REPORT_LABELS.projects_handled}
+        </span>
         <span className="tabular-nums">{datum.handled}</span>
       </div>
     </div>
@@ -95,39 +100,36 @@ function SegmentTooltip({
  */
 export function BreakdownChart({
   rows,
+  max,
 }: {
+  max?: number;
   rows: (ReportBreakdownRow & { tenant?: TenantRef })[];
 }) {
   const multiTenant = useMultiTenant();
-  const data: Datum[] = [...rows]
-    .sort(
-      (a, b) =>
-        b.projects_handled - a.projects_handled ||
-        a.personnel.short_name.localeCompare(b.personnel.short_name, "id"),
-    )
-    .map((row) => {
-      const won = row.stages.close_won;
-      const lost = row.stages.close_lost;
-      return {
-        // Orang yang sama bisa muncul di dua Tim: nama Tim membedakan barisnya.
-        name:
-          multiTenant && row.tenant
-            ? `${row.personnel.short_name} (${row.tenant.name})`
-            : row.personnel.short_name,
-        handled: row.projects_handled,
-        open: Math.max(0, row.projects_handled - won - lost),
-        won,
-        lost,
-        winRate: winRateText(won, lost),
-      };
-    });
+  const data: Datum[] = rows.map((row) => {
+    const won = row.stages.close_won;
+    const lost = row.stages.close_lost;
+    return {
+      rowId: `${row.tenant?.id ?? ""}:${row.personnel.id}`,
+      // Orang yang sama bisa muncul di dua Tim: nama Tim membedakan barisnya.
+      name:
+        multiTenant && row.tenant
+          ? `${row.personnel.short_name} (${row.tenant.name})`
+          : row.personnel.short_name,
+      handled: row.projects_handled,
+      open: Math.max(0, row.projects_handled - won - lost),
+      won,
+      lost,
+      winRate: winRateText(won, lost),
+    };
+  });
   const lostStripe = useLostStripe();
   const reducedMotion = usePrefersReducedMotion();
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex justify-end pr-1 text-muted-foreground text-xs">
-        Win Rate
+        {REPORT_LABELS.win_rate}
       </div>
       <ChartContainer
         config={config}
@@ -162,11 +164,13 @@ export function BreakdownChart({
           />
           <XAxis
             type="number"
+            domain={[0, Math.max(1, max ?? 0)]}
             allowDecimals={false}
             tickLine={false}
             axisLine={false}
           />
           <ChartTooltip
+            isAnimationActive={false}
             cursor={false}
             shared={false}
             content={(props) => <SegmentTooltip {...props} />}
@@ -178,9 +182,8 @@ export function BreakdownChart({
             fill="var(--viz-in)"
             maxBarSize={20}
             isAnimationActive={!reducedMotion}
-            animationBegin={0}
-            animationDuration={160}
-            animationEasing="ease-out"
+            {...chartMotion}
+            animationMatchBy={matchByDataKey("rowId")}
           />
           <Bar
             yAxisId="name"
@@ -189,9 +192,8 @@ export function BreakdownChart({
             fill="var(--viz-won)"
             maxBarSize={20}
             isAnimationActive={!reducedMotion}
-            animationBegin={0}
-            animationDuration={160}
-            animationEasing="ease-out"
+            {...chartMotion}
+            animationMatchBy={matchByDataKey("rowId")}
           />
           <Bar
             yAxisId="name"
@@ -201,9 +203,8 @@ export function BreakdownChart({
             radius={0}
             maxBarSize={20}
             isAnimationActive={!reducedMotion}
-            animationBegin={0}
-            animationDuration={160}
-            animationEasing="ease-out"
+            {...chartMotion}
+            animationMatchBy={matchByDataKey("rowId")}
           >
             <LabelList
               dataKey="handled"

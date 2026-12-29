@@ -154,11 +154,16 @@ export function EvidenceCard({ evidence }: { evidence: Evidence }) {
           <span className="truncate font-medium text-foreground text-sm">
             {evidence.title}
           </span>
-          <span className="truncate text-muted-foreground text-xs">
-            {[evidence.who, evidence.date ? formatWhen(evidence.date) : ""]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
+          {evidence.who && (
+            <span className="truncate text-muted-foreground text-xs">
+              {evidence.who}
+            </span>
+          )}
+          {evidence.date && (
+            <span className="text-muted-foreground text-xs">
+              {formatWhen(evidence.date)}
+            </span>
+          )}
         </div>
         {evidence.link ? (
           <ExternalLink className="size-3.5 shrink-0 text-muted-foreground" />

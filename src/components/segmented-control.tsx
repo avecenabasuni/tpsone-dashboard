@@ -1,4 +1,5 @@
 import { RadioGroup } from "radix-ui";
+import { trackSelection } from "@/lib/selection-motion";
 import { cn } from "@/lib/utils";
 
 // Keep the fill and its text together, including when options wrap on mobile.
@@ -19,6 +20,7 @@ export function SegmentedControl<T extends string>({
 }) {
   return (
     <RadioGroup.Root
+      ref={trackSelection}
       orientation="horizontal"
       value={value}
       onValueChange={(next) => {

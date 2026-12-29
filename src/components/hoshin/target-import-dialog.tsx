@@ -32,7 +32,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -48,7 +48,7 @@ import { queryKeys } from "@/lib/query-keys";
 import { readTargetFile } from "@/lib/target-file";
 
 const KIND_LABELS: Record<TargetFile["kind"], string> = {
-  quota: "Quota Tahunan per Produk",
+  quota: "Kuota Tahunan per Produk",
   hoshin: "Hoshin Plan (realisasi per bulan)",
   quarters: "Tabel Target per Kuartal",
 };
@@ -76,6 +76,7 @@ export function TargetImportDialog({
   onImported: (year: number) => void;
 }) {
   const inputId = useId();
+  const [reading, setReading] = useState(false);
   const [file, setFile] = useState<TargetFile | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [targetYear, setTargetYear] = useState(year);
@@ -84,6 +85,7 @@ export function TargetImportDialog({
     setFile(null);
     setFileError(null);
     if (!selected) return;
+    setReading(true);
     try {
       const parsed = await readTargetFile(selected);
       if (parsed.rows.length === 0) {
@@ -96,6 +98,8 @@ export function TargetImportDialog({
       setTargetYear(parsed.year ?? year);
     } catch (error) {
       setFileError(errorMessage(error));
+    } finally {
+      setReading(false);
     }
   }
 
@@ -105,8 +109,8 @@ export function TargetImportDialog({
         <DialogHeader>
           <DialogTitle>Impor target</DialogTitle>
           <DialogDescription>
-            Terima workbook quota (sheet "Quota Division"), file Hoshin Plan,
-            atau tabel dengan kolom {TARGET_IMPORT_HEADERS.join(", ")}.
+            Pilih file kuota dengan lembar kerja "Quota Division", file Hoshin
+            Plan, atau tabel dengan kolom {TARGET_IMPORT_HEADERS.join(", ")}.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-1.5">
@@ -114,12 +118,21 @@ export function TargetImportDialog({
           <Input
             id={inputId}
             type="file"
+            disabled={reading}
+            aria-busy={reading}
+            aria-invalid={!!fileError}
+            aria-describedby={fileError ? `${inputId}-error` : undefined}
             accept=".xlsx,.csv"
             onChange={(event) => void pick(event.target.files?.[0])}
           />
         </div>
+        {reading && (
+          <p role="status" className="text-muted-foreground text-sm">
+            Membaca file target…
+          </p>
+        )}
         {fileError ? (
-          <Alert variant="destructive">
+          <Alert id={`${inputId}-error`} variant="destructive">
             <AlertDescription>{fileError}</AlertDescription>
           </Alert>
         ) : null}
@@ -168,7 +181,9 @@ function ImportReview({
         }),
       ),
     onSuccess: async (result) => {
-      toast.success(`${result.saved} target ${result.year} disimpan.`);
+      toast.success(
+        `${result.saved} target untuk tahun ${result.year} berhasil disimpan.`,
+      );
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.targets(year) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.reports.all }),
@@ -178,7 +193,12 @@ function ImportReview({
     onError: toastApiError,
   });
 
-  if (stored.isPending) return <Skeleton className="h-64 rounded-xl" />;
+  if (stored.isPending)
+    return (
+      <LoadingBlock label="Memuat target pembanding…">
+        <Skeleton className="h-64 rounded-xl" />
+      </LoadingBlock>
+    );
   if (stored.isError) {
     return (
       <QueryError error={stored.error} onRetry={() => void stored.refetch()} />
@@ -191,7 +211,7 @@ function ImportReview({
     <>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1 text-sm">
-          <span className="flex items-center gap-2 font-medium">
+          <span className="flex items-center gap-2 font-semibold">
             <FileSpreadsheet className="size-4" aria-hidden="true" />
             {KIND_LABELS[file.kind]}
           </span>
@@ -203,7 +223,7 @@ function ImportReview({
           </span>
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor={yearId}>Simpan ke tahun</Label>
+          <Label htmlFor={yearId}>Tahun Rencana</Label>
           <Select
             value={String(year)}
             onValueChange={(value) => onYearChange(Number(value))}
@@ -224,7 +244,7 @@ function ImportReview({
       {file.errors.length > 0 ? (
         <Alert>
           <AlertDescription>
-            <span>{file.errors.length} baris dilewati:</span>
+            <span>{file.errors.length} baris dilewati.</span>
             <ul className="list-disc pl-4">
               {file.errors.slice(0, 5).map((message) => (
                 <li key={message}>{message}</li>
@@ -282,11 +302,12 @@ function ImportReview({
       </div>
       <DialogFooter>
         <Button
+          aria-busy={save.isPending}
           disabled={save.isPending || pending.length === 0}
           onClick={() => save.mutate(pending)}
         >
           {save.isPending
-            ? "Menyimpan..."
+            ? "Menyimpan…"
             : pending.length === 0
               ? "Tidak ada perubahan"
               : `Simpan ${pending.length} target`}

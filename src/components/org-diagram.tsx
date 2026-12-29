@@ -83,7 +83,9 @@ function Branch({
             }}
           >
             {reports.length} bawahan
-            <ChevronDown className={open ? "size-4 rotate-180" : "size-4"} />
+            <ChevronDown
+              className={`size-4 motion-safe:transition-transform duration-180 ${open ? "rotate-180" : ""}`}
+            />
           </button>
         ) : null}
       </div>
@@ -197,7 +199,10 @@ export function OrgDiagram({
           </div>
           <div
             ref={viewport}
-            className="org-viewport max-h-[max(22rem,calc(100dvh-18rem))] cursor-grab overflow-auto overscroll-contain rounded-b-3xl px-1 pb-6 sm:px-3 active:cursor-grabbing"
+            role="group"
+            aria-label="Area gulir diagram tim"
+            tabIndex={0}
+            className="control-focus org-viewport max-h-[max(22rem,calc(100dvh-18rem))] cursor-grab overflow-auto overscroll-contain rounded-b-3xl px-1 pb-6 sm:px-3 active:cursor-grabbing"
             onPointerDown={(event) => {
               if (
                 event.pointerType !== "mouse" ||

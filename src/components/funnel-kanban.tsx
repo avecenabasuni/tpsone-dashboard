@@ -12,7 +12,8 @@ import {
 import type { ProjectView } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRightLeft, MoreHorizontal } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 import { IconAction } from "@/components/icon-action";
 import { QueryError } from "@/components/query-error";
 import { TargetClose } from "@/components/target-close";
@@ -78,14 +79,29 @@ export function FunnelKanban({
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<FunnelStatus | null>(null);
   const [announce, setAnnounce] = useState("");
+  const [moved, setMoved] = useState<ProjectView | null>(null);
+  const byStatus = useMemo(() => {
+    const grouped = new Map<FunnelStatus, ProjectView[]>();
+    for (const status of FUNNEL_STATUSES) grouped.set(status, []);
+    for (const project of query.data?.items ?? []) {
+      grouped.get(project.funnel_status)?.push(project);
+    }
+    return grouped;
+  }, [query.data?.items]);
+  useEffect(() => {
+    if (!moved) return;
+    const timeout = window.setTimeout(() => setMoved(null), 1100);
+    return () => window.clearTimeout(timeout);
+  }, [moved]);
 
   async function move(project: ProjectView, status: FunnelStatus) {
     if (project.funnel_status === status || !project.can_edit) return;
     try {
-      await save(project, { funnel_status: status });
-      setAnnounce(
-        `${project.customer.name} dipindah ke ${FUNNEL_STATUS_LABELS[status]}.`,
-      );
+      const saved = await save(project, { funnel_status: status });
+      setMoved(saved);
+      const confirmation = `${project.customer.name} dipindah ke ${FUNNEL_STATUS_LABELS[saved.funnel_status]}.`;
+      if (wide) setAnnounce(confirmation);
+      else toast.success(confirmation);
     } catch (error) {
       toastApiError(error);
     }
@@ -93,9 +109,16 @@ export function FunnelKanban({
 
   if (query.isPending) {
     return (
-      <div className="grid gap-4 lg:grid-cols-3 xl:grid-cols-6">
-        {FUNNEL_STATUSES.map((s) => (
-          <Skeleton key={s} className="h-72 rounded-3xl" />
+      <div
+        role="status"
+        className="grid grid-cols-1 gap-4 lg:grid-cols-3 xl:grid-cols-6"
+      >
+        <span className="sr-only">Memuat papan Kanban…</span>
+        {FUNNEL_STATUSES.map((s, index) => (
+          <Skeleton
+            key={s}
+            className={cn("h-72 rounded-xl", index > 0 && "hidden lg:block")}
+          />
         ))}
       </div>
     );
@@ -107,12 +130,10 @@ export function FunnelKanban({
   }
 
   const items = query.data.items;
-  const byStatus = new Map<FunnelStatus, ProjectView[]>(
-    FUNNEL_STATUSES.map((s) => [s, items.filter((p) => p.funnel_status === s)]),
-  );
+  const source = dragging ? items.find((p) => p.id === dragging) : null;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2">
+    <div className="funnel-board flex min-h-0 flex-1 flex-col gap-2">
       <p role="status" className="sr-only">
         {announce}
       </p>
@@ -159,26 +180,30 @@ export function FunnelKanban({
               aria-current={column === status ? "true" : undefined}
               aria-label={`${FUNNEL_STATUS_LABELS[status]}, ${cards.length} deal`}
               onDragOver={(event) => {
-                if (!dragging) return;
+                if (!source || source.funnel_status === status) return;
                 event.preventDefault();
                 setOver(status);
               }}
-              onDragLeave={() =>
-                setOver((prev) => (prev === status ? null : prev))
-              }
+              onDragLeave={(event) => {
+                if (
+                  event.relatedTarget instanceof Node &&
+                  event.currentTarget.contains(event.relatedTarget)
+                )
+                  return;
+                setOver((prev) => (prev === status ? null : prev));
+              }}
               onDrop={(event) => {
                 event.preventDefault();
-                const project = items.find((p) => p.id === dragging);
                 setDragging(null);
                 setOver(null);
-                if (project) void move(project, status);
+                if (source) void move(source, status);
               }}
               className={cn(
                 "max-h-[65dvh] min-h-0 w-full shrink-0 flex-col lg:flex lg:max-h-full lg:w-72 gap-3 rounded-3xl glass-panel bg-card p-3 transition-[box-shadow,background-color] duration-200 ease-enterprise",
                 column === status
                   ? "flex lg:ring-1 lg:ring-inset lg:ring-primary/50"
                   : "hidden",
-                over === status && "ring-2 ring-ring",
+                over === status && "ring-2 ring-ring bg-primary/5",
               )}
             >
               <header className="flex flex-col gap-0.5 px-1">
@@ -214,9 +239,12 @@ export function FunnelKanban({
                       setOver(null);
                     }}
                     className={cn(
-                      "motion-lift flex flex-col gap-2 rounded-2xl bg-raised p-3 text-sm shadow-soft",
+                      "funnel-card flex flex-col gap-2 rounded-2xl bg-raised p-3 text-sm shadow-soft",
                       project.can_edit && "cursor-grab active:cursor-grabbing",
-                      dragging === project.id && "opacity-50",
+                      dragging === project.id && "funnel-dragging opacity-50",
+                      moved?.id === project.id &&
+                        moved.funnel_status === status &&
+                        "funnel-landed ring-2 ring-inset ring-primary/60",
                     )}
                   >
                     <div className="flex items-start justify-between gap-2">

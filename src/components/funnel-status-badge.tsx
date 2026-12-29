@@ -17,7 +17,11 @@ export function FunnelStatusBadge({
   return (
     <Badge
       variant="outline"
-      className={cn("font-medium", funnelColors[status], className)}
+      className={cn(
+        "font-medium transition-colors duration-(--motion-standard) motion-reduce:transition-none",
+        funnelColors[status],
+        className,
+      )}
     >
       {FUNNEL_STATUS_LABELS[status]}
     </Badge>

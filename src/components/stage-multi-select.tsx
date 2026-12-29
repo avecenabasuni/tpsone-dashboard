@@ -73,6 +73,7 @@ export function StageMultiSelect({
         </Button>
       </PopoverTrigger>
       <PopoverContent
+        aria-label="Pilih stage"
         className="w-(--radix-popover-trigger-width) p-0"
         align="start"
       >

@@ -1,3 +1,4 @@
+import { InfoHint } from "@/components/info-hint";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   type SettingsUpdateInput,
@@ -68,11 +69,12 @@ export function ThresholdSettings() {
       className="flex w-full flex-col gap-4"
       onSubmit={handleSubmit((values) => mutation.mutate(values))}
     >
-      <h2 className="font-medium">Ambang Peringatan Organisasi</h2>
-      <p className="text-muted-foreground text-sm">
-        Project open yang belum diupdate lebih dari jumlah hari ini, dan POC
-        aktif yang lebih lama dari batas ini, ditandai merah di Funnel.
-      </p>
+      <div className="flex min-w-0 items-center gap-1">
+        <h2 className="font-medium">Ambang Peringatan Organisasi</h2>
+        <InfoHint label="Tentang Ambang Peringatan Organisasi">
+          Funnel menandai project aktif yang belum diperbarui dan POC yang masih berjalan jika melewati batas hari masing-masing.
+        </InfoHint>
+      </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1">
           <label className="font-medium text-sm" htmlFor="stale-days">

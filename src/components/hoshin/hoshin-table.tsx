@@ -65,8 +65,13 @@ function Money({
   value: number | null;
   currency: DealCurrency;
 }) {
-  if (value === null || Math.round(value) === 0) {
-    return <span className="text-muted-foreground">–</span>;
+  if (value === null) {
+    return (
+      <span className="text-muted-foreground">
+        <span aria-hidden>—</span>
+        <span className="sr-only">Tidak tersedia</span>
+      </span>
+    );
   }
   return (
     <span title={formatDealValue(Math.round(value), currency)}>
@@ -76,7 +81,15 @@ function Money({
 }
 
 /** Sisa ke target; target yang terlampaui ditulis sebagai kelebihan. */
-function Gap({ value, currency }: { value: number; currency: DealCurrency }) {
+function Gap({
+  value,
+  currency,
+}: {
+  value: number | null;
+  currency: DealCurrency;
+}) {
+  if (value === null)
+    return <span className="text-muted-foreground">Tanpa target</span>;
   if (Math.round(value) >= 0)
     return <Money value={value} currency={currency} />;
   return (
@@ -84,7 +97,7 @@ function Gap({ value, currency }: { value: number; currency: DealCurrency }) {
       className="text-positive"
       title={formatDealValue(Math.round(-value), currency)}
     >
-      Lebih {formatCompactMoney(-value, currency)}
+      Surplus {formatCompactMoney(-value, currency)}
     </span>
   );
 }
@@ -107,11 +120,15 @@ function MonthCell({
         {reached ? (
           <Check className="size-3.5 text-positive" aria-label="Tercapai" />
         ) : null}
-        <Money value={actual} currency={currency} />
+        <span className="sr-only">Realisasi </span>
+        <Money
+          value={!done && actual === 0 ? null : actual}
+          currency={currency}
+        />
       </span>
-      <span className="block text-warning text-xs">
+      <span className="block text-muted-foreground text-xs">
         <span className="sr-only">Target </span>
-        <Money value={target} currency={currency} />
+        <Money value={target || null} currency={currency} />
       </span>
     </TableCell>
   );
@@ -133,7 +150,12 @@ export function HoshinTable({
     </TableCell>
   );
   return (
-    <div className="table-surface relative hidden max-h-[72svh] overflow-auto rounded-xl lg:block">
+    <div
+      role="region"
+      aria-label={`Target dan realisasi produk ${year}`}
+      tabIndex={0}
+      className="control-focus table-surface relative hidden max-h-[72svh] overflow-auto overscroll-x-contain scroll-pt-24 rounded-xl lg:block"
+    >
       <table
         data-slot="table"
         className="w-full caption-bottom border-separate border-spacing-0 text-sm [&_td]:border-b [&_tr:last-child>td]:border-b-0"
@@ -151,7 +173,7 @@ export function HoshinTable({
             </TableHead>
             {monthly ? (
               <TableHead colSpan={12} scope="colgroup" className="pl-8">
-                {sourceLabel} per bulan, target di bawahnya
+                Realisasi per Bulan ({sourceLabel})
               </TableHead>
             ) : (
               <>
@@ -186,8 +208,8 @@ export function HoshinTable({
                 <TableHead>Periode</TableHead>
                 <TableHead className="text-right">Sisa Bulan</TableHead>
                 <TableHead className="text-right">Nilai</TableHead>
-                <TableHead className="text-right">%</TableHead>
-                <TableHead className="text-right">Gap</TableHead>
+                <TableHead className="text-right">Pencapaian</TableHead>
+                <TableHead className="text-right">Sisa Target</TableHead>
               </>
             )}
           </TableRow>
@@ -198,7 +220,7 @@ export function HoshinTable({
               <TableCell className={STICKY}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="min-w-0">
-                    <span className="block font-medium">
+                    <span className="block font-semibold [overflow-wrap:anywhere]">
                       {row.item.product_name}
                     </span>
                     {brandNote(row.item) ? (
@@ -232,24 +254,27 @@ export function HoshinTable({
               ) : (
                 <>
                   <TableCell className="text-muted-foreground">
-                    FY Principal {shortMonth(row.fiscal.start)} –{" "}
+                    {shortMonth(row.fiscal.start)} –{" "}
                     {shortMonth(row.fiscal.end)}
                   </TableCell>
                   <TableCell className={NUMBER}>
                     {row.fiscal.remaining}
                   </TableCell>
-                  {cell(row.target)}
+                  {cell(row.target || null)}
                   <TableCell className={NUMBER}>
                     <Money value={row.principalYtd} currency={currency} />
                     {row.principalEstimated && row.principalYtd > 0 ? (
                       <span className="block text-muted-foreground text-xs">
-                        dari laporan DQ
+                        Estimasi dari Laporan DQ
                       </span>
                     ) : null}
                   </TableCell>
                   <TableCell className={NUMBER}>{percent(row.ratio)}</TableCell>
                   <TableCell className={NUMBER}>
-                    <Gap value={row.gap} currency={currency} />
+                    <Gap
+                      value={row.ratio === null ? null : row.gap}
+                      currency={currency}
+                    />
                   </TableCell>
                   {cell(row.actualTotal)}
                   {cell(row.previousActual)}
@@ -274,16 +299,19 @@ export function HoshinTable({
             ) : (
               <>
                 <TableCell colSpan={2} />
-                {cell(totals.target)}
+                {cell(totals.target || null)}
                 {cell(totals.principalYtd)}
                 <TableCell className={NUMBER}>
                   {percent(totals.ratio)}
                 </TableCell>
                 <TableCell className={NUMBER}>
-                  <Gap value={totals.gap} currency={currency} />
+                  <Gap
+                    value={totals.ratio === null ? null : totals.gap}
+                    currency={currency}
+                  />
                 </TableCell>
                 {cell(totals.actualTotal)}
-                {cell(totals.previousActual)}
+                {cell(totals.previousActual || null)}
               </>
             )}
           </TableRow>
@@ -297,7 +325,9 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col">
       <dt className="text-muted-foreground text-xs">{label}</dt>
-      <dd className="tabular-nums [overflow-wrap:anywhere]">{children}</dd>
+      <dd className="font-semibold tabular-nums [overflow-wrap:anywhere]">
+        {children}
+      </dd>
     </div>
   );
 }
@@ -316,7 +346,7 @@ export function HoshinCards({
         <li key={row.item.id} className="record-card">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <p className="font-medium [overflow-wrap:anywhere]">
+              <p className="font-semibold [overflow-wrap:anywhere]">
                 {row.item.product_name}
               </p>
               <p className="text-muted-foreground text-xs">
@@ -339,9 +369,9 @@ export function HoshinCards({
               </IconAction>
             ) : null}
           </div>
-          <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
+          <dl className="mt-4 grid grid-cols-2 gap-4 text-sm">
             <Stat label="Target">
-              <Money value={row.target} currency={currency} />
+              <Money value={row.target || null} currency={currency} />
             </Stat>
             <Stat label="YTD Principal">
               <Money value={row.principalYtd} currency={currency} />
@@ -351,14 +381,38 @@ export function HoshinCards({
                 </span>
               )}
             </Stat>
-            <Stat label="Gap">
-              <Gap value={row.gap} currency={currency} />
+            <Stat label="Sisa Target">
+              <Gap
+                value={row.ratio === null ? null : row.gap}
+                currency={currency}
+              />
             </Stat>
             <Stat label={`${sourceLabel} YTD`}>
               <Money value={sum(row.actualMonths)} currency={currency} />
             </Stat>
           </dl>
-          <Disclosure label="Per Bulan" className="mt-3 border-t text-sm">
+          {row.ratio !== null && (
+            <div
+              aria-hidden="true"
+              className="mt-3 h-2 overflow-hidden rounded-full bg-activity/15"
+            >
+              <div
+                className="h-full rounded-full bg-activity"
+                style={{
+                  width: `${Math.max(0, Math.min(1, row.ratio)) * 100}%`,
+                }}
+              />
+            </div>
+          )}
+          {row.principalEstimated && row.principalYtd > 0 && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              YTD Principal diestimasi dari Laporan DQ.
+            </p>
+          )}
+          <Disclosure
+            label="Target dan Realisasi Bulanan"
+            className="mt-3 border-t text-sm"
+          >
             <table className="mt-2 w-full">
               <thead className="text-muted-foreground text-xs">
                 <tr>
@@ -382,11 +436,16 @@ export function HoshinCards({
                               aria-label="Tercapai"
                             />
                           ) : null}
-                          <Money value={actual} currency={currency} />
+                          <Money
+                            value={
+                              index >= done && actual === 0 ? null : actual
+                            }
+                            currency={currency}
+                          />
                         </span>
                       </td>
                       <td className="py-1 text-right text-warning tabular-nums">
-                        <Money value={target} currency={currency} />
+                        <Money value={target || null} currency={currency} />
                       </td>
                     </tr>
                   );

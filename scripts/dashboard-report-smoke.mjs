@@ -84,7 +84,12 @@ try {
       0,
     );
     await close();
+    if (width < 768)
+      await page
+        .getByRole("button", { name: "Pengaturan tampilan dashboard" })
+        .click();
     await page.getByRole("radio", { name: "US$" }).click();
+    if (width < 768) await close();
     await open(/Potensi Maksimum/);
     await link(/In Funnel/, "funnel_status", "in_funnel");
     assert.match(
@@ -101,7 +106,7 @@ try {
     const lost = await link(/Close Lost/, "funnel_status", "lost");
     assert.equal(lost.searchParams.get("closed_quarter"), "2026-Q3");
     await check(`details-${width}`);
-    await sheet.getByRole("button", { name: /POC Berhasil/ }).click();
+    await sheet.getByRole("button", { name: /Keberhasilan POC/ }).click();
     await sheet.getByText(/^Gagal /).waitFor();
     await close();
     await page.getByRole("button", { name: "Kuartal sebelumnya" }).click();
@@ -245,7 +250,7 @@ try {
         .selectOption("all");
     else
       await page
-        .getByRole("radio", { name: "Semua Periode", exact: true })
+        .getByRole("radio", { name: "Semua periode", exact: true })
         .click();
     await page.waitForURL(/month=ALL/);
     await page

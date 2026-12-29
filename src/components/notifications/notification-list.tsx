@@ -15,15 +15,17 @@ const priorityTone = {
 const EMPTY: Record<NotificationTab, { title: string; description: string }> = {
   inbox: {
     title: "Tidak ada notifikasi",
-    description: "Pengingat muncul di sini saat ada deal yang perlu ditindak.",
+    description:
+      "Pengingat akan muncul saat ada deal yang perlu ditindaklanjuti.",
   },
   unread: {
     title: "Semua sudah dibaca",
-    description: "Tidak ada notifikasi yang belum Anda baca.",
+    description: "Notifikasi baru akan muncul di sini.",
   },
   snoozed: {
     title: "Tidak ada yang ditunda",
-    description: "Notifikasi yang Anda tunda menunggu di sini sampai waktunya.",
+    description:
+      "Notifikasi yang ditunda akan muncul di sini sampai waktu pengingat tiba.",
   },
 };
 
@@ -32,6 +34,7 @@ type Props = NotificationActions & {
   tab: NotificationTab;
   grouped?: boolean;
   filtered?: boolean;
+  onResetFilter?: () => void;
   /** `undefined` selama halaman pertama dimuat. */
   items: NotificationView[] | undefined;
   error: unknown;
@@ -55,15 +58,16 @@ export function NotificationList({
   onLoadMore,
   grouped = true,
   filtered = false,
+  onResetFilter,
   ...actions
 }: Props) {
-  if (error && !items) {
+  if (error && !items?.length) {
     return <QueryError error={error} onRetry={onRetry} />;
   }
   if (!items) {
     return (
       <div className="flex flex-col gap-2" role="status">
-        <span className="sr-only">Memuat notifikasi.</span>
+        <span className="sr-only">Memuat notifikasi…</span>
         <Skeleton className="h-28 rounded-xl" />
         <Skeleton className="h-28 rounded-xl" />
         <Skeleton className="h-28 rounded-xl" />
@@ -78,11 +82,19 @@ export function NotificationList({
     : [{ priority: null, rows: items }];
   return (
     <div className="flex flex-col">
-      {items.length === 0 &&
+      {!error &&
+        items.length === 0 &&
         (filtered ? (
           <EmptyState
             title="Tidak ada notifikasi untuk filter ini"
             description="Pilih prioritas lain atau tampilkan semua prioritas."
+            action={
+              onResetFilter && (
+                <Button variant="outline" onClick={onResetFilter}>
+                  Tampilkan semua prioritas
+                </Button>
+              )
+            }
           />
         ) : (
           <EmptyState {...EMPTY[tab]} />
@@ -116,15 +128,18 @@ export function NotificationList({
             </section>
           ),
       )}
-      {hasMore ? (
+      {error ? (
+        <QueryError error={error} onRetry={onRetry} />
+      ) : hasMore ? (
         <Button
           variant="outline"
           size="sm"
           className="self-center"
+          aria-busy={loadingMore}
           disabled={loadingMore}
           onClick={onLoadMore}
         >
-          {loadingMore ? "Memuat..." : "Muat lagi"}
+          {loadingMore ? "Memuat…" : "Muat lagi"}
         </Button>
       ) : null}
     </div>

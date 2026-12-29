@@ -22,7 +22,8 @@ import {
   useNextSteps,
 } from "@/components/next-steps";
 import { Card } from "@/components/ui/card";
-import { Disclosure } from "@/components/ui/disclosure";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { SALES_LABELS } from "@/lib/dashboard-labels";
 import {
   type DashboardScope,
   dealSearch,
@@ -31,6 +32,7 @@ import {
   ratio,
 } from "@/lib/dashboard-views";
 import { formatCompactMoney } from "@/lib/insights";
+import { PIC_LABELS } from "@/lib/project-labels";
 import { cn } from "@/lib/utils";
 import type { AttentionItem } from "./attention-panel";
 import { commercialAttention } from "./commercial-dashboard";
@@ -43,7 +45,7 @@ type Props = {
   currency: DealCurrency;
 };
 
-const panel = "min-w-0 gap-2 rounded-[18px] px-4 pt-5 pb-2 @2xl/dashboard:px-7";
+const panel = "min-w-0 gap-2 rounded-[18px] px-4 pt-5 pb-2 @2xl/dashboard:px-6";
 const heading =
   "flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground";
 const title = "text-lg font-semibold tracking-tight text-foreground";
@@ -53,7 +55,7 @@ const row =
 export function ExecutiveLower({ scope, data, technical, currency }: Props) {
   return (
     <>
-      <div className="grid gap-4 @4xl/dashboard:grid-cols-2 @4xl/dashboard:gap-6">
+      <div className="grid gap-4 @min-[900px]/dashboard:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] @min-[900px]/dashboard:gap-6">
         <Attention scope={scope} data={data} technical={technical} />
         <RolePerformance scope={scope} technical={technical} />
       </div>
@@ -91,9 +93,9 @@ function Attention({ scope, data, technical }: Omit<Props, "currency">) {
   });
   const items = [
     {
-      label: "Target Close Terlewat",
+      label: SALES_LABELS.overdue,
       count: data.kpi.overdue.count,
-      detail: "deal masih aktif melewati target close",
+      detail: "deal masih aktif setelah melewati target close",
       action: "Buka Funnel",
       icon: CalendarClock,
       focus: "overdue",
@@ -101,15 +103,16 @@ function Attention({ scope, data, technical }: Omit<Props, "currency">) {
     {
       label: "POC Perlu Ditinjau",
       count: technical.kpi.poc_attention,
-      detail: "POC terlambat atau belum memiliki hasil",
+      detail:
+        "POC melewati tenggat, berjalan terlalu lama, atau belum memiliki hasil",
       action: "Tinjau POC",
       icon: TimerReset,
       focus: "poc",
     },
     {
-      label: "Deal Registration",
+      label: SALES_LABELS.unregistered,
       count: data.kpi.unregistered.count,
-      detail: "deal belum terdaftar",
+      detail: "deal In Funnel atau Commit belum memiliki nomor registrasi",
       action: "Lihat deal",
       icon: FileText,
       focus: "no_deal_reg",
@@ -157,7 +160,7 @@ function Attention({ scope, data, technical }: Omit<Props, "currency">) {
                   {label}
                 </span>
                 <span className="block text-xs text-muted-foreground">
-                  {formatNumber(count)} {detail}
+                  {formatNumber(count)} {detail}.
                 </span>
               </span>
               <span
@@ -178,40 +181,47 @@ function Attention({ scope, data, technical }: Omit<Props, "currency">) {
           Tidak ada tindakan tertunda.
         </p>
       )}
-      <Disclosure
-        className="border-t"
-        label={
-          more.length
+      <Dialog>
+        <DialogTrigger className="flex min-h-11 items-center justify-between gap-2 border-t text-left text-sm font-semibold control-focus hover:text-link">
+          {more.length
             ? `Tindak lanjut lainnya (${more.length}) dan saran AI`
-            : "Saran tindak lanjut AI"
-        }
-      >
-        {more.map(({ label, count, link, icon: Icon }) => (
-          <Link
-            key={label}
-            to={link.to}
-            search={link.search ?? {}}
-            className={cn(row, "flex min-h-11 items-center gap-3 text-sm")}
-          >
-            <Icon className="size-5 shrink-0 text-primary" aria-hidden />
-            <span className="flex-1">{label}</span>
-            {formatNumber(count)}
-            <ChevronRight
-              className="size-4 shrink-0 text-primary"
-              aria-hidden
+            : "Saran tindak lanjut AI"}
+          <ChevronRight className="size-4 shrink-0" aria-hidden />
+        </DialogTrigger>
+        <DialogContent
+          aria-describedby={undefined}
+          className="top-[8dvh] max-h-[84dvh] translate-y-0 grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden sm:max-w-2xl"
+        >
+          <DialogTitle className="pr-8">Tindak Lanjut dan Saran AI</DialogTitle>
+          <div className="flex">
+            <GenerateButton state={state} secondary />
+          </div>
+          <div className="min-h-0 space-y-2 overflow-y-auto overscroll-contain px-1 [scrollbar-gutter:stable]">
+            {more.map(({ label, count, link, icon: Icon }) => (
+              <Link
+                key={label}
+                to={link.to}
+                search={link.search ?? {}}
+                className={cn(row, "flex min-h-11 items-center gap-3 text-sm")}
+              >
+                <Icon className="size-5 shrink-0 text-primary" aria-hidden />
+                <span className="flex-1">{label}</span>
+                {formatNumber(count)}
+                <ChevronRight
+                  className="size-4 shrink-0 text-primary"
+                  aria-hidden
+                />
+              </Link>
+            ))}
+            <NextStepsBody
+              state={state}
+              onOpenDeal={(project) =>
+                void navigate({ to: "/funnel", search: { project } })
+              }
             />
-          </Link>
-        ))}
-        <div className="flex flex-col items-start gap-3 py-3">
-          <GenerateButton state={state} secondary />
-          <NextStepsBody
-            state={state}
-            onOpenDeal={(project) =>
-              void navigate({ to: "/funnel", search: { project } })
-            }
-          />
-        </div>
-      </Disclosure>
+          </div>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }
@@ -222,29 +232,29 @@ function RolePerformance({
 }: Pick<Props, "scope" | "technical">) {
   const metrics = [
     {
-      label: "Commercial (PS)",
+      label: PIC_LABELS.ps,
       count: kpi.won,
       total: kpi.won + kpi.lost,
-      detail: "deal dimenangkan",
-      empty: "Belum ada deal yang ditutup",
+      detail: "deal dimenangkan.",
+      empty: "Belum ada deal yang ditutup.",
       color: "bg-primary",
     },
     {
-      label: "Technical (TPS)",
+      label: PIC_LABELS.tps,
       count: kpi.poc_success,
       total: kpi.poc_success + kpi.poc_failed,
-      detail: "POC berhasil",
-      empty: "Belum ada POC yang selesai",
+      detail: "POC berhasil.",
+      empty: "Belum ada POC yang selesai.",
       color: "bg-activity",
     },
   ];
   return (
-    <Card className={cn(panel, "gap-6 pb-8")}>
+    <Card className={cn(panel, "gap-5 pb-6")}>
       <div className={heading}>
         <h2 className={title}>Kinerja per Peran</h2>
         <span>{quarterLabel(scope)}</span>
       </div>
-      <div className="flex flex-1 flex-col justify-between gap-8">
+      <div className="flex flex-col gap-5">
         {metrics.map(({ label, count, total, detail, empty, color }) => {
           const progress = ratio(count, total);
           return (
@@ -264,7 +274,7 @@ function RolePerformance({
               </div>
               <div aria-hidden className="mt-3.5 h-[7px] rounded-full bg-muted">
                 <div
-                  className={cn("h-full rounded-full", color)}
+                  className={cn("data-bar h-full rounded-full", color)}
                   style={{ width: `${(progress ?? 0) * 100}%` }}
                 />
               </div>
@@ -304,7 +314,7 @@ function DealRow({
           {deal.customer}
         </span>
         <span className="col-span-full row-start-2 @4xl/dashboard:col-auto @4xl/dashboard:row-auto">
-          {deal.products.join(", ") || "Produk belum diisi"}
+          {deal.products.filter(Boolean).join(", ") || "Produk belum diisi"}
         </span>
         <span className="col-span-full row-start-3 max-[374px]:row-start-4 flex flex-wrap gap-x-5 @4xl/dashboard:col-auto @4xl/dashboard:row-auto @4xl/dashboard:grid @4xl/dashboard:grid-cols-2">
           {deal.pics?.length ? (
@@ -331,7 +341,7 @@ function DealRow({
           className="justify-self-start"
         />
         <span className="text-right font-semibold text-sm text-foreground tabular-nums">
-          {amount > 0 ? formatCompactMoney(amount, shown) : "–"}
+          {amount > 0 ? formatCompactMoney(amount, shown) : "â€“"}
         </span>
         <ChevronRight className="size-4" aria-hidden />
       </Link>

@@ -33,6 +33,12 @@ declare module "@tanstack/react-router" {
   }
 }
 
+if (import.meta.env.VITE_RADAR_PERF === "true") {
+  void import("./lib/local-performance")
+    .then(({ observePerformance }) => observePerformance(router))
+    .catch(() => console.warn("Pengukuran performa lokal tidak tersedia."));
+}
+
 const rootElement = document.getElementById("root");
 if (!rootElement) {
   throw new Error("Elemen #root tidak ditemukan");

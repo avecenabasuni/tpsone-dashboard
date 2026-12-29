@@ -1,10 +1,12 @@
 // Target brand kuartal terpilih: Close Won RADAR dan forecast terhadap target
 // perusahaan. Dipakai dashboard Manager PS dan eksekutif.
+import { FUNNEL_STATUS_LABELS } from "@shared/funnel-status";
 import type { DealCurrency } from "@shared/schemas/project";
 import type { InsightsResponse } from "@shared/types";
 import { Link } from "@tanstack/react-router";
 import { BarList } from "@/components/charts/bar-list";
 import { pickMoney } from "@/components/charts/currency-toggle";
+import { REPORT_LABELS, SALES_LABELS } from "@/lib/dashboard-labels";
 import {
   brandProgress,
   brandResults,
@@ -33,8 +35,8 @@ function HoshinLink({ year, children }: { year: number; children: string }) {
   );
 }
 
-const noTarget = (year: number) =>
-  `Belum ada target ${year}. Isi di Hoshin Plan.`;
+const noTarget = (scope: DashboardScope) =>
+  `Belum ada target brand untuk ${quarterLabel(scope)} dalam mata uang ini.`;
 
 export function quarterAmounts(
   targets: InsightsResponse,
@@ -68,52 +70,54 @@ export function targetKpis(
     to: "/hoshin" as const,
     search: { year: String(scope.year), source: "won", currency },
   };
-  if (!current) return [];
-  const { target, won, projection, forecast } = current;
-  const show = (value: number) => formatCompactMoney(value, currency);
-  const commitKpi = {
-    label: "Proyeksi Commit",
-    value: target ? percentText(ratio(projection, target)) : show(projection),
-    detail: "Close Won + Commit",
-  };
-  if (target === 0) {
+  if (!current)
     return [
       {
-        label: "Realisasi Target",
-        value: show(won),
-        detail: "Target kuartal belum diatur",
+        label: SALES_LABELS.achievement,
+        value: "–",
+        detail: `Rincian ${quarterLabel(scope)} belum tersedia.`,
         link,
       },
-      commitKpi,
-      {
-        label: "Potensi Maksimum",
-        value: show(forecast),
-        detail: "Close Won + Commit + In Funnel",
-      },
     ];
-  }
+  const { target, won, projection, forecast } = current;
+  const show = (value: number) => formatCompactMoney(value, currency);
   const gap = target - forecast;
   return [
     {
-      label: "Realisasi Target",
-      value: percentText(ratio(won, target)),
-      detail: `${show(won)} dari target ${show(target)}`,
-      link,
-    },
-    commitKpi,
-    {
-      label: "Potensi Maksimum",
-      value: percentText(ratio(forecast, target)),
-      detail: "Close Won + Commit + In Funnel",
+      label: SALES_LABELS.achievement,
+      value: show(won),
+      detail: target
+        ? `${percentText(ratio(won, target))} dari target ${show(target)}`
+        : "Target kuartal belum ditetapkan.",
       link,
     },
     {
-      label: gap > 0 ? "Sisa Target" : gap === 0 ? "Sesuai Target" : "Surplus",
-      value: show(Math.abs(gap)),
-      detail:
-        gap === 0 ? undefined : "Jika semua Commit dan In Funnel berhasil",
+      label: SALES_LABELS.forecast,
+      value: show(projection),
+      detail: `${REPORT_LABELS.close_won} + ${FUNNEL_STATUS_LABELS.commit}`,
       link,
     },
+    {
+      label: SALES_LABELS.potential,
+      value: show(forecast),
+      detail: `${SALES_LABELS.forecast} + ${FUNNEL_STATUS_LABELS.in_funnel}`,
+      link,
+    },
+    ...(target
+      ? [
+          {
+            label:
+              gap > 0
+                ? SALES_LABELS.shortfall
+                : gap === 0
+                  ? SALES_LABELS.onTarget
+                  : SALES_LABELS.surplus,
+            value: show(Math.abs(gap)),
+            detail: "Jika semua deal Commit dan In Funnel dimenangkan",
+            link,
+          },
+        ]
+      : []),
   ];
 }
 
@@ -130,12 +134,15 @@ export function BrandTargetCard({ targets, scope, currency }: Props) {
     return (
       <DashboardCard
         title={`Close Won dan Potensi per Brand ${quarterLabel(scope)}`}
-        subtitle="Batang penuh = Close Won, batang pudar = Commit dan In Funnel"
-        empty={rows.length === 0 && noTarget(scope.year)}
+        info="Bagian pekat menunjukkan Close Won. Bagian pudar menunjukkan Commit dan In Funnel."
+        empty={
+          rows.length === 0 &&
+          "Belum ada realisasi atau potensi penjualan pada kuartal ini."
+        }
         footer={
           <p className="text-muted-foreground">
-            Target {scope.year} belum ada.{" "}
-            <HoshinLink year={scope.year}>Isi di Hoshin Plan</HoshinLink>
+            Target tahun {scope.year} belum ditetapkan.{" "}
+            <HoshinLink year={scope.year}>Buka Hoshin Plan</HoshinLink>
           </p>
         }
       >
@@ -154,16 +161,12 @@ export function BrandTargetCard({ targets, scope, currency }: Props) {
   }
   return (
     <DashboardCard
-      title={`Brand terhadap Target ${quarterLabel(scope)}`}
-      subtitle="Garis tegak = target, batang pudar = Commit dan In Funnel"
-      empty={brands.length === 0 && noTarget(scope.year)}
+      title={SALES_LABELS.brand}
+      subtitle={quarterLabel(scope)}
+      info="Garis menandai target perusahaan. Bagian pudar menunjukkan Commit dan In Funnel. Close Won mengikuti kuartal kalender RADAR sehingga nilainya bisa berbeda dari Laporan DQ."
+      empty={brands.length === 0 && noTarget(scope)}
       footer={
         <div className="flex flex-col items-start gap-2">
-          <p className="text-muted-foreground text-xs">
-            Target berlaku untuk seluruh perusahaan. Close Won diambil dari deal
-            RADAR per kuartal kalender, jadi bisa berbeda dari Laporan DQ di
-            Hoshin Plan.
-          </p>
           <HoshinLink year={scope.year}>
             {brands.length > VISIBLE
               ? `Lihat semua ${brands.length} brand di Hoshin Plan`
@@ -173,15 +176,17 @@ export function BrandTargetCard({ targets, scope, currency }: Props) {
       }
     >
       <BarList
-        label="Pencapaian Brand terhadap Target"
+        compact
+        highlight={brands[0]?.name}
+        label={SALES_LABELS.brand}
         items={brands.slice(0, VISIBLE).map((brand) => ({
           key: brand.name,
           label: brand.name,
-          note: percentText(ratio(brand.won, brand.target)),
+          note: `${percentText(ratio(brand.won, brand.target))} dari ${formatCompactMoney(brand.target, currency)}`,
           value: brand.won,
           forecast: brand.forecast,
           target: brand.target,
-          text: `${formatCompactMoney(brand.won, currency)} / ${formatCompactMoney(brand.target, currency)}`,
+          text: formatCompactMoney(brand.won, currency),
         }))}
       />
     </DashboardCard>
@@ -194,13 +199,13 @@ export function BrandGapCard({ targets, scope, currency }: Props) {
     .sort((a, b) => b.gap - a.gap);
   return (
     <DashboardCard
-      title="Gap Terbesar"
-      subtitle="Sisa target setelah Close Won, Commit, dan In Funnel"
+      title="Sisa Target Terbesar"
+      info="Sisa target setelah Close Won, Commit, dan In Funnel"
       empty={
         brands.length === 0 &&
         (targets.products.some((p) => pickMoney(p.target, currency) > 0)
-          ? "Potensi maksimum mencakup semua target brand."
-          : noTarget(scope.year))
+          ? "Potensi maksimum setiap brand sudah mencapai atau melebihi target."
+          : noTarget(scope))
       }
     >
       <BarList
@@ -208,7 +213,7 @@ export function BrandGapCard({ targets, scope, currency }: Props) {
         items={brands.slice(0, VISIBLE).map((brand) => ({
           key: brand.name,
           label: brand.name,
-          note: `potensi ${percentText(ratio(brand.won + brand.forecast, brand.target))}`,
+          note: `potensi ${percentText(ratio(brand.won + brand.forecast, brand.target))} dari target`,
           value: brand.gap,
           text: formatCompactMoney(brand.gap, currency),
         }))}

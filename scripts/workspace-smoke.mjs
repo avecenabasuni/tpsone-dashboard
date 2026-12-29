@@ -54,7 +54,7 @@ try {
       }),
     );
   await go("/activities");
-  const globalSearch = btn("Pencarian Global (Ctrl K)");
+  const globalSearch = btn("Cari di RADAR");
   const gap = await globalSearch.evaluate(
     (el) =>
       el.nextElementSibling.getBoundingClientRect().left -

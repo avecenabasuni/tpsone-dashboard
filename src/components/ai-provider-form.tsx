@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { FormDialog } from "@/components/form-dialog";
 import { applyServerError, FormField } from "@/components/form-field";
+import { SaveLabel } from "@/components/save-label";
 import { Button } from "@/components/ui/button";
 import {
   DialogClose,
@@ -253,11 +254,16 @@ export function AiProviderFormDialog({
           </Button>
         </DialogClose>
         <Button
+          aria-busy={mutation.isPending}
           type="submit"
           form="ai-provider-form"
           disabled={mutation.isPending}
         >
-          {mutation.isPending ? "Menyimpan..." : "Simpan"}
+          <SaveLabel
+            pending={mutation.isPending}
+            saved={false}
+            label="Simpan"
+          />
         </Button>
       </DialogFooter>
     </FormDialog>

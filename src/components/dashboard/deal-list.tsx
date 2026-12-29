@@ -5,6 +5,7 @@ import { ArrowUpRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { pickMoney } from "@/components/charts/currency-toggle";
 import { FunnelStatusBadge } from "@/components/funnel-status-badge";
+import { type DashboardScope, dealSearch } from "@/lib/dashboard-views";
 import { formatCompactMoney } from "@/lib/insights";
 
 const ROW =
@@ -13,10 +14,12 @@ const ROW =
 /** Baris deal; klik membuka detail deal di Funnel. */
 export function DealList({
   deals,
+  scope,
   currency,
   meta,
 }: {
   deals: readonly DashboardDeal[];
+  scope?: DashboardScope;
   currency: DealCurrency;
   /** Keterangan yang relevan untuk daftar ini, misalnya target close. */
   meta: (deal: DashboardDeal) => ReactNode;
@@ -31,7 +34,15 @@ export function DealList({
         const detail = meta(deal);
         return (
           <li key={deal.id}>
-            <Link to="/funnel" search={{ project: deal.id }} className={ROW}>
+            <Link
+              to="/funnel"
+              search={
+                scope
+                  ? dealSearch(scope, { project: deal.id })
+                  : { project: deal.id }
+              }
+              className={ROW}
+            >
               <span className="min-w-0 flex-1">
                 <span className="block break-words font-medium text-sm">
                   {deal.customer}
@@ -42,7 +53,8 @@ export function DealList({
                   {detail}
                 </span>
                 <span className="block break-words text-muted-foreground text-xs">
-                  {deal.products.join(", ")}
+                  {deal.products.filter(Boolean).join(", ") ||
+                    "Produk belum diisi"}
                 </span>
               </span>
               <FunnelStatusBadge

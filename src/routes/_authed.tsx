@@ -153,6 +153,18 @@ function AuthedLayout() {
   return (
     <TooltipProvider delayDuration={300}>
       <SidebarProvider defaultOpen={sidebarDefaultOpen()}>
+        <a
+          href="#konten-utama"
+          className="control-focus fixed top-2 left-2 z-50 -translate-y-[150%] rounded-lg bg-popover px-4 py-2 text-popover-foreground focus:translate-y-0"
+          onClick={(event) => {
+            event.preventDefault();
+            const main = document.getElementById("konten-utama");
+            main?.focus({ preventScroll: true });
+            main?.scrollIntoView({ block: "start" });
+          }}
+        >
+          Lewati navigasi
+        </a>
         <AppSidebar me={me} />
         {/* min-w-0: tanpa ini flex item ikut melebar selebar tabel lebar (Funnel),
             sehingga seluruh halaman ter-scroll, bukan hanya tabelnya. */}
@@ -168,7 +180,11 @@ function AuthedLayout() {
               setChatOpen(true);
             }}
           />
-          <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-4 pb-12 md:px-8">
+          <main
+            id="konten-utama"
+            tabIndex={-1}
+            className="mx-auto w-full max-w-[1440px] flex-1 scroll-mt-20 px-4 pt-4 pb-12 md:px-8"
+          >
             {trial && (
               <p className="mb-4 rounded-lg bg-muted px-4 py-2 text-sm">
                 <strong>Mode Uji Coba</strong> — Gunakan data fiktif. Integrasi

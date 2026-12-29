@@ -36,10 +36,12 @@ export function FunnelExportButton({
   const disabled = !total;
 
   async function run(format: ExportFormat) {
-    setProgress("Menyiapkan...");
+    setProgress("Menyiapkan ekspor…");
     try {
       const result = await exportFunnel(filters, format, (loaded, total) =>
-        setProgress(`${loaded}/${total}`),
+        setProgress(
+          `Mengekspor ${formatNumber(loaded)} dari ${formatNumber(total)} project…`,
+        ),
       );
       if (result.rows === 0) {
         toast.info("Tidak ada project dengan filter ini.");
@@ -48,7 +50,7 @@ export function FunnelExportButton({
           `Diekspor ${formatNumber(result.rows)} project pertama. Persempit filter untuk sisanya.`,
         );
       } else {
-        toast.success(`${result.rows} project diekspor.`);
+        toast.success(`${formatNumber(result.rows)} project diekspor.`);
       }
     } catch (error) {
       toastApiError(error);
@@ -59,14 +61,13 @@ export function FunnelExportButton({
 
   return (
     <DropdownMenu>
+      <span className="sr-only" role="status">
+        {progress}
+      </span>
       <DropdownMenuTrigger asChild>
         <IconAction
           label={
-            busy
-              ? `Mengekspor ${progress}`
-              : onImport
-                ? "Impor dan ekspor"
-                : "Ekspor project"
+            busy ? progress : onImport ? "Impor dan ekspor" : "Ekspor project"
           }
           variant="outline"
           className="border-border"

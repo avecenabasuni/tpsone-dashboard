@@ -161,6 +161,7 @@ export function TenantPicker({ tenants }: { tenants: MeResponse["tenants"] }) {
         <TooltipContent>Ganti lingkup data tim</TooltipContent>
       </Tooltip>
       <PopoverContent
+        aria-label="Pilih lingkup data tim"
         className="max-h-[var(--radix-popover-content-available-height)] w-72 overflow-y-auto overscroll-contain p-2"
         align="end"
         collisionPadding={8}

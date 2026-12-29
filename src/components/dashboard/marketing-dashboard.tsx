@@ -1,15 +1,13 @@
 // Dashboard Marketing: KPI tercapai, sesuai jadwal, dan tertinggal, target
 // kuartal ini, serta progres per PIC. Angkanya dari Hoshin Plan Marketing.
 import { todayJakarta } from "@shared/dates";
-import { MONTH_LABELS, monthsDone } from "@shared/hoshin";
+import { monthsDone } from "@shared/hoshin";
 import {
   countStatuses,
   flattenKpis,
   formatKpi,
   KPI_STATUS_LABELS,
   type KpiNode,
-  type KpiRow,
-  type KpiStatus,
   kpiPeople,
   kpiTree,
   picName,
@@ -18,9 +16,14 @@ import {
 } from "@shared/kpi";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ClipboardList, SearchCheck, TriangleAlert } from "lucide-react";
+import {
+  ChevronRight,
+  ClipboardList,
+  SearchCheck,
+  TriangleAlert,
+} from "lucide-react";
 import { BarList } from "@/components/charts/bar-list";
-import { DonutChart } from "@/components/charts/donut-chart";
+import { KpiStatusChart } from "@/components/kpi/kpi-status-chart";
 import { EmptyState } from "@/components/empty-state";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
@@ -28,17 +31,10 @@ import type { DashboardRole } from "@/lib/dashboard-insights";
 import { type DashboardScope, quarterLabel } from "@/lib/dashboard-views";
 import { kpisQueryOptions } from "@/lib/kpi";
 import { AttentionPanel } from "./attention-panel";
-import { CARD_LINK, DashboardCard } from "./dashboard-card";
+import { CARD_LINK, DashboardCard, dashboardPair } from "./dashboard-card";
 import { DashboardSkeleton } from "./dashboard-skeleton";
 import { type DashboardLink, KpiStrip } from "./kpi-strip";
 
-const COLORS: Record<KpiStatus, string> = {
-  achieved: "var(--positive)",
-  on_track: "var(--activity)",
-  behind: "var(--warning)",
-  upcoming: "var(--muted-foreground)",
-};
-const DONUT_ORDER = ["achieved", "on_track", "behind", "upcoming"] as const;
 const QUARTER_LIMIT = 6;
 
 function percent(ratio: number): string {
@@ -74,15 +70,15 @@ export function MarketingDashboard({
       <EmptyState
         title={
           own && all.length > 0
-            ? `Belum ada KPI atas nama Anda di ${scope.year}`
-            : `Belum ada rencana Marketing ${scope.year}`
+            ? `Belum ada KPI untuk Anda pada ${scope.year}.`
+            : `Belum ada rencana Marketing untuk ${scope.year}.`
         }
         description={
           own && all.length > 0
-            ? "Minta admin menghubungkan nama PIC di Hoshin Plan ke akun Anda."
+            ? "Jika Anda sudah ditunjuk sebagai PIC, minta admin memeriksa akun Anda di Hoshin Plan."
             : other.length > 0
-              ? `Rencana yang tersedia: ${other.join(", ")}.`
-              : "Rencana diimpor dari halaman Hoshin Plan."
+              ? "Pilih tahun yang tersedia untuk melihat rencana Marketing."
+              : "Rencana Marketing akan muncul setelah diimpor di Hoshin Plan."
         }
         action={
           <div className="flex flex-wrap justify-center gap-2">
@@ -94,7 +90,7 @@ export function MarketingDashboard({
                       to="."
                       search={(prev) => ({ ...prev, quarter: `${year}-Q1` })}
                     >
-                      Lihat {year}
+                      Lihat rencana {year}
                     </Link>
                   </Button>
                 ))
@@ -102,7 +98,10 @@ export function MarketingDashboard({
             <Button asChild variant="outline" className="border-border">
               <Link
                 to="/hoshin"
-                search={{ plan: "marketing", year: other[0] ?? scope.year }}
+                search={{
+                  plan: "marketing",
+                  year: scope.year,
+                }}
               >
                 Buka Hoshin Plan
               </Link>
@@ -112,10 +111,16 @@ export function MarketingDashboard({
       />
     );
   }
-  return <Content {...{ role, scope, today, rows, all, own }} />;
+  return (
+    <Content
+      updating={query.isFetching}
+      {...{ role, scope, today, rows, all, own }}
+    />
+  );
 }
 
 function Content({
+  updating,
   role,
   scope,
   today,
@@ -126,6 +131,7 @@ function Content({
   role: DashboardRole;
   scope: DashboardScope;
   today: string;
+  updating: boolean;
   rows: readonly KpiNode[];
   all: readonly KpiNode[];
   own: boolean;
@@ -144,169 +150,189 @@ function Content({
   const quarter = quarterKpis(rows, scope.quarter);
   const reached = quarter.filter((entry) => entry.reached).length;
   const done = monthsDone(scope.year, today);
-  const kinds = own ? "KPI Anda" : "KPI Utama";
+  const kinds = own ? "KPI Anda" : "KPI utama";
+  const statusTitle = own ? "Status KPI Anda" : "Status KPI Utama";
   // Pengecualian dihitung dari semua KPI, supaya turunan yang macet ikut terlihat.
   const scoped = own ? rows : all;
-  const late = scoped.filter((row) => row.status === "behind").length;
+  const late = scoped.filter((row) => row.status === "behind");
+  const achieved = counts.achieved / rows.length;
+  const people = own ? [] : kpiPeople(all);
   const unreported = scoped.filter(
     (row) => unreportedMonths(row, today).length > 0,
   ).length;
   const check = scoped.filter((row) => row.notes.length > 0).length;
 
   return (
-    <div className="flex flex-col gap-4 @min-[900px]/dashboard:gap-6">
+    <div
+      aria-busy={updating}
+      className="dashboard-groups flex flex-col gap-4 @min-[900px]/dashboard:gap-6"
+    >
       <KpiStrip
         scope={scope}
         label="Angka Utama Marketing"
-        caption={
-          done === 0
-            ? `${rows.length} ${kinds} ${scope.year}, belum ada bulan yang selesai`
-            : `${rows.length} ${kinds} ${scope.year}, dinilai dari target sampai ${MONTH_LABELS[done - 1]}`
-        }
+        progress={achieved}
         items={[
           {
-            label: "Tercapai",
-            value: String(counts.achieved),
-            detail: `${percent(counts.achieved / rows.length)} dari ${rows.length} KPI`,
+            label: "Pencapaian KPI Tahunan",
+            value: `${counts.achieved} dari ${rows.length}`,
+            detail: `${percent(achieved)} ${kinds} mencapai target tahun ${scope.year}.`,
             link: link({ show: "achieved" }),
           },
           {
-            label: KPI_STATUS_LABELS.on_track,
-            value: String(counts.on_track),
-            detail: `${counts.upcoming} belum jatuh tempo`,
-            link: link({ show: "on_track" }),
-          },
-          {
-            label: "Tertinggal",
-            value: String(counts.behind),
-            detail: "Di bawah target kumulatif",
-            link: link({ show: "behind" }),
-          },
-          {
-            label: `Target ${quarterLabel(scope)}`,
-            value: `${reached}/${quarter.length}`,
-            detail: "KPI yang target kuartalnya tercapai",
+            label: `Capaian Q${scope.quarter}`,
+            value: quarter.length ? `${reached} dari ${quarter.length}` : "â€“",
+            detail: quarter.length ? undefined : "Belum ada target.",
             link: link(),
           },
+          {
+            label: KPI_STATUS_LABELS.behind,
+            value: `${counts.behind} KPI`,
+            link: link({ show: "behind" }),
+          },
         ]}
-      />
+      >
+        <KpiStatusChart
+          done={done}
+          title={statusTitle}
+          year={scope.year}
+          counts={counts}
+          onSelect={(show) => void navigate(link({ show }))}
+        />
+      </KpiStrip>
+      <div
+        className={
+          own
+            ? "grid"
+            : dashboardPair(Math.min(quarter.length, QUARTER_LIMIT), people.length)
+        }
+      >
+        <DashboardCard
+          title={`Target ${quarterLabel(scope)}`}
+          info={`Realisasi ${kinds} dibandingkan dengan target kuartal`}
+          empty={quarter.length === 0 && "Tidak ada target di kuartal ini."}
+          footer={
+            quarter.length > QUARTER_LIMIT ? (
+              <Link {...link()} className={CARD_LINK}>
+                Lihat semua KPI ({quarter.length})
+              </Link>
+            ) : undefined
+          }
+        >
+          <BarList
+            compact
+            highlight={quarter[0]?.row.item.id}
+            label={`Target ${quarterLabel(scope)}`}
+            items={quarter
+              .slice(0, QUARTER_LIMIT)
+              .map(({ row: { item }, target, actual }) => ({
+                key: item.id,
+                label: item.title,
+                note: [picName(item), item.unit].filter(Boolean).join(", "),
+                value: Math.min(1, actual / target),
+                text: `${formatKpi(actual)} / ${formatKpi(target)}`,
+              }))}
+          />
+        </DashboardCard>
+        {own ? null : (
+          <DashboardCard
+            title="Progres per PIC"
+            empty={people.length === 0 && "Belum ada KPI per PIC."}
+            info="Rata-rata pencapaian target tahunan, termasuk KPI turunan"
+          >
+            <BarList
+              compact
+              highlight={people[0]?.key}
+              label="Progres per PIC"
+              onSelect={(pic) => void navigate(link({ pic }))}
+              items={people.map((person) => ({
+                key: person.key,
+                label: person.name,
+                note: [
+                  `${person.rows.length} KPI`,
+                  person.counts.behind > 0 &&
+                    `${person.counts.behind} tertinggal`,
+                ]
+                  .filter(Boolean)
+                  .join(", "),
+                value: person.progress,
+                text: percent(person.progress),
+              }))}
+            />
+          </DashboardCard>
+        )}
+      </div>
       <AttentionPanel
+        actions={
+          <Button asChild>
+            <Link {...link()}>
+              Lihat rincian <ChevronRight aria-hidden="true" />
+            </Link>
+          </Button>
+        }
         items={[
           {
             label: "KPI Tertinggal",
-            count: late,
-            detail: own ? "Punya Anda" : "Termasuk KPI turunan",
+            count: late.length,
+            urgency: "warning",
+            detail: own ? "Di bawah target kumulatif" : "Termasuk KPI turunan",
             icon: TriangleAlert,
             link: link({ show: "behind" }),
           },
           {
-            label: "Belum Dilaporkan",
+            label: "KPI Belum Dilaporkan",
             count: unreported,
-            detail: "Ada bulan yang belum diisi",
+            detail: "Realisasi bulanan belum lengkap",
             icon: ClipboardList,
             link: link({ show: "unreported" }),
           },
           {
             label: "Periksa target KPI",
             count: role === "staff" ? 0 : check,
-            detail: "Target atau satuan berbeda dari KPI turunan",
+            detail: "Target atau satuan KPI induk dan turunannya berbeda",
             icon: SearchCheck,
             link: link({ show: "check" }),
           },
         ]}
       />
-      <div className="grid gap-4 @min-[900px]/dashboard:gap-6 @min-[900px]/dashboard:grid-cols-2">
+
+      {late.length > 0 && (
         <DashboardCard
-          title={`Target ${quarterLabel(scope)}`}
-          subtitle={`${kinds} yang punya target di kuartal ini`}
-          empty={quarter.length === 0 && "Tidak ada target di kuartal ini."}
+          title="KPI Tertinggal"
+          info={
+            own
+              ? "KPI Anda yang belum mencapai target kumulatif"
+              : "KPI utama dan turunan yang belum mencapai target kumulatif"
+          }
           footer={
-            quarter.length > QUARTER_LIMIT ? (
-              <Link {...link()} className={CARD_LINK}>
-                Lihat {quarter.length} KPI
+            late.length > QUARTER_LIMIT ? (
+              <Link {...link({ show: "behind" })} className={CARD_LINK}>
+                Lihat semua KPI tertinggal ({late.length})
               </Link>
             ) : undefined
           }
         >
-          <ul className="flex flex-col gap-3 px-2">
-            {quarter.slice(0, QUARTER_LIMIT).map(({ row, target, actual }) => (
-              <QuarterItem key={row.item.id} {...{ row, target, actual }} />
+          <ul className="divide-y divide-border/60 text-sm">
+            {late.slice(0, QUARTER_LIMIT).map(({ item, actual, due }) => (
+              <li key={item.id}>
+                <Link
+                  {...link({ show: "behind", kpi: item.code })}
+                  className="control-focus -mx-2 grid gap-x-4 gap-y-1 rounded-lg px-2 py-3 hover:bg-raised @2xl/dashboard:grid-cols-[2fr_1fr_1fr_auto] @2xl/dashboard:items-center [overflow-wrap:anywhere]"
+                >
+                  <span className="font-semibold">{item.title}</span>
+                  <span className="text-muted-foreground">{picName(item)}</span>
+                  <span className="tabular-nums">
+                    {formatKpi(actual)} dari {formatKpi(due)} {item.unit}
+                  </span>
+                  <span className="flex items-center gap-1 font-semibold text-primary">
+                    Lihat rincian{" "}
+                    <ChevronRight className="size-4" aria-hidden />
+                  </span>
+                </Link>
+              </li>
             ))}
           </ul>
         </DashboardCard>
-        <div className="flex min-w-0 flex-col gap-6">
-          <DashboardCard
-            title="Status KPI"
-            subtitle={`${rows.length} ${kinds} ${scope.year}`}
-          >
-            <DonutChart
-              label="KPI per Status"
-              unit="KPI"
-              onSelect={(show) => void navigate(link({ show }))}
-              items={DONUT_ORDER.map((status) => ({
-                key: status,
-                label: KPI_STATUS_LABELS[status],
-                count: counts[status],
-                color: COLORS[status],
-              }))}
-            />
-          </DashboardCard>
-          {own ? null : (
-            <DashboardCard
-              title="Progres per PIC"
-              subtitle="Rata-rata capaian terhadap target setahun, termasuk KPI turunan"
-            >
-              <BarList
-                label="Progres per PIC"
-                onSelect={(pic) => void navigate(link({ pic }))}
-                items={kpiPeople(all).map((person) => ({
-                  key: person.key,
-                  label: person.name,
-                  note: [
-                    `${person.rows.length} KPI`,
-                    person.counts.behind > 0 &&
-                      `${person.counts.behind} tertinggal`,
-                  ]
-                    .filter(Boolean)
-                    .join(", "),
-                  value: person.progress,
-                  text: percent(person.progress),
-                }))}
-              />
-            </DashboardCard>
-          )}
-        </div>
-      </div>
+      )}
     </div>
-  );
-}
-
-function QuarterItem({
-  row: { item },
-  target,
-  actual,
-}: {
-  row: KpiRow;
-  target: number;
-  actual: number;
-}) {
-  return (
-    <li className="flex flex-col gap-1.5">
-      <div className="flex items-baseline justify-between gap-3 text-sm">
-        <span className="line-clamp-2 min-w-0">{item.title}</span>
-        <span className="shrink-0 tabular-nums">
-          {formatKpi(actual)} / {formatKpi(target)}
-        </span>
-      </div>
-      <span aria-hidden="true" className="block h-2 overflow-hidden bg-muted">
-        <span
-          className="block h-full rounded-r bg-activity"
-          style={{ width: percent(Math.min(1, actual / target)) }}
-        />
-      </span>
-      <span className="text-muted-foreground text-xs">
-        {picName(item)}, {item.unit}
-      </span>
-    </li>
   );
 }

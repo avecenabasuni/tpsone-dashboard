@@ -1,3 +1,4 @@
+import { InfoHint } from "@/components/info-hint";
 import { todayJakarta } from "@shared/dates";
 import { formatNumber } from "@shared/format";
 import type { CommercialReport } from "@shared/types";
@@ -68,11 +69,13 @@ export function PipelineChanges({
   );
   if (expanded)
     return (
-      <Card className="min-w-0 gap-3 px-4 sm:px-7">
-        <h2 className="text-lg font-semibold">Perubahan Pipeline</h2>
-        <p className="text-sm text-muted-foreground">
-          Jumlah project per jenis perubahan
-        </p>
+      <Card className="min-w-0 gap-3 px-4 @min-[900px]/dashboard:px-6">
+        <div className="flex min-w-0 items-center gap-1">
+          <h2 className="text-lg font-semibold">Perubahan Pipeline</h2>
+          <InfoHint label="Tentang Perubahan Pipeline">
+            Setiap project dihitung sekali per kategori berdasarkan waktu perubahan, terlepas dari target close. Perubahan mata uang tidak dihitung sebagai perubahan nilai.
+          </InfoHint>
+        </div>
         {table}
       </Card>
     );

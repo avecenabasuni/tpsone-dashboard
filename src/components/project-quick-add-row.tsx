@@ -13,6 +13,7 @@ import {
 import { ProductCombobox } from "@/components/product-picker";
 import { PartnerPicker, useProjectPartner } from "@/components/project-partner";
 import { TenantField } from "@/components/tenant-field";
+import { SaveLabel } from "@/components/save-label";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -361,8 +362,17 @@ export function ProjectQuickAddRow({
           >
             Batal
           </Button>
-          <Button type="submit" size="sm" disabled={!ready || create.isPending}>
-            {create.isPending ? "Menyimpan..." : "Simpan project"}
+          <Button
+            aria-busy={create.isPending}
+            type="submit"
+            size="sm"
+            disabled={!ready || create.isPending}
+          >
+            <SaveLabel
+              pending={create.isPending}
+              saved={false}
+              label="Simpan project"
+            />
           </Button>
         </div>
       </div>

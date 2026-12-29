@@ -25,6 +25,7 @@ import { ProductChecklist } from "@/components/product-checklist";
 import { QueryError } from "@/components/query-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { SaveLabel } from "@/components/save-label";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -64,7 +65,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
   Table,
@@ -224,7 +225,9 @@ function TenantMembersPage() {
       ) : null}
 
       {members.isPending || tenants.isPending ? (
-        <Skeleton className="h-40" />
+        <LoadingBlock label="Memuat anggota tim…">
+          <Skeleton className="h-40" />
+        </LoadingBlock>
       ) : members.isError ? (
         <QueryError
           error={members.error}
@@ -540,19 +543,22 @@ function PersonnelCombobox({
           className="w-full justify-between border-input font-normal hover:border-input"
         >
           <span className={cn("truncate", !value && "text-muted-foreground")}>
-            {value ? value.full_name : "Pilih personnel"}
+            {value ? value.full_name : "Pilih anggota"}
           </span>
           <ChevronsUpDown className="opacity-50" />
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        className="w-(--radix-popover-trigger-width) min-w-72 p-0"
+        aria-label="Pilih anggota"
+        className="w-(--radix-popover-trigger-width) min-w-[min(18rem,calc(100vw-1rem))] p-0"
         align="start"
       >
         <Command>
-          <CommandInput placeholder="Cari nama atau email..." />
+          <CommandInput placeholder="Cari nama atau email" />
           <CommandList>
-            <CommandEmpty>Tidak ada personnel yang cocok.</CommandEmpty>
+            <CommandEmpty>
+              Tidak ada anggota yang cocok. Coba nama atau email lain.
+            </CommandEmpty>
             {options.map((person) => (
               <CommandItem
                 key={person.id}
@@ -594,7 +600,12 @@ function TenantProductPicker({
   onChange: (next: string[]) => void;
 }) {
   const products = useQuery(tenantProductsQueryOptions(tenantId));
-  if (products.isPending) return <Skeleton className="h-16" />;
+  if (products.isPending)
+    return (
+      <LoadingBlock label="Memuat produk…">
+        <Skeleton className="h-16" />
+      </LoadingBlock>
+    );
   if (products.isError) {
     return (
       <QueryError
@@ -633,7 +644,7 @@ function AddMemberDialog({
 
   const mutation = useMutation({
     mutationFn: () => {
-      if (!person) throw new Error("Pilih personnel dulu.");
+      if (!person) throw new Error("Pilih anggota terlebih dahulu.");
       return addMember(tenant.id, {
         personnel_id: person.id,
         product_ids: productIds,
@@ -680,7 +691,7 @@ function AddMemberDialog({
         </DialogDescription>
       </DialogHeader>
       <div className="flex flex-col gap-4">
-        <FormField id="tm-add-person" label="Personnel">
+        <FormField id="tm-add-person" label="Anggota">
           {personnel.isPending ? (
             <Skeleton className="h-9" />
           ) : personnel.isError ? (
@@ -738,10 +749,15 @@ function AddMemberDialog({
           </Button>
         </DialogClose>
         <Button
+          aria-busy={mutation.isPending}
           disabled={!person || staffWithoutProduct || mutation.isPending}
           onClick={() => mutation.mutate()}
         >
-          {mutation.isPending ? "Menyimpan..." : "Tambah"}
+          <SaveLabel
+            pending={mutation.isPending}
+            saved={false}
+            label="Tambah"
+          />
         </Button>
       </DialogFooter>
     </FormDialog>
@@ -826,12 +842,17 @@ function ReactivateMemberDialog({
           </Button>
         </DialogClose>
         <Button
+          aria-busy={mutation.isPending}
           disabled={!member || staffWithoutProduct || mutation.isPending}
           onClick={() => {
             if (member) mutation.mutate(member.personnel.id);
           }}
         >
-          {mutation.isPending ? "Menyimpan..." : "Aktifkan kembali"}
+          <SaveLabel
+            pending={mutation.isPending}
+            saved={false}
+            label="Aktifkan kembali"
+          />
         </Button>
       </DialogFooter>
     </FormDialog>
@@ -850,7 +871,7 @@ function StepLine({ label, state }: { label: string; state: StepState }) {
     state.status === "idle"
       ? "Belum dijalankan"
       : state.status === "running"
-        ? "Berjalan..."
+        ? "Sedang berjalan…"
         : state.status === "done"
           ? "Berhasil"
           : state.status === "skipped"
@@ -1048,10 +1069,11 @@ function MoveWizard({
                   running ||
                   step1.status === "failed"
                 }
+                aria-busy={running}
                 onClick={() => void run()}
               >
                 {running
-                  ? "Memproses..."
+                  ? "Memproses…"
                   : step1.status === "done"
                     ? "Ulangi langkah 2"
                     : "Pindahkan"}

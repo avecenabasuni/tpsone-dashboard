@@ -53,9 +53,10 @@ export const FunnelCharts = memo(function FunnelCharts({
 
   if (query.isPending || query.isPlaceholderData) {
     return (
-      <div className="grid shrink-0 gap-4 lg:grid-cols-3">
+      <div role="status" className="grid shrink-0 gap-4 @min-[960px]/funnel:grid-cols-3 @min-[960px]/funnel:gap-6">
+        <span className="sr-only">Memuat ringkasan Funnelâ€¦</span>
         <Skeleton className="h-72 rounded-xl" />
-        <Skeleton className="h-72 rounded-xl lg:col-span-2" />
+        <Skeleton className="h-72 rounded-xl @min-[960px]/funnel:col-span-2" />
       </div>
     );
   }
@@ -85,15 +86,15 @@ export const FunnelCharts = memo(function FunnelCharts({
   return (
     <section
       aria-label="Ringkasan Funnel"
-      className="grid shrink-0 gap-4 lg:grid-cols-3"
+      className="grid shrink-0 gap-4 @min-[960px]/funnel:grid-cols-3 @min-[960px]/funnel:gap-6"
     >
-      <p className="wrap-anywhere text-muted-foreground text-sm lg:col-span-3">
+      <p className="wrap-anywhere text-muted-foreground text-sm @min-[960px]/funnel:col-span-3">
         Grafik untuk {formatNumber(summary.total)} deal. {scope}.
       </p>
       <Card className="min-w-0 gap-4 py-5">
         <ReportCardHeader
           title="Status Deal"
-          subtitle="Pilih status untuk mengubah filter hasil"
+          info="Pilih status untuk mengubah filter hasil"
         />
         <CardContent>
           <DonutChart
@@ -112,13 +113,14 @@ export const FunnelCharts = memo(function FunnelCharts({
           />
         </CardContent>
       </Card>
-      <Card className="min-w-0 gap-4 py-5 lg:col-span-2">
+      <Card className="min-w-0 gap-4 py-5 @min-[960px]/funnel:col-span-2">
         <ReportCardHeader
           title="Produk Teratas"
+          info="Nilai deal dikelompokkan per produk. Kurs khusus brand digunakan jika tersedia."
           subtitle={
             summary.usd_idr_rate
-              ? `Nilai deal per produk, kurs Rp${formatNumber(summary.usd_idr_rate)} atau kurs khusus brand`
-              : "Nilai deal per produk. Kurs tahun ini belum diatur, jadi Rp dan US$ dihitung terpisah"
+              ? `Kurs Rp${formatNumber(summary.usd_idr_rate)} per US$1`
+              : "Kurs tahun ini belum diatur. Rp dan US$ dihitung terpisah."
           }
           actions={<CurrencyToggle value={currency} onChange={setChosen} />}
         />

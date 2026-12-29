@@ -13,6 +13,25 @@ const staleA = {
 };
 
 describe("buildTasks", () => {
+  it("tidak menyisakan pemisah saat nama PIC kosong", () => {
+    const tasks = buildTasks({
+      stale: [{ ...staleA, owner_short_name: " " }],
+      poc_too_long: [{ ...staleA, owner_short_name: "" }],
+      expiring_certs: [
+        {
+          id: "c1",
+          personnel_short_name: "",
+          name: "VMCE",
+          expiry: "2027-01-10",
+        },
+      ],
+    });
+    expect(tasks.map(({ meta }) => meta)).toEqual([
+      "Belum diperbarui",
+      "POC melewati batas waktu",
+      "Sertifikat segera berakhir",
+    ]);
+  });
   it("menggabungkan stale, POC, dan sertifikat", () => {
     const tasks = buildTasks({
       stale: [staleA],
@@ -27,6 +46,7 @@ describe("buildTasks", () => {
       ],
     });
     expect(tasks.map((t) => t.kind)).toEqual(["stale", "poc", "cert"]);
+    expect(tasks[0]?.meta).toBe("Belum diperbarui (Ani)");
     expect(tasks[0]?.projectId).toBe("p1");
     expect(tasks[2]?.certificateId).toBe("c1");
     expect(tasks[2]?.due).toBe("2027-01-10");

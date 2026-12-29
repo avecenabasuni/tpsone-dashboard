@@ -26,6 +26,20 @@ Gunakan `page-stack` untuk susunan utama halaman. Jarak antarbagian 16 px dan na
 
 ## Kontrol dan interaksi
 
+### Umpan balik dan stabilitas
+
+- Gunakan satu tindakan utama per kelompok. Pertahankan posisi tombol saat label berubah. Gunakan [SaveLabel](../src/components/save-label.tsx) untuk penyimpanan dan [ConfirmDialog](../src/components/confirm-dialog.tsx) untuk konfirmasi. Jaga agar label panjang dapat dibaca pada layar sempit.
+- Hubungkan [FormField](../src/components/form-field.tsx) dan kontrol utamanya dengan ID yang sama. Input, Textarea, SelectTrigger dan Button dengan ID yang cocok menerima petunjuk, status wajib dan kesalahan. Kontrol khusus harus menyediakan hubungan yang setara.
+- Pada pemuatan awal, ikuti bentuk dan susunan akhir kartu atau baris. Saat memperbarui, pertahankan konten yang masih relevan beserta konteksnya. Gunakan [EmptyState](../src/components/empty-state.tsx) setelah pemuatan berhasil dan [QueryError](../src/components/query-error.tsx) saat gagal.
+- Tempatkan informasi yang dibutuhkan untuk mengambil keputusan di halaman. Tooltip hanya memberi rincian tambahan. Sediakan label atau ringkasan tekstual untuk grafik. Batasi gulir horizontal ke area data.
+- Notifikasi singkat tampil selama 5 detik secara default. Kesalahan dari `toastApiError` tampil selama 8 detik. Sediakan tombol tutup dan tampilkan masalah yang perlu ditangani di dalam alur terkait.
+
+### Gerakan
+
+Pertahankan animasi sinyal radar saat login dan pendar bergerak Tanya RADAR AI. Gunakan token motion yang ada. Utamakan perubahan opacity dan transform untuk transisi, tanggapi input sebelum animasi selesai, dan sediakan kondisi akhir yang jelas saat gerakan dikurangi. Durasi animasi dan waktu respons interaksi diukur terpisah. Ikuti [panduan performa](performance.md) dan [aksesibilitas](accessibility.md).
+
+### Ukuran dan fokus
+
 | Situasi                              | Tombol teks | Tombol ikon           | Tinggi |
 | ------------------------------------ | ----------- | --------------------- | ------ |
 | Toolbar dan formulir                 | default     | `icon`                | 40 px  |
@@ -58,6 +72,48 @@ Jalankan [uji tampilan](../scripts/refinement-smoke.mjs) dan [uji ruang kerja](.
 ## Adaptasi Desain Analitik
 
 Gunakan FigCraft untuk menentukan susunan informasi dan bentuk grafik. Pertahankan komponen RADAR untuk interaksi yang sudah dikenal. Ringkasan dan Laporan Tim memakai [SegmentedControl](../src/components/segmented-control.tsx). Gunakan [FunnelStatusBadge](../src/components/funnel-status-badge.tsx) untuk status deal serta token `--viz-won` dan `--viz-commit` untuk warna realisasi dan Commit pada grafik.
+
+### Tata Letak Dashboard dan Laporan
+
+Terapkan panduan ini pada Dashboard Eksekutif dan divisi, Laporan Saya, Laporan Tim, Hoshin Plan, serta bagian analitik Funnel. Urutkan konten berdasarkan keputusan pengguna. Dahulukan ringkasan dan tindakan yang perlu segera dilakukan, lalu perbandingan, tren, dan rincian. Pertahankan urutan baca yang sama saat konten menjadi satu kolom.
+
+#### Memilih susunan
+
+Gunakan 12 kolom sebagai acuan proporsi untuk area yang cukup lebar. Gunakan kembali grid dan komponen yang ada. Pertahankan proporsi khusus `SummaryPanel` di bagian berikutnya.
+
+| Isi | Susunan awal | Kapan perlu diubah |
+| --- | --- | --- |
+| Tiga atau empat KPI setara | 4 + 4 + 4 atau 3 + 3 + 3 + 3 | Kurangi jumlah kolom jika label, angka, atau satuan terpotong. |
+| Dua grafik yang perlu dibandingkan | 6 + 6 | Tumpuk jika legenda atau sumbu sulit dibaca. |
+| Grafik utama dan ringkasan pendukung | 8 + 4 | Jika tinggi sangat berbeda, pindahkan ringkasan ke baris tersendiri. |
+| Daftar tindakan singkat | 12, dengan kategori berjajar | Susun vertikal saat label dan jumlah tidak lagi muat. |
+| Tabel, heatmap, dan perbandingan banyak tim | 12 | Pertahankan identitas baris dan akses ke semua nilai pada layar sempit. |
+
+**Contoh Laporan Tim.** Letakkan Tindak Lanjut Hari Ini selebar kontainer di atas Perbandingan Tim. Saat ada tiga kategori, sejajarkan Project Perlu Diperbarui, POC Lewat Batas, dan Sertifikat Segera Berakhir dalam satu kartu. Setiap kategori memiliki label, jumlah, dan tombol untuk membuka rincian. Sesuaikan kolom dengan jumlah kategori yang tampil. Jika Perbandingan Tim tidak tersedia, lanjutkan langsung ke bagian berikutnya.
+
+#### Jarak dan tinggi
+
+- Ikuti [token jarak](#tipografi-dan-jarak). Gunakan jarak antarwidget 16 px pada ruang sempit dan 24 px pada ruang lebar. Beri jarak 12–16 px dari judul ke isi dan 8–12 px antarkelompok informasi dalam daftar. Pertahankan area sentuh yang memadai.
+- Periksa batas bawah kartu yang berdampingan. Jika ruang kosong di bawah kartu pendek cukup untuk menampung beberapa baris isinya, tinjau ulang pasangannya. Pindahkan kartu ke baris sendiri atau kelompokkan dengan informasi terkait yang memang diperlukan.
+- Hindari meregangkan jarak antarbaris, menambah kartu pengisi, atau menetapkan tinggi minimum hanya untuk meratakan tepi. Mengubah lebar kolom saja belum tentu menyelesaikan perbedaan tinggi.
+- Pertahankan periode, cakupan, status, dan legenda yang diperlukan untuk membaca data. Pindahkan definisi dan cara hitung ke [ikon info](ux-writing.md#kapan-memakai-ikon-info).
+
+#### Stabilitas saat data berubah
+
+- Samakan struktur awal skeleton dengan konten akhir. Saat memperbarui data, pertahankan konteks periode dan tim yang sedang ditampilkan. Jaga posisi judul, filter, dan kontrol Grafik/Tabel.
+- Saat berganti tampilan, gunakan area yang sama jika kedua tampilan muat dengan nyaman. Gunakan paginasi untuk tabel panjang. Hindari gulir bertumpuk dan ruang kosong permanen untuk mengantisipasi jumlah data maksimum.
+- Buka rincian tambahan di dialog atau panel samping jika perlu menjaga posisi baca. Kembalikan fokus ke pemicu saat ditutup.
+- Bedakan ruang kosong yang sudah ada sejak awal dari pergeseran saat konten berubah. Catat keduanya secara terpisah. Nilai CLS mengikuti [panduan pengukuran performa](performance.md).
+
+#### Pemeriksaan sebelum rilis
+
+Periksa kedua tema pada ponsel, tablet, dan desktop, termasuk saat sidebar berubah lebar. Coba tanpa data, satu tim, enam tim, banyak tim, serta nama panjang. Pastikan jumlah tetap terbaca, tidak ada kolom kosong untuk widget yang disembunyikan, dan halaman tidak bergulir horizontal. Ulangi saat mengganti periode, beralih Grafik/Tabel, serta membuka dan menutup rincian dengan keyboard.
+
+### Dashboard per Divisi dan Laporan Tim
+
+Gunakan [SummaryPanel](../src/components/dashboard/summary-panel.tsx) untuk ringkasan Eksekutif, PS, TPS, Marketing, dan Laporan Tim. Mulai lebar kontainer 900 px, metrik dan grafik berbagi satu permukaan Sapphire Glass dengan proporsi 39% dan 61%. Pada lebar yang lebih kecil, tampilkan metrik lalu grafik dalam dua kartu. Hindari kartu tambahan di dalam panel. PS dan Eksekutif menggunakan [TargetScale](../src/components/dashboard/target-scale.tsx) yang sama.
+
+Di ponsel, tampilkan pilihan tampilan dan periode di bawah judul. Tempatkan kontrol tambahan di Pengaturan tampilan dashboard. Laporan Tim mengikuti tim yang dipilih dan divisi aktif. Perbandingan Tim memakai skala yang sama untuk tiap tim, tanpa persentase kontribusi lintas divisi karena satu deal bisa ditangani bersama. Rincian per Anggota memuat delapan baris per halaman dengan total untuk seluruh anggota.
 
 ## Titik Fokus
 

@@ -47,7 +47,9 @@ export function ConfirmDialog({
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>Batal</AlertDialogCancel>
           <AlertDialogAction
+            className="h-auto min-h-10 max-w-full"
             disabled={pending}
+            aria-busy={pending}
             variant={destructive ? "destructive" : "default"}
             onClick={(event) => {
               // Dialog ditutup oleh pemanggil setelah mutasi selesai.
@@ -55,9 +57,25 @@ export function ConfirmDialog({
               onConfirm();
             }}
           >
-            {pending ? "Memproses..." : confirmLabel}
+            <span className="grid min-w-0 place-items-center whitespace-normal [overflow-wrap:anywhere]">
+              <span
+                className="col-start-1 row-start-1 aria-[hidden=true]:invisible"
+                aria-hidden={pending}
+              >
+                {confirmLabel}
+              </span>
+              <span
+                className="col-start-1 row-start-1 aria-[hidden=true]:invisible"
+                aria-hidden={!pending}
+              >
+                Memproses…
+              </span>
+            </span>
           </AlertDialogAction>
         </AlertDialogFooter>
+        <span className="sr-only" role="status">
+          {pending ? "Memproses…" : ""}
+        </span>
       </AlertDialogContent>
     </AlertDialog>
   );

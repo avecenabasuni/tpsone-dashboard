@@ -110,7 +110,7 @@ function PanelBody({ me, onClose }: { me: MeResponse; onClose: () => void }) {
         className="flex flex-col gap-2 border-b bg-raised/40 px-4 pt-3 pb-1"
       >
         <Link
-          className="absolute top-1.5 right-12 flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-raised sm:top-3 sm:size-8"
+          className="control-focus absolute top-1.5 right-12 flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-raised sm:top-3 sm:size-8"
           to="/settings"
           search={{ tab: "notifications" }}
           onClick={onClose}
@@ -119,7 +119,7 @@ function PanelBody({ me, onClose }: { me: MeResponse; onClose: () => void }) {
         >
           <Settings2 className="size-4" />
         </Link>
-        <SheetTitle className="flex min-h-8 flex-wrap items-center gap-x-2 pr-20 text-xl">
+        <SheetTitle className="flex min-h-8 flex-wrap items-center gap-x-2 pr-20">
           Notifikasi
           {first?.unread ? (
             <span className="font-normal text-muted-foreground text-xs">
@@ -149,7 +149,7 @@ function PanelBody({ me, onClose }: { me: MeResponse; onClose: () => void }) {
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                className="inline-flex min-h-10 items-center gap-1.5 pr-2 hover:text-primary"
+                className="control-focus inline-flex min-h-11 items-center gap-1.5 rounded-md pr-2 hover:text-primary"
                 aria-label={
                   priority ? `Filter: ${priorityLabels[priority]}` : "Filter"
                 }
@@ -194,6 +194,7 @@ function PanelBody({ me, onClose }: { me: MeResponse; onClose: () => void }) {
               variant="ghost"
               size="sm"
               className="ml-auto min-h-10 px-0 text-[13px] text-primary"
+              aria-busy={pending.has("all")}
               disabled={!first?.unread || pending.size > 0}
               onClick={() =>
                 void submit(
@@ -216,7 +217,7 @@ function PanelBody({ me, onClose }: { me: MeResponse; onClose: () => void }) {
           {pending.size ? "Menyimpan…" : !outcome?.error && outcome?.message}
         </span>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3 pb-4">
         <NotificationList
           pending={pending}
           teamNames={
@@ -226,12 +227,16 @@ function PanelBody({ me, onClose }: { me: MeResponse; onClose: () => void }) {
           items={items}
           grouped={sort === "priority"}
           filtered={!!priority}
+          onResetFilter={() => setPriority(undefined)}
           error={query.isError ? query.error : null}
           today={todayJakarta()}
           now={Date.now()}
           hasMore={query.hasNextPage}
           loadingMore={query.isFetchingNextPage}
-          onRetry={() => void query.refetch()}
+          onRetry={() => {
+            if (query.isFetchNextPageError) void query.fetchNextPage();
+            else void query.refetch();
+          }}
           onLoadMore={() => void query.fetchNextPage()}
           onOpenItem={(view, item) => {
             if (view.total === 1) markAsRead(view);

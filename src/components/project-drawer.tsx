@@ -131,7 +131,9 @@ function ProjectDrawerBody({
       <>
         <SheetHeader>
           <SheetTitle>Detail Project</SheetTitle>
-          <SheetDescription>Memuat data project.</SheetDescription>
+          <SheetDescription role="status">
+            Memuat detail project…
+          </SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-2 px-4">
           <Skeleton className="h-8" />
@@ -153,7 +155,9 @@ function ProjectDrawerBody({
       <>
         <SheetHeader>
           <SheetTitle>Detail Project</SheetTitle>
-          <SheetDescription>Data tidak dapat dimuat.</SheetDescription>
+          <SheetDescription className="sr-only">
+            Detail project belum tersedia.
+          </SheetDescription>
         </SheetHeader>
         <div className="px-4">
           <QueryError
@@ -170,7 +174,7 @@ function ProjectDrawerBody({
     <>
       <SheetHeader className="flex-row flex-wrap items-start justify-between gap-x-3 gap-y-2 px-4 pt-4 pr-14 pb-3 sm:pl-6">
         <div className="min-w-0 flex-1 basis-44 space-y-1">
-          <SheetTitle className="text-xl leading-8 tracking-tight [overflow-wrap:anywhere] sm:text-2xl">
+          <SheetTitle>
             {project.project_name || project.customer.name}
           </SheetTitle>
           <SheetDescription className="[overflow-wrap:anywhere]">
@@ -179,10 +183,14 @@ function ProjectDrawerBody({
                 {project.customer.name}
               </span>
             )}
-            {project.products
-              .map((p) => (p.active ? p.name : `${p.name} (nonaktif)`))
-              .join(", ")}
-            {project.is_bundle ? " (Bundle)" : ""}
+            {project.products.length === 0
+              ? "Belum ada produk"
+              : project.products
+                  .map((p) => (p.active ? p.name : `${p.name} (nonaktif)`))
+                  .join(", ")}
+            {project.products.length > 0 && project.is_bundle
+              ? " (Bundle)"
+              : ""}
           </SheetDescription>
         </div>
         {project.can_edit ? (
@@ -490,8 +498,8 @@ function ProjectNotFound({ me }: { me: MeResponse }) {
         <SheetTitle>Project tidak ditemukan</SheetTitle>
         <SheetDescription>
           {hasMore
-            ? "Project ini tidak ada di tim yang sedang dipilih, atau sudah dihapus."
-            : "Project ini sudah dihapus, atau Anda tidak punya akses."}
+            ? "Coba cari project ini di semua tim Anda."
+            : "Project mungkin sudah dihapus atau Anda tidak memiliki akses."}
         </SheetDescription>
       </SheetHeader>
       {hasMore ? (
@@ -501,7 +509,7 @@ function ProjectNotFound({ me }: { me: MeResponse }) {
             disabled={widen.isPending}
             onClick={() => widen.mutate()}
           >
-            {widen.isPending ? "Mencari..." : "Cari di semua tim saya"}
+            {widen.isPending ? "Mencari…" : "Cari di semua tim saya"}
           </Button>
         </div>
       ) : null}

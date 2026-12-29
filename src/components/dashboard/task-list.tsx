@@ -1,5 +1,6 @@
 import { formatTanggal } from "@shared/format";
 
+import type { TenantDivision } from "@shared/tenant";
 import { Link } from "@tanstack/react-router";
 import { Award, Clock, FlaskConical, type LucideIcon } from "lucide-react";
 import { ReportCardHeader } from "@/components/report-card-header";
@@ -13,7 +14,7 @@ const KIND_ICON: Record<TaskItem["kind"], LucideIcon> = {
 };
 
 /** Batas baris yang ditampilkan; sisanya lewat tautan "Lihat semua". */
-const VISIBLE = 6;
+export const TASK_LIMIT = 6;
 
 /**
  * Daftar "Yang Perlu Dikerjakan": project tanpa update, POC terlalu lama, dan
@@ -23,15 +24,17 @@ const VISIBLE = 6;
 export function TaskList({
   tasks,
   owner,
+  division,
   title = "Yang Perlu Dikerjakan",
   subtitle,
 }: {
   tasks: TaskItem[];
   owner?: string;
+  division?: TenantDivision;
   title?: string;
   subtitle?: string;
 }) {
-  const visible = tasks.slice(0, VISIBLE);
+  const visible = tasks.slice(0, TASK_LIMIT);
   // Tautan Funnel hanya memuat project tanpa update, jadi hitungannya juga.
   const staleCount = tasks.filter((task) => task.kind === "stale").length;
   const staleShown = visible.filter((task) => task.kind === "stale").length;
@@ -42,21 +45,20 @@ export function TaskList({
         subtitle={
           subtitle ??
           (tasks.length === 0
-            ? "Tidak ada yang tertunda."
-            : `${tasks.length} hal menunggu tindakan`)
+            ? undefined
+            : `${tasks.length} tugas perlu ditindaklanjuti.`)
         }
       />
       <CardContent>
         {tasks.length === 0 ? (
           <p className="rounded-xl bg-raised px-4 py-6 text-center text-muted-foreground text-sm">
-            Semua project sudah diperbarui dan tidak ada sertifikat yang segera
-            berakhir.
+            Tidak ada project atau sertifikat yang perlu ditinjau.
           </p>
         ) : (
           <ul className="flex flex-col gap-1.5">
             {visible.map((task) => (
               <li key={task.id}>
-                <TaskRow task={task} />
+                <TaskRow task={task} division={division} />
               </li>
             ))}
           </ul>
@@ -64,10 +66,10 @@ export function TaskList({
         {staleCount > staleShown ? (
           <Link
             to="/funnel"
-            search={{ status: "needs_update", tps: owner }}
+            search={{ status: "needs_update", tps: owner, team: division }}
             className="mt-3 inline-flex text-muted-foreground text-sm underline-offset-4 hover:text-foreground hover:underline"
           >
-            Lihat semua project tanpa update ({staleCount})
+            Lihat semua project yang perlu diperbarui ({staleCount})
           </Link>
         ) : null}
       </CardContent>
@@ -75,7 +77,13 @@ export function TaskList({
   );
 }
 
-function TaskRow({ task }: { task: TaskItem }) {
+function TaskRow({
+  task,
+  division,
+}: {
+  task: TaskItem;
+  division?: TenantDivision;
+}) {
   const Icon = KIND_ICON[task.kind];
   const content = (
     <>
@@ -108,7 +116,7 @@ function TaskRow({ task }: { task: TaskItem }) {
     return (
       <Link
         to="/funnel"
-        search={{ project: task.projectId }}
+        search={{ project: task.projectId, team: division }}
         className={rowClass}
         aria-label={`${task.title}: ${task.meta}${task.days !== null ? `, ${task.days} hari` : ""}`}
       >

@@ -27,7 +27,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
@@ -162,7 +162,9 @@ function TeamPage() {
       />
 
       {personnelQuery.isPending ? (
-        <Skeleton className="h-96 rounded-xl" />
+        <LoadingBlock label="Memuat struktur tim…">
+          <Skeleton className="h-96 rounded-xl" />
+        </LoadingBlock>
       ) : personnelQuery.isError ? (
         <QueryError
           error={personnelQuery.error}

@@ -3,14 +3,21 @@ import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
 import { FocusPoint } from "@/components/focus-point";
 import { Card } from "@/components/ui/card";
+import { REPORT_LABELS } from "@/lib/dashboard-labels";
 import { monthLabel } from "@/lib/report-month";
 
 type Metric = "projects_handled" | "close_won" | "win_rate" | "pipeline_count";
 const options: { value: Metric; label: string }[] = [
-  { value: "projects_handled", label: "Project ditangani per bulan" },
-  { value: "close_won", label: "Close Won per bulan" },
-  { value: "win_rate", label: "Win Rate per bulan" },
-  { value: "pipeline_count", label: "Pipeline aktif per bulan" },
+  {
+    value: "projects_handled",
+    label: `${REPORT_LABELS.projects_handled} per Bulan`,
+  },
+  { value: "close_won", label: `${REPORT_LABELS.close_won} per Bulan` },
+  { value: "win_rate", label: `${REPORT_LABELS.win_rate} per Bulan` },
+  {
+    value: "pipeline_count",
+    label: `${REPORT_LABELS.pipeline_count} per Bulan`,
+  },
 ];
 
 export function PersonalTrend({ trend }: { trend: ReportSummary["trend"] }) {
@@ -34,10 +41,10 @@ export function PersonalTrend({ trend }: { trend: ReportSummary["trend"] }) {
     metric === "pipeline_count"
       ? "Project yang ditangani tiap bulan dan masih aktif hari ini. Satu project bisa muncul di beberapa bulan."
       : rate && points.some(({ kpi }) => kpi.win_rate === null)
-        ? "Tanda – berarti tidak ada deal Won atau Lost pada bulan itu."
+        ? "Tanda â€“ berarti tidak ada deal yang ditutup sebagai Close Won atau Close Lost pada bulan tersebut."
         : null;
   return (
-    <Card className="min-w-0 gap-0 rounded-[18px] px-4 py-5 sm:px-7 sm:py-6">
+    <Card className="min-w-0 gap-0 rounded-[18px] px-4 py-5 @min-[840px]/dashboard:px-6 @min-[840px]/dashboard:py-6">
       <div className="flex flex-wrap items-center justify-between gap-x-2">
         <h2 className="font-semibold text-lg tracking-tight">Tren Kinerja</h2>
         <p className="text-xs text-muted-foreground">
@@ -45,7 +52,7 @@ export function PersonalTrend({ trend }: { trend: ReportSummary["trend"] }) {
           {first.month.slice(0, 4) !== last.month.slice(0, 4)
             ? ` ${first.month.slice(0, 4)}`
             : ""}
-          –{range(last.month)} {last.month.slice(0, 4)}
+          â€“{range(last.month)} {last.month.slice(0, 4)}
         </p>
       </div>
       <label className="relative -my-1 self-start">
@@ -94,7 +101,7 @@ function TrendPlot({
     const value = kpi[metric];
     const text =
       value === null
-        ? "–"
+        ? "â€“"
         : metric === "win_rate"
           ? `${Math.round(value * 100)}%`
           : value.toLocaleString("id-ID");

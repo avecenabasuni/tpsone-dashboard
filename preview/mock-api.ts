@@ -606,13 +606,13 @@ const certifications: CertificationView[] = teams.flatMap((tenant, ti) =>
 );
 function kpi(rows: ProjectDetailView[]): ReportKpi {
   const open = rows.filter((p) => !p.is_closed);
-  const won = rows.filter((p) => p.funnel_status === "won").length;
-  const lost = rows.filter((p) => p.funnel_status === "lost").length;
+  // Match report-aggregate: both the summary and member totals count reached stages.
+  const { close_won: won, close_lost: lost, poc } = stages(rows);
   return {
     projects_handled: rows.length,
     close_won: won,
     close_lost: lost,
-    poc: rows.filter((p) => p.stages.some((s) => s.stage === "poc")).length,
+    poc,
     bundle: rows.filter((p) => p.is_bundle).length,
     pipeline_count: open.length,
     pipeline_value_idr: open
@@ -1225,14 +1225,28 @@ globalThis.fetch = async (input, init) => {
   if (p === "/api/kpis") return Response.json(kpis(Number(q.get("year")), now));
   if (p === "/api/reports/monthly-won")
     return Response.json({ year: Number(q.get("year")), items: [] });
-  if (p === "/api/reports/commercial")
-    return Response.json(commercial(q, filteredProjects(url, ids)));
-  if (p === "/api/reports/technical")
-    return Response.json(technical(q, filteredProjects(url, ids)));
-  if (p === "/api/reports/insights")
-    return Response.json(
-      insights(q, filteredProjects(url, ids), targets(Number(q.get("year")))),
+  // On dashboards "division" means PS/TPS, not the sales division filter of /projects.
+  if (
+    p === "/api/reports/commercial" ||
+    p === "/api/reports/technical" ||
+    p === "/api/reports/insights"
+  ) {
+    const division = q.get("division");
+    const owner = q.get("owner") || undefined;
+    const selectedTeams = division
+      ? teams
+          .filter((team) => team.division === division && ids.includes(team.id))
+          .map((team) => team.id)
+      : ids;
+    const deals = projects.filter((project) =>
+      matchProject(project, selectedTeams, owner),
     );
+    if (p === "/api/reports/commercial")
+      return Response.json(commercial(q, deals));
+    if (p === "/api/reports/technical")
+      return Response.json(technical(q, deals));
+    return Response.json(insights(q, deals, targets(Number(q.get("year")))));
+  }
   if (p === "/api/projects/summary")
     return Response.json(funnelSummary(filteredProjects(url, ids)));
   if (p === "/api/projects/participants") {
@@ -1413,7 +1427,7 @@ globalThis.fetch = async (input, init) => {
   );
 };
 const badge = document.createElement("div");
-badge.textContent = "UI PREVIEW · SYNTHETIC DATA · READ ONLY";
+badge.textContent = "UI PREVIEW (READ ONLY) WITH SYNTHETIC DATA";
 badge.setAttribute("role", "status");
 badge.style.cssText =
   "text-align:center;padding:5px 10px;background:#172554;color:white;font:11px system-ui;pointer-events:none";

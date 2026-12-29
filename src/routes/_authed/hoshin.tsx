@@ -2,13 +2,23 @@
 // bagi yang punya akses ke timnya.
 import { holdsDeals } from "@shared/tenant";
 import { createFileRoute } from "@tanstack/react-router";
+import { lazy, Suspense } from "react";
 import { z } from "zod";
-import { PRODUCT_SORTS, ProductPlan } from "@/components/hoshin/product-plan";
-import {
-  MARKETING_FILTERS,
-  MarketingPlan,
-} from "@/components/kpi/marketing-plan";
+import { SummarySkeleton } from "@/components/dashboard/dashboard-skeleton";
 import { SegmentedControl } from "@/components/segmented-control";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
+import { MARKETING_FILTERS, PRODUCT_SORTS } from "@/lib/hoshin-filters";
+
+const ProductPlan = lazy(() =>
+  import("@/components/hoshin/product-plan").then((m) => ({
+    default: m.ProductPlan,
+  })),
+);
+const MarketingPlan = lazy(() =>
+  import("@/components/kpi/marketing-plan").then((m) => ({
+    default: m.MarketingPlan,
+  })),
+);
 
 const PLANS = ["product", "marketing"] as const;
 type Plan = (typeof PLANS)[number];
@@ -63,9 +73,24 @@ function HoshinPage() {
     tabs,
     canEdit: me.permissions.manageSettings,
   };
-  return plan === "marketing" ? (
-    <MarketingPlan {...shared} />
-  ) : (
-    <ProductPlan {...shared} />
+  return (
+    <Suspense
+      key={plan}
+      fallback={
+        <div className="@container/dashboard">
+          <LoadingBlock label="Memuat Hoshin Plan…" className="gap-4 lg:gap-6">
+            <Skeleton className="h-10" />
+            <SummarySkeleton />
+            <Skeleton className="h-96 rounded-xl" />
+          </LoadingBlock>
+        </div>
+      }
+    >
+      {plan === "marketing" ? (
+        <MarketingPlan {...shared} />
+      ) : (
+        <ProductPlan {...shared} />
+      )}
+    </Suspense>
   );
 }

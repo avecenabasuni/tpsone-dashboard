@@ -23,6 +23,12 @@ export function PagedResults({
   useLayoutEffect(() => {
     if (previous.current !== page) {
       previous.current = page;
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        heading.current?.animate([{ opacity: 0.65 }, { opacity: 1 }], {
+          duration: 180,
+          easing: "ease-out",
+        });
+      }
       heading.current?.focus({ preventScroll: true });
       heading.current?.scrollIntoView({ block: "start" });
     }

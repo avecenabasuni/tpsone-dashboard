@@ -1,3 +1,4 @@
+import { InfoHint } from "@/components/info-hint";
 // Settings > Profil: profil milik user sendiri dalam satu halaman. Nama,
 // nama panggilan, dan jabatan diubah sendiri; email, role, atasan, dan tim
 // tetap diatur admin/manager (server menegakkan lewat PATCH /api/me/profile).
@@ -13,16 +14,16 @@ import { GoogleConnectionCard } from "@/components/google-connection-card";
 import { MemberCertifications } from "@/components/member-profile";
 import { MyProductsCard } from "@/components/my-products-card";
 import { QueryError } from "@/components/query-error";
+import { SaveLabel } from "@/components/save-label";
 import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { ApiError, toastApiError, unwrap } from "@/lib/api-error";
 import { queryKeys } from "@/lib/query-keys";
@@ -50,7 +51,11 @@ export function ProfileSettings({ me }: { me: MeResponse }) {
   });
 
   if (isPending) {
-    return <Skeleton className="h-72 w-full" />;
+    return (
+      <LoadingBlock label="Memuat profil…">
+        <Skeleton className="h-72 w-full" />
+      </LoadingBlock>
+    );
   }
   if (isError) {
     return <QueryError error={error} onRetry={() => void refetch()} />;
@@ -137,6 +142,15 @@ function ProfileForm({ profile }: { profile: PersonnelView }) {
       </label>
       <Input
         id={`${id}-${key}`}
+        name={key}
+        readOnly={save.isPending}
+        autoComplete={
+          key === "full_name"
+            ? "name"
+            : key === "short_name"
+              ? "nickname"
+              : "organization-title"
+        }
         value={draft[key]}
         maxLength={max}
         aria-invalid={fieldErrors[key] ? true : undefined}
@@ -146,7 +160,11 @@ function ProfileForm({ profile }: { profile: PersonnelView }) {
         }
       />
       {fieldErrors[key] ? (
-        <p id={`${id}-${key}-error`} className="text-destructive text-xs">
+        <p
+          role="alert"
+          id={`${id}-${key}-error`}
+          className="text-destructive text-xs"
+        >
           {fieldErrors[key]}
         </p>
       ) : null}
@@ -156,18 +174,19 @@ function ProfileForm({ profile }: { profile: PersonnelView }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Profil Saya</CardTitle>
-        <CardDescription>
-          Nama dan jabatan bisa Anda ubah sendiri. Email, peran, atasan, dan tim
-          diatur admin atau manager.
-        </CardDescription>
+        <div className="flex min-w-0 items-center gap-1">
+          <CardTitle>Profil Saya</CardTitle>
+          <InfoHint label="Tentang Profil Saya">
+            Anda bisa mengubah nama dan jabatan. Admin atau manager mengatur email, peran, atasan, dan tim.
+          </InfoHint>
+        </div>
       </CardHeader>
       <CardContent>
         <form
           className="flex flex-col gap-5"
           onSubmit={(event) => {
             event.preventDefault();
-            if (changed.length > 0) save.mutate();
+            if (changed.length > 0 && !save.isPending) save.mutate();
           }}
         >
           <div className="grid gap-4 sm:grid-cols-2">
@@ -188,9 +207,14 @@ function ProfileForm({ profile }: { profile: PersonnelView }) {
           <div className="flex flex-wrap gap-2">
             <Button
               type="submit"
+              aria-busy={save.isPending}
               disabled={changed.length === 0 || save.isPending}
             >
-              {save.isPending ? "Menyimpan..." : "Simpan profil"}
+              <SaveLabel
+                pending={save.isPending}
+                saved={save.isSuccess && changed.length === 0}
+                label="Simpan profil"
+              />
             </Button>
             {changed.length > 0 && !save.isPending ? (
               <Button

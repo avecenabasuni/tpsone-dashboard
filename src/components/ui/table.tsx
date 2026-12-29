@@ -1,15 +1,35 @@
-import type * as React from "react";
+import * as React from "react";
 import { cn } from "@/lib/utils";
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
+  const container = React.useRef<HTMLDivElement>(null);
+  const [scrollable, setScrollable] = React.useState(false);
+  React.useEffect(() => {
+    const viewport = container.current;
+    const table = viewport?.firstElementChild;
+    if (!viewport || !table || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      setScrollable(viewport.scrollWidth > viewport.clientWidth);
+    });
+    observer.observe(viewport);
+    observer.observe(table);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <div
+      ref={container}
+      tabIndex={scrollable ? 0 : undefined}
+      role={scrollable ? "group" : undefined}
+      aria-label={
+        scrollable ? "Tabel dapat digeser ke kiri dan kanan" : undefined
+      }
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
+      className="relative min-w-0 w-full max-w-full overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
     >
       <table
         data-slot="table"
-        className={cn("w-full caption-bottom text-sm", className)}
+        className={cn("w-full caption-bottom text-sm tabular-nums", className)}
         {...props}
       />
     </div>

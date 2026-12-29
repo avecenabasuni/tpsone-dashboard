@@ -1,4 +1,5 @@
 import { RadarAiMark } from "./radar-ai-mark";
+import "./chat-motion.css";
 // Panel "RADAR AI" (kolom kanan di desktop, dialog di layar kecil). Dimuat lazy supaya
 // Streamdown dan AI SDK tidak masuk bundle utama. Panel yang ditutup hanya
 // disembunyikan supaya sesi useChat tetap hidup saat pindah halaman; refresh
@@ -20,8 +21,8 @@ import {
 } from "ai";
 import {
   Check,
+  Copy,
   History,
-  Loader2,
   MessageSquarePlus,
   RotateCcw,
   Trash2,
@@ -29,8 +30,11 @@ import {
 } from "lucide-react";
 import { Dialog } from "radix-ui";
 import {
+  lazy,
+  Suspense,
   type ReactNode,
   type RefObject,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -63,8 +67,8 @@ import {
   MessageResponse,
 } from "@/components/ai-elements/message";
 import { ActionCard } from "@/components/approval-card";
-import { ChatChart } from "@/components/chat-chart";
 import { EmptyState } from "@/components/empty-state";
+import { QueryError } from "@/components/query-error";
 import { EvidenceSources } from "@/components/evidence-card";
 import { IconAction } from "@/components/icon-action";
 import { Button } from "@/components/ui/button";
@@ -79,7 +83,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useChatDocked } from "@/hooks/use-chat-docked";
 import { dealIdsOf, readableAnswer } from "@/lib/ai-text";
-import { errorMessage, toastApiError } from "@/lib/api-error";
+import { toastApiError } from "@/lib/api-error";
 import {
   chatErrorMessage,
   chatThreadQueryOptions,
@@ -89,6 +93,10 @@ import {
 import { queryKeys } from "@/lib/query-keys";
 import { tenantChatHeaders } from "@/lib/tenant-selection";
 import { cn } from "@/lib/utils";
+
+const ChatChart = lazy(() =>
+  import("@/components/chat-chart").then((m) => ({ default: m.ChatChart })),
+);
 
 const threadDateFormat = new Intl.DateTimeFormat("id-ID", {
   day: "numeric",
@@ -112,6 +120,15 @@ export default function ChatPanel({
   const queryClient = useQueryClient();
   const wide = useChatDocked();
   const restoreFocus = useRef(false);
+  const positionPanel = useCallback(
+    (panel: HTMLElement | null) => {
+      if (!open || !panel || !triggerRef.current) return;
+      const trigger = triggerRef.current.getBoundingClientRect();
+      const bounds = panel.getBoundingClientRect();
+      panel.style.transformOrigin = `${trigger.left + trigger.width / 2 - bounds.left}px ${trigger.top + trigger.height / 2 - bounds.top}px`;
+    },
+    [open, triggerRef],
+  );
   // Thread baru memakai UUID dari client (design.md, keputusan 2026-11-05).
   const [threadId, setThreadId] = useState<string>(() => crypto.randomUUID());
   const [isNew, setIsNew] = useState(true);
@@ -203,7 +220,7 @@ export default function ChatPanel({
           <RadarAiMark className="size-6" />
         </span>
         <div className="min-w-0 flex-1">
-          <PanelTitle className="truncate font-semibold text-base leading-5">
+          <PanelTitle className="truncate text-lg leading-snug font-semibold">
             RADAR AI
           </PanelTitle>
         </div>
@@ -222,15 +239,26 @@ export default function ChatPanel({
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align="end"
-              className="max-h-80 w-72 overflow-y-auto"
+              className="max-h-80 w-72 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain"
             >
               <DropdownMenuLabel>Riwayat Chat</DropdownMenuLabel>
               <DropdownMenuSeparator />
               {threads.isPending ? (
-                <DropdownMenuItem disabled>Memuat...</DropdownMenuItem>
-              ) : threads.isError ? (
                 <DropdownMenuItem disabled>
-                  {errorMessage(threads.error)}
+                  Memuat riwayat chat…
+                </DropdownMenuItem>
+              ) : threads.isError ? (
+                <DropdownMenuItem
+                  disabled={threads.isFetching}
+                  onSelect={(event) => {
+                    event.preventDefault();
+                    void threads.refetch();
+                  }}
+                >
+                  <RotateCcw aria-hidden />
+                  {threads.isFetching
+                    ? "Memuat riwayat chat…"
+                    : "Riwayat chat gagal dimuat. Coba lagi."}
                 </DropdownMenuItem>
               ) : threads.data.length === 0 ? (
                 <div className="p-1">
@@ -303,10 +331,11 @@ export default function ChatPanel({
     if (wide) {
       return (
         <aside
+          ref={positionPanel}
           id="radar-ai"
           aria-label="RADAR AI"
           className={cn(
-            "motion-fade sticky top-0 h-svh w-96 shrink-0 flex-col border-l glass-panel bg-card",
+            "chat-panel sticky top-0 h-svh w-96 shrink-0 flex-col border-l glass-panel bg-card",
             open ? "flex" : "hidden",
           )}
         >
@@ -324,10 +353,11 @@ export default function ChatPanel({
         <Dialog.Portal>
           <Dialog.Overlay className="motion-surface motion-dialog fixed inset-0 z-50 glass-overlay data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0" />
           <Dialog.Content
+            ref={positionPanel}
             id="radar-ai"
             aria-modal="true"
             aria-describedby={undefined}
-            className="motion-surface motion-dialog fixed inset-0 z-50 flex flex-col glass-popup bg-popover outline-none md:left-auto md:w-96 md:border-l data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0"
+            className="chat-panel motion-surface motion-dialog fixed inset-0 z-50 flex flex-col glass-popup bg-popover text-popover-foreground outline-none md:left-auto md:w-96 md:border-l data-[state=closed]:animate-out data-[state=closed]:fade-out-0"
             onKeyDown={(event) => {
               if (
                 (event.ctrlKey || event.metaKey) &&
@@ -363,7 +393,7 @@ export default function ChatPanel({
 
   if (!isNew && detail.isPending) {
     return renderPanel(
-      <div className="flex flex-1 flex-col gap-3 p-4" aria-busy="true">
+      <div className="flex flex-1 flex-col gap-3 p-4" role="status">
         <span className="sr-only">Memuat chat…</span>
         <Skeleton className="h-12 w-3/4 self-end" />
         <Skeleton className="h-24 w-full" />
@@ -374,15 +404,10 @@ export default function ChatPanel({
   if (!isNew && detail.isError) {
     return renderPanel(
       <div className="flex flex-1 flex-col items-start gap-3 p-4">
-        <p className="text-destructive text-sm">{errorMessage(detail.error)}</p>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => void detail.refetch()}
-        >
-          <RotateCcw />
-          Coba lagi
-        </Button>
+        <QueryError
+          error={detail.error}
+          onRetry={() => void detail.refetch()}
+        />
       </div>,
     );
   }
@@ -551,9 +576,9 @@ function ChatSession({
               role="status"
               className="flex items-center gap-2 text-muted-foreground text-sm"
             >
-              <Loader2
+              <span
                 aria-hidden="true"
-                className="size-4 text-intelligence motion-safe:animate-spin"
+                className="chat-wave text-intelligence"
               />
               <span>AI sedang bekerja…</span>
             </div>
@@ -702,7 +727,13 @@ function ChatMessage({
       flushSteps();
       nodes.push(
         message.role === "assistant" ? (
-          <MessageResponse key={key}>{tidy(part.text)}</MessageResponse>
+          <MessageResponse
+            key={key}
+            className="chat-answer"
+            isAnimating={isLastMessage && busy && part.state === "streaming"}
+          >
+            {tidy(part.text)}
+          </MessageResponse>
         ) : (
           <p key={key} className="whitespace-pre-wrap">
             {part.text}
@@ -728,7 +759,19 @@ function ChatMessage({
           title: tidy(title),
           description: description && tidy(description),
         };
-        nodes.push(<ChatChart key={key} spec={spec} />);
+        nodes.push(
+          <Suspense
+            key={key}
+            fallback={
+              <div role="status">
+                <span className="sr-only">Memuat visualisasi…</span>
+                <Skeleton className="h-72 w-full rounded-xl" />
+              </div>
+            }
+          >
+            <ChatChart spec={spec} />
+          </Suspense>,
+        );
       }
     } else if (kind === "plan") {
       const plan = planOf(part.output);
@@ -799,11 +842,56 @@ function ChatMessage({
         {message.role === "assistant" ? (
           <EvidenceSources message={message} />
         ) : null}
-        {message.role === "assistant" ? (
-          <AnsweredBy metadata={message.metadata} />
+        {message.role === "assistant" && !(isLastMessage && busy) ? (
+          <div className="flex items-center justify-between gap-2 empty:hidden">
+            <AnsweredBy metadata={message.metadata} />
+            {message.parts.some(
+              (part) => part.type === "text" && part.text.trim(),
+            ) ? (
+              <CopyAnswer />
+            ) : null}
+          </div>
         ) : null}
       </MessageContent>
     </Message>
+  );
+}
+
+function CopyAnswer() {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timeout = window.setTimeout(() => setCopied(false), 1800);
+    return () => window.clearTimeout(timeout);
+  }, [copied]);
+
+  return (
+    <IconAction
+      variant="ghost"
+      className="ml-auto text-muted-foreground"
+      label={copied ? "Jawaban disalin" : "Salin jawaban"}
+      onClick={async (event) => {
+        const parts = event.currentTarget
+          .closest(".is-assistant")
+          ?.querySelectorAll<HTMLElement>(".chat-answer");
+        if (!parts?.length) return;
+        try {
+          await navigator.clipboard.writeText(
+            Array.from(parts, (part) => part.innerText).join("\n\n"),
+          );
+          setCopied(true);
+        } catch {
+          toast.error(
+            "Jawaban gagal disalin. Pilih teks dan salin secara manual.",
+          );
+        }
+      }}
+    >
+      {copied ? <Check className="chat-copied text-primary" /> : <Copy />}
+      <span role="status" className="sr-only">
+        {copied ? "Jawaban disalin" : ""}
+      </span>
+    </IconAction>
   );
 }
 

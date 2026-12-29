@@ -90,10 +90,15 @@ export function GenerateButton({
   size?: "sm" | "default";
 }) {
   const again = Boolean(query.data?.items.length);
+  const label = generate.isPending
+    ? "Menyiapkan saran…"
+    : again
+      ? "Buat ulang saran AI"
+      : "Buat saran AI";
   if (compact)
     return (
       <IconAction
-        label={again ? "Buat ulang saran" : "Buat saran"}
+        label={label}
         variant="outline"
         disabled={generate.isPending || query.isPending}
         onClick={() => generate.mutate()}
@@ -117,11 +122,7 @@ export function GenerateButton({
       ) : (
         <RadarAiMark className="size-5" />
       )}
-      {generate.isPending
-        ? "AI sedang membaca…"
-        : again
-          ? "Buat ulang saran AI"
-          : "Buat saran AI"}
+      {label}
     </Button>
   );
 }
@@ -157,7 +158,7 @@ export function NextStepsBody({
     notice && "dismissed" in notice ? notice.dismissed : undefined;
   const steps = query.data.items.filter((item) => item.id !== dismissed);
   const status = generate.isPending
-    ? "AI sedang membaca data deal. Biasanya selesai dalam satu menit."
+    ? "RADAR AI sedang menyiapkan saran berdasarkan data deal."
     : notice && "saved" in notice
       ? notice.saved
       : null;
@@ -218,9 +219,9 @@ export function NextStepsBody({
         <p className="rounded-xl bg-raised px-4 py-6 text-center text-muted-foreground text-sm">
           {generate.isSuccess
             ? generate.data.checked === 0
-              ? "Tidak ada deal di sini yang perlu ditindak sekarang."
-              : "AI tidak menemukan langkah yang mendesak."
-            : "Buat saran untuk melihat hingga 5 deal yang perlu ditindaklanjuti."}
+              ? "Tidak ada deal yang perlu ditindaklanjuti saat ini."
+              : "RADAR AI tidak menemukan tindak lanjut yang mendesak."
+            : "Pilih “Buat saran AI” untuk melihat hingga 5 deal yang perlu ditindaklanjuti."}
         </p>
       )}
       <SavedList items={query.data.saved} onOpenDeal={onOpenDeal} />
@@ -322,7 +323,7 @@ function StepCard({
       ),
     onSuccess: () => {
       onNotice({
-        saved: `Disimpan sebagai tindak lanjut. Anda diingatkan mulai ${formatTanggal(step.due)}.`,
+        saved: `Tindak lanjut berhasil disimpan. Anda akan menerima pengingat mulai ${formatTanggal(step.due)}.`,
       });
       return refresh();
     },
@@ -399,7 +400,7 @@ function StepCard({
                 disabled={busy}
                 onClick={() => save.mutate()}
               >
-                {save.isPending ? "Menyimpan…" : "Simpan"}
+                {save.isPending ? "Menyimpan…" : "Simpan tindak lanjut"}
               </Button>
             ) : null}
             <Button
@@ -461,9 +462,9 @@ function CopyButton({ text }: { text: string }) {
     <Button size="sm" variant="ghost" onClick={() => copy.mutate()}>
       {copy.isSuccess ? <Check /> : null}
       {copy.isError
-        ? "Tidak bisa menyalin"
+        ? "Coba salin lagi"
         : copy.isSuccess
-          ? "Tersalin"
+          ? "Pesan disalin"
           : "Salin pesan"}
     </Button>
   );
@@ -493,7 +494,7 @@ function CommentForm({
         role="status"
         className="flex items-center justify-between gap-3 rounded-lg bg-raised px-3 py-2"
       >
-        Komentar untuk {colleague.name} terkirim.
+        Komentar untuk {colleague.name} berhasil dikirim.
         <Button size="sm" variant="ghost" onClick={onClose}>
           Tutup
         </Button>
@@ -508,7 +509,7 @@ function CommentForm({
         send.mutate();
       }}
     >
-      <Label htmlFor={id}>Komentar di deal ini untuk {colleague.name}</Label>
+      <Label htmlFor={id}>Komentar untuk {colleague.name}</Label>
       <Textarea
         id={id}
         autoFocus
@@ -522,7 +523,8 @@ function CommentForm({
         </p>
       ) : body.length > COMMENT_MAX ? (
         <p role="alert" className="text-destructive">
-          Komentar terlalu panjang.
+          Kurangi komentar sebanyak{" "}
+          {(body.length - COMMENT_MAX).toLocaleString("id-ID")} karakter.
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">

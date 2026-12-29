@@ -3,6 +3,7 @@ import type { KpisResponse } from "@shared/types";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
+import { SaveLabel } from "@/components/save-label";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -63,7 +64,7 @@ export function KpiPeopleDialog({
       }
     },
     onSuccess: async () => {
-      toast.success("PIC disimpan.");
+      toast.success("Pengaturan akun PIC berhasil disimpan.");
       onClose();
       await refresh();
     },
@@ -76,8 +77,8 @@ export function KpiPeopleDialog({
         <DialogHeader>
           <DialogTitle>Hubungkan PIC</DialogTitle>
           <DialogDescription>
-            PIC yang terhubung ke akunnya bisa mengisi capaian KPI miliknya.
-            Pilih anggota Marketing yang terdaftar di Tim dan Anggota.
+            Pilih akun anggota Marketing untuk setiap PIC agar mereka dapat
+            mengisi capaian KPI masing-masing.
           </DialogDescription>
         </DialogHeader>
         {teams.map((team) => (
@@ -104,10 +105,15 @@ export function KpiPeopleDialog({
         ))}
         <DialogFooter>
           <Button
+            aria-busy={save.isPending}
             disabled={save.isPending || changes.size === 0}
             onClick={() => save.mutate()}
           >
-            {save.isPending ? "Menyimpan..." : "Simpan"}
+            <SaveLabel
+              pending={save.isPending}
+              saved={false}
+              label="Simpan perubahan"
+            />
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -264,7 +264,7 @@ export function SavedViewsMenu({
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => setNaming(true)}>
-          Simpan tampilan ini...
+          Simpan tampilan ini
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

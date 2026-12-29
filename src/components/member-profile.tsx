@@ -66,7 +66,7 @@ export function MemberProfileContent({
     <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-lg">
       <SheetHeader className="pr-12 [overflow-wrap:anywhere]">
         {beforeTitle}
-        <SheetTitle className="text-xl">{person.full_name}</SheetTitle>
+        <SheetTitle>{person.full_name}</SheetTitle>
         <SheetDescription>
           {"role" in person ? positionLabel(person) : "Profil Anggota Tim"}
         </SheetDescription>

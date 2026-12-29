@@ -25,10 +25,15 @@ export function RouteProgress() {
   }, [busy]);
 
   return (
-    <div
-      aria-hidden="true"
-      className="route-progress"
-      data-active={busy && visible ? "" : undefined}
-    />
+    <>
+      <span className="sr-only" role="status">
+        {busy && visible ? "Memuat halaman…" : ""}
+      </span>
+      <div
+        aria-hidden="true"
+        className="route-progress"
+        data-active={busy && visible ? "" : undefined}
+      />
+    </>
   );
 }

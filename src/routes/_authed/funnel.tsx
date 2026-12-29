@@ -1,4 +1,5 @@
 import { todayJakarta } from "@shared/dates";
+import "@/components/funnel-motion.css";
 import { DEAL_TYPE_LABELS, DEAL_TYPES } from "@shared/deal-fields";
 import { FUNNEL_STATUS_LABELS, FUNNEL_STATUSES } from "@shared/funnel-status";
 import {
@@ -15,12 +16,20 @@ import type { ProjectView, RenewalDraft } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { ChartPie, Plus, Rows2, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
-import { FunnelCharts } from "@/components/funnel-charts";
 import { FunnelExportButton } from "@/components/funnel-export-button";
 import {
   FunnelFilterBar,
@@ -40,8 +49,6 @@ import { IconAction } from "@/components/icon-action";
 import { ListPagination, PageJump } from "@/components/list-pagination";
 import { PageHeader } from "@/components/page-header";
 import { ProjectDrawer } from "@/components/project-drawer";
-import { ProjectFormDialog } from "@/components/project-form";
-import { ProjectImportDialog } from "@/components/project-import-dialog";
 import {
   ProjectQuickAddRow,
   type QuickProjectDraft,
@@ -53,7 +60,13 @@ import {
 } from "@/components/project-table";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
-import { ListSkeleton } from "@/components/ui/skeleton";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { ListSkeleton, Skeleton } from "@/components/ui/skeleton";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useWideScreen } from "@/hooks/use-wide-screen";
 import { api } from "@/lib/api";
@@ -81,7 +94,58 @@ import { funnelText } from "@/lib/status-colors";
 import { creatableTenants } from "@/lib/tenant-create";
 import { cn } from "@/lib/utils";
 
-// Semua filter, sort, dan project yang dibuka disimpan di URL.
+const FunnelCharts = lazy(() =>
+  import("@/components/funnel-charts").then((m) => ({
+    default: m.FunnelCharts,
+  })),
+);
+const ProjectFormDialog = lazy(() =>
+  import("@/components/project-form").then((m) => ({
+    default: m.ProjectFormDialog,
+  })),
+);
+const ProjectImportDialog = lazy(() =>
+  import("@/components/project-import-dialog").then((m) => ({
+    default: m.ProjectImportDialog,
+  })),
+);
+
+// Keep the real dialog mounted after first use for exit motion and draft cleanup.
+function DeferredDialog({
+  open,
+  title,
+  onOpenChange,
+  children,
+}: {
+  open: boolean;
+  title: string;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+}) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    if (open) setMounted(true);
+  }, [open]);
+  if (!mounted && !open) return null;
+  return (
+    <Suspense
+      fallback={
+        <Dialog open={open} onOpenChange={onOpenChange}>
+          <DialogContent>
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription role="status">
+              Memuat formulirâ€¦
+            </DialogDescription>
+            <Skeleton className="h-40" />
+          </DialogContent>
+        </Dialog>
+      }
+    >
+      {children}
+    </Suspense>
+  );
+}
+
 const searchSchema = z.object({
   tps: z.string().max(64).optional().catch(undefined),
   tps_owner: z.string().max(64).optional().catch(undefined),
@@ -204,51 +268,60 @@ function FunnelPage() {
     me.tenants.access.some((team) => team.division === division),
   );
 
-  const owners = (role: "tps" | "ps") =>
-    participants
-      .filter((p) => p.division === role)
-      .map((p) => ({ value: p.id, label: p.short_name }));
-  const filterOptions: FunnelFilterOptions = {
-    tps_owner: owners("tps"),
-    ps_owner: owners("ps"),
-    // Keep the label for legacy links without offering a third owner picker.
-    tps: participants
-      .filter((p) => p.id === search.tps)
-      .slice(0, 1)
-      .map((p) => ({ value: p.id, label: p.short_name })),
-    product: brandOptions(products, search.product),
-    division: divisions.map((d) => ({ value: d.id, label: d.code })),
-    stage: STAGES.map((stage) => ({
-      value: stage.key,
-      label: stage.label,
-    })),
-    status: PROJECT_STATUSES.map((status) => ({
-      value: status,
-      label: STATUS_LABELS[status],
-    })),
-    funnel_status: FUNNEL_STATUSES.map((status) => ({
-      value: status,
-      label: FUNNEL_STATUS_LABELS[status],
-      color: funnelText[status],
-    })),
-    deal_type: DEAL_TYPES.map((type) => ({
-      value: type,
-      label: DEAL_TYPE_LABELS[type],
-    })),
-    target_quarter: TARGET_QUARTER_OPTIONS,
-    closed_quarter: TARGET_QUARTER_OPTIONS.slice(0, 8),
-    team: bothDivisions
-      ? TENANT_DIVISIONS.map((division) => ({
-          value: division,
-          label: division.toUpperCase(),
-        }))
-      : [],
-    focus: PROJECT_FOCUSES.map((focus) => ({
-      value: focus,
-      label: PROJECT_FOCUS_LABELS[focus],
-    })),
-    shared: [{ value: "1", label: "Deal Bersama TPS–PS" }],
-  };
+  const filterOptions = useMemo<FunnelFilterOptions>(() => {
+    const owners = (role: "tps" | "ps") =>
+      participants
+        .filter((p) => p.division === role)
+        .map((p) => ({ value: p.id, label: p.short_name }));
+    return {
+      tps_owner: owners("tps"),
+      ps_owner: owners("ps"),
+      // Keep the label for legacy links without offering a third owner picker.
+      tps: participants
+        .filter((p) => p.id === search.tps)
+        .slice(0, 1)
+        .map((p) => ({ value: p.id, label: p.short_name })),
+      product: brandOptions(products, search.product),
+      division: divisions.map((d) => ({ value: d.id, label: d.code })),
+      stage: STAGES.map((stage) => ({
+        value: stage.key,
+        label: stage.label,
+      })),
+      status: PROJECT_STATUSES.map((status) => ({
+        value: status,
+        label: STATUS_LABELS[status],
+      })),
+      funnel_status: FUNNEL_STATUSES.map((status) => ({
+        value: status,
+        label: FUNNEL_STATUS_LABELS[status],
+        color: funnelText[status],
+      })),
+      deal_type: DEAL_TYPES.map((type) => ({
+        value: type,
+        label: DEAL_TYPE_LABELS[type],
+      })),
+      target_quarter: TARGET_QUARTER_OPTIONS,
+      closed_quarter: TARGET_QUARTER_OPTIONS.slice(0, 8),
+      team: bothDivisions
+        ? TENANT_DIVISIONS.map((division) => ({
+            value: division,
+            label: division.toUpperCase(),
+          }))
+        : [],
+      focus: PROJECT_FOCUSES.map((focus) => ({
+        value: focus,
+        label: PROJECT_FOCUS_LABELS[focus],
+      })),
+      shared: [{ value: "1", label: "Deal Bersama TPSâ€“PS" }],
+    };
+  }, [
+    participants,
+    products,
+    divisions,
+    search.tps,
+    search.product,
+    bothDivisions,
+  ]);
   const resultScope = funnelResultScope(filters, filterOptions);
 
   const [formOpen, setFormOpen] = useState(false);
@@ -259,6 +332,13 @@ function FunnelPage() {
   const canCreate = creatableTenants(me, "deals").length > 0;
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickDraft, setQuickDraft] = useState<QuickProjectDraft>();
+  const changeFormOpen = useCallback((open: boolean) => {
+    setFormOpen(open);
+    if (!open) {
+      setRenewal(null);
+      setQuickDraft(undefined);
+    }
+  }, []);
   const [deleting, setDeleting] = useState<ProjectView | null>(null);
 
   // Pencarian customer di-debounce sebelum masuk ke URL.
@@ -359,7 +439,7 @@ function FunnelPage() {
     // Tinggi minimum: di layar pendek tabel tetap kebagian ruang, halaman yang di-scroll.
     <div
       className={cn(
-        "@container/funnel page-stack lg:h-[calc(100svh-9rem)]",
+        "@container/funnel funnel-page page-stack lg:h-[calc(100svh-9rem)]",
         chartsVisible ? "lg:min-h-[61rem]" : "lg:min-h-[39rem]",
       )}
     >
@@ -424,12 +504,22 @@ function FunnelPage() {
       </div>
 
       {chartsVisible ? (
-        <div id="funnel-charts" className="motion-fade min-w-0 shrink-0">
-          <FunnelCharts
-            scope={resultScope}
-            filters={filters}
-            onFilterChange={setFilter}
-          />
+        <div id="funnel-charts" className="funnel-disclosure min-w-0 shrink-0">
+          <Suspense
+            fallback={
+              <div role="status" className="grid gap-4 @min-[960px]/funnel:grid-cols-3 @min-[960px]/funnel:gap-6">
+                <span className="sr-only">Memuat ringkasan Funnelâ€¦</span>
+                <Skeleton className="h-72 rounded-xl" />
+                <Skeleton className="h-72 rounded-xl @min-[960px]/funnel:col-span-2" />
+              </div>
+            }
+          >
+            <FunnelCharts
+              scope={resultScope}
+              filters={filters}
+              onFilterChange={setFilter}
+            />
+          </Suspense>
         </div>
       ) : null}
 
@@ -468,7 +558,9 @@ function FunnelPage() {
                 : "text-sm text-muted-foreground"
             }
           >
-            {!projectsQuery.isPending && "Memperbarui project…"}
+            {projectsQuery.isPlaceholderData
+              ? `Memuat halaman ${search.page ?? 1}â€¦`
+              : !projectsQuery.isPending && "Memperbarui projectâ€¦"}
           </span>
         )}
         {!wide && mode === "table" && data && data.total > 0 && (
@@ -504,7 +596,7 @@ function FunnelPage() {
       </div>
 
       {mode === "table" && canCreate && quickAddOpen ? (
-        <div className="hidden shrink-0 lg:block">
+        <div className="funnel-disclosure hidden shrink-0 lg:block">
           <ProjectQuickAddRow
             me={me}
             onClose={() => setQuickAddOpen(false)}
@@ -565,6 +657,7 @@ function FunnelPage() {
             />
           ) : null}
           <ProjectTable
+            changingPage={projectsQuery.isPlaceholderData}
             viewportRef={setViewport}
             data={data.items}
             hiddenColumns={hiddenColumns}
@@ -652,26 +745,32 @@ function FunnelPage() {
           })
         }
       />
-      <ProjectImportDialog
+      <DeferredDialog
         open={importOpen}
+        title="Impor project"
         onOpenChange={setImportOpen}
-        me={me}
-      />
-      <ProjectFormDialog
-        quickDraft={quickDraft}
-        onSaved={quickDraft ? () => setQuickAddOpen(false) : undefined}
+      >
+        <ProjectImportDialog
+          open={importOpen}
+          onOpenChange={setImportOpen}
+          me={me}
+        />
+      </DeferredDialog>
+      <DeferredDialog
         open={formOpen}
-        onOpenChange={(open) => {
-          setFormOpen(open);
-          if (!open) {
-            setRenewal(null);
-            setQuickDraft(undefined);
-          }
-        }}
-        project={editing}
-        renewal={renewal}
-        me={me}
-      />
+        title={editing ? "Edit project" : "Tambah project"}
+        onOpenChange={changeFormOpen}
+      >
+        <ProjectFormDialog
+          quickDraft={quickDraft}
+          onSaved={quickDraft ? () => setQuickAddOpen(false) : undefined}
+          open={formOpen}
+          onOpenChange={changeFormOpen}
+          project={editing}
+          renewal={renewal}
+          me={me}
+        />
+      </DeferredDialog>
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => {

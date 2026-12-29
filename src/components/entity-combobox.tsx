@@ -69,7 +69,7 @@ export function EntityCombobox({
   value,
   onChange,
   placeholder,
-  searchPlaceholder = "Ketik untuk mencari...",
+  searchPlaceholder = "Ketik untuk mencari",
   queryKey,
   search,
   onCreate,
@@ -150,6 +150,7 @@ export function EntityCombobox({
           </Button>
         </PopoverTrigger>
         <PopoverContent
+          aria-label={searchPlaceholder}
           className="w-(--radix-popover-trigger-width) p-0 sm:min-w-72"
           align="start"
         >
@@ -161,7 +162,7 @@ export function EntityCombobox({
             />
             <CommandList>
               <CommandEmpty>
-                {isFetching ? "Mencari..." : "Tidak ada entri yang cocok."}
+                {isFetching ? "Mencari…" : "Tidak ada entri yang cocok."}
               </CommandEmpty>
               {options.length > 0 ? (
                 <CommandGroup heading={typed ? "Entri yang mirip" : undefined}>

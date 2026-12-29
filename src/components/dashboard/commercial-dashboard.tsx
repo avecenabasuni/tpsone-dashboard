@@ -1,6 +1,4 @@
-// Dashboard PS: lisensi dan finansial. Susunannya sama untuk semua role (KPI,
-// perlu perhatian, dua grafik, dua daftar); isinya mengikuti role.
-
+import { todayJakarta } from "@shared/dates";
 import { DEAL_TYPE_LABELS } from "@shared/deal-fields";
 import { formatNumber, formatTanggal } from "@shared/format";
 import { FUNNEL_STATUS_LABELS } from "@shared/funnel-status";
@@ -30,28 +28,33 @@ import {
   targetInsightsQueryOptions,
 } from "@/lib/dashboard-data";
 import type { DashboardRole } from "@/lib/dashboard-insights";
+import { REPORT_LABELS, SALES_LABELS } from "@/lib/dashboard-labels";
 import {
   compare,
   type DashboardScope,
   dealSearch,
+  isFutureQuarter,
   quarterKey,
   quarterLabel,
 } from "@/lib/dashboard-views";
 import { formatCompactMoney } from "@/lib/insights";
+import { PROJECT_LABELS } from "@/lib/project-labels";
 import type { AttentionItem } from "./attention-panel";
 import {
   BrandGapCard,
   BrandTargetCard,
   hasTargets,
+  quarterAmounts,
   targetKpis,
 } from "./brand-targets";
-import { DashboardCard } from "./dashboard-card";
+import { DashboardCard, dashboardPair } from "./dashboard-card";
 import { DashboardSkeleton } from "./dashboard-skeleton";
 import { DealList } from "./deal-list";
 import { type Kpi, KpiStrip } from "./kpi-strip";
 import { NextStepsCard } from "./next-steps-card";
 import { PipelineChanges } from "./pipeline-changes";
 import { QuarterForecast } from "./quarter-forecast";
+import { TargetScale } from "./target-scale";
 
 export type DivisionDashboardProps = {
   role: Exclude<DashboardRole, "executive">;
@@ -62,10 +65,10 @@ const RENEWAL_LABELS: Record<
   CommercialReport["renewals"][number]["bucket"],
   string
 > = {
-  past: "Sudah lewat",
-  "30": "30 hari ke depan",
-  "60": "31–60 hari",
-  "90": "61–90 hari",
+  past: "90 Hari Terakhir",
+  "30": "30 Hari ke Depan",
+  "60": "31â€“60 Hari",
+  "90": "61â€“90 Hari",
 };
 
 export function money(
@@ -99,8 +102,8 @@ export function periodCaption(
   rate: number | null,
 ): string {
   return rate === null
-    ? `Kurs ${scope.year} belum diatur, jadi Rp dan US$ dihitung terpisah`
-    : `Kurs Rp${formatNumber(rate)} atau kurs khusus brand`;
+    ? `Kurs ${scope.year} belum diatur. Nilai dalam Rp dan US$ dihitung terpisah.`
+    : `Kurs Rp${formatNumber(rate)} per US$1 atau kurs khusus brand`;
 }
 
 /** Hal komersial yang perlu ditindaklanjuti; tautannya membuka daftar deal yang sama. */
@@ -115,7 +118,7 @@ export function commercialAttention(
       label: "Tinjau target close",
       urgency: "overdue",
       count: data.kpi.overdue.count,
-      detail: "Deal yang melewati bulan target",
+      detail: "Deal aktif yang melewati target close",
       icon: CalendarClock,
       link: { to: "/funnel", search: dealSearch(scope, { focus: "overdue" }) },
     },
@@ -124,15 +127,17 @@ export function commercialAttention(
       urgency: past?.count ? "overdue" : undefined,
       count: renewals,
       detail: past?.count
-        ? `${past.count} sudah lewat, sisanya dalam 90 hari`
-        : "Dalam 90 hari ke depan",
+        ? past.count === renewals
+          ? "Semua lisensi ini sudah berakhir."
+          : `${past.count} lisensi sudah berakhir. ${renewals - past.count} lainnya berakhir dalam 90 hari.`
+        : "Berakhir dalam 90 hari ke depan",
       icon: KeyRound,
       link: { to: "/funnel", search: dealSearch(scope, { focus: "license" }) },
     },
     {
-      label: "Lengkapi registrasi deal",
+      label: "Lengkapi nomor registrasi deal",
       count: data.kpi.unregistered.count,
-      detail: "In Funnel dan Commit",
+      detail: "Deal In Funnel dan Commit",
       icon: FileWarning,
       link: {
         to: "/funnel",
@@ -145,7 +150,7 @@ export function commercialAttention(
 export function closeMonth({ target_close_month }: DashboardDeal) {
   return target_close_month ? (
     <>
-      target <TargetClose value={target_close_month} />
+      target close <TargetClose value={target_close_month} />
     </>
   ) : null;
 }
@@ -177,7 +182,11 @@ export function CommercialDashboard({
       </>
     );
   }
-  if (!query.data || (role === "manager" && !targets.data)) {
+  if (
+    !query.data ||
+    query.isPlaceholderData ||
+    (role === "manager" && (!targets.data || targets.isPlaceholderData))
+  ) {
     return (
       <>
         {toolbar(null)}
@@ -194,24 +203,64 @@ export function CommercialDashboard({
       ...(targets.data?.products.map((product) => product.target) ?? []),
     ]);
   const view = { data, currency, scope };
+  const manager = role === "manager" ? targets.data : undefined;
+  const current = manager && quarterAmounts(manager, scope, currency);
+  const gap = current?.target ? current.target - current.won : null;
   return (
     <>
       {toolbar(<CurrencyToggle value={currency} onChange={setChosen} />)}
       <div
-        className="flex flex-col gap-4 @min-[900px]/dashboard:gap-6"
-        aria-busy={query.isPlaceholderData}
+        className="dashboard-groups flex flex-col gap-4 @min-[900px]/dashboard:gap-6"
+        aria-busy={
+          query.isFetching || (role === "manager" && targets.isFetching)
+        }
       >
         <KpiStrip
           scope={scope}
           label="Angka Utama PS"
-          caption={periodCaption(scope, data.usd_idr_rate)}
-          items={
-            role === "manager" && targets.data
-              ? managerKpis(view, targets.data)
-              : pipelineKpis(view)
+          caption={
+            gap !== null ? (
+              <span className="flex flex-wrap gap-x-2">
+                <span>
+                  {gap < 0
+                    ? "Surplus"
+                    : gap === 0
+                      ? "Target tercapai."
+                      : "Sisa Target"}
+                </span>
+                {gap !== 0 && (
+                  <span className="tabular-nums">
+                    {formatCompactMoney(Math.abs(gap), currency)}
+                  </span>
+                )}
+              </span>
+            ) : (
+              periodCaption(scope, data.usd_idr_rate)
+            )
           }
-        />
-        <NextStepsCard scope={scope} items={commercialAttention(data, scope)} />
+          items={manager ? managerKpis(view, manager) : pipelineKpis(view)}
+          scale={
+            current?.target ? (
+              <TargetScale
+                progress={current.won / current.target}
+                target={formatCompactMoney(current.target, currency)}
+                zero={formatCompactMoney(0, currency)}
+              />
+            ) : null
+          }
+        >
+          {manager ? (
+            <QuarterForecast
+              insights={manager}
+              currency={currency}
+              rateLabel={periodCaption(scope, data.usd_idr_rate)}
+            />
+          ) : role === "staff" ? (
+            <StatusDonut {...view} />
+          ) : (
+            <MixDonut {...view} summary />
+          )}
+        </KpiStrip>
         {role === "staff" ? <StaffCards {...view} /> : null}
         {role === "spv" ? <SpvCards {...view} /> : null}
         {role === "manager" && targets.data ? (
@@ -231,7 +280,7 @@ type View = {
 function wonKpi({ data, currency, scope }: View): Kpi {
   const { won, won_previous } = data.kpi;
   return {
-    label: "Close Won",
+    label: REPORT_LABELS.close_won,
     ...moneyKpi(won, currency, data.usd_idr_rate),
     comparison: compare(
       pickMoney(won.value, currency),
@@ -250,7 +299,7 @@ function wonKpi({ data, currency, scope }: View): Kpi {
 
 export function pipelineKpi({ data, currency, scope }: View): Kpi {
   return {
-    label: "Pipeline Open",
+    label: REPORT_LABELS.pipeline_count,
     ...moneyKpi(data.kpi.open, currency, data.usd_idr_rate),
     link: { to: "/funnel", search: dealSearch(scope, { status: "open" }) },
   };
@@ -270,25 +319,33 @@ function pipelineKpis(view: View): Kpi[] {
   });
   return [
     pipelineKpi(view),
-    item("Commit", kpi.commit, { funnel_status: "commit" }),
-    item(`Target Close ${quarterLabel(scope)}`, kpi.closing, {
-      status: "open",
-      target_quarter: quarterKey(scope),
-    }),
+    item(FUNNEL_STATUS_LABELS.commit, kpi.commit, { funnel_status: "commit" }),
+    item(
+      `${PROJECT_LABELS.target_close_month} ${quarterLabel(scope)}`,
+      kpi.closing,
+      {
+        status: "open",
+        target_quarter: quarterKey(scope),
+      },
+    ),
     wonKpi(view),
-    item("Renewal Open", kpi.renewal, { status: "open", deal_type: "renewal" }),
+    item(SALES_LABELS.renewal, kpi.renewal, {
+      status: "open",
+      deal_type: "renewal",
+    }),
   ];
 }
 
 function managerKpis(view: View, targets: InsightsResponse): Kpi[] {
   const { data, currency, scope } = view;
+  const won = wonKpi(view);
   return [
     ...targetKpis(targets, scope, currency),
     // Tanpa target, sisa target tidak ada; pipeline mengisi tempatnya.
     ...(hasTargets(targets) ? [] : [pipelineKpi(view)]),
-    wonKpi(view),
+    won,
     {
-      label: "Renewal Open",
+      label: SALES_LABELS.renewal,
       ...moneyKpi(data.kpi.renewal, currency, data.usd_idr_rate),
       link: {
         to: "/funnel",
@@ -298,22 +355,24 @@ function managerKpis(view: View, targets: InsightsResponse): Kpi[] {
   ];
 }
 
-function MixDonut({ data, currency, scope }: View) {
+function MixDonut({
+  data,
+  currency,
+  scope,
+  summary,
+}: View & { summary?: boolean }) {
   const navigate = useNavigate();
   const colors = {
     new: "var(--chart-1)",
     renewal: "var(--chart-2)",
     unset: "var(--muted-foreground)",
   };
-  return (
-    <DashboardCard
-      title="Baru dan Renewal"
-      subtitle="Deal open menurut jenisnya"
-      empty={data.kpi.open.count === 0 && "Belum ada deal open."}
-    >
+  const chart =
+    data.kpi.open.count === 0 ? null : (
       <DonutChart
-        label="Deal Open per Jenis"
-        unit="deal open"
+        summary={summary}
+        label="Deal Aktif per Jenis"
+        unit="deal aktif"
         onSelect={(type) =>
           void navigate({
             to: "/funnel",
@@ -333,6 +392,19 @@ function MixDonut({ data, currency, scope }: View) {
           detail: money({ count, value }, currency, data.usd_idr_rate),
         }))}
       />
+    );
+  return summary ? (
+    <>
+      <h2 className="text-lg font-semibold">Deal Aktif per Jenis</h2>
+      <div className="my-auto">{chart ?? "Belum ada deal aktif."}</div>
+    </>
+  ) : (
+    <DashboardCard
+      title="Deal Aktif per Jenis"
+      info="Jumlah deal baru dan renewal yang masih aktif"
+      empty={!chart && "Belum ada deal aktif."}
+    >
+      {chart}
     </DashboardCard>
   );
 }
@@ -345,44 +417,48 @@ export function StatusDonut({ data, currency, scope }: View) {
     commit: "var(--viz-commit)",
   };
   return (
-    <DashboardCard
-      title="Pipeline per Status"
-      subtitle={scope.owner ? "Deal open yang Anda pegang" : "Deal Open"}
-      empty={data.kpi.open.count === 0 && "Belum ada deal open."}
-    >
-      <DonutChart
-        label="Deal Open per Status"
-        unit="deal open"
-        onSelect={(status) =>
-          void navigate({
-            to: "/funnel",
-            search: dealSearch(scope, { funnel_status: status }),
-          })
-        }
-        items={data.status.map(({ status, count, value }) => ({
-          key: status,
-          label: FUNNEL_STATUS_LABELS[status],
-          count,
-          color: colors[status],
-          detail: money({ count, value }, currency, data.usd_idr_rate),
-        }))}
-      />
-    </DashboardCard>
+    <>
+      <h2 className="text-lg font-semibold">Deal Aktif per Status</h2>
+      <div className="my-auto">
+        {data.kpi.open.count === 0 ? (
+          "Belum ada deal aktif."
+        ) : (
+          <DonutChart
+            summary
+            label="Deal Aktif per Status"
+            unit="deal aktif"
+            onSelect={(status) =>
+              void navigate({
+                to: "/funnel",
+                search: dealSearch(scope, { funnel_status: status }),
+              })
+            }
+            items={data.status.map(({ status, count, value }) => ({
+              key: status,
+              label: FUNNEL_STATUS_LABELS[status],
+              count,
+              color: colors[status],
+              detail: money({ count, value }, currency, data.usd_idr_rate),
+            }))}
+          />
+        )}
+      </div>
+    </>
   );
 }
 
 function RenewalBars({ data, currency }: View) {
   return (
     <DashboardCard
-      title="Lisensi Berakhir"
-      subtitle="Menurut tanggal lisensi berakhir di deal"
+      title={PROJECT_LABELS.license_end}
+      info="Nilai deal berdasarkan tanggal berakhirnya lisensi"
       empty={
         data.renewals.every(({ count }) => count === 0) &&
-        "Belum ada lisensi yang berakhir dalam 90 hari. Isi tanggalnya di deal supaya muncul di sini."
+        "Tidak ada lisensi yang tercatat berakhir dalam 90 hari terakhir atau 90 hari ke depan."
       }
     >
       <BarList
-        label="Nilai deal per periode lisensi berakhir"
+        label="Nilai Deal per Periode Berakhirnya Lisensi"
         items={data.renewals.map((bucket) => ({
           key: bucket.bucket,
           label: RENEWAL_LABELS[bucket.bucket],
@@ -395,14 +471,18 @@ function RenewalBars({ data, currency }: View) {
   );
 }
 
-function RenewalDeals({ data, currency }: View) {
+function RenewalDeals({ data, currency, scope }: View) {
   return (
     <DashboardCard
       title="Renewal Terdekat"
-      subtitle="Lisensi yang lewat atau berakhir dalam 90 hari"
-      empty={data.renewal_deals.length === 0 && "Belum ada lisensi berakhir."}
+      subtitle="90 hari terakhir dan 90 hari ke depan"
+      empty={
+        data.renewal_deals.length === 0 &&
+        "Tidak ada lisensi yang berakhir dalam rentang ini."
+      }
     >
       <DealList
+        scope={scope}
         deals={data.renewal_deals}
         currency={currency}
         meta={licenseEnd}
@@ -415,34 +495,34 @@ function StaffCards(view: View) {
   const { data, currency, scope } = view;
   return (
     <>
-      <div className="grid gap-4 @min-[900px]/dashboard:gap-6 @min-[900px]/dashboard:grid-cols-2">
-        <StatusDonut {...view} />
-        <RenewalBars {...view} />
-      </div>
-      <div className="grid gap-4 @min-[900px]/dashboard:gap-6 @min-[900px]/dashboard:grid-cols-2">
+      <RenewalBars {...view} />
+      <NextStepsCard scope={scope} items={commercialAttention(data, scope)} />
+      <div className={dashboardPair(data.closing_deals.length, data.unregistered_deals.length)}>
         <DashboardCard
-          title={`Ditutup di ${quarterLabel(scope)}`}
-          subtitle="Deal open dengan target close di kuartal ini"
+          title={`${PROJECT_LABELS.target_close_month} ${quarterLabel(scope)}`}
+          info="Hanya deal aktif dengan target close pada kuartal ini yang ditampilkan."
           empty={
             data.closing_deals.length === 0 &&
-            "Tidak ada deal dengan target close di kuartal ini."
+            "Tidak ada deal aktif dengan target close pada kuartal ini."
           }
         >
           <DealList
+            scope={scope}
             deals={data.closing_deals}
             currency={currency}
             meta={closeMonth}
           />
         </DashboardCard>
         <DashboardCard
-          title="Belum Ada Deal Reg"
-          subtitle="In Funnel dan Commit, nilai terbesar dulu"
+          title={SALES_LABELS.unregistered}
+          info="Deal In Funnel dan Commit, diurutkan dari nilai tertinggi"
           empty={
             data.unregistered_deals.length === 0 &&
-            "Semua deal sudah punya deal reg."
+            "Tidak ada deal In Funnel atau Commit yang belum memiliki nomor registrasi."
           }
         >
           <DealList
+            scope={scope}
             deals={data.unregistered_deals}
             currency={currency}
             meta={closeMonth}
@@ -458,54 +538,53 @@ function SpvCards(view: View) {
   const navigate = useNavigate();
   return (
     <>
-      <div className="grid gap-4 @min-[900px]/dashboard:gap-6 @min-[900px]/dashboard:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      <DashboardCard
+        title="Pipeline per Orang"
+        info="Bagian pekat menunjukkan Commit. Bagian pudar menunjukkan deal aktif lainnya."
+        empty={data.people.length === 0 && "Belum ada deal di tim ini."}
+      >
+        <BarList
+          label="Pipeline per Orang"
+          onSelect={(id) =>
+            void navigate({
+              to: "/funnel",
+              search: dealSearch(scope, { status: "open", tps: id }),
+            })
+          }
+          items={[...data.people]
+            .sort(
+              (a, b) =>
+                pickMoney(b.open.value, currency) -
+                pickMoney(a.open.value, currency),
+            )
+            .slice(0, 8)
+            .map(({ personnel, open, commit, overdue }) => {
+              const committed = pickMoney(commit.value, currency);
+              return {
+                key: personnel.id,
+                label: personnel.full_name,
+                note: overdue
+                  ? `${deals(open)}, ${overdue} lewat target close`
+                  : deals(open),
+                value: committed,
+                forecast: pickMoney(open.value, currency) - committed,
+                text: money(open, currency, data.usd_idr_rate),
+              };
+            })}
+        />
+      </DashboardCard>
+      <NextStepsCard scope={scope} items={commercialAttention(data, scope)} />
+      <div className={dashboardPair(data.overdue_deals.length, data.distributors.length)}>
         <DashboardCard
-          title="Pipeline per Orang"
-          subtitle="Batang penuh = Commit, batang pudar = deal open lainnya"
-          empty={data.people.length === 0 && "Belum ada deal di tim ini."}
-        >
-          <BarList
-            label="Pipeline per Orang"
-            onSelect={(id) =>
-              void navigate({
-                to: "/funnel",
-                search: dealSearch(scope, { status: "open", tps: id }),
-              })
-            }
-            items={[...data.people]
-              .sort(
-                (a, b) =>
-                  pickMoney(b.open.value, currency) -
-                  pickMoney(a.open.value, currency),
-              )
-              .slice(0, 8)
-              .map(({ personnel, open, commit, overdue }) => {
-                const committed = pickMoney(commit.value, currency);
-                return {
-                  key: personnel.id,
-                  label: personnel.full_name,
-                  note: overdue
-                    ? `${deals(open)}, ${overdue} lewat target close`
-                    : deals(open),
-                  value: committed,
-                  forecast: pickMoney(open.value, currency) - committed,
-                  text: money(open, currency, data.usd_idr_rate),
-                };
-              })}
-          />
-        </DashboardCard>
-        <MixDonut {...view} />
-      </div>
-      <div className="grid gap-4 @min-[900px]/dashboard:gap-6 @min-[900px]/dashboard:grid-cols-2">
-        <DashboardCard
-          title="Lewat Target Close"
-          subtitle="Paling lama dulu"
+          title={SALES_LABELS.overdue}
+          info="Diurutkan dari target close yang paling lama terlewat"
           empty={
             data.overdue_deals.length === 0 &&
-            "Tidak ada deal yang lewat target close."
+            "Tidak ada deal aktif yang melewati target close."
           }
         >
           <DealList
+            scope={scope}
             deals={data.overdue_deals}
             currency={currency}
             meta={closeMonth}
@@ -513,14 +592,14 @@ function SpvCards(view: View) {
         </DashboardCard>
         <DashboardCard
           title="Distributor"
-          subtitle="Nilai deal open per distributor"
+          info="Nilai deal aktif per distributor"
           empty={
             data.distributors.length === 0 &&
-            "Belum ada distributor yang diisi di deal open."
+            "Belum ada distributor yang tercatat untuk deal aktif."
           }
         >
           <BarList
-            label="Nilai deal open per distributor"
+            label="Nilai Deal Aktif per Distributor"
             items={data.distributors.map((distributor) => ({
               key: distributor.name,
               label: distributor.name,
@@ -541,20 +620,24 @@ function ManagerCards({
 }: View & { targets: InsightsResponse }) {
   return (
     <>
-      <PipelineChanges report={view.data} />
-      <div className="grid gap-4 @min-[900px]/dashboard:gap-6 @min-[900px]/dashboard:grid-cols-2">
+      <div
+        className={
+          view.data.movements && !isFutureQuarter(view.scope, todayJakarta())
+            ? "grid gap-4 @min-[900px]/dashboard:gap-6 @min-[900px]/dashboard:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]"
+            : "grid"
+        }
+      >
         <BrandTargetCard
           targets={targets}
           scope={view.scope}
           currency={view.currency}
         />
-        <DashboardCard
-          title={`Realisasi dan Potensi ${view.scope.year}`}
-          subtitle="Close Won sesuai tanggal realisasi, Commit dan In Funnel sesuai target close"
-        >
-          <QuarterForecast insights={targets} currency={view.currency} />
-        </DashboardCard>
+        <PipelineChanges report={view.data} expanded />
       </div>
+      <NextStepsCard
+        scope={view.scope}
+        items={commercialAttention(view.data, view.scope)}
+      />
       <div className="grid gap-4 @min-[900px]/dashboard:gap-6 @min-[900px]/dashboard:grid-cols-2">
         {hasTargets(targets) ? (
           <BrandGapCard

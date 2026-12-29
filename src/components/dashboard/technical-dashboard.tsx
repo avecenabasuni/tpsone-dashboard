@@ -18,9 +18,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useReportTeams } from "@/hooks/use-report-teams";
 import { activityLabel } from "@/lib/activity-label";
 import { technicalQueryOptions } from "@/lib/dashboard-data";
 import { buildTasks } from "@/lib/dashboard-insights";
+import { REPORT_LABELS } from "@/lib/dashboard-labels";
 import {
   compare,
   type DashboardScope,
@@ -35,12 +37,14 @@ import { reportQueryOptions } from "@/lib/reports";
 import { cn } from "@/lib/utils";
 import type { AttentionItem } from "./attention-panel";
 import type { DivisionDashboardProps } from "./commercial-dashboard";
-import { CARD_LINK, DashboardCard } from "./dashboard-card";
-import { DashboardSkeleton } from "./dashboard-skeleton";
-import { Deck } from "./deck";
+import { CARD_LINK, DashboardCard, dashboardPair } from "./dashboard-card";
+import { DashboardSkeleton, SummarySkeleton } from "./dashboard-skeleton";
 import { type Kpi, KpiStrip } from "./kpi-strip";
 import { NextStepsCard } from "./next-steps-card";
-import { TaskList } from "./task-list";
+import { TASK_LIMIT, TaskList } from "./task-list";
+
+const ACTIVE_DEALS = "Deal Aktif";
+const RUNNING_POC = "POC Berjalan";
 
 const POC_STATE: Record<DashboardPoc["state"], string> = {
   overdue: "Lewat Tenggat",
@@ -64,14 +68,14 @@ export function technicalAttention(
       label: "Tinjau POC",
       urgency: "warning",
       count: data.kpi.poc_attention,
-      detail: "Terlambat atau belum ada hasil",
+      detail: "Lewat tenggat, berjalan terlalu lama, atau belum ada hasil",
       icon: FlaskConical,
       link: { to: "/funnel", search: dealSearch(scope, { focus: "poc" }) },
     },
     {
       label: "Perbarui deal",
       count: data.kpi.needs_update,
-      detail: "Terlalu lama tanpa pembaruan",
+      detail: "Melewati batas waktu pembaruan",
       icon: Clock,
       link: {
         to: "/funnel",
@@ -81,7 +85,7 @@ export function technicalAttention(
     {
       label: "Tinjau sertifikat",
       count: data.kpi.certs_expiring,
-      detail: "Dalam 90 hari ke depan",
+      detail: "Masa berlaku berakhir dalam 90 hari",
       icon: Award,
       link: {
         to: "/certifications",
@@ -100,32 +104,36 @@ export function TechnicalDashboard({ role, scope }: DivisionDashboardProps) {
     return (
       <StaffDashboard
         scope={scope}
-        data={query.data}
-        updating={query.isPlaceholderData}
+        data={query.isPlaceholderData ? undefined : query.data}
+        updating={query.isFetching}
       />
     );
   }
-  if (query.isPending) return <DashboardSkeleton />;
+  if (query.isPending || query.isPlaceholderData) return <DashboardSkeleton />;
   if (query.isError) {
     return (
       <QueryError error={query.error} onRetry={() => void query.refetch()} />
     );
   }
   const view = { data: query.data, scope };
+  const { kpi } = query.data;
   return (
     <div
-      className="flex flex-col gap-4 @min-[900px]/dashboard:gap-6"
-      aria-busy={query.isPlaceholderData}
+      className="dashboard-groups flex flex-col gap-4 @min-[900px]/dashboard:gap-6"
+      aria-busy={query.isFetching}
     >
       <KpiStrip
         scope={scope}
         label="Angka Utama TPS"
         items={role === "manager" ? managerKpis(view) : workKpis(view)}
-      />
-      <NextStepsCard
-        scope={scope}
-        items={technicalAttention(query.data, scope)}
-      />
+        progress={
+          role === "manager"
+            ? ratio(kpi.poc_success, kpi.poc_success + kpi.poc_failed)
+            : null
+        }
+      >
+        <StageChart {...view} by={role === "manager" ? "days" : "count"} />
+      </KpiStrip>
       {role === "spv" ? <SpvCards {...view} /> : <ManagerCards {...view} />}
     </div>
   );
@@ -133,9 +141,9 @@ export function TechnicalDashboard({ role, scope }: DivisionDashboardProps) {
 
 function pocRunning({ data, scope }: View): Kpi {
   return {
-    label: "POC Berjalan",
+    label: RUNNING_POC,
     value: formatNumber(data.kpi.poc_running),
-    detail: `${data.kpi.poc_attention} perlu perhatian`,
+    detail: `${formatNumber(data.kpi.poc_attention)} POC perlu ditinjau.`,
     link: {
       to: "/funnel",
       search: dealSearch(scope, { stage: "poc", status: "open" }),
@@ -146,12 +154,12 @@ function pocRunning({ data, scope }: View): Kpi {
 export function winRateKpi({ data: { kpi }, scope }: View): Kpi {
   const current = ratio(kpi.won, kpi.won + kpi.lost);
   return {
-    label: "Win Rate",
+    label: REPORT_LABELS.win_rate,
     value: percentText(current),
     detail:
       current === null
-        ? "Belum ada deal yang ditutup"
-        : `${kpi.won} won dari ${kpi.won + kpi.lost} deal selesai`,
+        ? "Belum ada deal yang ditutup."
+        : `${formatNumber(kpi.won)} dari ${formatNumber(kpi.won + kpi.lost)} deal dimenangkan.`,
     comparison: compare(
       current,
       ratio(kpi.won_previous, kpi.won_previous + kpi.lost_previous),
@@ -170,12 +178,12 @@ export function winRateKpi({ data: { kpi }, scope }: View): Kpi {
 export function pocSuccessKpi({ kpi }: TechnicalReport): Kpi {
   const finished = kpi.poc_success + kpi.poc_failed;
   return {
-    label: "POC Berhasil",
+    label: "Keberhasilan POC",
     value: percentText(ratio(kpi.poc_success, finished)),
     detail:
       finished === 0
-        ? "Belum ada POC yang selesai"
-        : `${kpi.poc_success} dari ${finished} POC selesai`,
+        ? "Belum ada POC yang selesai."
+        : `${formatNumber(kpi.poc_success)} dari ${formatNumber(finished)} POC berhasil.`,
     comparison: compare(
       ratio(kpi.poc_success, finished),
       ratio(
@@ -192,7 +200,7 @@ function certsKpi({ data, scope }: View): Kpi {
   return {
     label: "Sertifikat Berlaku",
     value: formatNumber(valid + expiring),
-    detail: `${expiring} berakhir dalam 90 hari`,
+    detail: `${formatNumber(expiring)} sertifikat berakhir dalam 90 hari.`,
     link: {
       to: "/certifications",
       search: scope.owner ? { tps: scope.owner } : {},
@@ -205,9 +213,9 @@ function workKpis(view: View): Kpi[] {
   return [
     pocRunning(view),
     {
-      label: "Deal Open",
+      label: ACTIVE_DEALS,
       value: formatNumber(kpi.open),
-      detail: `${kpi.needs_update} perlu diperbarui`,
+      detail: `${formatNumber(kpi.needs_update)} deal perlu diperbarui.`,
       link: {
         to: "/funnel",
         search: dealSearch(view.scope, { status: "open" }),
@@ -234,12 +242,12 @@ function managerKpis(view: View): Kpi[] {
     pocSuccessKpi(view.data),
     {
       label: "Lama POC",
-      value: kpi.poc_days === null ? "–" : days(kpi.poc_days),
-      detail: "Rata-rata POC yang selesai",
+      value: kpi.poc_days === null ? "Ã¢â‚¬â€œ" : days(kpi.poc_days),
+      detail: "Rata-rata durasi POC yang sudah selesai",
       comparison: compare(kpi.poc_days, kpi.poc_days_previous, days, "down"),
     },
-    winRateKpi(view),
     pocRunning(view),
+    winRateKpi(view),
     certsKpi(view),
   ];
 }
@@ -247,16 +255,16 @@ function managerKpis(view: View): Kpi[] {
 export function PocCard({ data, scope }: View) {
   return (
     <DashboardCard
-      title="POC"
-      subtitle="Yang perlu perhatian dulu, lalu yang paling lama berjalan"
-      empty={data.pocs.length === 0 && "Tidak ada POC yang berjalan."}
+      title="Daftar POC"
+      info="POC yang perlu ditinjau tampil lebih dulu. Durasi dihitung sejak POC dimulai."
+      empty={data.pocs.length === 0 && "Belum ada POC yang dapat ditampilkan."}
       footer={
         <Link
           to="/funnel"
           search={dealSearch(scope, { stage: "poc", status: "open" })}
           className={CARD_LINK}
         >
-          Lihat semua POC di Funnel
+          Lihat POC aktif di Funnel
         </Link>
       }
     >
@@ -265,7 +273,7 @@ export function PocCard({ data, scope }: View) {
           <li key={poc.id}>
             <Link
               to="/funnel"
-              search={{ project: poc.id }}
+              search={dealSearch(scope, { project: poc.id })}
               className="flex items-center gap-3 rounded-xl px-2 py-2 outline-none transition-colors hover:bg-raised focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
               <span className="min-w-0 flex-1">
@@ -276,7 +284,7 @@ export function PocCard({ data, scope }: View) {
                   {[
                     poc.products.join(", "),
                     poc.owner,
-                    poc.end ? `selesai ${formatTanggal(poc.end)}` : "",
+                    poc.end ? `tanggal selesai ${formatTanggal(poc.end)}` : "",
                   ]
                     .filter(Boolean)
                     .join(", ")}
@@ -319,7 +327,9 @@ function ExpiringCerts({ data, scope }: View) {
           search={{ expiry: "expiring", tps: scope.owner }}
           className={CARD_LINK}
         >
-          Lihat semua yang segera berakhir
+          {items.length
+            ? "Lihat semua sertifikat yang segera berakhir"
+            : "Periksa di Sertifikasi"}
         </Link>
       }
     >
@@ -336,7 +346,7 @@ function ExpiringCerts({ data, scope }: View) {
                   {cert.name}
                 </span>
                 <span className="block truncate text-muted-foreground text-xs">
-                  {cert.person}, {cert.issuer}
+                  {[cert.person, cert.issuer].filter(Boolean).join(", ")}
                 </span>
               </span>
               <span className="shrink-0 text-sm tabular-nums">
@@ -354,49 +364,58 @@ function ExpiringCerts({ data, scope }: View) {
   );
 }
 
-function StageCard({ data, scope, by }: View & { by: "count" | "days" }) {
+function StageChart({ data, scope, by }: View & { by: "count" | "days" }) {
   const navigate = useNavigate();
+  const title = by === "count" ? "Deal Aktif per Stage" : "Waktu per Stage";
   const rows = data.stages.filter((stage) =>
     by === "count" ? stage.count > 0 : stage.avg_days !== null,
   );
   return (
-    <DashboardCard
-      title={by === "count" ? "Posisi Stage" : "Waktu per Stage"}
-      subtitle={
-        by === "count"
-          ? "Deal open di tiap stage"
-          : "Rata-rata hari sebelum pindah stage, 12 bulan terakhir"
-      }
-      empty={
-        rows.length === 0 &&
-        (by === "count"
-          ? "Belum ada deal open."
-          : "Belum ada deal yang berpindah stage.")
-      }
-    >
-      <BarList
-        label={by === "count" ? "Deal Open per Stage" : "Hari per Stage"}
-        onSelect={(stage) =>
-          void navigate({
-            to: "/funnel",
-            search: dealSearch(scope, { stage, status: "open" }),
-          })
-        }
-        items={rows.map((stage) => ({
-          key: stage.stage,
-          label: stageOf(stage.stage).label,
-          note:
-            by === "count"
-              ? stage.avg_days === null
-                ? undefined
-                : `rata-rata ${days(stage.avg_days)}`
-              : `${stage.count} deal sekarang`,
-          value: by === "count" ? stage.count : (stage.avg_days ?? 0),
-          text:
-            by === "count" ? `${stage.count} deal` : days(stage.avg_days ?? 0),
-        }))}
-      />
-    </DashboardCard>
+    <>
+      <div>
+        <h2 className="text-lg font-semibold">{title}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {by === "count"
+            ? "Jumlah deal yang masih aktif saat ini"
+            : "Rata-rata waktu hingga berpindah stage dalam 12 bulan terakhir"}
+        </p>
+      </div>
+      {rows.length === 0 ? (
+        <p className="my-auto text-sm text-muted-foreground">
+          {by === "count"
+            ? "Belum ada deal aktif."
+            : "Belum ada deal yang berpindah stage."}
+        </p>
+      ) : (
+        <BarList
+          compact
+          highlight="poc"
+          className="flex-1 justify-evenly"
+          label={title}
+          onSelect={(stage) =>
+            void navigate({
+              to: "/funnel",
+              search: dealSearch(scope, { stage, status: "open" }),
+            })
+          }
+          items={rows.map((stage) => ({
+            key: stage.stage,
+            label: stageOf(stage.stage).label,
+            note:
+              by === "count"
+                ? stage.avg_days === null
+                  ? undefined
+                  : `rata-rata ${days(stage.avg_days)}`
+                : undefined,
+            value: by === "count" ? stage.count : (stage.avg_days ?? 0),
+            text:
+              by === "count"
+                ? `${stage.count} deal`
+                : days(stage.avg_days ?? 0),
+          }))}
+        />
+      )}
+    </>
   );
 }
 
@@ -411,7 +430,7 @@ function ActivityCard({ data, scope }: View) {
       }
       footer={
         <Link to="/activities" className={CARD_LINK}>
-          Semua aktivitas
+          Lihat semua aktivitas
         </Link>
       }
     >
@@ -439,46 +458,62 @@ function StaffDashboard({
   data?: TechnicalReport;
   updating: boolean;
 }) {
-  const report = useQuery(reportQueryOptions(currentMonth(), scope.owner));
+  const { teamIds, me } = useReportTeams("tps");
+  const report = useQuery(
+    reportQueryOptions(currentMonth(), scope.owner, teamIds),
+  );
   const view = data && { scope, data };
+  const tasks = report.data
+    ? buildTasks({ ...report.data.attention, poc_too_long: [] })
+    : [];
   return (
     <div
-      className="flex flex-col gap-4 @min-[900px]/dashboard:gap-6"
-      aria-busy={!data || updating || report.isPending}
+      className="dashboard-groups flex flex-col gap-4 @min-[900px]/dashboard:gap-6"
+      aria-busy={Boolean(data) && (updating || report.isLoading)}
     >
       {view ? (
-        <KpiStrip
-          scope={scope}
-          label="Angka Utama TPS"
-          items={workKpis(view)}
-        />
+        <KpiStrip scope={scope} label="Angka Utama TPS" items={workKpis(view)}>
+          <StageChart {...view} by="count" />
+        </KpiStrip>
       ) : (
-        <Deck label="Memuat angka utama TPS">
-          <div className="grid grid-cols-2 gap-1 @xl/dashboard:grid-cols-3 @xl/dashboard:gap-2 @5xl/dashboard:grid-cols-5">
-            <Skeleton className="h-24 @max-xs/dashboard:h-29 @xl/dashboard:h-27 @5xl/dashboard:h-33" />
-            <Skeleton className="h-full" />
-            <Skeleton className="h-39 @xl/dashboard:h-27 @5xl/dashboard:h-33" />
-            <Skeleton className="h-full @xl/dashboard:h-33" />
-            <Skeleton className="col-span-2 h-24 @xl/dashboard:col-span-1 @xl/dashboard:h-33" />
-          </div>
-        </Deck>
+        <>
+          <span className="sr-only" role="status">
+            Memuat ringkasan TPSÃ¢â‚¬Â¦
+          </span>
+          <SummarySkeleton />
+        </>
       )}
       <NextStepsCard scope={scope} />
-      <div className="grid gap-4 @min-[900px]/dashboard:gap-6 @min-[900px]/dashboard:grid-cols-2">
+      <div
+        className={
+          view && report.data
+            ? dashboardPair(Math.min(tasks.length, TASK_LIMIT), view.data.pocs.length)
+            : dashboardPair()
+        }
+      >
         {report.data ? (
           <TaskList
+            division={scope.division}
             owner={scope.owner}
             title="Tugas Bulan Ini"
-            tasks={buildTasks({ ...report.data.attention, poc_too_long: [] })}
+            tasks={tasks}
           />
+        ) : me.isError && !me.data ? (
+          <QueryError error={me.error} onRetry={() => void me.refetch()} />
+        ) : me.data && teamIds?.length === 0 ? (
+          <DashboardCard title="Tugas Bulan Ini">
+            <p className="text-sm text-muted-foreground">
+              Pilih tim lain untuk melihat tugas.
+            </p>
+          </DashboardCard>
         ) : report.isError ? (
           <QueryError
             error={report.error}
             onRetry={() => void report.refetch()}
           />
         ) : (
-          <DashboardCard title="Tugas Bulan Ini" subtitle="Memuat tugas…">
-            <div className="grid gap-1.5 min-h-[25.5rem]" aria-hidden>
+          <DashboardCard title="Tugas Bulan Ini" subtitle="Memuat tugasÃ¢â‚¬Â¦">
+            <div className="grid gap-1.5 content-start" aria-hidden>
               {["a", "b", "c", "d", "e", "f"].map((key) => (
                 <Skeleton className="h-14" key={key} />
               ))}
@@ -488,14 +523,13 @@ function StaffDashboard({
         {view ? (
           <PocCard {...view} />
         ) : (
-          <DashboardCard title="POC">
+          <DashboardCard title="Daftar POC">
             <Skeleton className="h-64" />
           </DashboardCard>
         )}
       </div>
       {view && (
-        <div className="grid gap-4 @min-[900px]/dashboard:gap-6 @min-[900px]/dashboard:grid-cols-3">
-          <StageCard {...view} by="count" />
+        <div className={dashboardPair(Math.min(view.data.activity_types.length, 6), Math.min(view.data.certifications.expiring_items.length, 6))}>
           <ActivityCard {...view} />
           <ExpiringCerts {...view} />
         </div>
@@ -509,17 +543,20 @@ function Workload({ data, scope }: View) {
   return (
     <DashboardCard
       title="Beban Kerja per Orang"
-      subtitle="Deal open, POC, dan aktivitas kuartal ini"
-      empty={data.people.length === 0 && "Belum ada anggota dengan pekerjaan."}
+      info="Deal aktif dan POC berjalan saat ini, serta aktivitas pada kuartal yang dipilih"
+      empty={
+        data.people.length === 0 &&
+        "Belum ada pekerjaan yang tercatat untuk anggota tim."
+      }
     >
       <div className="relative overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Nama</TableHead>
-              <TableHead className={number}>Deal Open</TableHead>
-              <TableHead className={number}>POC</TableHead>
-              <TableHead className={number}>Perlu Update</TableHead>
+              <TableHead className={number}>{ACTIVE_DEALS}</TableHead>
+              <TableHead className={number}>{RUNNING_POC}</TableHead>
+              <TableHead className={number}>Deal Perlu Diperbarui</TableHead>
               <TableHead className={number}>Aktivitas</TableHead>
             </TableRow>
           </TableHeader>
@@ -558,11 +595,13 @@ function Workload({ data, scope }: View) {
 function SpvCards(view: View) {
   return (
     <>
-      <div className="grid gap-4 @min-[900px]/dashboard:gap-6 @min-[900px]/dashboard:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <Workload {...view} />
-        <ActivityCard {...view} />
-      </div>
-      <div className="grid gap-4 @min-[900px]/dashboard:gap-6 @min-[900px]/dashboard:grid-cols-2">
+      <Workload {...view} />
+      <ActivityCard {...view} />
+      <NextStepsCard
+        scope={view.scope}
+        items={technicalAttention(view.data, view.scope)}
+      />
+      <div className={dashboardPair(view.data.pocs.length, Math.min(view.data.certifications.expiring_items.length, 6))}>
         <PocCard {...view} />
         <ExpiringCerts {...view} />
       </div>
@@ -575,15 +614,17 @@ function CertificationCoverage({ data }: View) {
   return (
     <DashboardCard
       title="Sertifikasi per Brand"
-      subtitle="Orang bersertifikat, dibandingkan deal open brand itu"
-      empty={brands.length === 0 && "Belum ada sertifikat atau deal open."}
+      info="Jumlah pemegang sertifikat yang masih berlaku dan jumlah deal aktif"
+      empty={brands.length === 0 && "Belum ada data sertifikasi per brand."}
     >
       <BarList
+        compact
+        highlight={brands[0]?.name}
         label="Orang Bersertifikat per Brand"
         items={brands.slice(0, 8).map((brand) => ({
           key: brand.name,
           label: brand.name,
-          note: `${brand.open} deal open`,
+          note: `${formatNumber(brand.open)} deal aktif`,
           value: brand.holders,
           text: brand.holders === 0 ? "Belum ada" : `${brand.holders} orang`,
         }))}
@@ -593,13 +634,41 @@ function CertificationCoverage({ data }: View) {
 }
 
 function ManagerCards(view: View) {
+  const { poc_success, poc_failed, poc_running } = view.data.kpi;
+  const statuses = [
+    { key: "success", label: "Berhasil", value: poc_success },
+    { key: "failed", label: "Gagal", value: poc_failed },
+    { key: "running", label: "Berjalan", value: poc_running },
+  ];
   return (
     <>
-      <div className="grid gap-4 @min-[900px]/dashboard:gap-6 @min-[900px]/dashboard:grid-cols-2">
-        <StageCard {...view} by="days" />
+      <div className={dashboardPair(statuses.some((row) => row.value > 0) ? statuses.length : 0, Math.min(view.data.certifications.brands.length, 8))}>
+        <DashboardCard
+          title="Status POC"
+          subtitle={quarterLabel(view.scope)}
+          info="Hasil POC pada kuartal terpilih dan jumlah POC yang masih berjalan."
+          empty={
+            !statuses.some((row) => row.value > 0) &&
+            "Belum ada POC yang selesai atau berjalan."
+          }
+        >
+          <BarList
+            compact
+            highlight="success"
+            label="Jumlah POC per Status"
+            items={statuses.map((item) => ({
+              ...item,
+              text: formatNumber(item.value),
+            }))}
+          />
+        </DashboardCard>
         <CertificationCoverage {...view} />
       </div>
-      <div className="grid gap-4 @min-[900px]/dashboard:gap-6 @min-[900px]/dashboard:grid-cols-2">
+      <NextStepsCard
+        scope={view.scope}
+        items={technicalAttention(view.data, view.scope)}
+      />
+      <div className={dashboardPair(view.data.pocs.length, Math.min(view.data.certifications.expiring_items.length, 6))}>
         <PocCard {...view} />
         <ExpiringCerts {...view} />
       </div>

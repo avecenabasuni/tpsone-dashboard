@@ -1,3 +1,4 @@
+import { InfoHint } from "@/components/info-hint";
 import { useQuery } from "@tanstack/react-query";
 import {
   CircleAlert,
@@ -177,10 +178,12 @@ export function IntegrationAudit() {
     <Card className="gap-0 px-(--panel-space)">
       <header className="flex flex-wrap items-end justify-between gap-4 pb-5">
         <div>
-          <h2 className="font-semibold text-lg">Riwayat Audit</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Perubahan pengaturan dan hasil uji integrasi.
-          </p>
+          <div className="flex min-w-0 items-center gap-1">
+            <h2 className="font-semibold text-lg">Riwayat Audit</h2>
+            <InfoHint label="Tentang Riwayat Audit">
+              Riwayat ini mencatat perubahan pengaturan dan hasil uji integrasi.
+            </InfoHint>
+          </div>
         </div>
         <Select
           value={service}
@@ -218,10 +221,12 @@ export function IntegrationAudit() {
                 className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 border-t py-4 text-sm [overflow-wrap:anywhere]"
               >
                 <div className="min-w-0">
-                  <h3 className="font-semibold">
-                    {services[entry.service]}
-                    {entry.provider && ` · ${entry.provider}`}
-                  </h3>
+                  <h3 className="font-semibold">{services[entry.service]}</h3>
+                  {entry.provider && (
+                    <p className="text-muted-foreground text-xs [overflow-wrap:anywhere]">
+                      {entry.provider}
+                    </p>
+                  )}
                   <p className="mt-1">
                     {actions[entry.action] ?? "Mengubah integrasi"}
                     {entry.ok !== null && (

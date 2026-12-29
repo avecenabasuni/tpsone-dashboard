@@ -43,7 +43,7 @@ function ProductList({
     <Command label="Cari produk" filter={matchName}>
       <CommandInput placeholder="Cari produk" aria-label="Cari produk" />
       <CommandList className="max-h-56">
-        <CommandEmpty>Tidak ada produk yang cocok.</CommandEmpty>
+        <CommandEmpty>Tidak ada produk yang cocok. Coba kata kunci lain.</CommandEmpty>
         {groups
           .filter((group) => group.products.length > 0)
           .map((group) => (
@@ -112,8 +112,9 @@ export function ProductMultiPicker({
         </Button>
       </PopoverTrigger>
       <PopoverContent
+        aria-label="Pilih produk"
         align="start"
-        className="w-[var(--radix-popover-trigger-width)] overflow-hidden p-0"
+        className="w-[var(--radix-popover-trigger-width)] p-0"
       >
         <ProductList
           groups={groups}
@@ -167,7 +168,7 @@ export function ProductCombobox({
           <ChevronsUpDown className="opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-72 p-0" align="start">
+      <PopoverContent aria-label="Pilih produk" className="w-72 p-0" align="start">
         <ProductList
           groups={groups}
           selected={new Set([value])}

@@ -7,6 +7,7 @@ import {
   CartesianGrid,
   Cell,
   LabelList,
+  matchByDataKey,
   XAxis,
   YAxis,
 } from "recharts";
@@ -14,6 +15,7 @@ import {
   type ChartConfig,
   ChartContainer,
   ChartTooltip,
+  chartMotion,
 } from "@/components/ui/chart";
 import {
   Table,
@@ -24,6 +26,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
   LOST_STRIPE_BACKGROUND,
   LostStripeDefs,
   useLostStripe,
@@ -31,7 +38,7 @@ import {
 } from "@/components/viz";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
-import { STAGE_COLOR, STAGE_PHASE } from "@/lib/report-stages";
+import { STAGE_COLOR, STAGE_HEADERS, STAGE_PHASE } from "@/lib/report-stages";
 
 const config = {
   count: { label: "Project" },
@@ -48,9 +55,15 @@ const LEGEND = [
     label: FUNNEL_STATUS_LABELS.in_funnel,
     style: { background: "var(--viz-in)" },
   },
-  { label: "Commit", style: { background: "var(--viz-commit)" } },
-  { label: "Close Won", style: { background: "var(--viz-won)" } },
-  { label: "Close Lost", style: { background: LOST_STRIPE_BACKGROUND } },
+  {
+    label: FUNNEL_STATUS_LABELS.commit,
+    style: { background: "var(--viz-commit)" },
+  },
+  { label: STAGE_HEADERS.close_won, style: { background: "var(--viz-won)" } },
+  {
+    label: STAGE_HEADERS.close_lost,
+    style: { background: LOST_STRIPE_BACKGROUND },
+  },
 ];
 
 function stageFill(stage: StageKey, lostFill: string): string {
@@ -74,8 +87,8 @@ function FunnelTooltip({
   const item = payload?.[0]?.payload as FunnelItem | undefined;
   if (!active || !item) return null;
   return (
-    <div className="grid min-w-[10rem] gap-1 rounded-md bg-popover px-3 py-2 text-popover-foreground text-xs shadow-popover">
-      <div className="font-medium">{item.label}</div>
+    <div className="grid min-w-[10rem] gap-1 rounded-lg glass-popup bg-popover px-3 py-2 text-popover-foreground text-xs shadow-popover">
+      <div className="font-medium">{STAGE_HEADERS[item.stage]}</div>
       <div className="text-muted-foreground">{STAGE_PHASE[item.stage]}</div>
       <div className="flex justify-between gap-4">
         <span className="text-muted-foreground">Project</span>
@@ -118,7 +131,8 @@ export function FunnelChart({
           <CartesianGrid horizontal={false} strokeDasharray="3 4" />
           <YAxis
             type="category"
-            dataKey="label"
+            dataKey="stage"
+            tickFormatter={(stage: StageKey) => STAGE_HEADERS[stage]}
             width={isMobile ? 92 : 110}
             tickLine={false}
             axisLine={false}
@@ -130,6 +144,7 @@ export function FunnelChart({
             axisLine={false}
           />
           <ChartTooltip
+            isAnimationActive={false}
             cursor={false}
             content={(props) => <FunnelTooltip {...props} handled={handled} />}
           />
@@ -138,9 +153,8 @@ export function FunnelChart({
             radius={0}
             maxBarSize={20}
             isAnimationActive={!reducedMotion}
-            animationBegin={0}
-            animationDuration={160}
-            animationEasing="ease-out"
+            {...chartMotion}
+            animationMatchBy={matchByDataKey("stage")}
           >
             {funnel.map((item) => (
               <Cell
@@ -161,6 +175,60 @@ export function FunnelChart({
   );
 }
 
+/** Close Won dan Close Lost sudah tampil di sebelah grafik dan tetap ada di tabel. */
+export function TeamFunnelChart({
+  funnel,
+  handled,
+}: {
+  funnel: ReportSummary["funnel"];
+  handled: number;
+}) {
+  const stages = funnel.filter(
+    ({ stage }) => stage !== "close_won" && stage !== "close_lost",
+  );
+  const max = Math.max(1, ...stages.map(({ count }) => count));
+  return (
+    <ul
+      aria-label="Project per Stage"
+      className="flex flex-1 flex-col justify-evenly"
+    >
+      {stages.map(({ stage, count }) => (
+        <li key={stage}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <div
+                // biome-ignore lint/a11y/noNoninteractiveTabindex: pembaca keyboard dapat memeriksa fase dan persentase tiap stage.
+                tabIndex={0}
+                className="grid min-h-9 grid-cols-[minmax(0,6rem)_1fr_2.5rem] items-center gap-2 rounded-md text-xs control-focus @xl/dashboard:grid-cols-[8rem_1fr_4rem] @xl/dashboard:gap-4 @xl/dashboard:text-sm"
+              >
+                <span className="text-deck-muted">{STAGE_HEADERS[stage]}</span>
+                <span aria-hidden="true">
+                  <span
+                    className="data-bar block h-3 rounded-full"
+                    style={{
+                      width: `${(100 * count) / max}%`,
+                      background:
+                        stage === "poc" ? "var(--chart-1)" : "var(--chart-2)",
+                    }}
+                  />
+                </span>
+                <span className="font-medium tabular-nums">
+                  {count.toLocaleString("id-ID")}
+                </span>
+              </div>
+            </TooltipTrigger>
+            <TooltipContent>
+              <span className="block">{STAGE_PHASE[stage]}</span>
+              {count.toLocaleString("id-ID")} project
+              {handled > 0 && <> ({percentOfHandled(count, handled)})</>}
+            </TooltipContent>
+          </Tooltip>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Tampilan tabel Funnel: Stage, Fase, Project. */
 export function FunnelTable({ funnel }: { funnel: ReportSummary["funnel"] }) {
   return (
@@ -176,7 +244,7 @@ export function FunnelTable({ funnel }: { funnel: ReportSummary["funnel"] }) {
         <TableBody>
           {funnel.map((item) => (
             <TableRow key={item.stage}>
-              <TableCell>{item.label}</TableCell>
+              <TableCell>{STAGE_HEADERS[item.stage]}</TableCell>
               <TableCell className="text-muted-foreground">
                 {STAGE_PHASE[item.stage]}
               </TableCell>

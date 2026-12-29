@@ -9,10 +9,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { REPORT_LABELS } from "@/lib/dashboard-labels";
 import { ReportCardHeader } from "./report-card-header";
 
 function winRateText(winRate: number | null): string {
-  return winRate === null ? "–" : `${(winRate * 100).toFixed(0)}%`;
+  return winRate === null ? "â€“" : `${(winRate * 100).toFixed(0)}%`;
 }
 
 /**
@@ -28,61 +29,71 @@ export function TenantKpiTable({
   bare?: boolean;
 }) {
   const table = (
-    <div className="overflow-x-auto">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Tim</TableHead>
-            <TableHead className="text-right">Projects Handled</TableHead>
-            <TableHead className="text-right">Close Won</TableHead>
-            <TableHead className="text-right">Close Lost</TableHead>
-            <TableHead className="text-right">POC</TableHead>
-            <TableHead className="text-right">Bundle</TableHead>
-            <TableHead className="text-right">Pipeline</TableHead>
-            <TableHead className="text-right">Win Rate</TableHead>
+    <Table
+      className={bare ? "[&_th]:h-14 [&_td]:h-14 [&_td]:py-1.5" : undefined}
+    >
+      <TableHeader>
+        <TableRow>
+          <TableHead>Tim</TableHead>
+          <TableHead className="text-right">
+            {REPORT_LABELS.projects_handled}
+          </TableHead>
+          <TableHead className="text-right">
+            {REPORT_LABELS.close_won}
+          </TableHead>
+          <TableHead className="text-right">
+            {REPORT_LABELS.close_lost}
+          </TableHead>
+          <TableHead className="text-right">{REPORT_LABELS.poc}</TableHead>
+          <TableHead className="text-right">{REPORT_LABELS.bundle}</TableHead>
+          <TableHead className="text-right">
+            {REPORT_LABELS.pipeline_count}
+          </TableHead>
+          <TableHead className="text-right">
+            {REPORT_LABELS.win_rate}
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map(({ tenant, kpi }) => (
+          <TableRow key={tenant.id}>
+            <TableCell className="whitespace-nowrap">{tenant.name}</TableCell>
+            <TableCell className="text-right tabular-nums">
+              {kpi.projects_handled}
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {kpi.close_won}
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {kpi.close_lost}
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {kpi.poc}
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {kpi.bundle}
+            </TableCell>
+            <TableCell className="text-right tabular-nums whitespace-nowrap">
+              {kpi.pipeline_count} deal
+              <span className="block text-muted-foreground text-xs">
+                {formatRupiah(kpi.pipeline_value_idr)} dan{" "}
+                {formatUsd(kpi.pipeline_value_usd)}
+              </span>
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {winRateText(kpi.win_rate)}
+            </TableCell>
           </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map(({ tenant, kpi }) => (
-            <TableRow key={tenant.id}>
-              <TableCell className="whitespace-nowrap">{tenant.name}</TableCell>
-              <TableCell className="text-right tabular-nums">
-                {kpi.projects_handled}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {kpi.close_won}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {kpi.close_lost}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {kpi.poc}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {kpi.bundle}
-              </TableCell>
-              <TableCell className="text-right tabular-nums whitespace-nowrap">
-                {kpi.pipeline_count} deal
-                <span className="block text-muted-foreground text-xs">
-                  {formatRupiah(kpi.pipeline_value_idr)} dan{" "}
-                  {formatUsd(kpi.pipeline_value_usd)}
-                </span>
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {winRateText(kpi.win_rate)}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
+        ))}
+      </TableBody>
+    </Table>
   );
   if (bare) return table;
   return (
     <Card className="min-w-0">
       <ReportCardHeader
         title="KPI per Tim"
-        subtitle="Rincian kartu KPI di atas untuk tiap tim terpilih"
+        info="Rincian KPI untuk setiap tim yang dipilih"
       />
       <CardContent>{table}</CardContent>
     </Card>

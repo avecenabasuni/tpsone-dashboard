@@ -1,7 +1,9 @@
 import type * as React from "react";
+import { useFieldAttributes } from "@/components/ui/field-context";
 import { cn } from "@/lib/utils";
 
 function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
+  const field = useFieldAttributes(props);
   return (
     <textarea
       data-slot="textarea"
@@ -10,6 +12,7 @@ function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
         className,
       )}
       {...props}
+      {...field}
     />
   );
 }

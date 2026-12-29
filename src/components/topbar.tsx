@@ -48,7 +48,8 @@ export function Topbar({
       {isMobile && team}
       <Button
         variant={isMobile ? "ghost" : "outline"}
-        aria-label="Pencarian Global (Ctrl K)"
+        aria-label="Cari di RADAR"
+        aria-haspopup="dialog"
         aria-keyshortcuts="Control+K Meta+K"
         onClick={onOpenPalette}
         className={
@@ -74,6 +75,9 @@ export function Topbar({
               size="icon"
               className="hidden md:inline-flex"
               aria-label="Ganti tema"
+              aria-description={
+                isDark ? "Aktifkan mode terang" : "Aktifkan mode gelap"
+              }
               onClick={() => setTheme(isDark ? "light" : "dark")}
             >
               {isDark ? <SunMedium /> : <MoonStar />}

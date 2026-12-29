@@ -42,7 +42,7 @@ export function FunnelNextSteps({
         <SheetHeader>
           <SheetTitle>Saran Tindak Lanjut</SheetTitle>
           <SheetDescription className="wrap-anywhere">
-            Filter hasil untuk saran AI: {scope}.
+            Saran RADAR AI mengikuti filter {scope}.
           </SheetDescription>
         </SheetHeader>
         <Steps
