@@ -334,6 +334,26 @@ BEGIN
                       AND am.tenant_id=bm.tenant_id AND am.active);
     END IF;
 
+    -- DQ is a separate monthly series from Close Won. Only fill untouched seed rows.
+    INSERT INTO trial_imports(name) VALUES ('berca-dq-v1') ON CONFLICT DO NOTHING;
+    IF FOUND THEN
+        UPDATE product_targets t SET actuals=ARRAY(
+            SELECT CASE WHEN make_date(t.year::int,m,1)>today THEN 0
+                ELSE t.months[m] * (57 + (split_part(t.id,'_',3)::int*17 + t.year)%64
+                    + (m*13+t.year)%23) / 100 END
+            FROM generate_series(1,12) m ORDER BY m
+        ), updated_at=stamp
+        WHERE t.id ~ '^demo_target_[0-9]+_[0-9]{4}$' AND t.updated_by=admin_id
+          AND t.currency='IDR' AND 0=ALL(t.actuals)
+          AND EXISTS (SELECT FROM trial_imports i WHERE i.name IN ('berca-v1','berca-v2')
+                      AND floor(extract(epoch FROM i.imported_at)*1000)=t.updated_at);
+
+        INSERT INTO target_rates(year,usd_idr,updated_at,updated_by)
+        SELECT DISTINCT t.year,16000,stamp,admin_id FROM product_targets t
+        WHERE t.id ~ '^demo_target_[0-9]+_[0-9]{4}$'
+        ON CONFLICT (year) DO NOTHING;
+    END IF;
+
     INSERT INTO trial_imports(name) VALUES ('berca-personal-v1') ON CONFLICT DO NOTHING;
     IF NOT FOUND THEN RETURN; END IF;
     tech_team := 'tnt_tps1';

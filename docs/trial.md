@@ -64,6 +64,11 @@ sebelum `./deploy.sh trial demo-full` agar backend laporan ikut diperbarui.
 Paket `berca-org-v1` menghubungkan staf contoh ke manajer dan GM tanpa
 mengganti atasan yang sudah dipilih. Admin tetap di luar hierarki.
 
+Paket `berca-dq-v1` mengisi realisasi bulanan Laporan DQ sampai bulan impor
+pada target demo yang belum diedit. YTD Principal dan realisasi tahun lalu
+dihitung dari data bulanan tersebut. Kurs simulasi Rp16.000 per US$ hanya
+ditambahkan jika kurs tahunan belum ada. Close Won RADAR tetap berasal dari deal.
+
 Paket `berca-personal-v1` menambahkan 12 project historis yang sudah ditutup,
 24 aktivitas, 4 sertifikasi dan 4 pelatihan untuk Admin Trial selama empat
 bulan hingga bulan impor. Pilih TPS 1 atau semua tim untuk Laporan Saya.
