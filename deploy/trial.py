@@ -77,7 +77,7 @@ def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(prog="./deploy.sh trial")
     parser.add_argument("action", nargs="?", default="deploy",
-                        choices=["deploy", "status", "logs", "stop", "start", "credentials"])
+                        choices=["deploy", "status", "logs", "stop", "start", "credentials", "demo-full"])
     parser.add_argument("--bind", help="First install only. Default 127.0.0.1")
     parser.add_argument("--port", type=int)
     parser.add_argument("--seed", choices=["demo", "empty"])
@@ -108,6 +108,12 @@ def main():
         print("Protect the domain with Cloudflare Access and restrict HTTP ingress to the tunnel connector.")
     elif host != "127.0.0.1":
         print("LAN trial uses HTTP. Restrict access to a trusted test VLAN. Never publish it.")
+    if args.action == "demo-full":
+        with Path(__file__).with_name("trial-full.sql").open("rb") as sql:
+            subprocess.run([*COMPOSE, "exec", "-T", "db", "psql", "-X", "-v", "ON_ERROR_STOP=1",
+                            "-U", "radar", "-d", "radar"], stdin=sql, env=env, check=True)
+        print("Data demo Berca tersedia. Muat ulang Dashboard dan pilih Semua tim.")
+        return
     if args.action != "credentials":
         commands = {
             "deploy": ["up", "--build", "-d", "--wait", "--wait-timeout", "180"],

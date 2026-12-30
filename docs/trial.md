@@ -26,6 +26,29 @@ cocok. Masuk dengan `admin@trial.invalid` dan kata sandi acak yang ditampilkan s
 instalasi interaktif pertama. Jika perlu, jalankan `./deploy.sh trial credentials`
 di terminal privat di VM. Sesi berlaku delapan jam. Keluar setelah demo.
 
+## Data lengkap untuk demo Berca
+
+Setelah Trial versi 1.16.0 atau lebih baru aktif, jalankan dari direktori instalasi yang sama.
+
+```sh
+./deploy.sh trial demo-full
+```
+
+Perintah ini menambahkan data ke Trial yang sudah ada, termasuk instalasi awal
+`--seed empty`. Impor berjalan sekali dalam satu transaksi. Pengulangan tidak
+menggandakan data atau mengembalikan contoh yang sudah diedit atau dihapus.
+Jika ada konflik, seluruh impor dibatalkan. Data lama tetap ada.
+
+Demo memakai 10 nama produk dari referensi RADAR, termasuk Datadog dan
+[Cisco](https://www.berca.co.id/cisco/). Daftar ini hanya contoh portofolio.
+Semua orang, customer, nilai, target dan transaksi tambahan bersifat fiktif.
+Ada 5 TPS, 5 PS, 5 Sales, 40 customer, 240 project bersama, 480 aktivitas dan
+100 kontrak. Tanggal mengikuti hari impor di Jakarta. Target mencakup tahun
+sebelumnya, tahun berjalan dan tahun berikutnya. Target yang sudah ada dipertahankan.
+
+Muat ulang Dashboard, pilih semua tim dan rentang 12 bulan terakhir untuk
+melihat riwayat. Pilih tim PS untuk memeriksa kontrak di Renewals.
+
 ## Pilihan saat instalasi pertama
 
 - `./deploy.sh trial --seed empty` membuat admin dan data dasar dari migrasi tanpa contoh bisnis.
