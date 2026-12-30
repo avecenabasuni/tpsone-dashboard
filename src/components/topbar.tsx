@@ -12,6 +12,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useScrolled } from "@/hooks/use-scrolled";
+import { externalToolsEnabled } from "@/lib/external-tools";
 import { cn } from "@/lib/utils";
 
 export type TopbarProps = {
@@ -90,7 +91,9 @@ export function Topbar({
         {me.tenants.access.length > 0 ? <NotificationBell me={me} /> : null}
         {!isMobile && team}
       </div>
-      <AiTrigger compact={isMobile} open={chatOpen} onOpen={onOpenChat} />
+      {externalToolsEnabled && (
+        <AiTrigger compact={isMobile} open={chatOpen} onOpen={onOpenChat} />
+      )}
     </header>
   );
 }

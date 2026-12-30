@@ -105,7 +105,7 @@ export function AppSidebar({ me }: { me: MeResponse }) {
           ref={setList}
           className="group-data-[collapsible=icon]:overflow-y-auto"
         >
-          <SidebarGroup className="pt-4">
+          <SidebarGroup className="pt-4 md:pr-5 md:group-data-[collapsible=icon]:pr-2">
             <SidebarGroupContent>
               <SidebarMenu ref={trackSelection} className="gap-1">
                 {items.map(renderLink)}

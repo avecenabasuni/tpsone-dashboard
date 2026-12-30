@@ -1,3 +1,4 @@
+import type { LucideIcon } from "lucide-react";
 import { RadioGroup } from "radix-ui";
 import { trackSelection } from "@/lib/selection-motion";
 import { cn } from "@/lib/utils";
@@ -13,7 +14,7 @@ export function SegmentedControl<T extends string>({
 }: {
   value: T;
   onChange: (value: T) => void;
-  options: { value: T; label: string }[];
+  options: { value: T; label: string; icon?: LucideIcon }[];
   label: string;
   size?: "sm" | "default";
   className?: string;
@@ -64,7 +65,14 @@ export function SegmentedControl<T extends string>({
             size === "sm" ? "text-xs" : "text-sm",
           )}
         >
-          {option.label}
+          {option.icon ? (
+            <span className="flex items-center gap-2">
+              <option.icon aria-hidden className="size-4" />
+              {option.label}
+            </span>
+          ) : (
+            option.label
+          )}
         </RadioGroup.Item>
       ))}
     </RadioGroup.Root>

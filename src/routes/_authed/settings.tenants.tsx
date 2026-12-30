@@ -1,6 +1,8 @@
+import { SettingsTable } from "@/components/settings-table";
 // Settings > Tim (Admin_Global): daftar Tenant, buat, rename, arsip, aktifkan
 // kembali (dengan pratinjau), dan hapus permanen dengan verifikasi berlapis.
 // Server tetap menegakkan izin dan semua aturan.
+
 import { zodResolver } from "@hookform/resolvers/zod";
 import { type TeamBody, teamBodySchema } from "@shared/schemas/tenant";
 import {
@@ -32,6 +34,7 @@ import { SegmentedControl } from "@/components/segmented-control";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -61,7 +64,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { api } from "@/lib/api";
-import { errorMessage, unwrap } from "@/lib/api-error";
+import { errorMessage, toastApiError, unwrap } from "@/lib/api-error";
 import { queryKeys } from "@/lib/query-keys";
 import { tenantsQueryOptions, useRefreshTenants } from "@/lib/tenants";
 
@@ -127,23 +130,26 @@ function TenantList() {
         api.api.tenants[":id"].archive.$post({ param: { id: tenant.id } }),
       ),
     onSuccess: async (archived) => {
-      toast.success(`${archived.name} diarsip.`);
+      toast.success(`${archived.name} diarsipkan.`);
       setArchiving(null);
       await refresh();
     },
     onError: (error) => {
-      toast.error(errorMessage(error));
+      toastApiError(error);
       setArchiving(null);
     },
   });
 
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="sr-only md:not-sr-only md:text-lg md:font-semibold">
-          Tim dan Anggota
-        </h2>
-        <div className="flex flex-wrap items-center gap-2">
+    <Card className="@container w-full min-w-0 px-(--panel-space)">
+      <div className="flex flex-col gap-4 @3xl:flex-row @3xl:items-center @3xl:justify-between">
+        <header className="grid min-w-0 gap-1">
+          <h2 className="font-semibold text-lg">Tim dan Anggota</h2>
+          <p className="text-xs text-muted-foreground">
+            Pilih tim untuk melihat anggota dan peran mereka.
+          </p>
+        </header>
+        <div className="flex flex-col gap-2 @sm:flex-row @sm:[&>*]:flex-1 @3xl:[&>*]:flex-none">
           {me.tenants.access.length ? (
             <Button asChild variant="outline">
               <Link to="/team">Lihat Struktur Tim</Link>
@@ -168,131 +174,137 @@ function TenantList() {
           description="Buat tim pertama untuk mulai mengelola anggota."
         />
       ) : (
-        <div className="rounded-xl table-surface px-2 pb-2">
-          <Table className="max-md:table-fixed">
-            <TableHeader className="hidden md:table-header-group">
-              <TableRow>
-                <TableHead>Nama Tim</TableHead>
-                <TableHead className="hidden md:table-cell">
-                  Divisi Tim
-                </TableHead>
-                <TableHead className="hidden md:table-cell">Status</TableHead>
-                <TableHead className="hidden text-right md:table-cell">
-                  Anggota Aktif
-                </TableHead>
-                <TableHead className="w-16">
-                  <span className="sr-only">Aksi</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {list.data.map((tenant) => (
-                <TableRow key={tenant.id}>
-                  <TableCell className="whitespace-normal font-medium [overflow-wrap:anywhere]">
-                    <Link
-                      to="/settings/tenants/$id"
-                      params={{ id: tenant.id }}
-                      className="underline-offset-4 hover:underline"
-                    >
-                      {tenant.name}
-                    </Link>
-                    <div className="mt-1 flex flex-wrap gap-x-3 text-muted-foreground text-xs font-normal md:hidden">
-                      {tenant.name !==
-                        TENANT_DIVISION_LABELS[tenant.division] &&
-                        !tenant.name.startsWith(
-                          `${TENANT_DIVISION_LABELS[tenant.division]} `,
-                        ) && (
-                          <span>{TENANT_DIVISION_LABELS[tenant.division]}</span>
-                        )}
-                      <span>
-                        {numberFormat.format(tenant.active_member_count)}{" "}
-                        anggota aktif
-                      </span>
-                      {tenant.status === "archived" ? (
+        <SettingsTable rows={list.data} noun="tim">
+          {(visibleRows) => (
+            <Table className="max-md:table-fixed">
+              <TableHeader className="hidden md:table-header-group">
+                <TableRow>
+                  <TableHead>Nama Tim</TableHead>
+                  <TableHead className="hidden md:table-cell">
+                    Divisi Tim
+                  </TableHead>
+                  <TableHead className="hidden md:table-cell">Status</TableHead>
+                  <TableHead className="hidden text-right md:table-cell">
+                    Anggota Aktif
+                  </TableHead>
+                  <TableHead className="w-16">
+                    <span className="sr-only">Aksi</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {visibleRows.map((tenant) => (
+                  <TableRow key={tenant.id}>
+                    <TableCell className="whitespace-normal font-medium [overflow-wrap:anywhere]">
+                      <Link
+                        to="/settings/tenants/$id"
+                        params={{ id: tenant.id }}
+                        className="control-focus rounded-sm font-semibold text-link underline-offset-4 hover:underline focus-visible:underline"
+                      >
+                        {tenant.name}
+                      </Link>
+                      <div className="mt-1 flex flex-wrap gap-x-3 text-muted-foreground text-xs font-normal md:hidden">
+                        {tenant.name !==
+                          TENANT_DIVISION_LABELS[tenant.division] &&
+                          !tenant.name.startsWith(
+                            `${TENANT_DIVISION_LABELS[tenant.division]} `,
+                          ) && (
+                            <span>
+                              {TENANT_DIVISION_LABELS[tenant.division]}
+                            </span>
+                          )}
                         <span>
-                          Diarsip
-                          {tenant.archived_at === null
-                            ? ""
-                            : ` sejak ${dateFormat.format(tenant.archived_at)}`}
+                          {numberFormat.format(tenant.active_member_count)}{" "}
+                          anggota aktif
                         </span>
-                      ) : null}
-                    </div>
-                  </TableCell>
-                  <TableCell className="hidden md:table-cell">
-                    {TENANT_DIVISION_LABELS[tenant.division]}
-                  </TableCell>
-                  <TableCell className="hidden md:table-cell">
-                    {tenant.status === "active" ? (
-                      <Badge variant="secondary">Aktif</Badge>
-                    ) : (
-                      <span className="flex flex-wrap items-center gap-2">
-                        <Badge variant="outline">Diarsip</Badge>
-                        {tenant.archived_at !== null ? (
-                          <span className="text-muted-foreground text-xs">
-                            sejak {dateFormat.format(tenant.archived_at)}
+                        {tenant.status === "archived" ? (
+                          <span>
+                            Diarsip
+                            {tenant.archived_at === null
+                              ? ""
+                              : ` sejak ${dateFormat.format(tenant.archived_at)}`}
                           </span>
                         ) : null}
-                      </span>
-                    )}
-                  </TableCell>
-                  <TableCell className="hidden text-right tabular-nums md:table-cell">
-                    {numberFormat.format(tenant.active_member_count)}
-                  </TableCell>
-                  <TableCell className="max-md:w-16">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <IconAction
-                          variant="ghost"
-                          label={`Aksi untuk ${tenant.name}`}
-                        >
-                          <MoreHorizontal />
-                        </IconAction>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem asChild>
-                          <Link
-                            to="/settings/tenants/$id"
-                            params={{ id: tenant.id }}
+                      </div>
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell">
+                      {TENANT_DIVISION_LABELS[tenant.division]}
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell">
+                      {tenant.status === "active" ? (
+                        <Badge variant="secondary">Aktif</Badge>
+                      ) : (
+                        <span className="flex flex-wrap items-center gap-2">
+                          <Badge variant="outline">Diarsip</Badge>
+                          {tenant.archived_at !== null ? (
+                            <span className="text-muted-foreground text-xs">
+                              sejak {dateFormat.format(tenant.archived_at)}
+                            </span>
+                          ) : null}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="hidden text-right tabular-nums md:table-cell">
+                      {numberFormat.format(tenant.active_member_count)}
+                    </TableCell>
+                    <TableCell className="max-md:w-16">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <IconAction
+                            variant="ghost"
+                            label={`Aksi untuk ${tenant.name}`}
                           >
-                            Anggota
-                          </Link>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onSelect={() => setNameDialog({ open: true, tenant })}
-                        >
-                          Ubah nama atau divisi
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        {tenant.status === "active" ? (
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onSelect={() => setArchiving(tenant)}
-                          >
-                            Arsip
-                          </DropdownMenuItem>
-                        ) : (
-                          <>
-                            <DropdownMenuItem
-                              onSelect={() => setReactivating(tenant)}
+                            <MoreHorizontal />
+                          </IconAction>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem asChild>
+                            <Link
+                              to="/settings/tenants/$id"
+                              params={{ id: tenant.id }}
                             >
-                              Aktifkan kembali
-                            </DropdownMenuItem>
+                              Anggota
+                            </Link>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              setNameDialog({ open: true, tenant })
+                            }
+                          >
+                            Ubah nama atau divisi
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          {tenant.status === "active" ? (
                             <DropdownMenuItem
                               variant="destructive"
-                              onSelect={() => setDeleting(tenant)}
+                              onSelect={() => setArchiving(tenant)}
                             >
-                              Hapus permanen
+                              Arsip
                             </DropdownMenuItem>
-                          </>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+                          ) : (
+                            <>
+                              <DropdownMenuItem
+                                onSelect={() => setReactivating(tenant)}
+                              >
+                                Aktifkan kembali
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                variant="destructive"
+                                onSelect={() => setDeleting(tenant)}
+                              >
+                                Hapus permanen
+                              </DropdownMenuItem>
+                            </>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </SettingsTable>
       )}
 
       <TenantNameDialog
@@ -328,7 +340,7 @@ function TenantList() {
           if (!open) setDeleting(null);
         }}
       />
-    </div>
+    </Card>
   );
 }
 
@@ -451,7 +463,7 @@ function TenantNameDialog({
 }
 
 /**
- * Aktifkan kembali Tenant diarsip. Pratinjau dimuat dulu supaya admin melihat
+ * Aktifkan kembali Tenant diarsipkan. Pratinjau dimuat dulu supaya admin melihat
  * staff yang keanggotaannya akan dinonaktifkan (Req 16.6) sebelum konfirmasi.
  */
 function ReactivateDialog({
@@ -527,28 +539,30 @@ function ReactivateDialog({
               ini akan dinonaktifkan dan produknya di tim ini dilepas. Project
               open mereka tetap ada; alihkan lewat ganti pemilik sesudahnya.
             </p>
-            <div className="table-surface max-h-64 overflow-y-auto rounded-lg px-2">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Nama Tim</TableHead>
-                    <TableHead>Aktif di tim</TableHead>
-                    <TableHead className="text-right">Project Open</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {deactivations.map((item) => (
-                    <TableRow key={item.personnel.id}>
-                      <TableCell>{item.personnel.full_name}</TableCell>
-                      <TableCell>{item.active_in.name}</TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {numberFormat.format(item.open_projects)}
-                      </TableCell>
+            <SettingsTable rows={deactivations} noun="anggota">
+              {(visibleRows) => (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Nama Tim</TableHead>
+                      <TableHead>Aktif di tim</TableHead>
+                      <TableHead className="text-right">Project Open</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                  </TableHeader>
+                  <TableBody>
+                    {visibleRows.map((item) => (
+                      <TableRow key={item.personnel.id}>
+                        <TableCell>{item.personnel.full_name}</TableCell>
+                        <TableCell>{item.active_in.name}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {numberFormat.format(item.open_projects)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </SettingsTable>
           </div>
         )}
         {mutation.isError ? (
@@ -668,23 +682,35 @@ function DeleteDialog({
           />
         ) : (
           <div className="flex flex-col gap-4">
-            <div className="rounded-xl table-surface px-2 pb-2">
-              <Table>
-                <TableBody>
-                  {DELETE_COUNT_LABELS.map(({ key, label }) => {
-                    const count = preview.data.counts[key];
-                    return count === undefined ? null : (
+            <SettingsTable
+              rows={DELETE_COUNT_LABELS.filter(
+                ({ key }) => preview.data.counts[key] !== undefined,
+              )}
+              noun="jenis data"
+            >
+              {(visibleRows) => (
+                <Table className="table-fixed">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Data Terdampak</TableHead>
+                      <TableHead className="w-24 text-right">Jumlah</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {visibleRows.map(({ key, label }) => (
                       <TableRow key={key}>
-                        <TableCell>{label}</TableCell>
+                        <TableCell className="whitespace-normal [overflow-wrap:anywhere]">
+                          {label}
+                        </TableCell>
                         <TableCell className="text-right tabular-nums">
-                          {numberFormat.format(count)}
+                          {numberFormat.format(preview.data.counts[key] ?? 0)}
                         </TableCell>
                       </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </SettingsTable>
             <Alert>
               <AlertDescription>{preview.data.retention_note}</AlertDescription>
             </Alert>

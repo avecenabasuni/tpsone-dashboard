@@ -5,7 +5,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
-import { InfoHint } from "@/components/info-hint";
 import { QueryError } from "@/components/query-error";
 import { SaveLabel } from "@/components/save-label";
 import { Button } from "@/components/ui/button";
@@ -59,12 +58,12 @@ export function MyProductsCard({
   return (
     <Card className="max-w-xl">
       <CardHeader>
-        <div className="flex min-w-0 items-center gap-1">
+        <div className="grid min-w-0 gap-1">
           <CardTitle>Produk yang Saya Pegang</CardTitle>
-          <InfoHint label="Tentang Produk yang Saya Pegang">
+          <p className="text-xs text-muted-foreground">
             Centang produk yang Anda tangani. Anda juga bisa menambahkan produk
             yang belum terdaftar.
-          </InfoHint>
+          </p>
         </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">

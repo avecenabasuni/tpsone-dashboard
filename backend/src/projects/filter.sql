@@ -61,6 +61,25 @@ WITH config AS (
   CROSS JOIN config
   WHERE CASE $3->>'status' WHEN 'open' THEN NOT is_closed WHEN 'closed' THEN is_closed
     WHEN 'needs_update' THEN NOT is_closed AND days_since_update>stale ELSE true END
+    AND ($3->>'report_filter' IS NULL OR EXISTS (
+      SELECT FROM (SELECT split_part($3->>'report_filter', ':', 1) AS month,
+                          split_part($3->>'report_filter', ':', 2) AS metric) r
+      WHERE (r.month='ALL' OR to_char(m.created_date,'YYYY-MM')=r.month
+             OR EXISTS (SELECT FROM project_stages s WHERE s.project_id=m.id AND left(s.date,length(r.month))=r.month))
+        AND CASE r.metric
+          WHEN 'projects_handled' THEN true
+          WHEN 'pipeline_count' THEN NOT m.is_closed
+          WHEN 'bundle' THEN (SELECT count(*) FROM project_products pp WHERE pp.project_id=m.id)>=2
+          ELSE EXISTS (SELECT FROM project_stages s WHERE s.project_id=m.id
+            AND (r.month='ALL' OR left(s.date,length(r.month))=r.month)
+            AND (s.stage=r.metric OR (r.metric='win_rate' AND s.stage IN ('close_won','close_lost'))))
+        END
+    ))
+    AND ($3->>'poc_quarter' IS NULL OR (m.poc_result IN ('success','failed') AND
+      to_char(coalesce(nullif(m.poc_end,''), (SELECT e.next_date FROM (
+        SELECT s.stage, lead(s.date) OVER (ORDER BY s.date, array_position(ARRAY['presentation','demo_solution','sizing','assessment','poc','tech_proposal','close_won','close_lost'],s.stage)) AS next_date
+        FROM project_stages s WHERE s.project_id=m.id
+      ) e WHERE e.stage='poc' LIMIT 1))::date,'YYYY-"Q"Q')=$3->>'poc_quarter'))
     AND ($3->>'closed_quarter' IS NULL OR to_char(closed_on,'YYYY-"Q"Q')=$3->>'closed_quarter')
     -- Same rule as poc_attention in reports/technical.sql.
     AND ($3->>'focus' IS DISTINCT FROM 'poc' OR (

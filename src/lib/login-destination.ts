@@ -10,6 +10,7 @@ const pages = new Set<string>([
   "/changelog",
   "/dashboard",
   "/funnel",
+  "/renewals",
   "/google-import",
   "/hoshin",
   "/me",

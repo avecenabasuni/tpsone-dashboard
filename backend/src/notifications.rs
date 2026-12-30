@@ -1,7 +1,7 @@
 //! Notification panel: reminders found by the daily check, events between colleagues, and weekly summaries.
 use crate::*;
 
-/// Kinds the daily check finds with `radar_due`. They disappear when the deal is updated.
+/// Rules reconciled by the daily check against radar_due and renewal_alerts.
 pub(crate) const RULES: &[&str] = &[
     "overdue",
     "license",
@@ -10,6 +10,7 @@ pub(crate) const RULES: &[&str] = &[
     "stale",
     "certification",
     "renewal",
+    "contract",
     "next_stage",
     "dq",
     "follow_up",
@@ -23,6 +24,7 @@ const KINDS: &[&str] = &[
     "stale",
     "certification",
     "renewal",
+    "contract",
     "next_stage",
     "dq",
     "follow_up",

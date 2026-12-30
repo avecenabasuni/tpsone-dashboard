@@ -4,7 +4,6 @@ import type { GoogleStatus } from "@shared/google";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Calendar, Mail } from "lucide-react";
 import { useState } from "react";
-import { InfoHint } from "@/components/info-hint";
 import { QueryError } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -67,12 +66,9 @@ export function GoogleConnectionCard() {
       className={status === "connected" ? "max-w-xl" : "order-first max-w-xl"}
     >
       <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="grid min-w-0 gap-1">
             <CardTitle>Google Workspace</CardTitle>
-            <InfoHint label="Tentang Google Workspace">
-              RADAR mencari bukti aktivitas di email dan agenda Anda.
-            </InfoHint>
           </div>
           {status ? (
             <Badge variant={STATUS_VARIANT[status]}>
@@ -80,8 +76,9 @@ export function GoogleConnectionCard() {
             </Badge>
           ) : null}
         </div>
-        <CardDescription>
-          Akses hanya baca ke Gmail dan Google Calendar.
+        <CardDescription className="text-xs">
+          RADAR menggunakan akses hanya baca ke Gmail dan Google Calendar untuk
+          mencari bukti aktivitas.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">

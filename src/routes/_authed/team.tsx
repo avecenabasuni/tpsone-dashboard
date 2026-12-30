@@ -18,6 +18,7 @@ import {
   PersonnelProductsDialog,
 } from "@/components/personnel-dialogs";
 import { QueryError } from "@/components/query-error";
+import { SegmentedControl } from "@/components/segmented-control";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import {
@@ -28,7 +29,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import { personnelQueryOptions, productsQueryOptions } from "@/lib/master-data";
@@ -119,29 +119,19 @@ function TeamPage() {
         title="Struktur Tim"
         controls={
           <>
-            <ToggleGroup
-              type="single"
-              aria-label="Tampilan Tim"
-              variant="outline"
+            <SegmentedControl
+              label="Tampilan Tim"
               value={view ?? "list"}
-              onValueChange={(next) => {
-                if (next)
-                  void navigate({
-                    search: {
-                      view: next === "diagram" ? "diagram" : undefined,
-                    },
-                  });
+              options={[
+                { value: "list", label: "Daftar", icon: List },
+                { value: "diagram", label: "Diagram", icon: Network },
+              ]}
+              onChange={(next) => {
+                void navigate({
+                  search: { view: next === "diagram" ? "diagram" : undefined },
+                });
               }}
-            >
-              <ToggleGroupItem value="list">
-                <List />
-                Daftar
-              </ToggleGroupItem>
-              <ToggleGroupItem value="diagram">
-                <Network />
-                Diagram
-              </ToggleGroupItem>
-            </ToggleGroup>
+            />
             {permissions.manageTenants ? (
               <Button asChild variant="outline">
                 <Link to="/settings/tenants">Kelola tim dan anggota</Link>

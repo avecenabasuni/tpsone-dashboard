@@ -334,12 +334,13 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
 
 /** Pengganti tabel di bawah lebar lg: satu kartu per brand, bulan bisa dibuka. */
 export function HoshinCards({
+  expandedBrand,
   rows,
   currency,
   sourceLabel,
   done,
   onEdit,
-}: TableProps) {
+}: TableProps & { expandedBrand?: string }) {
   return (
     <ul className="flex flex-col gap-2 lg:hidden">
       {rows.map((row) => (
@@ -410,6 +411,7 @@ export function HoshinCards({
             </p>
           )}
           <Disclosure
+            open={expandedBrand === row.item.product_name}
             label="Target dan Realisasi Bulanan"
             className="mt-3 border-t text-sm"
           >

@@ -6,6 +6,7 @@ import { defineConfig } from "vite";
 
 // Standalone UI preview. Production continues to use the root Vite config.
 export default defineConfig({
+  define: { "import.meta.env.VITE_DD_RUM_APPLICATION_ID": "undefined" },
   plugins: [
     {
       name: "tpsone-preview-only",

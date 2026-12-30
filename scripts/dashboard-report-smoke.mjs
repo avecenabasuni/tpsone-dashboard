@@ -70,6 +70,12 @@ try {
       assert.equal(url.searchParams.get(param), value);
       return url;
     };
+    const wonLink = summary.getByRole("link", {
+      name: /Buka Close Won di Funnel/,
+    });
+    const wonUrl = new URL(await wonLink.getAttribute("href"), baseURL);
+    assert.equal(wonUrl.searchParams.get("funnel_status"), "won");
+    assert.equal(wonUrl.searchParams.get("closed_quarter"), "2026-Q3");
     await check(`exec-${width}`);
     await chart.getByRole("button", { name: /^Q3/ }).click();
     await sheet.getByText("Forecast", { exact: true }).waitFor();
@@ -77,6 +83,20 @@ try {
     await open(/Pencapaian Target/);
     await link(/Close Won/, "closed_quarter", "2026-Q3");
     await close();
+    for (const [label, formula] of [
+      ["Forecast", /Close Won.*Commit/],
+      ["Potensi Maksimum", /forecast.*In Funnel/],
+    ]) {
+      const hint = summary.getByRole("button", {
+        name: `Cara menghitung ${label}`,
+      });
+      if (width === 1366) await hint.press("Enter");
+      else await hint.click();
+      await sheet.getByText(formula).waitFor();
+      assert.equal(await sheet.getByRole("link").count(), 0);
+      await close();
+      assert.ok(await hint.evaluate((el) => el === document.activeElement));
+    }
     await open(/^Forecast/);
     await link(/Commit/, "target_quarter", "2026-Q3");
     assert.equal(
@@ -90,7 +110,7 @@ try {
         .click();
     await page.getByRole("radio", { name: "US$" }).click();
     if (width < 768) await close();
-    await open(/Potensi Maksimum/);
+    await open(/^Potensi Maksimum/);
     await link(/In Funnel/, "funnel_status", "in_funnel");
     assert.match(
       await sheet.getByRole("link", { name: /Commit/ }).textContent(),
@@ -179,7 +199,7 @@ try {
       for (const [name, amount] of [
         [/Pencapaian Target/, q.won.idr],
         [/^Forecast/, projected],
-        [/Potensi Maksimum/, projected + q.in_funnel.idr],
+        [/^Potensi Maksimum/, projected + q.in_funnel.idr],
       ]) {
         await summary
           .getByRole("button", { name })
@@ -193,7 +213,12 @@ try {
     await visit("/me?month=2026-11", personal);
     await trend.waitFor();
     await page.getByRole("button", { name: "Tahap Project" }).click();
-    await sheet.locator(".recharts-bar-rectangle").first().waitFor();
+    const stages = sheet.getByRole("list", { name: "Project per Stage" });
+    await stages.waitFor();
+    const stageLink = stages.getByRole("link").first();
+    const stageUrl = new URL(await stageLink.getAttribute("href"), baseURL);
+    assert.equal(stageUrl.pathname, "/funnel");
+    assert.match(stageUrl.searchParams.get("report_filter"), /^2026-11:/);
     await close();
     await page.evaluate(() => scrollTo(0, 0));
     await check(`me-${width}`);

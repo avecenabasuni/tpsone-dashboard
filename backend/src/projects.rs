@@ -4,6 +4,7 @@ pub(crate) mod comments;
 mod files;
 mod import;
 mod next_steps;
+mod renewals;
 pub(crate) mod stages;
 mod suggestions;
 #[cfg(test)]
@@ -12,6 +13,7 @@ pub(crate) mod write;
 
 pub fn routes() -> Router<PgPool> {
     next_steps::routes()
+        .merge(renewals::routes())
         .route("/projects", get(list).post(write::create))
         .route("/projects/summary", get(summary))
         .route("/projects/participants", get(participants))
@@ -239,7 +241,7 @@ fn filters(q: &Params) -> Result<Value, Error> {
             return Err(Error::field(key, "Filter tidak valid."));
         }
     }
-    let quarters = ["target_quarter", "closed_quarter"];
+    let quarters = ["target_quarter", "closed_quarter", "poc_quarter"];
     if quarters.iter().filter_map(|key| q.get(*key)).any(|v| {
         !matches!(
             v.as_bytes(),

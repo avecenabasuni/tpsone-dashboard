@@ -15,6 +15,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import type { FunnelFilters } from "@/lib/projects";
+import { panelBody } from "./panel-patterns";
 
 /** Next step untuk deal yang sedang difilter di Funnel. */
 export function FunnelNextSteps({
@@ -38,12 +39,10 @@ export function FunnelNextSteps({
           <ListChecks className="size-[18px]" />
         </IconAction>
       </SheetTrigger>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
-        <SheetHeader>
+      <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-lg">
+        <SheetHeader className="panel-cover">
           <SheetTitle>Saran Tindak Lanjut</SheetTitle>
-          <SheetDescription className="wrap-anywhere">
-            Saran RADAR AI mengikuti filter {scope}.
-          </SheetDescription>
+          <SheetDescription className="wrap-anywhere">{scope}</SheetDescription>
         </SheetHeader>
         <Steps
           filters={filters}
@@ -66,9 +65,9 @@ function Steps({
 }) {
   const state = useNextSteps({ filters });
   return (
-    <div className="flex flex-col gap-4 px-4 pb-6">
+    <div className={panelBody}>
       <div>
-        <GenerateButton state={state} compact />
+        <GenerateButton state={state} size="default" />
       </div>
       <NextStepsBody state={state} onOpenDeal={onOpenDeal} />
     </div>

@@ -109,6 +109,9 @@ export function apiErrorToastMessage(error: unknown): string {
   ) {
     return "Status permintaan belum dapat dipastikan. Periksa koneksi dan data terbaru sebelum mencoba lagi.";
   }
+  if (!(error instanceof ApiError)) {
+    return "Hasil tindakan belum dapat dipastikan. Periksa data terbaru sebelum mencoba lagi.";
+  }
   return errorMessage(error);
 }
 

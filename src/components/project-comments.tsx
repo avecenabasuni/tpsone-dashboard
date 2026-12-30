@@ -1,3 +1,5 @@
+import { ProfileName } from "@/components/member-profile";
+import { PanelAvatar } from "@/components/panel-patterns";
 // Komentar deal dengan mention. Di kotak tulis, mention tampil sebagai
 // "@Nama"; saat dikirim diubah jadi token `@{id}` yang divalidasi server.
 
@@ -68,15 +70,6 @@ function decode(comment: ProjectCommentView): {
   return { text, mentions };
 }
 
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-}
-
 function CommentBody({ comment }: { comment: ProjectCommentView }) {
   const parts: (string | { id: string; name: string })[] = [];
   let last = 0;
@@ -101,7 +94,13 @@ function CommentBody({ comment }: { comment: ProjectCommentView }) {
             key={`${part.id}-${index}`}
             className="rounded-md bg-activity/8 px-1 font-medium text-activity"
           >
-            @{part.name}
+            {comment.mentions.some((m) => m.id === part.id) ? (
+              <ProfileName person={{ id: part.id, full_name: part.name }}>
+                @{part.name}
+              </ProfileName>
+            ) : (
+              "@pengguna"
+            )}
           </span>
         ),
       )}
@@ -264,9 +263,7 @@ function Composer({
                 index === active && "bg-raised",
               )}
             >
-              <span className="flex size-6 items-center justify-center rounded-sm bg-raised text-xs font-medium">
-                {initials(person.full_name)}
-              </span>
+              <PanelAvatar name={person.full_name} className="size-6" />
               <span className="min-w-0 flex-1 truncate">
                 {person.full_name}
               </span>
@@ -343,17 +340,12 @@ function CommentItem({
 
   return (
     <li className="flex gap-3">
-      <span
-        aria-hidden="true"
-        className="flex size-8 shrink-0 items-center justify-center rounded-md bg-brand-gradient font-medium text-xs text-white"
-      >
-        {initials(comment.author.full_name)}
-      </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex items-start justify-between gap-2">
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-            <span className="font-medium text-sm">
-              {comment.author.full_name}
+          <div className="radar-action-row panel-person-action relative -ml-2 flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1.5">
+            <PanelAvatar name={comment.author.full_name} />
+            <span className="min-w-0 font-semibold text-sm [overflow-wrap:anywhere]">
+              <ProfileName person={comment.author} />
             </span>
             <time
               className="text-muted-foreground text-xs tabular-nums"
@@ -437,7 +429,7 @@ export function ProjectComments({ projectId }: { projectId: string }) {
   });
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4 sm:gap-6">
       {query.isPending ? (
         <LoadingBlock label="Memuat komentar project…" className="gap-3">
           <Skeleton className="h-14" />

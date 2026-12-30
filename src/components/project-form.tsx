@@ -36,6 +36,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
 import { FormDialog } from "@/components/form-dialog";
+import { SaveLabel } from "@/components/save-label";
 import { TargetClose } from "@/components/target-close";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -54,7 +55,9 @@ import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -62,18 +65,23 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useDealProducts } from "@/hooks/use-deal-products";
+import { useFunnelRenewals } from "@/hooks/use-funnel-renewals";
 import { api } from "@/lib/api";
 import { ApiError, errorMessage, unwrap } from "@/lib/api-error";
 import { divisionsQueryOptions } from "@/lib/master-data";
 import { canAssignTo } from "@/lib/me";
-import { PIC_LABELS, PROJECT_LABELS } from "@/lib/project-labels";
+import {
+  PIC_LABELS,
+  PROJECT_LABELS,
+  SALES_PIC_LABEL,
+} from "@/lib/project-labels";
 import {
   linkCandidatesQueryOptions,
   projectDetailQueryOptions,
+  saveProjectChanges,
 } from "@/lib/projects";
 import { queryKeys } from "@/lib/query-keys";
 import { funnelText } from "@/lib/status-colors";
-
 import { BantToggleGroup } from "./bant-toggle-group";
 import type { EntityOption } from "./entity-combobox";
 import { applyServerError, FormField } from "./form-field";
@@ -84,8 +92,8 @@ import { type LinkChoice, ProjectLinkChoice } from "./project-link-choice";
 import { PartnerPicker, useProjectPartner } from "./project-partner";
 import type { QuickProjectDraft } from "./project-quick-add-row";
 import { QueryError } from "./query-error";
+import { RenewalFields, WonServices } from "./renewals/project-services";
 import { StageMultiSelect } from "./stage-multi-select";
-import { TenantField } from "./tenant-field";
 
 type FormInput = z.input<typeof projectCreateSchema>;
 type FormOutput = z.output<typeof projectCreateSchema>;
@@ -219,11 +227,12 @@ export function ProjectFormDialog({
   }
   return (
     <ProjectFormContent
+      key={open && project ? project.id : "new"}
       quickDraft={quickDraft}
       onSaved={onSaved}
       open={open}
       onOpenChange={onOpenChange}
-      project={detail.data ?? null}
+      project={open && project ? (detail.data ?? null) : null}
       renewal={project ? null : renewal}
       me={me}
     />
@@ -235,7 +244,7 @@ function ProjectFormContent({
   onOpenChange,
   quickDraft,
   onSaved,
-  project,
+  project: initialProject,
   renewal,
   me,
 }: {
@@ -247,19 +256,23 @@ function ProjectFormContent({
   renewal: RenewalDraft | null;
   me: MeResponse;
 }) {
+  // Pertahankan draf dan versi awal meski detail dimuat ulang saat tab aktif.
+  const [project] = useState(initialProject);
   const queryClient = useQueryClient();
   const origin = project?.divisions.find((d) => d.is_origin);
   const canPickOwner =
     me.permissions.manageTeamRecords &&
     (!project ||
       (canAssignTo(me, project.owner.id) &&
-        me.tenants.access.some((team) => team.id === project.tenant.id)));
+        me.tenants.selected.includes(project.tenant.id)));
   const selfId = me.actor.personnelId;
   const { data: divisions = [] } = useQuery({
     ...divisionsQueryOptions,
     enabled: open,
   });
-  const defaultOwner = project?.owner.id ?? (canPickOwner ? "" : selfId);
+  const defaultOwner =
+    project?.owner.id ??
+    (canPickOwner && me.actor.role !== "staff" ? "" : selfId);
 
   const form = useForm<FormInput, unknown, FormOutput>({
     // Saat bergabung hanya identitas deal yang dipakai. Isian detail tetap
@@ -281,11 +294,13 @@ function ProjectFormContent({
   const { control, handleSubmit, reset, setError, setValue, register } = form;
   const errors = form.formState.errors;
   const formRef = useRef<HTMLFormElement>(null);
+  const committed = useRef(false);
   const [customer, setCustomer] = useState<EntityOption | null>(null);
   const [sales, setSales] = useState<EntityOption | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    committed.current = false;
     const defaults = defaultsFor(project, defaultOwner, renewal);
     if (quickDraft) {
       reset({
@@ -338,7 +353,6 @@ function ProjectFormContent({
     tenantId: team,
   } = dealProducts;
   const createTenantId = project ? undefined : team;
-  const showTeam = dealProducts.options.length > 1;
   const canCheck =
     open &&
     !project &&
@@ -438,8 +452,18 @@ function ProjectFormContent({
     (origin?.division ??
       me.tenants.access.find((t) => t.id === team)?.division) === "tps";
   const assigned = project?.divisions.find((d) => !d.is_origin);
+  const ownChoices = dealProducts.assignments.filter(
+    (a) => a.ownerId === ownerId,
+  );
+  const resolveSelf =
+    !canPickOwner &&
+    !project &&
+    !renewal &&
+    !!selection.length &&
+    ownChoices.length > 1;
+  const ownerOptions = canPickOwner ? dealProducts.assignments : ownChoices;
   const ownerLabel = !team
-    ? "PIC Tim Asal"
+    ? "PIC PS atau TPS"
     : technical
       ? PIC_LABELS.tps
       : PIC_LABELS.ps;
@@ -455,6 +479,46 @@ function ProjectFormContent({
     productIds,
     open && needsPartner,
   );
+  const [dealType, status, stages, license, amount] = useWatch({
+    control,
+    name: [
+      "deal_type",
+      "funnel_status",
+      "stage_keys",
+      "license_end",
+      "deal_value",
+    ],
+  });
+  const manual = status !== project?.funnel_status ? status : undefined;
+  const won = manual ? manual === "won" : !!stages?.includes("close_won");
+  const lost = manual
+    ? manual === "lost" || manual === "dropped"
+    : !!stages?.includes("close_lost") || status === "dropped";
+  const ps =
+    assigned?.division === "ps"
+      ? { tenant_id: assigned.tenant.id, owner_id: assigned.owner.id }
+      : partner.partner;
+  const services = useFunnelRenewals({
+    open: open && !joining && !choosingDeal,
+    me,
+    project,
+    psTeam: technical ? ps?.tenant_id : team,
+    psOwner: technical ? ps?.owner_id : ownerId,
+    customerId,
+    productIds,
+    catalog: dealProducts.query.data ?? [],
+    isRenewal: dealType === "renewal",
+    legacy: !!renewal || !!project?.legacy_renewal,
+    won,
+    lost,
+    value: amount ?? 0,
+    license: license ?? "",
+  });
+  const dirty = form.formState.isDirty || services.dirty;
+  const serviceError =
+    errors.root?.services && services.error && services.errorField
+      ? { id: services.errorField, message: services.error }
+      : undefined;
 
   const mutation = useMutation({
     mutationFn: async (values: FormOutput) => {
@@ -463,18 +527,14 @@ function ProjectFormContent({
       const statusTouched = form.getFieldState("funnel_status").isDirty;
       const body = {
         ...fields,
+        ...services.fields,
         product_ids: productIds,
         partner: needsPartner ? partner.partner : undefined,
         owner_id: canPickOwner ? fields.owner_id : undefined,
         funnel_status: statusTouched ? fields.funnel_status : undefined,
       };
       if (project) {
-        const saved = await unwrap(
-          api.api.projects[":id"].$patch({
-            param: { id: project.id },
-            json: body,
-          }),
-        );
+        const saved = await saveProjectChanges(queryClient, project, body);
         return { ...saved, joined: false };
       }
       return unwrap(
@@ -496,6 +556,7 @@ function ProjectFormContent({
       );
     },
     onSuccess: async (saved) => {
+      committed.current = true;
       toast.success(
         saved.joined
           ? `Tim Anda bergabung ke deal bersama ${saved.customer.name}.`
@@ -534,9 +595,20 @@ function ProjectFormContent({
 
   const submit = handleSubmit((values) => {
     if (pendingAction) return;
+    if (services.error) {
+      setError("root.services", { message: services.error });
+      const field =
+        services.errorField && document.getElementById(services.errorField);
+      if (field) {
+        const section = field.closest("details");
+        if (section) section.open = true;
+        field.focus();
+      }
+      return;
+    }
     // Sales hanya wajib bila project baru benar-benar dibuat.
     if (!joining && !values.sales_person_id) {
-      setError("sales_person_id", { message: "Sales wajib dipilih." });
+      setError("sales_person_id", { message: "Pilih Sales PIC." });
       return;
     }
     mutation.mutate(values);
@@ -548,6 +620,8 @@ function ProjectFormContent({
 
   function nextAction() {
     if (mutation.isPending) return "Menyimpan…";
+    if (renewal && !me.tenants.selected.includes(renewal.tenant.id))
+      return "Pilih tim asal di Lingkup Data untuk membuat renewal.";
     if (!customerId) return "Pilih customer";
     if (teamHasNoProducts) return "Tim belum punya produk aktif";
     if (dealProducts.query.isError) return "Coba muat ulang produk";
@@ -560,17 +634,20 @@ function ProjectFormContent({
     if (canPickOwner && personnelQuery.isSuccess && !staffOptions.length)
       return "Tim belum punya PIC aktif";
     if (!ownerId || !dealProducts.ownerValid) return "Pilih PIC yang sesuai";
-    if (!team) return "Pilih tim";
+    if (!team) return "Pilih penugasan PIC";
     if (checkingCandidates) return "Mengecek deal…";
+    if (services.checking) return "Mencari layanan yang sesuai…";
     if (candidatesFailed) return "Coba lagi pengecekan deal";
     if (choosingDeal) return "Tentukan deal yang sesuai";
     if (needsPartner && partner.failed) return "Coba muat ulang daftar PIC";
     if (needsPartner && !partner.partner) {
       if (partner.ready && !partner.options.length)
-        return partner.loading ? "Mencari PIC…" : "PIC pasangan belum tersedia";
+        return partner.loading
+          ? "Mencari PIC…"
+          : `${partnerLabel} belum tersedia`;
       return `Pilih ${partnerLabel}`;
     }
-    if (!joining && !sales) return "Pilih sales";
+    if (!joining && !sales) return "Pilih Sales PIC";
     return null;
   }
   const pendingAction = nextAction();
@@ -579,11 +656,11 @@ function ProjectFormContent({
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      dirty={form.formState.isDirty}
+      dirty={() => !committed.current && dirty}
       pending={mutation.isPending}
       className="max-h-[92svh] grid-rows-[auto_minmax(0,1fr)_auto] gap-4 overflow-hidden p-0 sm:max-w-2xl sm:p-0"
     >
-      <DialogHeader className="px-5 pt-5 pr-12 text-left sm:px-6">
+      <DialogHeader className="px-4 pt-4 pr-14 text-left sm:pl-6 sm:pt-6">
         <DialogTitle>
           {project
             ? "Edit project"
@@ -600,9 +677,17 @@ function ProjectFormContent({
       <form
         ref={formRef}
         id="project-form"
-        className="grid min-h-0 content-start gap-3 overflow-y-auto overscroll-contain px-5 py-1 sm:grid-cols-2 sm:gap-4 sm:px-6 [&>*]:min-w-0"
+        className="grid min-h-0 content-start gap-3 overflow-y-auto overscroll-contain px-4 py-1 sm:grid-cols-2 sm:gap-4 sm:px-6 [&>*]:min-w-0"
         onSubmit={submit}
+        onInvalidCapture={(event) => {
+          if (!(event.target instanceof HTMLElement)) return;
+          const section = event.target.closest("details");
+          if (section) section.open = true;
+        }}
       >
+        <h3 className="text-base font-semibold sm:col-span-2">
+          Informasi Project
+        </h3>
         {renewal ? null : (
           <FormField
             id="pf-customer"
@@ -673,7 +758,25 @@ function ProjectFormContent({
             />
           )}
         </FormField>
-        {canPickOwner ? (
+        {!joining && !choosingDeal && (
+          <FormField
+            id="pf-project-name"
+            label={`${PROJECT_LABELS.project_name} (opsional)`}
+            className="sm:col-span-2"
+            error={errors.project_name?.message}
+          >
+            <Input
+              id="pf-project-name"
+              placeholder="Nama pembeda untuk project serupa"
+              maxLength={PROJECT_NAME_MAX}
+              {...register("project_name")}
+            />
+          </FormField>
+        )}
+        <h3 className="mt-2 text-base font-semibold sm:col-span-2">
+          Penanggung Jawab
+        </h3>
+        {canPickOwner || resolveSelf ? (
           <FormField
             id="pf-owner"
             label={ownerLabel}
@@ -709,8 +812,27 @@ function ProjectFormContent({
                 name="owner_id"
                 render={({ field }) => (
                   <Select
-                    value={dealProducts.ownerValid ? (field.value ?? "") : ""}
-                    onValueChange={field.onChange}
+                    value={
+                      project || renewal
+                        ? dealProducts.ownerValid
+                          ? (field.value ?? "")
+                          : ""
+                        : team && dealProducts.ownerValid
+                          ? JSON.stringify([field.value, team])
+                          : ""
+                    }
+                    onValueChange={(value) => {
+                      if (project || renewal) {
+                        field.onChange(value);
+                      } else {
+                        const [nextOwner, nextTeam] = JSON.parse(value) as [
+                          string,
+                          string,
+                        ];
+                        field.onChange(nextOwner);
+                        dealProducts.chooseTeam(nextTeam, nextOwner);
+                      }
+                    }}
                   >
                     <SelectTrigger
                       id="pf-owner"
@@ -718,14 +840,43 @@ function ProjectFormContent({
                       aria-invalid={!!errors.owner_id}
                       className="w-full"
                     >
-                      <SelectValue placeholder="Pilih PIC" />
+                      <SelectValue
+                        placeholder={
+                          resolveSelf ? "Pilih penugasan PIC" : "Pilih PIC"
+                        }
+                      />
                     </SelectTrigger>
                     <SelectContent>
-                      {staffOptions.map((person) => (
-                        <SelectItem key={person.id} value={person.id}>
-                          {person.caption}
-                        </SelectItem>
-                      ))}
+                      {project || renewal
+                        ? staffOptions.map((person) => (
+                            <SelectItem key={person.id} value={person.id}>
+                              {person.caption}
+                            </SelectItem>
+                          ))
+                        : (["ps", "tps"] as const).map((division) => {
+                            const group = ownerOptions.filter(
+                              (option) => option.division === division,
+                            );
+                            if (!group.length) return null;
+                            return (
+                              <SelectGroup key={division}>
+                                <SelectLabel>
+                                  {PIC_LABELS[division]}
+                                </SelectLabel>
+                                {group.map((assignment) => {
+                                  const value = JSON.stringify([
+                                    assignment.ownerId,
+                                    assignment.teamId,
+                                  ]);
+                                  return (
+                                    <SelectItem key={value} value={value}>
+                                      {assignment.caption}
+                                    </SelectItem>
+                                  );
+                                })}
+                              </SelectGroup>
+                            );
+                          })}
                     </SelectContent>
                   </Select>
                 )}
@@ -761,19 +912,9 @@ function ProjectFormContent({
               )}
           </div>
         )}
-        {showTeam && (
-          <TenantField
-            id="pf-tenant"
-            required
-            className="sm:col-span-2"
-            value={team ?? null}
-            options={dealProducts.options}
-            onChange={dealProducts.chooseTeam}
-          />
-        )}
-        {needsPartner ? (
+        {needsPartner && team ? (
           <PartnerPicker state={partner} label={partnerLabel} />
-        ) : (
+        ) : !needsPartner ? (
           <div className="flex flex-col gap-1.5 text-sm">
             <p className="font-semibold leading-snug">{partnerLabel}</p>
             <p className="flex min-h-10 items-center [overflow-wrap:anywhere]">
@@ -782,7 +923,7 @@ function ProjectFormContent({
                 "Pilih deal di bawah"}
             </p>
           </div>
-        )}
+        ) : null}
         <ProjectLinkChoice
           candidates={candidates}
           value={linkChoice}
@@ -817,7 +958,7 @@ function ProjectFormContent({
           <>
             <FormField
               id="pf-sales"
-              label="Sales"
+              label={SALES_PIC_LABEL}
               required
               error={errors.sales_person_id?.message}
             >
@@ -877,24 +1018,11 @@ function ProjectFormContent({
                 />
               )}
             </FormField>
-            <FormField
-              id="pf-project-name"
-              label={PROJECT_LABELS.project_name}
-              className="sm:col-span-2"
-              hint="Opsional. Gunakan nama untuk membedakan project serupa."
-              error={errors.project_name?.message}
-            >
-              <Input
-                id="pf-project-name"
-                maxLength={PROJECT_NAME_MAX}
-                {...register("project_name")}
-              />
-            </FormField>
-            <div className="border-t pt-3 sm:col-span-2">
-              <h3 className="text-muted-foreground text-xs font-medium">
+            <div className="mt-2 sm:col-span-2">
+              <h3 className="mb-2 text-base font-semibold">
                 Detail Tambahan (opsional)
               </h3>
-              <div className="divide-y">
+              <div className="space-y-1">
                 <Disclosure
                   label="Jenis Deal dan Catatan"
                   open={Boolean(
@@ -935,6 +1063,16 @@ function ProjectFormContent({
                         )}
                       />
                     </FormField>
+                    {services.quote && <RenewalFields {...services.quote} />}
+                    {services.checking && (
+                      <Skeleton className="h-9 sm:col-span-2" />
+                    )}
+                    {services.lookupError && (
+                      <QueryError
+                        error={services.lookupError}
+                        onRetry={services.retry}
+                      />
+                    )}
                     <FormField
                       id="pf-notes"
                       label="Catatan"
@@ -967,6 +1105,9 @@ function ProjectFormContent({
                       id="pf-deal"
                       label={PROJECT_LABELS.deal_value}
                       error={
+                        (serviceError?.id === "pf-deal"
+                          ? serviceError.message
+                          : undefined) ??
                         errors.deal_value?.message ??
                         errors.deal_currency?.message
                       }
@@ -1099,6 +1240,18 @@ function ProjectFormContent({
                       />
                     </FormField>
                   </div>
+                  {services.won && (
+                    <WonServices
+                      {...services.won}
+                      currency={currency}
+                      error={serviceError}
+                    />
+                  )}
+                  {services.notice && (
+                    <p className="pb-4 text-sm text-muted-foreground">
+                      {services.notice}
+                    </p>
+                  )}
                 </Disclosure>
                 <Disclosure
                   label="BANT dan POC"
@@ -1265,34 +1418,37 @@ function ProjectFormContent({
                         {...register("deal_reg")}
                       />
                     </FormField>
-                    <FormField
-                      id="pf-license-end"
-                      label={PROJECT_LABELS.license_end}
-                      error={errors.license_end?.message}
-                    >
-                      <Controller
-                        control={control}
-                        name="license_end"
-                        render={({ field }) => (
-                          <DateInput
-                            id="pf-license-end"
-                            value={field.value ?? ""}
-                            onValueChange={(value) =>
-                              field.onChange(value || null)
-                            }
-                            onBlur={field.onBlur}
-                            ref={field.ref}
-                          />
-                        )}
-                      />
-                    </FormField>
+                    {!services.hideLicense && (
+                      <FormField
+                        id="pf-license-end"
+                        label={PROJECT_LABELS.license_end}
+                        error={errors.license_end?.message}
+                      >
+                        <Controller
+                          control={control}
+                          name="license_end"
+                          render={({ field }) => (
+                            <DateInput
+                              id="pf-license-end"
+                              value={field.value ?? ""}
+                              onValueChange={(value) =>
+                                field.onChange(value || null)
+                              }
+                              onBlur={field.onBlur}
+                              ref={field.ref}
+                            />
+                          )}
+                        />
+                      </FormField>
+                    )}
                   </div>
                 </Disclosure>
               </div>
             </div>
           </>
         )}
-        {errors.root?.server?.message && (
+        {(errors.root?.server?.message ||
+          (errors.root?.services && services.error && !serviceError)) && (
           <p
             role="alert"
             className="col-span-full text-sm text-destructive"
@@ -1300,19 +1456,19 @@ function ProjectFormContent({
               node?.scrollIntoView({ block: "nearest" });
             }}
           >
-            {errors.root.server.message}
+            {errors.root?.server?.message ?? services.error}
           </p>
         )}
       </form>
-      <DialogFooter className="flex-row flex-wrap items-center justify-end border-t px-5 py-3 max-sm:[&>button]:px-3 sm:px-6">
+      <DialogFooter className="flex-row flex-wrap items-center justify-end px-4 pb-4 pt-1 sm:pb-6 max-sm:[&>button]:px-3 max-sm:[&>button]:min-h-11 sm:px-6">
         <span
           role="status"
           className="mr-auto text-muted-foreground text-xs empty:hidden max-sm:w-full"
         >
-          {pendingAction}
+          {!mutation.isPending && pendingAction}
         </span>
         <DialogClose asChild>
-          <Button type="button" variant="outline">
+          <Button type="button" variant="outline" disabled={mutation.isPending}>
             Batal
           </Button>
         </DialogClose>
@@ -1322,13 +1478,19 @@ function ProjectFormContent({
           form="project-form"
           disabled={!!pendingAction}
         >
-          {joining
-            ? "Gabung ke deal"
-            : project
-              ? "Simpan perubahan"
-              : renewal
-                ? "Buat renewal"
-                : "Simpan project"}
+          <SaveLabel
+            saved={false}
+            pending={mutation.isPending}
+            label={
+              joining
+                ? "Gabung ke deal"
+                : project
+                  ? "Simpan perubahan"
+                  : renewal
+                    ? "Buat renewal"
+                    : "Simpan project"
+            }
+          />
         </Button>
       </DialogFooter>
     </FormDialog>

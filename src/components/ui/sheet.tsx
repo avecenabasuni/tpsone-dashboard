@@ -63,7 +63,7 @@ function SheetContent({
         className={cn(
           "motion-surface motion-sheet fixed z-50 flex min-w-0 flex-col gap-4 overscroll-contain glass-popup bg-popover text-popover-foreground shadow-popover data-[state=closed]:animate-out data-[state=open]:animate-in",
           side === "right" &&
-            "inset-y-0 right-0 h-dvh w-full border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-sm",
+            "[&_[data-slot=sheet-title]]:leading-8 inset-y-0 right-0 h-dvh w-full border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-sm",
           side === "left" &&
             "inset-y-0 left-0 h-dvh w-full border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-sm",
           side === "top" &&
@@ -81,7 +81,14 @@ function SheetContent({
       >
         {children}
         {showCloseButton && (
-          <SheetPrimitive.Close className="absolute top-1.5 right-1.5 flex size-11 sm:top-3 sm:right-3 sm:size-8 items-center justify-center rounded-md control-focus text-muted-foreground transition-colors hover:bg-control-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-50">
+          <SheetPrimitive.Close
+            data-slot="sheet-close"
+            className={cn(
+              "absolute right-1.5 flex size-11 sm:right-3 sm:size-8 items-center justify-center rounded-md control-focus text-muted-foreground transition-colors hover:bg-control-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-50",
+              // Center on the first 32px header line, including the larger mobile hit area.
+              side === "right" ? "top-2.5 sm:top-6" : "top-1.5 sm:top-3",
+            )}
+          >
             <XIcon aria-hidden className="size-4" />
             <span className="sr-only">Tutup</span>
           </SheetPrimitive.Close>
@@ -96,7 +103,7 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sheet-header"
       className={cn(
-        "flex min-w-0 flex-col gap-1.5 p-4 pr-14 [overflow-wrap:anywhere]",
+        "flex min-w-0 flex-col gap-1 p-4 pr-14 [overflow-wrap:anywhere] sm:py-6 sm:pl-6",
         className,
       )}
       {...props}
@@ -125,7 +132,7 @@ function SheetTitle({
     <SheetPrimitive.Title
       data-slot="sheet-title"
       className={cn(
-        "text-lg leading-snug font-semibold text-foreground",
+        "text-lg text-balance leading-snug font-semibold text-foreground [overflow-wrap:anywhere]",
         className,
       )}
       {...props}

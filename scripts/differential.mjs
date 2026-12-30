@@ -626,6 +626,16 @@ try {
           .filter(([k]) => {
             // Additive Rust fields are covered by the Rust router tests.
             if (["brand_key", "license_end"].includes(k)) return false;
+            // These paired projects have no contract history in either backend.
+            if ("funnel_status" in v && "customer" in v) {
+              if (k === "legacy_renewal" && v[k] === false) return false;
+              if (
+                k === "renewal_entries" &&
+                Array.isArray(v[k]) &&
+                !v[k].length
+              )
+                return false;
+            }
             if (
               "funnel_status" in v &&
               "customer" in v &&
@@ -774,7 +784,7 @@ try {
     pg(
       "select string_agg(version::text,',' order by version) from _sqlx_migrations where success",
     ),
-    "1,2,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23",
+    "1,2,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27",
   );
   // SMTP settings are PostgreSQL-only. Check their schema before comparing shared columns.
   assert.equal(
@@ -783,11 +793,26 @@ try {
     ),
     "singleton:boolean:NO,enabled:boolean:NO,encrypted_config:text:NO,revision:bigint:NO",
   );
+  // Renewals runs only on PostgreSQL. Verify its schema before comparing shared columns.
+  assert.deepEqual(
+    pg(
+      "select table_name||':'||string_agg(column_name,',' order by ordinal_position) from information_schema.columns where table_schema='public' and table_name like 'renewal\\_%' group by table_name order by table_name",
+    ).split("\n"),
+    [
+      "renewal_alert_log:id,service_id,milestone,happened_at,escalation,recipient_id",
+      "renewal_alerts:service_id,seq,ends_on,personnel_id,tenant_id,division,days,milestone",
+      "renewal_events:service_id,revision,actor_id,happened_at,action,detail",
+      "renewal_periods:service_id,seq,starts_on,ends_on,amount,currency,source_id,successor_id,successor_full_value",
+      "renewal_quotes:project_id,sent_on,recorded_by",
+      "renewal_register:id,tenant_id,owner_id,customer_id,sales_person_id,product_id,kind,contract_number,origin_id,initial_end,marketing_team_id,marketing_owner_id,stopped,revision,seq,starts_on,ends_on,amount,currency,source_id,successor_id,successor_full_value,next_end,next_start,next_amount,next_currency,ps_id,sales_id,funnel_status,sent_on,today,status",
+      "renewal_services:id,tenant_id,owner_id,customer_id,sales_person_id,product_id,kind,contract_number,origin_id,initial_end,marketing_team_id,marketing_owner_id,stopped,revision,notes,technical_team_id,technical_owner_id",
+    ],
+  );
   const d1Schema = await DB.prepare(
     "select m.name as t,p.name as c from sqlite_master m join pragma_table_info(m.name) p where m.type='table' and m.name not like 'sqlite_%' and m.name not like '_cf_%'",
   ).all();
   const columns = pg(
-    "select table_name||'.'||column_name from information_schema.columns where table_schema='public' and table_name not in ('project_attachment_bytes','_sqlx_migrations','integration_connections','project_sources','source_events','change_proposals','proposal_evidence','project_records','activity_aliases','activity_evidence','work_aliases','target_rates','job_runs','notifications','reminders','notification_preferences','suggestion_dismissals','google_autoscan','email_outbox','backup_runs','legacy_team_connections','whatsapp_identities','personnel_whatsapp','whatsapp_lid_links','next_steps','kpi_items','kpi_results','smtp_settings') and (table_name,column_name) not in (('projects','decision_at'),('activities','review_revision'),('import_candidates','association_revision'),('import_candidates','conflict_code'),('import_candidates','reviewed_revision'),('projects','revision'),('projects','funnel_revision'),('import_candidates','baseline'),('import_candidates','source_excerpt'),('import_candidates','review_version'),('product_targets','months'),('product_targets','actuals'),('product_targets','tier'),('product_targets','fy_start'),('product_targets','principal_ytd'),('product_targets','previous_actual'),('product_targets','aliases'),('product_targets','usd_idr_rate'),('product_targets','brand_keys'),('projects','license_end'),('projects','renewed_from'),('sales_people','email'))",
+    "select table_name||'.'||column_name from information_schema.columns where table_schema='public' and table_name not in ('project_attachment_bytes','_sqlx_migrations','integration_connections','project_sources','source_events','change_proposals','proposal_evidence','project_records','activity_aliases','activity_evidence','work_aliases','target_rates','job_runs','notifications','reminders','notification_preferences','suggestion_dismissals','google_autoscan','email_outbox','backup_runs','legacy_team_connections','whatsapp_identities','personnel_whatsapp','whatsapp_lid_links','next_steps','kpi_items','kpi_results','smtp_settings','renewal_services','renewal_periods','renewal_quotes','renewal_events','renewal_register','renewal_alerts','renewal_alert_log') and (table_name,column_name) not in (('projects','decision_at'),('activities','review_revision'),('import_candidates','association_revision'),('import_candidates','conflict_code'),('import_candidates','reviewed_revision'),('projects','revision'),('projects','funnel_revision'),('import_candidates','baseline'),('import_candidates','source_excerpt'),('import_candidates','review_version'),('product_targets','months'),('product_targets','actuals'),('product_targets','tier'),('product_targets','fy_start'),('product_targets','principal_ytd'),('product_targets','previous_actual'),('product_targets','aliases'),('product_targets','usd_idr_rate'),('product_targets','brand_keys'),('projects','license_end'),('projects','renewed_from'),('sales_people','email'))",
   ).split("\n");
   assert.deepEqual(
     d1Schema.results.map((x) => `${x.t}.${x.c}`).sort(),

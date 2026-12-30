@@ -8,12 +8,30 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { api } from "./api";
 import { unwrap } from "./api-error";
 import { applyRead, applySnooze, unreadAmong } from "./notification-cache";
 import { queryKeys } from "./query-keys";
 
 const POLL_MS = 60_000;
+const CHANGE_KEY = "radar:notifications:changed";
+
+/** Tab lain memuat ulang datanya sendiri sesuai sesi dan tim yang dipilih. */
+export function useNotificationSync() {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    function refresh(event: StorageEvent) {
+      if (event.key === CHANGE_KEY) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.notifications.all,
+        });
+      }
+    }
+    window.addEventListener("storage", refresh);
+    return () => window.removeEventListener("storage", refresh);
+  }, [queryClient]);
+}
 
 export const unreadCountQueryOptions = queryOptions({
   queryKey: queryKeys.notifications.count,
@@ -89,7 +107,14 @@ function useConfirmed<Input>(
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: send,
-    onSuccess: (_, input: Input) => apply(queryClient, input),
+    onSuccess: (_, input: Input) => {
+      try {
+        localStorage.setItem(CHANGE_KEY, String(Date.now()));
+      } catch {
+        // Jika penyimpanan dibatasi, tab lain tetap diperbarui lewat polling.
+      }
+      return apply(queryClient, input);
+    },
     onSettled: () =>
       queryClient.invalidateQueries({
         queryKey: queryKeys.notifications.all,

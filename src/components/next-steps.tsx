@@ -1,3 +1,4 @@
+import { PanelAvatar } from "@/components/panel-patterns";
 import { RadarAiMark } from "./radar-ai-mark";
 // Next step: AI menyarankan langkah, pengguna yang memutuskan. Membuka form
 // Calendar atau Gmail tidak mengirim apa pun; hanya tombol Simpan dan Kirim
@@ -30,7 +31,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import { errorMessage, unwrap } from "@/lib/api-error";
@@ -140,7 +141,11 @@ export function NextStepsBody({
 }) {
   const undo = useDismiss(() => setNotice(null));
   if (query.isPending)
-    return wide ? null : <Skeleton className="h-24 rounded-xl" />;
+    return wide ? null : (
+      <LoadingBlock label="Memuat saran tindak lanjut…">
+        <Skeleton className="h-24 rounded-xl" />
+      </LoadingBlock>
+    );
   if (query.isError) {
     return (
       <QueryError error={query.error} onRetry={() => void query.refetch()} />
@@ -198,14 +203,15 @@ export function NextStepsBody({
         <ul
           aria-busy={generate.isPending}
           className={cn(
-            "grid gap-3",
-            wide && "@3xl/dashboard:grid-cols-2",
+            "grid",
+            wide ? "gap-3 @3xl/dashboard:grid-cols-2" : "gap-4",
             generate.isPending && "opacity-60",
           )}
         >
           {steps.map((step) => (
             <StepCard
               key={step.id}
+              wide={wide}
               step={step}
               onOpenDeal={onOpenDeal}
               onNotice={setNotice}
@@ -216,7 +222,7 @@ export function NextStepsBody({
         <Skeleton className="h-32 rounded-xl" />
       ) : dismissed ||
         ((wide || "project" in source) && !generate.isSuccess) ? null : (
-        <p className="rounded-xl bg-raised px-4 py-6 text-center text-muted-foreground text-sm">
+        <p className="text-muted-foreground text-sm leading-relaxed">
           {generate.isSuccess
             ? generate.data.checked === 0
               ? "Tidak ada deal yang perlu ditindaklanjuti saat ini."
@@ -234,7 +240,7 @@ export function NextStepsSection({ projectId }: { projectId: string }) {
   const id = useId();
   const state = useNextSteps({ project: projectId });
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-3">
+    <section aria-labelledby={id} className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id={id} className="font-semibold text-base">
           Tindak Lanjut
@@ -296,10 +302,12 @@ function DealLink({
 }
 
 function StepCard({
+  wide,
   step,
   onOpenDeal,
   onNotice,
 }: {
+  wide: boolean;
   step: NextStep;
   onOpenDeal?: (id: string) => void;
   onNotice: (notice: Notice) => void;
@@ -337,12 +345,27 @@ function StepCard({
       ? { id: contact.id, name: contact.name }
       : null;
   return (
-    <li className="flex min-w-0 flex-col gap-3 rounded-xl bg-raised p-4 text-sm [overflow-wrap:anywhere]">
+    <li
+      className={cn(
+        "relative flex min-w-0 flex-col gap-3 text-sm [overflow-wrap:anywhere]",
+        wide ? "rounded-xl bg-raised p-4" : "pl-11",
+      )}
+    >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-xs">
-        <Badge variant="outline">
-          <Icon />
-          {label}
-        </Badge>
+        {wide ? (
+          <Badge variant="outline">
+            <Icon />
+            {label}
+          </Badge>
+        ) : (
+          <>
+            <Icon
+              aria-hidden
+              className="absolute top-0 left-0 size-8 rounded-full bg-primary/10 p-2 text-link"
+            />
+            <span className="font-semibold text-foreground">{label}</span>
+          </>
+        )}
         <span className="tabular-nums">
           {formatTanggal(step.due)}
           {step.due_time ? ` pukul ${step.due_time} WIB` : ""}
@@ -350,7 +373,9 @@ function StepCard({
         {step.outdated ? <span>Dibuat sebelum deal ini berubah</span> : null}
       </div>
       <div className="flex flex-col gap-1">
-        <p className="font-medium">{step.title}</p>
+        <p className={wide ? "font-medium" : "text-sm font-semibold"}>
+          {step.title}
+        </p>
         <p className="text-muted-foreground">{step.reason}</p>
         {onOpenDeal ? <DealLink deal={step.deal} onOpen={onOpenDeal} /> : null}
       </div>
@@ -563,7 +588,7 @@ function SavedList({
       <h4 id={id} className="text-muted-foreground text-xs">
         Tindak Lanjut Terbuka
       </h4>
-      <ul className="divide-y">
+      <ul className="space-y-1">
         {items.map((item) => (
           <SavedRow
             key={`${item.id}:${item.version}`}
@@ -604,23 +629,30 @@ function SavedRow({
   const late = item.deadline !== null && item.deadline < todayJakarta();
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3 text-sm [overflow-wrap:anywhere]">
-      <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
-        <p className="line-clamp-3">{item.summary}</p>
-        {onOpenDeal ? <DealLink deal={item.deal} onOpen={onOpenDeal} /> : null}
-        <p className="flex flex-wrap gap-x-3 text-muted-foreground text-xs tabular-nums">
-          <span>{item.assignee ?? "Belum ditugaskan"}</span>
-          <span>
-            {item.deadline
-              ? `Tenggat ${formatTanggal(item.deadline)}${item.deadline_time ? ` pukul ${item.deadline_time} WIB` : ""}`
-              : "Tanpa tenggat"}
-          </span>
-          {late && <span className="text-destructive">Terlambat</span>}
-        </p>
-        {finish.isError ? (
-          <p role="alert" className="text-destructive text-xs">
-            {errorMessage(finish.error)}
+      <div className="flex min-w-0 flex-1 basis-48 items-start gap-3">
+        {item.assignee && <PanelAvatar name={item.assignee} />}
+        <div className="min-w-0 flex-1 space-y-1">
+          <p className="line-clamp-3 font-medium leading-relaxed">
+            {item.summary}
           </p>
-        ) : null}
+          {onOpenDeal ? (
+            <DealLink deal={item.deal} onOpen={onOpenDeal} />
+          ) : null}
+          <p className="flex flex-wrap gap-x-3 text-muted-foreground text-xs tabular-nums">
+            <span>{item.assignee ?? "Belum ditugaskan"}</span>
+            <span>
+              {item.deadline
+                ? `Tenggat ${formatTanggal(item.deadline)}${item.deadline_time ? ` pukul ${item.deadline_time} WIB` : ""}`
+                : "Tanpa tenggat"}
+            </span>
+            {late && <span className="text-destructive">Terlambat</span>}
+          </p>
+          {finish.isError ? (
+            <p role="alert" className="text-destructive text-xs">
+              {errorMessage(finish.error)}
+            </p>
+          ) : null}
+        </div>
       </div>
       {item.can_edit ? (
         <Button

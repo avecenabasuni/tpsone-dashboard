@@ -9,9 +9,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { InfoHint } from "@/components/info-hint";
 import { QueryError } from "@/components/query-error";
+import { SettingsTable } from "@/components/settings-table";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import {
   Command,
   CommandEmpty,
@@ -124,17 +125,17 @@ export function AiSettings() {
   }
 
   return (
-    <div className="flex flex-col gap-8">
+    <Card className="w-full min-w-0 px-(--panel-space)">
       <div className="flex w-full flex-col gap-1">
-        <div className="flex min-w-0 items-center gap-1">
-          <h2 className="font-medium text-lg">
+        <div className="grid min-w-0 gap-1">
+          <h2 className="font-semibold text-lg">
             OpenRouter dan Batas Organisasi
           </h2>
-          <InfoHint label="Tentang OpenRouter dan Batas Organisasi">
+          <p className="text-xs text-muted-foreground">
             RADAR menggunakan OpenRouter jika belum ada provider aktif atau
             sebagai cadangan terakhir. Batas harian berlaku untuk semua
             provider.
-          </InfoHint>
+          </p>
         </div>
       </div>
       <form
@@ -200,8 +201,9 @@ export function AiSettings() {
             </p>
           ) : null}
         </div>
-        <div>
+        <div className="flex justify-end">
           <Button
+            className="w-full sm:w-52"
             type="submit"
             aria-busy={save.isPending}
             disabled={!dirty || !limitValid || save.isPending}
@@ -211,7 +213,7 @@ export function AiSettings() {
         </div>
       </form>
       <AiUsageTable />
-    </div>
+    </Card>
   );
 }
 
@@ -329,7 +331,7 @@ function AiUsageTable() {
 
   return (
     <div className="flex w-full flex-col gap-2">
-      <h3 className="font-medium text-sm">
+      <h3 className="font-semibold text-base">
         Pemakaian AI {usage.data ? monthLabel(usage.data.month) : "bulan ini"}
       </h3>
       {usage.isPending ? (
@@ -343,55 +345,57 @@ function AiUsageTable() {
           Belum ada pemakaian AI bulan ini.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-xl table-surface px-2 pb-2">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Nama</TableHead>
-                <TableHead className="text-right">Giliran</TableHead>
-                <TableHead className="text-right">Token Input</TableHead>
-                <TableHead className="text-right">Token Output</TableHead>
-                <TableHead className="text-right">Biaya</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {usage.data.rows.map((row) => (
-                <TableRow key={row.personnel_id}>
-                  <TableCell>{row.full_name}</TableCell>
+        <SettingsTable rows={usage.data.rows} noun="pengguna">
+          {(visibleRows) => (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Nama</TableHead>
+                  <TableHead className="text-right">Giliran</TableHead>
+                  <TableHead className="text-right">Token Input</TableHead>
+                  <TableHead className="text-right">Token Output</TableHead>
+                  <TableHead className="text-right">Biaya</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {visibleRows.map((row) => (
+                  <TableRow key={row.personnel_id}>
+                    <TableCell>{row.full_name}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {integer.format(row.turns)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {integer.format(row.input_tokens)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {integer.format(row.output_tokens)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {usd.format(row.cost_usd)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+              <TableFooter>
+                <TableRow>
+                  <TableCell>Total Bulanan</TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {integer.format(row.turns)}
+                    {integer.format(usage.data.total.turns)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {integer.format(row.input_tokens)}
+                    {integer.format(usage.data.total.input_tokens)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {integer.format(row.output_tokens)}
+                    {integer.format(usage.data.total.output_tokens)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {usd.format(row.cost_usd)}
+                    {usd.format(usage.data.total.cost_usd)}
                   </TableCell>
                 </TableRow>
-              ))}
-            </TableBody>
-            <TableFooter>
-              <TableRow>
-                <TableCell>Total</TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {integer.format(usage.data.total.turns)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {integer.format(usage.data.total.input_tokens)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {integer.format(usage.data.total.output_tokens)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {usd.format(usage.data.total.cost_usd)}
-                </TableCell>
-              </TableRow>
-            </TableFooter>
-          </Table>
-        </div>
+              </TableFooter>
+            </Table>
+          )}
+        </SettingsTable>
       )}
     </div>
   );

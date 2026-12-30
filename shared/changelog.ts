@@ -75,6 +75,60 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.16.0",
+    date: "2026-12-30",
+    highlight: {
+      label: "Baru",
+      topic: "Renewals",
+      title:
+        "Pantau masa berlaku kontrak dan tindak lanjut perpanjangan di Renewals.",
+      text: "Lihat layanan yang berakhir dalam 90 hari, periksa penanggung jawab, lalu buka deal terkait di Funnel.",
+    },
+    sections: [
+      {
+        title: "Renewals",
+        items: [
+          "Pantau periode Principal Support dan JSL Maintenance secara terpisah, termasuk saat keduanya berasal dari project yang sama.",
+          "PS dapat mencatat kontrak lama, membuat deal perpanjangan atau menautkan deal yang sudah ada di Funnel.",
+          "Periksa pratinjau impor Excel dan perbaiki baris yang bermasalah sebelum menyimpan kontrak.",
+          "Unduh laporan sesuai filter dengan ringkasan bulanan dan nilai IDR serta USD yang dipisahkan.",
+        ],
+      },
+      {
+        title: "Pengingat Kontrak",
+        items: [
+          "PIC yang ditugaskan menerima pengingat sesuai tahap perpanjangan. Jadwal awal dimulai 120 hari sebelum kontrak berakhir.",
+          "Admin dapat mengatur jadwal, memeriksa perkiraan penerima dan menentukan kapan pengingat diteruskan ke atasan.",
+        ],
+      },
+      {
+        title: "Dashboard dan Funnel",
+        items: [
+          "Buka rincian dari angka di Dashboard dan telusuri project yang masuk dalam laporan sesuai periode yang dipilih.",
+          "Pilih kolom yang ingin ditampilkan di Funnel dan Renewals. Filter tetap aktif setelah panel detail ditutup.",
+          "Buka profil penanggung jawab dari panel detail untuk menyalin alamat email atau nomor telepon.",
+        ],
+      },
+      {
+        title: "Perubahan aturan",
+        items: [
+          "Tim project mengikuti penugasan PIC dan produk yang dipilih. Jika ada beberapa penugasan yang sesuai, periksa nama tim saat memilih PIC.",
+          "PS dapat memberi dan mencabut akses Marketing per kontrak. TPS dan Marketing yang ditugaskan dapat memantau layanan tanpa melihat nilai kontrak.",
+          "Jika pemindaian Google, WhatsApp dan Tanya RADAR AI dinonaktifkan untuk organisasi, pengguna tetap bisa masuk dengan Google tanpa memberikan izin Gmail dan Calendar.",
+        ],
+      },
+      {
+        title: "Perbaikan",
+        items: [
+          "Jika orang lain lebih dulu memperbarui project, RADAR memperingatkan Anda dan mempertahankan draf agar perubahan bisa disalin.",
+          "Persentase perpanjangan tetap terlihat saat Anda menyaring laporan berdasarkan status.",
+          "Notifikasi yang dibaca atau ditunda ikut diperbarui di tab lain.",
+          "Fokus keyboard kembali ke tombol asal setelah formulir project ditutup.",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.15.0",
     date: "2026-12-28",
     sections: [

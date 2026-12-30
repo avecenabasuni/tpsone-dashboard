@@ -490,6 +490,7 @@ mod intelligence_flow;
 mod marketing;
 mod next_steps;
 mod notifications;
+mod renewals;
 mod review_integrity;
 mod search;
 mod suggestions;

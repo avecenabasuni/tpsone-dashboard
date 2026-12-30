@@ -39,7 +39,7 @@ export function ChatComposer({
 
   return (
     <form
-      className="space-y-2 border-t p-3"
+      className="space-y-2 p-4 sm:px-6"
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit();

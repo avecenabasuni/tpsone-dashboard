@@ -1,4 +1,7 @@
 import { todayJakarta } from "@shared/dates";
+import { REPORT_LABELS } from "@/lib/dashboard-labels";
+import { monthLabel } from "@/lib/report-month";
+import { STAGE_HEADERS } from "@/lib/report-stages";
 import "@/components/funnel-motion.css";
 import { DEAL_TYPE_LABELS, DEAL_TYPES } from "@shared/deal-fields";
 import { FUNNEL_STATUS_LABELS, FUNNEL_STATUSES } from "@shared/funnel-status";
@@ -68,6 +71,7 @@ import {
 } from "@/components/ui/dialog";
 import { ListSkeleton, Skeleton } from "@/components/ui/skeleton";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { OverlayReturnTarget } from "@/hooks/use-overlay-focus";
 import { useWideScreen } from "@/hooks/use-wide-screen";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
@@ -123,30 +127,48 @@ function DeferredDialog({
   children: ReactNode;
 }) {
   const [mounted, setMounted] = useState(false);
+  const returnTarget = useRef(null);
   useEffect(() => {
     if (open) setMounted(true);
   }, [open]);
   if (!mounted && !open) return null;
   return (
-    <Suspense
-      fallback={
-        <Dialog open={open} onOpenChange={onOpenChange}>
-          <DialogContent>
-            <DialogTitle>{title}</DialogTitle>
-            <DialogDescription role="status">
-              Memuat formulir…
-            </DialogDescription>
-            <Skeleton className="h-40" />
-          </DialogContent>
-        </Dialog>
-      }
-    >
-      {children}
-    </Suspense>
+    <OverlayReturnTarget value={returnTarget}>
+      <Suspense
+        fallback={
+          <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent>
+              <DialogTitle>{title}</DialogTitle>
+              <DialogDescription role="status">
+                Memuat formulir…
+              </DialogDescription>
+              <Skeleton className="h-40" />
+            </DialogContent>
+          </Dialog>
+        }
+      >
+        {children}
+      </Suspense>
+    </OverlayReturnTarget>
   );
 }
 
+const reportLabels: Record<string, string> = {
+  ...STAGE_HEADERS,
+  ...REPORT_LABELS,
+};
 const searchSchema = z.object({
+  report_filter: z
+    .string()
+    .regex(/^(?:[0-9]{4}:close_won|(ALL|[0-9]{4}-(0[1-9]|1[0-2])):[a-z_]+)$/)
+    .refine((v) => Object.hasOwn(reportLabels, v.split(":")[1] ?? ""))
+    .optional()
+    .catch(undefined),
+  poc_quarter: z
+    .string()
+    .regex(/^[0-9]{4}-Q[1-4]$/)
+    .optional()
+    .catch(undefined),
   tps: z.string().max(64).optional().catch(undefined),
   tps_owner: z.string().max(64).optional().catch(undefined),
   ps_owner: z.string().max(64).optional().catch(undefined),
@@ -429,6 +451,8 @@ function FunnelPage() {
     search.funnel_status ||
     search.deal_type ||
     search.target_quarter ||
+    search.report_filter ||
+    search.poc_quarter ||
     search.closed_quarter ||
     search.team ||
     search.focus ||
@@ -438,6 +462,7 @@ function FunnelPage() {
   return (
     // Tinggi minimum: di layar pendek tabel tetap kebagian ruang, halaman yang di-scroll.
     <div
+      data-funnel-view={mode}
       className={cn(
         "@container/funnel funnel-page page-stack lg:h-[calc(100svh-9rem)]",
         chartsVisible ? "lg:min-h-[61rem]" : "lg:min-h-[39rem]",
@@ -492,6 +517,33 @@ function FunnelPage() {
       />
 
       <div className="flex shrink-0 flex-col gap-3">
+        {search.report_filter && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="self-start"
+            onClick={() => setFilter({ report_filter: undefined })}
+          >
+            {reportLabels[search.report_filter.split(":")[1]!]} (
+            {search.report_filter.indexOf(":") === 4
+              ? search.report_filter.slice(0, 4)
+              : monthLabel(search.report_filter.split(":")[0]!)}
+            ) <span className="sr-only">Hapus filter laporan</span>
+            <X aria-hidden />
+          </Button>
+        )}
+        {search.poc_quarter && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="self-start"
+            onClick={() => setFilter({ poc_quarter: undefined })}
+          >
+            POC Selesai ({search.poc_quarter}){" "}
+            <span className="sr-only">Hapus filter POC</span>
+            <X aria-hidden />
+          </Button>
+        )}
         <FunnelFilterBar
           values={search}
           options={filterOptions}
@@ -614,6 +666,7 @@ function FunnelPage() {
 
       {mode === "kanban" ? (
         <FunnelKanban
+          filtered={!!hasFilters}
           column={activeColumn}
           onColumnChange={(next) =>
             void navigate({ search: (prev) => ({ ...prev, column: next }) })

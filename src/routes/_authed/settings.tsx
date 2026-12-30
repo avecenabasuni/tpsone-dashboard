@@ -38,6 +38,7 @@ import { ProfileSettings } from "@/components/profile-settings";
 import { IntegrationAudit, SystemStatus } from "@/components/system-settings";
 import { ThresholdSettings } from "@/components/threshold-settings";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import {
   Select,
   SelectContent,
@@ -49,6 +50,7 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WhatsAppSettings } from "@/components/whatsapp-settings";
+import { externalToolsEnabled } from "@/lib/external-tools";
 import { googleConnectErrorMessage } from "@/lib/google";
 
 const TABS = [
@@ -170,9 +172,12 @@ function SettingsPage() {
       case "thresholds":
         return permissions.manageSettings;
       case "whatsapp":
-        return me.actor.isAdmin;
+        return externalToolsEnabled && me.actor.isAdmin;
       case "api":
-        return permissions.manageAiProviders || permissions.manageSettings;
+        return (
+          externalToolsEnabled &&
+          (permissions.manageAiProviders || permissions.manageSettings)
+        );
       default:
         return permissions.mergeMasterData;
     }
@@ -237,7 +242,7 @@ function SettingsPage() {
     }
   };
   const aiPanel = (
-    <div className="flex min-w-0 flex-col gap-10">
+    <div className="flex min-w-0 flex-col gap-6">
       {permissions.manageAiProviders ? <AiProvidersPanel /> : null}
       {permissions.manageSettings ? <AiSettings /> : null}
     </div>
@@ -275,13 +280,13 @@ function SettingsPage() {
           </div>
           <TabsList
             aria-label="Bagian Pengaturan"
-            className="hidden w-full items-stretch gap-1 bg-transparent p-0 ring-0 lg:flex"
+            className="hidden w-full items-stretch gap-5 bg-transparent p-0 ring-0 lg:flex"
           >
             {groups.map((group) => (
               <fieldset
                 key={group.name}
                 aria-label={group.name}
-                className="flex flex-col gap-0.5 border-t border-border pt-3 mt-2 first:mt-0 first:border-0 first:pt-0"
+                className="flex flex-col gap-0.5"
               >
                 {groups.length > 1 && (
                   <span className="px-3 py-1 text-xs font-semibold text-muted-foreground">
@@ -371,62 +376,85 @@ function SettingsPage() {
         ) : null}
         {available.includes("products") ? (
           <TabsContent value="products" className="pt-2">
-            <ProductMaster />
+            <Card className="@container w-full min-w-0 px-(--panel-space)">
+              <ProductMaster />
+            </Card>
           </TabsContent>
         ) : null}
         {available.includes("customers") ? (
           <TabsContent value="customers" className="pt-2">
-            <CustomerSalesMaster
-              kind="customer"
-              searchValue={customerSearch ?? ""}
-              page={customerPage ?? 1}
-              onSearchChange={(value) =>
-                void navigate({
-                  search: (prev) => ({
-                    ...prev,
-                    customerSearch: value || undefined,
-                    customerPage: undefined,
-                  }),
-                  resetScroll: false,
-                  replace: true,
-                })
-              }
-              onPageChange={(page) =>
-                void navigate({
-                  search: (prev) => ({
-                    ...prev,
-                    customerPage: page > 1 ? page : undefined,
-                  }),
-                })
-              }
-            />
+            <Card className="@container w-full min-w-0 px-(--panel-space)">
+              <header className="grid min-w-0 gap-1">
+                <h2 className="font-semibold text-lg">Customer</h2>
+                <p className="text-xs text-muted-foreground">
+                  Tambahkan customer melalui formulir project. Admin bisa
+                  mengubah nama atau menggabungkan data ganda di sini.
+                </p>
+              </header>
+              <CustomerSalesMaster
+                kind="customer"
+                searchValue={customerSearch ?? ""}
+                page={customerPage ?? 1}
+                onSearchChange={(value) =>
+                  void navigate({
+                    search: (prev) => ({
+                      ...prev,
+                      customerSearch: value || undefined,
+                      customerPage: undefined,
+                    }),
+                    resetScroll: false,
+                    replace: true,
+                  })
+                }
+                onPageChange={(page) =>
+                  void navigate({
+                    search: (prev) => ({
+                      ...prev,
+                      customerPage: page > 1 ? page : undefined,
+                    }),
+                  })
+                }
+              />
+            </Card>
           </TabsContent>
         ) : null}
         {canListSales || canManageDivisions ? (
           <TabsContent value="sales" className="pt-2">
-            <Tabs value={active} onValueChange={choose} className="gap-4">
-              <TabsList
-                aria-label="Data Sales"
-                className="max-w-full flex-row! h-12!"
+            <Card className="@container w-full min-w-0 px-(--panel-space)">
+              <header className="grid min-w-0 gap-1">
+                <h2 className="font-semibold text-lg">Sales</h2>
+                <p className="text-xs text-muted-foreground">
+                  Sales yang terdaftar bisa dipilih saat membuat project.
+                </p>
+              </header>
+              <Tabs
+                value={active}
+                onValueChange={choose}
+                className="min-w-0 gap-4"
               >
+                <TabsList
+                  aria-label="Data Sales"
+                  className="max-w-full flex-row! h-12!"
+                >
+                  {canListSales && (
+                    <TabsTrigger value="sales">Daftar Sales</TabsTrigger>
+                  )}
+                  {canManageDivisions && (
+                    <TabsTrigger value="divisions">Divisi Sales</TabsTrigger>
+                  )}
+                </TabsList>
                 {canListSales && (
-                  <TabsTrigger value="sales">Daftar Sales</TabsTrigger>
+                  <TabsContent value="sales">
+                    <CustomerSalesMaster kind="sales" />
+                  </TabsContent>
                 )}
                 {canManageDivisions && (
-                  <TabsTrigger value="divisions">Divisi Sales</TabsTrigger>
+                  <TabsContent value="divisions">
+                    <DivisionMaster />
+                  </TabsContent>
                 )}
-              </TabsList>
-              {canListSales && (
-                <TabsContent value="sales">
-                  <CustomerSalesMaster kind="sales" />
-                </TabsContent>
-              )}
-              {canManageDivisions && (
-                <TabsContent value="divisions">
-                  <DivisionMaster />
-                </TabsContent>
-              )}
-            </Tabs>
+              </Tabs>
+            </Card>
           </TabsContent>
         ) : null}
         {available.includes("thresholds") ? (

@@ -1,4 +1,5 @@
 import { todayJakarta } from "@shared/dates";
+import { targetCloseQuarter } from "@shared/deal-fields";
 import { formatDealValue, formatTanggal } from "@shared/format";
 import { LINK_REQUIRED } from "@shared/schemas/project";
 import { stageOf } from "@shared/stages";
@@ -8,11 +9,27 @@ import type {
   RenewalDraft,
 } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Check, ChevronDown, Undo2, X } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  RefreshCw,
+  Undo2,
+  X,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { IconAction } from "@/components/icon-action";
+import { ProfileName } from "@/components/member-profile";
+import {
+  PanelField,
+  PanelPerson,
+  panelFieldGrid,
+} from "@/components/panel-patterns";
+import { ProductLogo } from "@/components/product-logo";
 import { QueryError } from "@/components/query-error";
+import { SalesProfile } from "@/components/sales-profile";
 import { TargetClose } from "@/components/target-close";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -24,7 +41,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { api } from "@/lib/api";
 import { ApiError, toastApiError, unwrap } from "@/lib/api-error";
-import { PROJECT_LABELS } from "@/lib/project-labels";
+import { PROJECT_LABELS, SALES_PIC_LABEL } from "@/lib/project-labels";
 import { projectSuggestionsQueryOptions, renewalBody } from "@/lib/projects";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -82,7 +99,7 @@ export function DealSuggestions({
           role="status"
           className="flex items-center justify-between gap-3 rounded-xl bg-raised px-4 py-2 text-sm"
         >
-          Saran ditolak.
+          Saran diabaikan.
           <IconAction
             label="Urungkan"
             variant="ghost"
@@ -92,40 +109,53 @@ export function DealSuggestions({
           </IconAction>
         </div>
       ) : null}
-      {renews ? (
-        <ChainLink onOpen={() => onOpen?.(renews.id)}>
-          Melanjutkan deal sebelumnya
-          {renews.license_end
-            ? `, lisensi sampai ${formatTanggal(renews.license_end)}`
-            : ""}
+      {renews && (
+        <ChainLink id={renews.id} onOpen={onOpen}>
+          Deal Sebelumnya
+          {renews.license_end && (
+            <span className="mt-1 block text-xs font-normal text-muted-foreground">
+              Lisensi berakhir {formatTanggal(renews.license_end)}
+            </span>
+          )}
         </ChainLink>
-      ) : null}
-      {renewed_by ? (
-        <ChainLink onOpen={() => onOpen?.(renewed_by.id)}>
-          Renewal deal ini sudah dibuat
+      )}
+      {renewed_by && (
+        <ChainLink id={renewed_by.id} onOpen={onOpen}>
+          Deal Renewal
         </ChainLink>
-      ) : null}
+      )}
     </section>
   );
 }
 
 function ChainLink({
+  id,
   onOpen,
   children,
 }: {
-  onOpen: () => void;
+  id: string;
+  onOpen?: (id: string) => void;
   children: ReactNode;
 }) {
-  return (
-    <Button
-      variant="link"
-      size="sm"
-      className="h-auto justify-start whitespace-normal p-0 text-left"
-      onClick={onOpen}
-    >
-      {children}
-      <ArrowRight />
-    </Button>
+  const className =
+    "radar-action-row -mx-2 flex items-center justify-between gap-3 px-2 py-2 text-left text-sm font-semibold";
+  const content = (
+    <>
+      <span className="min-w-0">{children}</span>
+      <ArrowRight
+        className="size-4 shrink-0 text-muted-foreground"
+        aria-hidden
+      />
+    </>
+  );
+  return onOpen ? (
+    <button type="button" className={className} onClick={() => onOpen(id)}>
+      {content}
+    </button>
+  ) : (
+    <Link className={className} to="/funnel" search={{ project: id }}>
+      {content}
+    </Link>
   );
 }
 
@@ -139,8 +169,8 @@ function SuggestionCard({
   actions: ReactNode;
 }) {
   return (
-    <article className="flex flex-col gap-3 text-sm">
-      <h3 className="font-medium">{title}</h3>
+    <article className="flex flex-col gap-2 text-sm">
+      <h3 className="text-base font-semibold leading-snug">{title}</h3>
       {children}
       {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
     </article>
@@ -207,14 +237,25 @@ function RenewalCard({
   const busy = create.isPending || decide.isPending;
   return (
     <SuggestionCard
-      title={`Lisensi ${licenseEnd < todayJakarta() ? "berakhir" : "akan berakhir"} ${formatTanggal(licenseEnd)}`}
+      title={
+        licenseEnd === todayJakarta()
+          ? "Lisensi berakhir hari ini"
+          : `Lisensi ${licenseEnd < todayJakarta() ? "sudah berakhir" : "akan berakhir"} pada ${formatTanggal(licenseEnd)}`
+      }
       actions={
         draft ? (
-          <>
+          <fieldset
+            aria-label="Tindakan renewal"
+            className="isolate inline-flex"
+          >
             <Button
+              variant="outline"
+              size="sm"
+              className="relative rounded-r-none hover:z-10 focus-visible:z-10"
               disabled={busy}
               onClick={() => (complete ? create.mutate(draft) : onEdit(draft))}
             >
+              <RefreshCw aria-hidden />
               {create.isPending
                 ? "Membuat renewal…"
                 : complete
@@ -225,10 +266,13 @@ function RenewalCard({
               <DropdownMenuTrigger asChild>
                 <Button
                   variant="outline"
+                  size="icon-sm"
+                  className="relative -ml-px rounded-l-none focus-visible:z-10 data-[state=open]:bg-control-hover"
                   disabled={busy}
-                  aria-label="Opsi Renewal"
+                  aria-label="Opsi renewal"
+                  title="Opsi renewal"
                 >
-                  Opsi Renewal <ChevronDown />
+                  <ChevronDown aria-hidden />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -246,30 +290,85 @@ function RenewalCard({
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-          </>
+          </fieldset>
         ) : null
       }
     >
       {draft ? (
         <Disclosure label="Rincian Renewal">
-          <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2">
-            <Detail label="Produk">
-              {draft.products.map((product) => product.name).join(", ") ||
-                "Belum ada produk aktif"}
-            </Detail>
-            <Detail label="Nilai (dari deal ini)">
-              {formatDealValue(draft.deal_value, draft.deal_currency)}
-            </Detail>
-            {draft.distributor ? (
-              <Detail label="Distributor">{draft.distributor}</Detail>
-            ) : null}
-            <Detail label={PROJECT_LABELS.target_close_month}>
-              <TargetClose value={draft.target_close_month} />
-            </Detail>
-            <Detail label="Masuk ke">
-              {draft.owner.short_name} ({draft.tenant.name})
-            </Detail>
-          </dl>
+          <div className="mt-2 space-y-4 pb-2 [overflow-wrap:anywhere]">
+            <dl className={panelFieldGrid}>
+              <PanelField label="Nilai Deal Asal">
+                {formatDealValue(draft.deal_value, draft.deal_currency)}
+              </PanelField>
+              <PanelField label={PROJECT_LABELS.target_close_month}>
+                <Link
+                  to="/funnel"
+                  search={{
+                    target_quarter:
+                      targetCloseQuarter(draft.target_close_month) ?? undefined,
+                  }}
+                  className="panel-data-link"
+                  title="Lihat deal pada kuartal ini"
+                >
+                  <TargetClose value={draft.target_close_month} />
+                </Link>
+              </PanelField>
+              {draft.distributor && (
+                <PanelField label="Distributor">{draft.distributor}</PanelField>
+              )}
+            </dl>
+            <section>
+              <h4 className="mb-2 text-base font-semibold leading-snug">
+                Produk
+              </h4>
+              {draft.products.length ? (
+                <ul className="space-y-1">
+                  {draft.products.map((product) => (
+                    <li key={product.id}>
+                      <Link
+                        to="/funnel"
+                        search={{ product: product.id }}
+                        className="radar-action-row -mx-2 flex items-center gap-2 px-2 py-1.5"
+                        title="Lihat produk di Funnel"
+                      >
+                        <ProductLogo name={product.name} />
+                        <span className="min-w-0 flex-1 font-medium">
+                          {product.name}
+                        </span>
+                        <ArrowRight
+                          aria-hidden
+                          className="size-4 shrink-0 text-muted-foreground"
+                        />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>Belum ada produk aktif.</p>
+              )}
+            </section>
+            <div className="space-y-1">
+              <PanelPerson
+                roleLabel="Pemilik Deal"
+                name={draft.owner.full_name}
+                team={draft.tenant.name}
+                nameContent={<ProfileName person={draft.owner} />}
+              />
+              <PanelPerson
+                roleLabel={SALES_PIC_LABEL}
+                name={draft.sales_person?.name}
+                nameContent={
+                  draft.sales_person ? (
+                    <SalesProfile
+                      {...draft.sales_person}
+                      divisionId={draft.sales_division?.id}
+                    />
+                  ) : undefined
+                }
+              />
+            </div>
+          </div>
         </Disclosure>
       ) : (
         <p className="text-muted-foreground">
@@ -345,14 +444,5 @@ function StageCard({
           : "Hasil POC deal ini Success."}
       </p>
     </SuggestionCard>
-  );
-}
-
-function Detail({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-0.5">
-      <dt className="text-muted-foreground text-xs">{label}</dt>
-      <dd className="tabular-nums">{children}</dd>
-    </div>
   );
 }

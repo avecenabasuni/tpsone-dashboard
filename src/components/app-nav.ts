@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   Lightbulb,
   type LucideIcon,
+  RefreshCw,
   ScrollText,
   Settings,
   Target,
@@ -20,6 +21,7 @@ export type NavItem = {
     | "/dashboard"
     | "/me"
     | "/funnel"
+    | "/renewals"
     | "/hoshin"
     | "/activities"
     | "/certifications"
@@ -43,6 +45,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { to: "/me", label: "Laporan Saya", icon: User, deals: true },
   { to: "/funnel", label: "Funnel", icon: Filter, deals: true },
+  { to: "/renewals", label: "Renewals", icon: RefreshCw },
   { to: "/activities", label: "Aktivitas", icon: Activity },
   { to: "/certifications", label: "Sertifikasi", icon: Award },
   { to: "/google-import", label: "Update Inbox", icon: Inbox },

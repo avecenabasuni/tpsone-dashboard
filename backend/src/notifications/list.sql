@@ -4,6 +4,7 @@
     SELECT v.*, CASE
         WHEN v.kind IN ('escalation', 'backup')
           OR (v.kind IN ('license', 'certification') AND v.state = 'past')
+          OR (v.kind='contract' AND v.state='30')
           OR (v.kind = 'poc' AND v.state = 'overdue') THEN 'urgent'
         WHEN v.kind IN ('digest', 'assigned')
           OR (v.kind = 'google' AND v.state IS DISTINCT FROM 'reconnect') THEN 'info'
@@ -24,6 +25,8 @@
     SELECT l.nid, jsonb_build_array(jsonb_build_object(
         'id', l.id, 'kind', l.kind, 'state', l.state, 'due', l.due, 'count', l.count,
         'batch_id', CASE WHEN l.kind = 'google' AND l.count IS NOT NULL THEN l.subject END,
+        'contract', CASE WHEN l.service_id IS NOT NULL THEN jsonb_build_object(
+            'id',l.service_id,'tenant_id',l.tenant_id,'customer',c.name,'product',product.name,'kind',service.kind) END,
         'project', CASE WHEN l.project_id IS NOT NULL THEN jsonb_build_object(
             'id', l.project_id, 'tenant_id', l.tenant_id, 'customer', c.name,
             'products', coalesce((SELECT jsonb_agg(DISTINCT r.name) FROM project_products pp
@@ -41,6 +44,8 @@
     )) AS items
     FROM live l JOIN page ON page.id = l.nid
     LEFT JOIN customers c ON c.id = l.customer_id
+    LEFT JOIN renewal_services service ON service.id=l.service_id
+    LEFT JOIN products product ON product.id=service.product_id
     LEFT JOIN certifications e ON e.id = l.certification_id
     LEFT JOIN project_records w ON l.kind = 'follow_up' AND w.id = split_part(l.milestone, ':', 1)
     LEFT JOIN personnel o ON o.id = CASE WHEN l.escalation_id = l.nid THEN l.personnel_id

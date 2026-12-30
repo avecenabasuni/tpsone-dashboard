@@ -13,6 +13,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { NAV_ITEMS } from "@/components/app-nav";
 import { AppSidebar } from "@/components/app-sidebar";
 import { CommandPalette } from "@/components/command-palette";
 import { ConnectGooglePage } from "@/components/connect-google-page";
@@ -24,6 +25,8 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useChatDocked } from "@/hooks/use-chat-docked";
 import { focusDestination } from "@/hooks/use-overlay-focus";
+import { usePageTitle } from "@/hooks/use-page-title";
+import { externalToolsEnabled } from "@/lib/external-tools";
 import { googleStatusQueryOptions } from "@/lib/google-status";
 import { loginDestination } from "@/lib/login-destination";
 import { meQueryOptions, UnauthorizedError } from "@/lib/me";
@@ -33,6 +36,7 @@ import { selectionKey, subscribeSelection } from "@/lib/tenant-selection";
 // masuk bundle utama.
 const ChatPanel = lazy(() => import("@/components/chat-panel"));
 const trial = import.meta.env.VITE_RADAR_TRIAL === "true";
+const requireWorkspace = !trial && externalToolsEnabled;
 
 // Layout tanpa path untuk semua halaman yang wajib login. Guard memanggil
 // `/api/me` (bukan hanya membaca cookie) supaya akun yang dinonaktifkan juga
@@ -41,7 +45,7 @@ export const Route = createFileRoute("/_authed")({
   beforeLoad: async ({ context, location }) => {
     try {
       const me = await context.queryClient.fetchQuery(meQueryOptions);
-      if (!trial) {
+      if (requireWorkspace) {
         await context.queryClient.ensureQueryData(googleStatusQueryOptions);
       }
       return { me };
@@ -103,6 +107,16 @@ function AuthedLayout() {
   const { me } = Route.useRouteContext();
   const selection = useSyncExternalStore(subscribeSelection, selectionKey);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const page = pathname.replace(/\/+$/, "");
+  // Dashboard menentukan judul dari tab yang tampil setelah cek akses.
+  usePageTitle(
+    page === "/dashboard"
+      ? undefined
+      : page === "/me"
+        ? "Report"
+        : NAV_ITEMS.find(({ to }) => page === to || page.startsWith(`${to}/`))
+            ?.label,
+  );
   const committed = useRouterState({
     select: (s) => s.matches.at(-1)?.pathname,
   });
@@ -133,7 +147,7 @@ function AuthedLayout() {
   const chatTrigger = useRef<HTMLElement | null>(null);
   const { data: google } = useQuery({
     ...googleStatusQueryOptions,
-    enabled: !trial,
+    enabled: requireWorkspace,
   });
 
   // Tanpa Tenant_Akses semua halaman diganti Halaman_Belum_Terdaftar. Admin_Global
@@ -145,8 +159,8 @@ function AuthedLayout() {
   if (noTenant && !adminTenantPage) {
     return <NoTenantPage me={me} />;
   }
-  // Akun lokal trial tidak memiliki identitas Google Workspace.
-  if (!trial && google && google.status !== "connected") {
+  // Sesi RADAR dan akses tim tetap diperiksa walaupun Gmail dan Calendar dinonaktifkan.
+  if (requireWorkspace && google && google.status !== "connected") {
     return <ConnectGooglePage me={me} status={google.status} />;
   }
 
@@ -177,7 +191,7 @@ function AuthedLayout() {
           <main
             id="konten-utama"
             tabIndex={-1}
-            className="mx-auto w-full max-w-[1440px] flex-1 scroll-mt-20 px-4 pt-4 pb-12 md:px-8"
+            className="mx-auto w-full max-w-[1440px] has-[[data-funnel-view=kanban]]:max-w-none flex-1 scroll-mt-20 px-4 pt-4 pb-12 md:px-8"
           >
             {trial && (
               <p className="mb-4 rounded-lg bg-muted px-4 py-2 text-sm">

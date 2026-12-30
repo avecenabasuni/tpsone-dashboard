@@ -155,6 +155,11 @@ export const queryKeys = {
     list: (filters: Record<string, unknown>) =>
       [selectionKey(), "activities", "list", filters] as const,
   },
+  renewals: {
+    get all() {
+      return [selectionKey(), "projects", "renewals"] as const;
+    },
+  },
   projects: {
     get all() {
       return [selectionKey(), "projects"] as const;

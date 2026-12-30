@@ -531,6 +531,33 @@ async fn patch_deal(db: &PgPool, a: &Actor, key: &str, body: Value) -> Result<Va
 fn new_deal(product: &str) -> Value {
     json!({"customer_id":"c","sales_person_id":"s","product_ids":[product]})
 }
+
+#[sqlx::test]
+async fn stale_project_edit_preserves_the_first_save(db: PgPool) {
+    let tps = setup(&db).await;
+    let ps = actor("b", "x");
+    let initial = deal(&db, &tps).await;
+    let key = initial["id"].as_str().unwrap();
+    let edit = |p: &Value, notes: &str| json!({"revision":p["revision"],"notes":notes});
+    let saved = patch_deal(&db, &ps, key, edit(&initial, "PS"))
+        .await
+        .unwrap();
+    let stale = patch_deal(&db, &tps, key, edit(&initial, "TPS"))
+        .await
+        .unwrap_err();
+    assert_eq!(stale.0, 409);
+    assert_eq!(stale.1, "project_revision_conflict");
+    let latest = one(&mut db.acquire().await.unwrap(), &tps, key)
+        .await
+        .unwrap();
+    assert_eq!(latest["notes"], "PS");
+    assert_eq!(latest["revision"], saved["revision"]);
+    let retry = patch_deal(&db, &tps, key, edit(&latest, "PS + TPS"))
+        .await
+        .unwrap();
+    assert_eq!(retry["notes"], "PS + TPS");
+}
+
 async fn held(db: &PgPool, person: &str) -> Vec<String> {
     sqlx::query_scalar("select product_id from personnel_products where personnel_id=$1 order by 1")
         .bind(person)

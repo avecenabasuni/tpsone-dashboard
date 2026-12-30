@@ -206,9 +206,12 @@ kecuali "Belum ada deal reg".
 - Eskalasi: pengingat yang belum selesai selama `escalate_days` hari (default 7) diteruskan satu
   kali ke atasan langsung. Lisensi, saran renewal, dan sertifikat baru dihitung dalam 30 hari
   terakhir. Saran stage, DQ, dan tindak lanjut tidak diteruskan. Jenis yang dimatikan pemiliknya tetap diteruskan.
-- Renewal dianggap sudah ada bila deal lanjutannya dibuat dari saran, atau ada deal Renewal yang
+- Untuk project yang belum menjadi sumber periode [Renewals](renewals.md), renewal dianggap
+  sudah ada bila deal lanjutannya dibuat dari saran, atau ada deal Renewal yang
   lebih baru untuk customer dan brand yang sama. Saran yang ditolak berlaku untuk semua pemilik deal
   dan muncul lagi hanya bila tanggal lisensi atau stage yang disarankan berubah.
+- Untuk project sumber periode, saran pembuatan renewal tingkat project dinonaktifkan.
+  Pemantauan mengikuti tautan eksplisit per layanan. Nilai periode tidak menambah pipeline atau realisasi.
 - Ringkasan mingguan dikirim Senin pukul 07.30 WIB (bisa menyusul sampai Selasa), mencakup semua
   tim orang itu. Tidak dikirim bila tidak ada yang perlu dilaporkan.
 - Email pengingat dikirim pada hari kerja mulai pukul 07.10 WIB, paling banyak satu per orang, untuk

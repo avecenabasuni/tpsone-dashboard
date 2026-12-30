@@ -1,15 +1,13 @@
 import { FUNNEL_STATUS_LABELS } from "@shared/funnel-status";
 import type { DealCurrency } from "@shared/schemas/project";
 import type { InsightsResponse } from "@shared/types";
+import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { pickMoney } from "@/components/charts/currency-toggle";
+import { DataPopover } from "@/components/charts/data-popup";
 import { Card } from "@/components/ui/card";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { SALES_LABELS } from "@/lib/dashboard-labels";
 import { formatCompactMoney } from "@/lib/insights";
 
@@ -102,13 +100,7 @@ export function SalesChart({
         </h2>
         <Legend potential={potential} />
       </div>
-      <p
-        className={
-          potential
-            ? "text-xs text-muted-foreground"
-            : "text-xs text-muted-foreground min-[375px]:max-sm:absolute min-[375px]:max-sm:right-0 min-[375px]:max-sm:top-1 min-[375px]:max-sm:text-[12px]"
-        }
-      >
+      <p className="text-xs text-muted-foreground">
         {denom
           ? `${denom} ${currency === "IDR" ? "rupiah" : "dolar AS"}`
           : currency === "IDR"
@@ -143,72 +135,97 @@ export function SalesChart({
             ];
             const detail = `Q${q} ${targets.year}. ${values.map(([label, value]) => `${label} ${value}`).join(". ")}.`;
             return (
-              <Popover key={q}>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label={detail}
-                    aria-current={q === targets.quarter ? "true" : undefined}
-                    className="group relative flex flex-1 justify-center rounded-md control-focus hover:bg-primary/5"
-                  >
-                    <span
-                      className="data-column absolute bottom-0 flex w-1/2 max-w-[74px] flex-col justify-end overflow-hidden rounded-t-md bg-[var(--viz-commit)]"
-                      style={{ height: `${(total / max) * 100}%` }}
+              <div key={q} className="relative flex min-w-0 flex-1">
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={detail}
+                      aria-current={q === targets.quarter ? "true" : undefined}
+                      className="group relative flex flex-1 justify-center rounded-md control-focus hover:bg-primary/5"
                     >
-                      {potential && (
+                      <span
+                        className="data-column absolute bottom-0 flex w-1/2 max-w-[74px] flex-col justify-end overflow-hidden rounded-t-md bg-[var(--viz-commit)]"
+                        style={{ height: `${(total / max) * 100}%` }}
+                      >
+                        {potential && (
+                          <span
+                            className="data-segment absolute inset-x-0 top-0 bg-[var(--viz-in)]"
+                            style={{
+                              height: total
+                                ? `${(inFunnel / total) * 100}%`
+                                : "0%",
+                            }}
+                          />
+                        )}
                         <span
-                          className="data-segment absolute inset-x-0 top-0 bg-[var(--viz-in)]"
+                          className="data-segment w-full bg-[var(--viz-won)]"
                           style={{
-                            height: total
-                              ? `${(inFunnel / total) * 100}%`
-                              : "0%",
+                            height: total ? `${(won / total) * 100}%` : "0%",
                           }}
+                        />
+                      </span>
+                      {target > 0 && (
+                        <span
+                          className="column-marker absolute h-[3px] w-3/5 max-w-[84px] translate-y-1/2 rounded-full bg-foreground"
+                          style={{ bottom: `${(target / max) * 100}%` }}
                         />
                       )}
                       <span
-                        className="data-segment w-full bg-[var(--viz-won)]"
+                        className="column-marker absolute mb-1.5 text-xs font-semibold sm:text-sm"
                         style={{
-                          height: total ? `${(won / total) * 100}%` : "0%",
+                          bottom: `${((target > total && (target - total) / max < 0.19 ? target : total) / max) * 100}%`,
                         }}
-                      />
-                    </span>
-                    {target > 0 && (
-                      <span
-                        className="column-marker absolute h-[3px] w-3/5 max-w-[84px] translate-y-1/2 rounded-full bg-foreground"
-                        style={{ bottom: `${(target / max) * 100}%` }}
-                      />
+                      >
+                        {fmt(total)}
+                      </span>
+                    </button>
+                  </PopoverTrigger>
+                  <DataPopover
+                    aria-label={`Kinerja Q${q} ${targets.year}`}
+                    className="max-w-64 space-y-2 text-sm"
+                  >
+                    <strong>
+                      Kinerja Q{q} {targets.year}
+                    </strong>
+                    {values.map(([label, amount]) => (
+                      <div key={label} className="flex justify-between gap-4">
+                        <span>{label}</span>
+                        <span className="font-semibold">{amount}</span>
+                      </div>
+                    ))}
+                    {rateLabel && (
+                      <p className="text-xs text-muted-foreground">
+                        {rateLabel}
+                      </p>
                     )}
-                    <span
-                      className="column-marker absolute mb-1.5 text-xs font-semibold sm:text-sm"
-                      style={{
-                        bottom: `${((target > total && (target - total) / max < 0.19 ? target : total) / max) * 100}%`,
+                    <Link
+                      className="radar-action-row flex items-center justify-between gap-2 px-2 font-semibold text-link"
+                      to="/funnel"
+                      search={{
+                        funnel_status: "won",
+                        closed_quarter: `${targets.year}-Q${q}`,
                       }}
                     >
-                      {fmt(total)}
-                    </span>
-                    <span className="absolute top-full mt-3 text-xs font-medium text-muted-foreground group-aria-current:font-bold group-aria-current:text-primary">
-                      Q{q}
-                    </span>
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent
-                  aria-label={`Kinerja Q${q} ${targets.year}`}
-                  className="max-w-64 space-y-2 text-sm"
+                      Lihat Close Won Q{q} {targets.year}
+                      <ArrowRight aria-hidden className="size-4" />
+                    </Link>
+                  </DataPopover>
+                </Popover>
+                <Link
+                  to="/funnel"
+                  search={{
+                    funnel_status: "won",
+                    closed_quarter: `${targets.year}-Q${q}`,
+                  }}
+                  aria-label={`Buka Close Won Q${q} ${targets.year} di Funnel`}
+                  className="control-focus absolute top-full mt-1 inline-flex h-8 w-full items-center justify-center gap-1 rounded-md text-xs font-medium text-link hover:bg-control-hover data-[current=true]:font-bold"
+                  data-current={q === targets.quarter}
                 >
-                  <strong>
-                    Kinerja Q{q} {targets.year}
-                  </strong>
-                  {values.map(([label, amount]) => (
-                    <div key={label} className="flex justify-between gap-4">
-                      <span>{label}</span>
-                      <span className="font-semibold">{amount}</span>
-                    </div>
-                  ))}
-                  {rateLabel && (
-                    <p className="text-xs text-muted-foreground">{rateLabel}</p>
-                  )}
-                </PopoverContent>
-              </Popover>
+                  Q{q}
+                  <ArrowRight aria-hidden className="size-3" />
+                </Link>
+              </div>
             );
           })}
         </div>
@@ -259,8 +276,54 @@ export function BrandChart({ targets, currency }: Props) {
             return (
               <li
                 key={name}
-                className="flex min-w-0 flex-col justify-center gap-2"
+                className="relative flex min-h-11 min-w-0 flex-col justify-center gap-2"
               >
+                <Popover>
+                  <PopoverTrigger
+                    aria-label={`Lihat rincian pencapaian ${name}`}
+                    className="control-focus absolute inset-0 z-10 cursor-pointer rounded-md hover:bg-primary/5 data-[state=open]:bg-primary/5"
+                  />
+                  <DataPopover aria-label={name} className="grid gap-2 text-sm">
+                    <strong>{name}</strong>
+                    {[
+                      [SALES_LABELS.actual, money(won)],
+                      [FUNNEL_STATUS_LABELS.commit, money(commit)],
+                      [SALES_LABELS.forecast, money(won + commit)],
+                      ["Target", target ? money(target) : "Belum ditetapkan"],
+                    ].map(([label, value]) => (
+                      <div key={label} className="flex justify-between gap-3">
+                        <span>{label}</span>
+                        <span className="font-semibold tabular-nums">
+                          {value}
+                        </span>
+                      </div>
+                    ))}
+                    {target > 0 && (
+                      <p className="text-muted-foreground">
+                        Realisasi mencapai{" "}
+                        {(won / target).toLocaleString("id-ID", {
+                          style: "percent",
+                          maximumFractionDigits: 1,
+                        })}{" "}
+                        dari target.
+                      </p>
+                    )}
+                    <Link
+                      className="radar-action-row flex items-center justify-between gap-2 px-2 font-semibold text-link"
+                      to="/hoshin"
+                      search={{
+                        brand: name,
+                        year: targets.year,
+                        currency,
+                        source: "won",
+                        plan: "product",
+                      }}
+                    >
+                      Buka Hoshin Plan
+                      <ArrowRight aria-hidden className="size-4" />
+                    </Link>
+                  </DataPopover>
+                </Popover>
                 <div className="flex flex-wrap justify-between gap-x-3 text-sm">
                   <span className="font-semibold [overflow-wrap:anywhere]">
                     {name}

@@ -1,8 +1,10 @@
 // Hoshin Plan: target per brand setahun, dipecah per bulan, dibandingkan dengan
 // realisasi laporan DQ atau Close Won di RADAR. Target berlaku untuk seluruh
 // perusahaan; Close Won mengikuti tim yang dipilih dan hak akses pengguna.
+
 import { brandKey } from "@shared/brands";
 import { todayJakarta } from "@shared/dates";
+import { formatDealValue } from "@shared/format";
 import {
   type HoshinRow,
   hoshinRows,
@@ -12,6 +14,7 @@ import {
 } from "@shared/hoshin";
 import type { TargetView } from "@shared/types";
 import { useQueries, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import {
   Download,
   Ellipsis,
@@ -20,11 +23,11 @@ import {
   Plus,
   RefreshCw,
 } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { BarList } from "@/components/charts/bar-list";
 import { SummarySkeleton } from "@/components/dashboard/dashboard-skeleton";
-import { KpiStrip } from "@/components/dashboard/kpi-strip";
+import { KpiStrip, MetricLink } from "@/components/dashboard/kpi-strip";
 import { EmptyState } from "@/components/empty-state";
 import { HoshinCards, HoshinTable } from "@/components/hoshin/hoshin-table";
 import { ProductSyncDialog } from "@/components/hoshin/product-sync-dialog";
@@ -51,6 +54,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import { useWideScreen } from "@/hooks/use-wide-screen";
 import { toastApiError } from "@/lib/api-error";
@@ -215,27 +225,59 @@ export function ProductPlan({
     <div className="@container/dashboard page-stack">
       <PageHeader
         title="Hoshin Plan"
+        compactActions
         controls={
           <>
             {tabs}
-            <Select
-              value={String(year)}
-              onValueChange={(value) => setSearch({ year: Number(value) })}
-            >
-              <SelectTrigger
-                className="ml-auto w-24"
-                aria-label="Tahun Rencana"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {years.map((option) => (
-                  <SelectItem key={option} value={String(option)}>
-                    {option}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="flex min-w-0 flex-wrap items-center gap-3 md:ml-auto md:justify-end md:gap-4">
+              {!failed && !loading && items.length > 0 && (
+                <div className="flex min-w-0 flex-wrap items-center gap-3 max-sm:w-full max-sm:[&>*:first-child]:w-full">
+                  <SegmentedControl
+                    label="Sumber Realisasi"
+                    value={source}
+                    onChange={(value) => setSearch({ source: value })}
+                    options={[
+                      { value: "report", label: "Laporan DQ" },
+                      { value: "won", label: "Close Won RADAR" },
+                    ]}
+                  />
+                  <SegmentedControl
+                    label="Mata Uang"
+                    value={currency}
+                    onChange={(value) => setSearch({ currency: value })}
+                    options={[
+                      { value: "USD", label: "US$" },
+                      { value: "IDR", label: "Rp" },
+                    ]}
+                  />
+                  <InfoHint label="Cara menghitung realisasi">
+                    {source === "won"
+                      ? "Target mencakup seluruh perusahaan. Realisasi hanya mencakup deal Close Won yang bisa Anda lihat di tim terpilih. Nilai deal dibagi rata antarproduk."
+                      : "Realisasi mengikuti Laporan DQ untuk tahun yang dipilih."}
+                  </InfoHint>
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-3">
+                {!failed && !loading && items.length > 0 && (
+                  <RateEditor year={year} rate={rate} editable={canEdit} />
+                )}
+                <Select
+                  value={String(year)}
+                  onValueChange={(value) => setSearch({ year: Number(value) })}
+                >
+                  <SelectTrigger className="w-24" aria-label="Tahun Rencana">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {years.map((option) => (
+                      <SelectItem key={option} value={String(option)}>
+                        {option}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
           </>
         }
         actions={
@@ -331,34 +373,6 @@ export function ProductPlan({
         />
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-3 max-sm:[&>*:first-child]:w-full">
-            <SegmentedControl
-              label="Sumber Realisasi"
-              value={source}
-              onChange={(value) => setSearch({ source: value })}
-              options={[
-                { value: "report", label: "Laporan DQ" },
-                { value: "won", label: "Close Won RADAR" },
-              ]}
-            />
-            <SegmentedControl
-              label="Mata Uang"
-              value={currency}
-              onChange={(value) => setSearch({ currency: value })}
-              options={[
-                { value: "USD", label: "US$" },
-                { value: "IDR", label: "Rp" },
-              ]}
-            />
-            <InfoHint label="Cara menghitung realisasi">
-              {source === "won"
-                ? "Target mencakup seluruh perusahaan. Realisasi hanya mencakup deal Close Won yang bisa Anda lihat di tim terpilih. Nilai deal dibagi rata antarproduk."
-                : "Realisasi mengikuti Laporan DQ untuk tahun yang dipilih."}
-            </InfoHint>
-            <div className="ml-auto">
-              <RateEditor year={year} rate={rate} editable={canEdit} />
-            </div>
-          </div>
           {filter && rows.length > 0 && (
             <p role="status" className="text-sm text-muted-foreground">
               Ringkasan {year} mencakup {rows.length} brand yang cocok dengan
@@ -367,6 +381,10 @@ export function ProductPlan({
           )}
           {rows.length > 0 && (
             <Summary
+              source={source}
+              onBrand={(brand) => {
+                setSearch({ brand, columns: "monthly" });
+              }}
               rows={rows}
               done={done}
               currency={currency}
@@ -379,7 +397,11 @@ export function ProductPlan({
             className="flex min-w-0 flex-col gap-4"
           >
             <div className="flex items-center gap-1">
-              <h2 id="brand-targets" className="text-lg font-semibold">
+              <h2
+                id="brand-targets"
+                tabIndex={-1}
+                className="scroll-mt-24 control-focus text-lg font-semibold"
+              >
                 Target dan Realisasi per Brand
               </h2>
               <InfoHint label="Dasar perhitungan per brand">
@@ -461,7 +483,12 @@ export function ProductPlan({
             ) : wide ? (
               <HoshinTable {...table} monthly={search.columns === "monthly"} />
             ) : (
-              <HoshinCards {...table} />
+              <HoshinCards
+                {...table}
+                expandedBrand={
+                  search.columns === "monthly" ? search.brand : undefined
+                }
+              />
             )}
           </section>
         </>
@@ -476,6 +503,7 @@ export function ProductPlan({
           onImported={(imported) => {
             setSearch({ year: imported });
             toast.info("Tambahkan brand dari rencana ini ke katalog tim?", {
+              duration: 9000,
               action: {
                 label: "Samakan produk",
                 onClick: () => setSyncing(true),
@@ -503,18 +531,30 @@ export function ProductPlan({
 }
 
 function Summary({
+  source,
+  onBrand,
   rows,
   done,
   currency,
   sourceLabel,
   year,
 }: {
+  source: "report" | "won";
+  onBrand: (brand: string) => void;
   rows: readonly HoshinRow[];
   done: number;
   currency: "IDR" | "USD";
   sourceLabel: string;
   year: number;
 }) {
+  const jump = useRef(false);
+  const [detail, setDetail] = useState<
+    "actual" | "target" | "gap" | number | null
+  >(null);
+  const period =
+    typeof detail === "number" ? `Q${detail} ${year}` : String(year);
+  const start = typeof detail === "number" ? (detail - 1) * 3 : 0;
+  const end = typeof detail === "number" ? start + 3 : 12;
   const totals = hoshinTotals(rows);
   const money = (value: number) => formatCompactMoney(value, currency);
   const ratio = totals.target > 0 ? totals.actualTotal / totals.target : null;
@@ -525,6 +565,30 @@ function Summary({
     const label = `Q${index + 1}`;
     return {
       key: label,
+      renderRow: (content: ReactNode, className: string) => (
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            className={className + " min-w-0 flex-1"}
+            onClick={() => setDetail(index + 1)}
+          >
+            {content}
+          </button>
+          {source === "won" && (
+            <MetricLink
+              label={`Buka Close Won semua brand di Funnel untuk ${label} ${year}`}
+              link={{
+                to: "/funnel",
+                search: {
+                  funnel_status: "won",
+                  closed_quarter: `${year}-${label}`,
+                },
+              }}
+            />
+          )}
+        </div>
+      ),
       label,
       value,
       target,
@@ -533,60 +597,175 @@ function Summary({
     };
   });
   return (
-    <KpiStrip
-      label={`Ringkasan Target Produk ${year}`}
-      progress={ratio ?? undefined}
-      items={[
-        {
-          label: "Realisasi Tahunan",
-          value: money(totals.actualTotal),
-          detail:
-            ratio === null
-              ? "Belum ada target tahunan."
-              : `${Math.round(ratio * 100)}% dari target tahun ${year}`,
-        },
-        {
-          label: "Target Tahunan",
-          value: ratio === null ? "—" : money(totals.target),
-          detail:
-            ratio === null
-              ? undefined
-              : `Rata-rata ${money(totals.target / 12)} per bulan`,
-        },
-        {
-          label: ratio !== null && rest < 0 ? "Surplus" : "Sisa Target",
-          value: ratio === null ? "—" : money(Math.abs(rest)),
-          detail:
-            done < 12 && rest > 0
-              ? `${money(rest / (12 - done))} per bulan`
-              : undefined,
-        },
-      ]}
-    >
-      <div>
-        <h2 className="text-lg font-semibold">Realisasi per Kuartal</h2>
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          <span>
-            {sourceLabel} {year}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span
-              aria-hidden
-              className="h-2 w-4 rounded-r bg-[var(--viz-seq)]"
-            />
-            Realisasi
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden className="h-4 w-0.5 rounded-sm bg-foreground" />
-            Target
-          </span>
+    <>
+      <KpiStrip
+        label={`Ringkasan Target Produk ${year}`}
+        progress={ratio ?? undefined}
+        items={[
+          {
+            label: "Realisasi Tahunan",
+            onActivate: () => setDetail("actual"),
+            value: money(totals.actualTotal),
+            detail:
+              ratio === null
+                ? "Belum ada target tahunan."
+                : `${Math.round(ratio * 100)}% dari target tahun ${year}`,
+          },
+          {
+            label: "Target Tahunan",
+            onActivate: () => setDetail("target"),
+            value: ratio === null ? "—" : money(totals.target),
+            detail:
+              ratio === null
+                ? undefined
+                : `Rata-rata ${money(totals.target / 12)} per bulan`,
+          },
+          {
+            onActivate: () => setDetail("gap"),
+            label: ratio !== null && rest < 0 ? "Surplus" : "Sisa Target",
+            value: ratio === null ? "—" : money(Math.abs(rest)),
+            detail:
+              done < 12 && rest > 0
+                ? `${money(rest / (12 - done))} per bulan`
+                : undefined,
+          },
+        ]}
+      >
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">Realisasi per Kuartal</h2>
+            {source === "won" && (
+              <Link
+                to="/funnel"
+                search={{ report_filter: year + ":close_won" }}
+                className="control-focus rounded-md text-sm font-medium text-link hover:underline"
+              >
+                Buka Close Won {year} untuk semua brand
+              </Link>
+            )}
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            <span>
+              {sourceLabel} {year}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                aria-hidden
+                className="h-2 w-4 rounded-r bg-[var(--viz-seq)]"
+              />
+              Realisasi
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                aria-hidden
+                className="h-4 w-0.5 rounded-sm bg-foreground"
+              />
+              Target
+            </span>
+          </div>
         </div>
-      </div>
-      <BarList
-        className="my-auto"
-        label={`Realisasi dan target per kuartal untuk ${year}`}
-        items={quarters}
-      />
-    </KpiStrip>
+        <BarList
+          className="my-auto"
+          label={`Realisasi dan target per kuartal untuk ${year}`}
+          items={quarters}
+        />
+      </KpiStrip>
+      <Sheet
+        open={detail !== null}
+        onOpenChange={(open) => {
+          if (!open) setDetail(null);
+        }}
+      >
+        <SheetContent
+          className="w-full gap-0 overflow-y-auto sm:max-w-lg"
+          onCloseAutoFocus={(event) => {
+            if (jump.current) {
+              event.preventDefault();
+              jump.current = false;
+              document.getElementById("brand-targets")?.focus();
+            }
+          }}
+        >
+          <SheetHeader className="panel-cover">
+            <SheetTitle>
+              {detail === "target"
+                ? "Target"
+                : detail === "gap"
+                  ? "Selisih Target"
+                  : "Realisasi"}{" "}
+              per Brand
+            </SheetTitle>
+            <SheetDescription>
+              {sourceLabel} {period} ({currency})
+            </SheetDescription>
+          </SheetHeader>
+          <ul className="space-y-1 p-4 sm:px-6 sm:pb-6">
+            {detail !== null &&
+              rows
+                .map((row) => {
+                  const actual = sum(row.actualMonths.slice(start, end));
+                  const target =
+                    typeof detail === "number"
+                      ? sum(row.targetMonths.slice(start, end))
+                      : row.target;
+                  const gap = target - actual;
+                  return {
+                    row,
+                    actual,
+                    target,
+                    gap,
+                    rank:
+                      detail === "target"
+                        ? target
+                        : detail === "gap"
+                          ? rest < 0
+                            ? -gap
+                            : gap
+                          : actual,
+                  };
+                })
+                .sort((a, b) => b.rank - a.rank)
+                .map(({ row, actual, target, gap }) => (
+                  <li key={row.item.id}>
+                    <button
+                      type="button"
+                      className="radar-action-row -mx-2 w-[calc(100%+1rem)] p-2 text-left text-sm"
+                      onClick={() => {
+                        jump.current = true;
+                        onBrand(row.item.product_name);
+                        setDetail(null);
+                      }}
+                    >
+                      <span className="block font-semibold text-link [overflow-wrap:anywhere]">
+                        {row.item.product_name}
+                        {row.item.currency !== currency
+                          ? ` (target asli ${row.item.currency})`
+                          : null}
+                      </span>
+                      {(
+                        [
+                          ["Realisasi", actual],
+                          ["Target", target],
+                          [gap < 0 ? "Surplus" : "Sisa Target", Math.abs(gap)],
+                        ] as const
+                      ).map(([label, value]) => (
+                        <span
+                          key={label}
+                          className="mt-1 flex flex-wrap justify-between gap-x-3 tabular-nums"
+                        >
+                          <span className="text-muted-foreground">{label}</span>
+                          {formatDealValue(Math.round(value), currency)}
+                        </span>
+                      ))}
+                      <span className="mt-1 block text-xs font-medium text-link">
+                        Lihat rincian bulanan
+                      </span>
+                    </button>
+                  </li>
+                ))}
+          </ul>
+        </SheetContent>
+      </Sheet>
+    </>
   );
 }

@@ -30,6 +30,33 @@ SELECT jsonb_build_object('total',(SELECT count(*) FROM filtered),
       'poc_decision',CASE WHEN p.bant_total>=75 THEN 'approve' WHEN p.bant_total>=50 THEN 'review' ELSE 'reject' END,
       'divisions',dv.divisions,'can_edit',dv.can_edit,'can_delete',dv.can_delete
     )
+    || CASE WHEN $4 IS NOT NULL AND EXISTS (
+        SELECT FROM project_divisions d JOIN tenants t ON t.id=d.tenant_id
+        WHERE d.project_id=p.id AND t.division='ps' AND d.tenant_id=ANY($1)
+          AND d.owner_id IN (SELECT radar_people($2)))
+       THEN jsonb_build_object(
+         'legacy_renewal',p.renewed_from IS NOT NULL,
+         'renewal_entries',coalesce((
+            -- A completed successor also appears as a source. Return its own
+            -- period exactly once, even after the active period rolls over.
+            SELECT jsonb_agg(jsonb_build_object(
+                'id',s.id,'revision',s.revision,'kind',s.kind,'product',b.name,
+                'product_id',s.product_id,'contract_number',s.contract_number,
+                'pending',h.source_id IS DISTINCT FROM p.id,
+                'ends_on',h.ends_on,'amount',h.amount,'starts_on',h.starts_on,
+                'full_value',h.successor_full_value,'initial',s.origin_id=p.id,
+                'locked',h.source_id=p.id AND h.successor_id IS NOT NULL
+            ) ORDER BY b.name,s.kind,s.id)
+            FROM renewal_periods h JOIN renewal_services s ON s.id=h.service_id
+            JOIN products b ON b.id=s.product_id
+            WHERE s.tenant_id=ANY($1) AND (h.source_id=p.id OR
+              (h.successor_id=p.id AND NOT EXISTS (
+                SELECT FROM renewal_periods n WHERE n.service_id=h.service_id AND n.source_id=p.id)))
+         ),'[]'))
+         || CASE WHEN p.deal_type='renewal' THEN jsonb_build_object(
+            'quotation_sent_on',(SELECT sent_on FROM renewal_quotes WHERE project_id=p.id))
+            ELSE '{}' END
+       ELSE '{}' END
     || CASE WHEN $4 IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('stages',coalesce(
       (SELECT jsonb_agg(jsonb_build_object('id',s.id,'stage',s.stage,'date',s.date)
         ORDER BY s.date DESC, array_position(ARRAY['presentation','demo_solution','sizing','assessment','poc','tech_proposal','close_won','close_lost'],s.stage) DESC)
@@ -41,7 +68,8 @@ JOIN personnel o ON o.id=p.owner_id
 LEFT JOIN sales_people s ON s.id=p.sales_person_id
 LEFT JOIN sales_divisions sd ON sd.id=p.sales_division_id
 CROSS JOIN LATERAL (
-  SELECT jsonb_agg(jsonb_build_object('id',r.id,'name',r.name,'active',r.active,'color',r.color) ORDER BY r.name) AS products,
+  SELECT jsonb_agg(jsonb_build_object('id',r.id,'name',r.name,'active',r.active,'color',r.color)
+    || CASE WHEN $4 IS NOT NULL THEN jsonb_build_object('brand_key',radar_product_key(r.name)) ELSE '{}' END ORDER BY r.name) AS products,
     jsonb_agg(r.id ORDER BY r.name) AS ids, count(*)>=2 AS bundle
   FROM project_products pp JOIN products r ON pp.product_id=r.id WHERE pp.project_id=p.id
 ) pr

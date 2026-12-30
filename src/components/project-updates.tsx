@@ -18,8 +18,8 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { PanelActivity } from "@/components/panel-activity";
 import { activitiesQueryOptions } from "@/lib/activities";
-import { activityLabel } from "@/lib/activity-label";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
 import {
@@ -32,7 +32,7 @@ import { queryKeys } from "@/lib/query-keys";
 import { IconAction } from "./icon-action";
 import { QueryError } from "./query-error";
 import { Badge } from "./ui/badge";
-import { Skeleton } from "./ui/skeleton";
+import { LoadingBlock, Skeleton } from "./ui/skeleton";
 import { UpdateEditor } from "./update-editor";
 
 function isOverdue(item: ProjectRecord) {
@@ -54,7 +54,11 @@ export function ProjectUpdates({ projectId }: { projectId: string }) {
     activitiesQueryOptions({ project_id: projectId }),
   );
   if (updates.isPending || activities.isPending)
-    return <Skeleton className="h-48 rounded-xl" />;
+    return (
+      <LoadingBlock label="Memuat perkembangan project…">
+        <Skeleton className="h-48 rounded-xl" />
+      </LoadingBlock>
+    );
   if (updates.isError)
     return (
       <QueryError
@@ -124,8 +128,8 @@ export function ProjectUpdates({ projectId }: { projectId: string }) {
     />
   );
   return (
-    <div className="flex min-w-0 flex-col gap-5 text-sm [overflow-wrap:anywhere]">
-      <div className="flex items-center justify-between gap-2">
+    <div className="flex min-w-0 flex-col gap-4 sm:gap-6 text-sm [overflow-wrap:anywhere]">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="font-semibold text-base">Perkembangan</h3>
           {blocked && <Badge variant="destructive">Terhambat</Badge>}
@@ -174,8 +178,10 @@ export function ProjectUpdates({ projectId }: { projectId: string }) {
       )}
       {extraDeadlines.length > 0 && (
         <section>
-          <h3 className="font-semibold">Tenggat 7 Hari ke Depan</h3>
-          <ul className="divide-y">
+          <h3 className="mb-2 text-base font-semibold leading-snug">
+            Tenggat 7 Hari ke Depan
+          </h3>
+          <ul className="space-y-1">
             {extraDeadlines.map((item) => (
               <li
                 key={item.id}
@@ -204,10 +210,10 @@ export function ProjectUpdates({ projectId }: { projectId: string }) {
         if (!work.length) return null;
         return (
           <section key={kind}>
-            <h3 className="font-semibold">
+            <h3 className="mb-2 text-base font-semibold leading-snug">
               {updateKinds[kind]} Terbuka ({work.length})
             </h3>
-            <ul className="divide-y">{work.map(recordRow)}</ul>
+            <ul className="space-y-1">{work.map(recordRow)}</ul>
           </section>
         );
       })}
@@ -220,36 +226,16 @@ export function ProjectUpdates({ projectId }: { projectId: string }) {
               Belum ada aktivitas terkait.
             </p>
           )}
-        <ul className="divide-y">
+        <ul className="space-y-1">
           {timeline.slice(0, visible).map((row) => {
             if ("record" in row) return recordRow(row.record);
             const a = row.activity;
             return (
-              <li key={a.id} className="grid min-w-0 gap-1 py-3 first:pt-0">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                  <div className="flex flex-wrap items-baseline gap-x-2">
-                    <span className="font-semibold">
-                      {a.personnel.short_name}
-                    </span>
-                    <span className="text-muted-foreground text-xs">
-                      {activityLabel(a.type.name)}
-                    </span>
-                    {divisions.size > 1 && (
-                      <span className="text-muted-foreground text-xs">
-                        {a.tenant.name}
-                      </span>
-                    )}
-                  </div>
-                  <time
-                    dateTime={a.date}
-                    className="text-muted-foreground text-xs tabular-nums"
-                    title={`${sourceNames[a.source]}, ${a.tenant.name}. Diperbarui ${updateTime(row.time)}`}
-                  >
-                    {formatTanggal(a.date)}
-                  </time>
-                </div>
-                <p className="whitespace-pre-wrap">{a.summary}</p>
-              </li>
+              <PanelActivity
+                key={a.id}
+                activity={a}
+                showTeam={divisions.size > 1}
+              />
             );
           })}
         </ul>

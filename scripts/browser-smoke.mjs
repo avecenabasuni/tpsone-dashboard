@@ -48,7 +48,7 @@ export async function verifyBrowser(cookie, origin, base) {
     await dialog.getByText("Pilih tipe", { exact: true }).click();
     await page.getByRole("option", { name: "Meeting", exact: true }).click();
     const summary = `Browser smoke ${crypto.randomUUID()}`;
-    await dialog.getByPlaceholder(/Contoh: bantu customer/).fill(summary);
+    await dialog.getByRole("textbox", { name: /Ringkasan/ }).fill(summary);
     const created = page.waitForResponse(
       (r) =>
         r.request().method() === "POST" && r.url().endsWith("/api/activities"),

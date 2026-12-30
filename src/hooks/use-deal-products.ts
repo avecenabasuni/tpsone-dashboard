@@ -21,13 +21,15 @@ export function useDealProducts(
   const query = useQuery({ ...productsQueryOptions(true), enabled });
   const personnelQuery = useQuery({
     ...personnelQueryOptions(false, fixedTeam),
-    enabled,
+    // A shared project may originate outside the current team's scope.
+    // Its existing PIC is available on the project itself.
+    enabled: enabled && (!fixedTeam || me.tenants.selected.includes(fixedTeam)),
   });
-  const [choice, choose] = useState<{ scope: string; id: string }>();
-  const scope = JSON.stringify([ownerId, ...[...selection].sort()]);
+  const [choice, choose] = useState<{ ownerId: string; id: string }>();
+
   useEffect(() => {
-    if (!enabled || !selection.length) choose(undefined);
-  }, [enabled, selection.length]);
+    if (!enabled) choose(undefined);
+  }, [enabled]);
   const staff = (personnelQuery.data ?? []).filter(
     (p) => p.active && p.role === "staff" && canAssignTo(me, p.id),
   );
@@ -38,7 +40,7 @@ export function useDealProducts(
     staff,
     ownerId,
     selection,
-    choice?.scope === scope
+    choice?.ownerId === ownerId
       ? choice.id
       : initial &&
           initial.ownerId === ownerId &&
@@ -70,7 +72,19 @@ export function useDealProducts(
           caption: `${p.full_name} (${p.options.map((t) => t.name).join(", ")})`,
         })),
     options: fixedTeam || !selection.length ? [] : assignment.options,
-    chooseTeam: (id: string) => choose({ scope, id }),
+    assignments: assignment.staff.flatMap((person) =>
+      person.options.map((team) => ({
+        ownerId: person.id,
+        teamId: team.id,
+        division: team.division,
+        caption:
+          person.options.length > 1
+            ? `${person.full_name} (${team.name})`
+            : person.full_name,
+      })),
+    ),
+    chooseTeam: (id: string, nextOwnerId = ownerId) =>
+      choose({ ownerId: nextOwnerId, id }),
     incompatible:
       !fixedTeam && !!selection.length && !assignment.compatible.length,
     ownerValid: !!fixedTeam || !!assignment.owner,

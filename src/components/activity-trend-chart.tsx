@@ -8,6 +8,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { dataPopup } from "@/components/charts/data-popup";
 import {
   type ChartConfig,
   ChartContainer,
@@ -66,7 +67,7 @@ export function ActivityTrendChart({
         <ChartTooltip
           isAnimationActive={false}
           cursor={false}
-          content={<ChartTooltipContent />}
+          content={<ChartTooltipContent className={dataPopup} />}
         />
         <Bar
           dataKey="total"

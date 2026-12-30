@@ -10,6 +10,7 @@ describe("tujuan sesudah login", () => {
     "/settings/tenants/demo-team-2",
     "/settings?tab=profile",
     "/activities/",
+    "/renewals",
   ])("mempertahankan %s saat sukses dan saat mencoba lagi", (path) => {
     const { callbackURL, errorCallbackURL } = loginCallbacks(path);
     expect(callbackURL).toBe(path);

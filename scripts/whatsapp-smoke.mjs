@@ -222,7 +222,8 @@ try {
   assert.ok(!(await review.textContent()).includes(" · "));
   await checkWidth();
   const postCount = posts.length;
-  await click("Tinjau nanti");
+  await page.getByRole("button", { name: /^Keputusan lain untuk/ }).click();
+  await page.getByText("Pindahkan ke akhir antrean", { exact: true }).click();
   assert.equal(await btn("Setujui").count(), 0);
   await checkWidth();
   await click("Tinjau sekarang");

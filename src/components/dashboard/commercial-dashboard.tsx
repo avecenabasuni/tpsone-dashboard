@@ -1,6 +1,11 @@
 import { todayJakarta } from "@shared/dates";
 import { DEAL_TYPE_LABELS } from "@shared/deal-fields";
-import { formatNumber, formatTanggal } from "@shared/format";
+import {
+  formatNumber,
+  formatRupiah,
+  formatTanggal,
+  formatUsd,
+} from "@shared/format";
 import { FUNNEL_STATUS_LABELS } from "@shared/funnel-status";
 import type { DealCurrency } from "@shared/schemas/project";
 import type {
@@ -20,9 +25,11 @@ import {
   pickMoney,
   splitMoney,
 } from "@/components/charts/currency-toggle";
+import { DataPopover } from "@/components/charts/data-popup";
 import { DonutChart } from "@/components/charts/donut-chart";
 import { QueryError } from "@/components/query-error";
 import { TargetClose } from "@/components/target-close";
+import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import {
   commercialQueryOptions,
   targetInsightsQueryOptions,
@@ -447,6 +454,28 @@ export function StatusDonut({ data, currency, scope }: View) {
   );
 }
 
+function valueBreakdown(title: string, row: CountValue) {
+  return (content: ReactNode, className: string) => (
+    <Popover>
+      <PopoverTrigger className={className}>{content}</PopoverTrigger>
+      <DataPopover aria-label={title}>
+        <strong>{title}</strong>
+        <span>{deals(row)}</span>
+        <dl className="space-y-1">
+          <div className="flex justify-between gap-2">
+            <dt>IDR</dt>
+            <dd className="font-semibold">{formatRupiah(row.value.idr)}</dd>
+          </div>
+          <div className="flex justify-between gap-2">
+            <dt>USD</dt>
+            <dd className="font-semibold">{formatUsd(row.value.usd)}</dd>
+          </div>
+        </dl>
+      </DataPopover>
+    </Popover>
+  );
+}
+
 function RenewalBars({ data, currency }: View) {
   return (
     <DashboardCard
@@ -461,6 +490,7 @@ function RenewalBars({ data, currency }: View) {
         label="Nilai Deal per Periode Berakhirnya Lisensi"
         items={data.renewals.map((bucket) => ({
           key: bucket.bucket,
+          renderRow: valueBreakdown(RENEWAL_LABELS[bucket.bucket], bucket),
           label: RENEWAL_LABELS[bucket.bucket],
           note: deals(bucket),
           value: pickMoney(bucket.value, currency),
@@ -612,6 +642,7 @@ function SpvCards(view: View) {
             label="Nilai Deal Aktif per Distributor"
             items={data.distributors.map((distributor) => ({
               key: distributor.name,
+              renderRow: valueBreakdown(distributor.name, distributor),
               label: distributor.name,
               note: deals(distributor),
               value: pickMoney(distributor.value, currency),

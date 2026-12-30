@@ -1,4 +1,4 @@
-import { InfoHint } from "@/components/info-hint";
+import { externalToolsEnabled } from "@/lib/external-tools";
 // Settings > Profil: profil milik user sendiri dalam satu halaman. Nama,
 // nama panggilan, dan jabatan diubah sendiri; email, role, atasan, dan tim
 // tetap diatur admin/manager (server menegakkan lewat PATCH /api/me/profile).
@@ -63,9 +63,9 @@ export function ProfileSettings({ me }: { me: MeResponse }) {
   return (
     <div className="flex w-full flex-col gap-6 *:max-w-none">
       <ProfileForm profile={profile} />
-      <GoogleConnectionCard />
+      {externalToolsEnabled && <GoogleConnectionCard />}
       {me.tenants.access.length > 0 ? (
-        <Card>
+        <Card className="@container/certs gap-2">
           <CardHeader>
             <CardTitle>Sertifikasi Saya</CardTitle>
           </CardHeader>
@@ -169,12 +169,12 @@ function ProfileForm({ profile }: { profile: PersonnelView }) {
   return (
     <Card>
       <CardHeader>
-        <div className="flex min-w-0 items-center gap-1">
+        <div className="grid min-w-0 gap-1">
           <CardTitle>Profil Saya</CardTitle>
-          <InfoHint label="Tentang Profil Saya">
+          <p className="text-xs text-muted-foreground">
             Anda bisa mengubah nama dan jabatan. Admin atau manager mengatur
             email, peran, atasan, dan tim.
-          </InfoHint>
+          </p>
         </div>
       </CardHeader>
       <CardContent>
@@ -192,7 +192,7 @@ function ProfileForm({ profile }: { profile: PersonnelView }) {
               {field("title", "Jabatan", 120)}
             </div>
           </div>
-          <dl className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-y-2 rounded-xl bg-raised p-4 text-sm">
+          <dl className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-y-2 text-sm">
             <dt className="text-muted-foreground">Email</dt>
             <dd className="max-sm:mb-2 [overflow-wrap:anywhere]">
               {profile.email}
@@ -200,9 +200,10 @@ function ProfileForm({ profile }: { profile: PersonnelView }) {
             <dt className="text-muted-foreground">Peran</dt>
             <dd>{ROLE_LABELS[profile.role]}</dd>
           </dl>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
             <Button
               type="submit"
+              className="w-full sm:w-52"
               aria-busy={save.isPending}
               disabled={changed.length === 0 || save.isPending}
             >

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 // Batang mendatar berperingkat, satu warna. Nama dan nilai tertulis di setiap
 // baris. Garis tegak = target, batang pudar = forecast di atas pencapaian.
 import "../dashboard/data-motion.css";
@@ -5,6 +6,8 @@ import { cn } from "@/lib/utils";
 
 export type BarItem = {
   key: string;
+  icon?: ReactNode;
+  renderRow?: (content: ReactNode, className: string) => ReactNode;
   label: string;
   value: number;
   /** Nilai yang ditulis di kanan. */
@@ -60,6 +63,7 @@ export function BarList({
               }
             >
               <span className="min-w-0 [overflow-wrap:anywhere]">
+                {item.icon}
                 {item.label}
                 {item.note ? (
                   <span className="text-muted-foreground text-xs">
@@ -122,7 +126,9 @@ export function BarList({
           : "flex w-full flex-col gap-1.5 px-2 py-1.5 text-left";
         return (
           <li key={item.key}>
-            {onSelect ? (
+            {item.renderRow ? (
+              item.renderRow(content, cn(row, "radar-action-row px-2"))
+            ) : onSelect ? (
               <button
                 type="button"
                 aria-pressed={selected === item.key}

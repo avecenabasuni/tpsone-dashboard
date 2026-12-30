@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { preview } from "vite";
 
@@ -10,6 +11,7 @@ const views = [
   ["/dashboard?tab=report&view=ps", "KPI Laporan"],
   ["/me", "KPI Laporan"],
   ["/funnel?q=Example", null],
+  ["/renewals", "Daftar Kontrak"],
 ];
 
 async function settle(page) {
@@ -70,6 +72,93 @@ async function inspect(page, theme) {
       "Missing accessible name for " + role,
     );
   }
+}
+
+async function checkRenewals(page) {
+  await page.goto("/renewals?kind=subscription");
+  const customer = page
+    .getByRole("button", { name: /^Detail kontrak / })
+    .first();
+  await customer.waitFor();
+  await page.getByRole("button", { name: "Tambah kontrak" }).click();
+  const form = page.getByRole("dialog", { name: "Tambah kontrak" });
+  await form.getByText(/mode pratinjau/).waitFor();
+  assert.ok(
+    await form.getByRole("button", { name: /Simpan kontrak/ }).isDisabled(),
+  );
+  await form.getByRole("button", { name: "Batal" }).click();
+  await form.waitFor({ state: "hidden" });
+  const headers = page.locator("main thead th");
+  const selectAll = headers.first().getByRole("checkbox", {
+    name: "Pilih semua kontrak di halaman ini",
+  });
+  await selectAll.check();
+  await page.getByText("1 kontrak dipilih", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Batal pilih" }).click();
+  assert.equal(await selectAll.isChecked(), false);
+  assert.ok(
+    await selectAll.evaluate((node) => node === document.activeElement),
+  );
+  assert.deepEqual(
+    (await headers.allTextContents()).map((label) => label.trim()),
+    [
+      "",
+      "Aksi",
+      "PIC",
+      "Customer",
+      "Produk",
+      "Jenis Renewal",
+      "Nilai Kontrak",
+      "Tanggal Mulai",
+      "Tanggal Berakhir",
+      "Sisa Waktu",
+      "Status Renewal",
+    ],
+  );
+  await customer.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("dialog").getByText("Catatan Kontrak").waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await settle(page);
+  assert.ok(await customer.evaluate((node) => node === document.activeElement));
+  const showColumns = async () => {
+    await page.getByRole("button", { name: "Pilih kolom" }).click();
+    await page.getByText("Tampilkan semua kolom").click();
+    await page
+      .getByRole("columnheader", { name: "Terakhir Diperbarui" })
+      .waitFor();
+  };
+  const exportCsv = async () => {
+    await page.getByRole("button", { name: /Ekspor hasil/ }).click();
+    const pending = page.waitForEvent("download");
+    await page.getByRole("menuitem", { name: "Ekspor ke CSV" }).click();
+    return readFile(await (await pending).path(), "utf8");
+  };
+  await showColumns();
+  const csv = await exportCsv();
+  assert.equal(csv.trim().split("\r\n").length, 2);
+  assert.match(csv, /Nomor Kontrak/);
+  assert.match(csv, /Subscription/);
+  assert.doesNotMatch(csv, /Catatan Kontrak|100 lisensi/);
+  await page.getByRole("button", { name: /Pilih lingkup data tim/ }).click();
+  await page.getByRole("button", { name: "Semua TPS", exact: true }).click();
+  await page
+    .getByRole("columnheader", { name: "Nilai Kontrak" })
+    .waitFor({ state: "detached" });
+  await customer.waitFor();
+  await showColumns();
+  assert.doesNotMatch(
+    await exportCsv(),
+    /Nilai Kontrak|Mata Uang|Nomor Kontrak|Quotation|Distributor|DEMO-/,
+  );
+  await customer.click();
+  const panel = page.getByRole("dialog");
+  await panel.getByText("Jenis Renewal").waitFor();
+  assert.doesNotMatch(
+    await panel.textContent(),
+    /Nilai Kontrak|Nomor Kontrak|Catatan Kontrak/,
+  );
 }
 
 function budget(name, samples, limit) {
@@ -174,6 +263,7 @@ try {
   } catch (error) {
     failures.push(error.message);
   }
+  await checkRenewals(page);
   assert.deepEqual(failures, []);
 } finally {
   await browser?.close();

@@ -1,17 +1,20 @@
 // Target brand kuartal terpilih: Close Won RADAR dan forecast terhadap target
 // perusahaan. Dipakai dashboard Manager PS dan eksekutif.
-import { FUNNEL_STATUS_LABELS } from "@shared/funnel-status";
 import type { DealCurrency } from "@shared/schemas/project";
 import type { InsightsResponse } from "@shared/types";
 import { Link } from "@tanstack/react-router";
+import type { BarItem } from "@/components/charts/bar-list";
 import { BarList } from "@/components/charts/bar-list";
 import { pickMoney } from "@/components/charts/currency-toggle";
-import { REPORT_LABELS, SALES_LABELS } from "@/lib/dashboard-labels";
+import { ProductLogo } from "@/components/product-logo";
+import { SALES_LABELS } from "@/lib/dashboard-labels";
 import {
   brandProgress,
   brandResults,
   type DashboardScope,
+  dealSearch,
   percentText,
+  quarterKey,
   quarterLabel,
   ratio,
 } from "@/lib/dashboard-views";
@@ -20,6 +23,32 @@ import { CARD_LINK, DashboardCard } from "./dashboard-card";
 import type { Kpi } from "./kpi-strip";
 
 const VISIBLE = 8;
+
+function brandRow(
+  name: string,
+  year: number,
+  currency: DealCurrency,
+): Pick<BarItem, "icon" | "renderRow"> {
+  return {
+    icon: <ProductLogo name={name} />,
+    renderRow: (content, className) => (
+      <Link
+        to="/hoshin"
+        search={{ year, currency, plan: "product", source: "won", brand: name }}
+        className={className}
+      >
+        {content}
+      </Link>
+    ),
+  };
+}
+
+export const projectionInfo = {
+  projection:
+    "Forecast adalah jumlah Close Won dan nilai deal Commit dengan target close pada kuartal terpilih.",
+  forecast:
+    "Potensi maksimum adalah jumlah forecast dan nilai deal In Funnel dengan target close pada kuartal terpilih.",
+};
 
 type Props = {
   targets: InsightsResponse;
@@ -89,18 +118,24 @@ export function targetKpis(
       detail: target
         ? `${percentText(ratio(won, target))} dari target ${show(target)}`
         : "Target kuartal belum ditetapkan.",
-      link,
+      link: {
+        to: "/funnel",
+        search: dealSearch(scope, {
+          funnel_status: "won",
+          closed_quarter: quarterKey(scope),
+        }),
+      },
     },
     {
       label: SALES_LABELS.forecast,
       value: show(projection),
-      detail: `${REPORT_LABELS.close_won} + ${FUNNEL_STATUS_LABELS.commit}`,
+      info: projectionInfo.projection,
       link,
     },
     {
       label: SALES_LABELS.potential,
       value: show(forecast),
-      detail: `${SALES_LABELS.forecast} + ${FUNNEL_STATUS_LABELS.in_funnel}`,
+      info: projectionInfo.forecast,
       link,
     },
     ...(target
@@ -149,6 +184,7 @@ export function BrandTargetCard({ targets, scope, currency }: Props) {
         <BarList
           label="Close Won dan Potensi per Brand"
           items={rows.slice(0, VISIBLE).map((brand) => ({
+            ...brandRow(brand.name, scope.year, currency),
             key: brand.name,
             label: brand.name,
             value: brand.won,
@@ -180,6 +216,7 @@ export function BrandTargetCard({ targets, scope, currency }: Props) {
         highlight={brands[0]?.name}
         label={SALES_LABELS.brand}
         items={brands.slice(0, VISIBLE).map((brand) => ({
+          ...brandRow(brand.name, scope.year, currency),
           key: brand.name,
           label: brand.name,
           note: `${percentText(ratio(brand.won, brand.target))} dari ${formatCompactMoney(brand.target, currency)}`,
@@ -211,6 +248,7 @@ export function BrandGapCard({ targets, scope, currency }: Props) {
       <BarList
         label="Sisa Target per Brand"
         items={brands.slice(0, VISIBLE).map((brand) => ({
+          ...brandRow(brand.name, scope.year, currency),
           key: brand.name,
           label: brand.name,
           note: `potensi ${percentText(ratio(brand.won + brand.forecast, brand.target))} dari target`,

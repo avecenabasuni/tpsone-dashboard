@@ -17,7 +17,8 @@ const MONTHS: [&str; 12] = [
     "November",
     "Desember",
 ];
-const SECTIONS: [(&str, &str); 6] = [
+const SECTIONS: [(&str, &str); 7] = [
+    ("contract", "Kontrak yang perlu ditindaklanjuti"),
     ("escalation", "Eskalasi dari tim Anda"),
     ("overdue", "Lewat target closing"),
     ("license", "Lisensi akan atau sudah berakhir"),
@@ -26,7 +27,8 @@ const SECTIONS: [(&str, &str); 6] = [
     ("certification", "Sertifikasi akan atau sudah berakhir"),
 ];
 /// What is late, for escalations: their section mixes every kind.
-const ESCALATED: [(&str, &str); 7] = [
+const ESCALATED: [(&str, &str); 8] = [
+    ("contract", "Kontrak belum ditautkan ke deal renewal"),
     ("overdue", "Lewat target closing"),
     ("license", "Lisensi akan atau sudah berakhir"),
     ("renewal", "Renewal belum dibuat"),
@@ -199,6 +201,11 @@ fn item(i: &Value, origin: &str) -> Line {
             reqwest::Url::parse_with_params(&format!("{origin}/funnel"), [("project", project)])
                 .map_or_else(|_| format!("{origin}/funnel"), String::from)
         }
+        None if i["service_id"].is_string() => reqwest::Url::parse_with_params(
+            &format!("{origin}/renewals"),
+            [("contract", i["service_id"].as_str().unwrap_or_default())],
+        )
+        .map_or_else(|_| format!("{origin}/renewals"), String::from),
         None => format!("{origin}/dashboard"),
     };
     Line {

@@ -175,6 +175,8 @@ function list(
 const automation: AutomationView = {
   enabled: true,
   escalate_days: 7,
+  renewal_days: [120, 90, 60, 30],
+  renewal_preview: { services: 4, new: 0 },
   autoscan_daily_usd: 1,
   email: {
     configured: true,

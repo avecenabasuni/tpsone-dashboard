@@ -65,9 +65,35 @@ Tentukan jumlah kolom terkunci dari lebar konten Funnel. Aksi dan PIC tetap di k
 | Metrik        | Gunakan satu sumber label untuk ringkasan, legenda, tooltip, tabel, dan daftar HP. Pertahankan satuan dan mata uang.                                         | [Rekap pelatihan dan sertifikasi](../src/components/cert-recap-chart.tsx)                   |
 | Aksi          | Gunakan tombol teks untuk keputusan utama. Tombol ikon tetap memiliki nama aksesibel yang menjelaskan tindakan.                                              | [Filter Funnel](../src/components/funnel-filters.tsx)                                       |
 
+Gunakan [DataTooltip dan DataPopover](../src/components/charts/data-popup.tsx) untuk angka grafik. Tooltip memberi ringkasan saat hover atau fokus. Letakkan tautan dan aksi dalam popover atau panel rincian. Arahkan pengguna ke daftar terfilter hanya jika cakupan dan periode sama dengan angka yang dipilih.
+
+Pada formulir project dan kontrak, kelompokkan informasi utama dan penanggung jawab dengan judul serta jarak tanpa garis pemisah. Pertahankan tombol simpan saat isi bergulir. Tampilkan tim bersama PIC jika perlu membedakan penugasan.
+
 Periksa tampilan terang dan gelap, layar sempit, serta navigasi keyboard. Pastikan baris yang membungkus tetap jelas milik atribut yang mana. Jangan menyembunyikan informasi penting hanya dalam tooltip atau mengandalkan warna untuk menyampaikan status.
 
 Jalankan [uji tampilan](../scripts/refinement-smoke.mjs) dan [uji ruang kerja](../scripts/workspace-smoke.mjs) dengan preview sintetis lokal. Periksa heading, jarak, pemilih tim, fokus, tabel, dan dialog. Gunakan `RADAR_SHOTS` untuk menyimpan tangkapan layar saat meninjau perubahan visual.
+
+## Panel Samping
+
+Gunakan judul panel 18 px dengan bobot 600, judul bagian 16 px dengan bobot 600, isi 15 px, dan keterangan 14 px. Sejajarkan tepi teks header, tab, dan isi dengan padding 16 px yang naik menjadi 24 px mulai lebar layar 640 px. Sisakan ruang untuk tombol tutup.
+
+Gunakan jarak 4 px dari label ke nilai, 8 px dari judul ke daftar, dan 12 sampai 16 px antarkelompok bidang. Untuk baris interaktif dengan padding sendiri, sisakan 4 px antarbaris dan pertahankan tinggi area klik minimal 44 px. Gunakan `PanelField` dan `panelFieldGrid` untuk pasangan label dan nilai di Detail Project, Rincian Renewal, dan Detail Kontrak. Gunakan `PanelPeople` untuk daftar Penanggung Jawab dan `panelTabViewport` untuk area gulir tab. Baris Sales PIC membuka profil dari data master Sales. Baris email dan nomor HP menyalin kontak dan menampilkan konfirmasi setelah penyalinan berhasil.
+
+Pilih pola berdasarkan pekerjaan pengguna. Gunakan `Sheet` untuk wadah dan komponen di `src/components/panel-patterns.tsx` untuk isi yang berulang.
+
+| Pola          | Kapan digunakan                                                                                                                                 | Contoh                                                           |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| A — Ringkas   | Pengguna perlu membaca satu jawaban atau memeriksa satu record. Dahulukan nilai atau identitas utama, lalu konteks dan tautan terkait.          | Rincian metrik Dashboard, detail hasil pencarian                 |
+| B — Tab       | Pengguna perlu berpindah di antara beberapa kelompok informasi untuk objek yang sama. Pertahankan identitas di atas `PanelTabs`.                | Detail Project, Detail Kontrak, Profil Anggota                   |
+| C — Aktivitas | Pengguna perlu menelusuri kejadian atau menindaklanjuti pekerjaan. Tampilkan pelaku atau ikon jenis kejadian, waktu, isi, dan tindakan terkait. | Perkembangan, Riwayat Perubahan, Saran Tindak Lanjut, Notifikasi |
+
+Dalam Detail Kontrak, gunakan A pada tab Detail dan C pada tab Aktivitas serta Riwayat. Hilangkan pemilih tab jika hanya Detail yang tersedia. Tampilkan hanya data dan tindakan sesuai hak akses.
+
+- Pertahankan Sapphire Glass pada wadah. Pisahkan bagian dengan jarak dan bobot teks. Hindari garis pemisah dekoratif dan kartu bertumpuk.
+- Gunakan `PanelPerson` untuk penanggung jawab serta `PanelActivity` dan `PanelChange` untuk aktivitas dan riwayat perubahan. Klik baris perubahan untuk membuka rincian jika tersedia. Pisahkan tindakan yang mengubah data dari area navigasi. Dampingi inisial dengan nama yang terbaca. Pertahankan urutan prioritas saat sumber data mengelompokkan pekerjaan.
+- Pilih satu tujuan utama untuk setiap baris. Seluruh baris Penanggung Jawab membuka profil dan seluruh baris aktivitas membuka detail aktivitas, termasuk saat nama atau tanggal diklik. Gunakan hover untuk menyorot area klik, dengan dukungan ketukan dan keyboard. Pada atribut mandiri, jadikan nilai yang sudah tampil sebagai tautan ketika tersedia tujuan yang relevan. Nama personel membuka profil berdasarkan ID, stage membuka Funnel terfilter, dan identitas kontrak membuka detailnya. Hindari tombol duplikat dan tautan berdasarkan tebakan identitas. Pertahankan konteks panel saat profil ditutup. Gunakan gaya hover dan fokus keyboard yang terlihat.
+- Beri ruang untuk tombol tutup, nama panjang, nominal, dan tab yang membungkus di layar sempit. Hindari tombol Tutup kedua pada panel baca.
+- Pertahankan navigasi keyboard, fokus yang terlihat, Escape, dan pengembalian fokus ke pemicu. Gunakan token tema dan transisi bersama yang mengikuti preferensi pengurangan gerakan.
 
 ## Adaptasi Desain Analitik
 

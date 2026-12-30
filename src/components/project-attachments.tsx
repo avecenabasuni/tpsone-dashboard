@@ -24,7 +24,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { IconAction } from "@/components/icon-action";
 import { QueryError } from "@/components/query-error";
 import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
-import { errorMessage, toastApiError } from "@/lib/api-error";
+import { apiErrorToastMessage, toastApiError } from "@/lib/api-error";
 import {
   activityDateFormat,
   deleteAttachment,
@@ -45,7 +45,7 @@ function FileIcon({ name }: { name: string }) {
         : FileText;
   return (
     <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-raised">
-      <Icon className="size-4 text-muted-foreground" />
+      <Icon aria-hidden className="size-4 text-muted-foreground" />
     </span>
   );
 }
@@ -84,43 +84,46 @@ function AttachmentRow({
   });
 
   return (
-    <li className="flex items-center gap-3 rounded-2xl bg-raised/60 p-2.5">
-      <FileIcon name={attachment.file_name} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <span
-          className="truncate font-medium text-sm"
-          title={attachment.file_name}
+    <li className="flex items-center gap-1">
+      <div className="radar-action-row relative -ml-2 flex min-w-0 flex-1 items-center gap-3 p-2">
+        <FileIcon name={attachment.file_name} />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <span
+            className="font-medium text-sm [overflow-wrap:anywhere]"
+            title={attachment.file_name}
+          >
+            {attachment.file_name}
+          </span>
+          <span className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground text-xs [overflow-wrap:anywhere]">
+            <span>{formatFileSize(attachment.size)}</span>
+            <span>{attachment.uploader.full_name}</span>
+            <span>{activityDateFormat.format(attachment.created_at)}</span>
+          </span>
+        </div>
+        <IconAction
+          variant="ghost"
+          size="icon-sm"
+          className="static! after:absolute after:inset-0 after:rounded-xl"
+          label={`Unduh ${attachment.file_name}`}
+          disabled={downloading}
+          onClick={async () => {
+            setDownloading(true);
+            try {
+              await downloadAttachment(projectId, attachment);
+            } catch (error) {
+              toastApiError(error);
+            } finally {
+              setDownloading(false);
+            }
+          }}
         >
-          {attachment.file_name}
-        </span>
-        <span className="flex flex-wrap gap-x-3 text-muted-foreground text-xs [overflow-wrap:anywhere]">
-          <span>{formatFileSize(attachment.size)}</span>
-          <span>{attachment.uploader.full_name}</span>
-          <span>{activityDateFormat.format(attachment.created_at)}</span>
-        </span>
+          {downloading ? (
+            <Loader2 className="motion-safe:animate-spin" />
+          ) : (
+            <Download />
+          )}
+        </IconAction>
       </div>
-      <IconAction
-        variant="ghost"
-        size="icon-sm"
-        label={`Unduh ${attachment.file_name}`}
-        disabled={downloading}
-        onClick={async () => {
-          setDownloading(true);
-          try {
-            await downloadAttachment(projectId, attachment);
-          } catch (error) {
-            toastApiError(error);
-          } finally {
-            setDownloading(false);
-          }
-        }}
-      >
-        {downloading ? (
-          <Loader2 className="motion-safe:animate-spin" />
-        ) : (
-          <Download />
-        )}
-      </IconAction>
       {attachment.can_delete ? (
         <IconAction
           variant="ghost"
@@ -153,14 +156,18 @@ export function ProjectAttachments({ projectId }: { projectId: string }) {
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState<string[]>([]);
 
+  const [problems, setProblems] = useState<string[]>([]);
+
   async function upload(files: FileList | File[]) {
     const list = [...files];
     if (list.length === 0) return;
+    const failures: string[] = [];
+    setProblems([]);
     let ok = 0;
     for (const file of list) {
       const problem = precheck(file);
       if (problem) {
-        toast.error(problem);
+        failures.push(problem);
         continue;
       }
       setUploading((prev) => [...prev, file.name]);
@@ -168,15 +175,29 @@ export function ProjectAttachments({ projectId }: { projectId: string }) {
         await uploadAttachment(projectId, file);
         ok += 1;
       } catch (error) {
-        toast.error(`${file.name}: ${errorMessage(error)}`);
+        failures.push(`${file.name}: ${apiErrorToastMessage(error)}`);
       } finally {
         setUploading((prev) => prev.filter((name) => name !== file.name));
       }
     }
-    if (ok > 0) {
+    if (failures.length) {
+      setProblems([...new Set(failures)]);
+      const options = {
+        duration: 8000,
+        description: "Periksa rincian di bagian Lampiran.",
+      };
+      if (ok)
+        toast.warning(
+          `${ok} lampiran diunggah. ${failures.length} bermasalah.`,
+          options,
+        );
+      else toast.error(`${failures.length} lampiran bermasalah.`, options);
+    } else {
       toast.success(
         ok === 1 ? "Lampiran diunggah." : `${ok} lampiran diunggah.`,
       );
+    }
+    if (ok > 0) {
       await queryClient.invalidateQueries({
         queryKey: projectAttachmentsKey(projectId),
       });
@@ -204,7 +225,7 @@ export function ProjectAttachments({ projectId }: { projectId: string }) {
         )}
       >
         <span className="flex size-10 items-center justify-center rounded-lg bg-brand-gradient text-white">
-          <Upload className="size-4" />
+          <Upload aria-hidden className="size-4" />
         </span>
         <span className="font-medium">
           Seret file ke sini atau klik untuk memilih
@@ -227,6 +248,13 @@ export function ProjectAttachments({ projectId }: { projectId: string }) {
           event.target.value = "";
         }}
       />
+      {problems.length > 0 && (
+        <ul className="space-y-1 text-sm text-destructive [overflow-wrap:anywhere]">
+          {problems.map((problem) => (
+            <li key={problem}>{problem}</li>
+          ))}
+        </ul>
+      )}
       {uploading.length > 0 ? (
         <ul className="flex flex-col gap-2" aria-live="polite">
           {uploading.map((name) => (
@@ -253,7 +281,7 @@ export function ProjectAttachments({ projectId }: { projectId: string }) {
           Belum ada lampiran. Simpan proposal, PO, atau dokumen deal di sini.
         </p>
       ) : (
-        <ul className="flex flex-col gap-2" aria-label="Lampiran">
+        <ul className="flex flex-col gap-1" aria-label="Lampiran">
           {query.data.items.map((attachment) => (
             <AttachmentRow
               key={attachment.id}

@@ -1,9 +1,11 @@
 import { todayJakarta } from "@shared/dates";
 import { formatNumber } from "@shared/format";
 import type { CommercialReport } from "@shared/types";
+import { DataPopover } from "@/components/charts/data-popup";
 import { InfoHint } from "@/components/info-hint";
 import { Card } from "@/components/ui/card";
 import { Disclosure } from "@/components/ui/disclosure";
+import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import {
   isFutureQuarter,
   parseQuarter,
@@ -52,9 +54,41 @@ export function PipelineChanges({
       </thead>
       <tbody>
         {categories.map(([key, label]) => (
-          <tr key={key} className="border-t border-border/60">
+          <tr key={key} className="relative border-t border-border/60">
             <th scope="row" className="py-3.5 text-left font-medium">
-              {label}
+              <Popover>
+                <PopoverTrigger className="control-focus cursor-pointer text-left after:absolute after:inset-0 after:z-10 after:rounded-md hover:after:bg-primary/5 focus-visible:after:ring-2 focus-visible:after:ring-ring data-[state=open]:after:bg-primary/5">
+                  {label}
+                </PopoverTrigger>
+                <DataPopover
+                  aria-label={label}
+                  align="start"
+                  className="grid gap-2 text-sm"
+                >
+                  <strong>{label}</strong>
+                  {[shiftQuarter(report, -1), report].map((q, index) => (
+                    <div
+                      key={quarterKey(q)}
+                      className="flex justify-between gap-3"
+                    >
+                      <span>
+                        {quarterLabel(q)}
+                        {index === 1 && ongoing && " hingga hari ini"}
+                      </span>
+                      <span className="shrink-0 font-semibold tabular-nums">
+                        {formatNumber(movements[key][index === 0 ? 1 : 0])}{" "}
+                        project
+                      </span>
+                    </div>
+                  ))}
+                  <p className="text-muted-foreground">
+                    {movements[key][0] === movements[key][1]
+                      ? "Jumlah project sama dengan kuartal sebelumnya."
+                      : `${formatNumber(Math.abs(movements[key][0] - movements[key][1]))} project lebih ${movements[key][0] > movements[key][1] ? "banyak" : "sedikit"} dibandingkan kuartal sebelumnya.`}
+                    {ongoing && " Kuartal sebelumnya dihitung penuh."}
+                  </p>
+                </DataPopover>
+              </Popover>
             </th>
             <td className="text-right text-muted-foreground">
               {formatNumber(movements[key][1])}

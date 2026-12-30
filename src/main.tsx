@@ -33,6 +33,16 @@ declare module "@tanstack/react-router" {
   }
 }
 
+if (
+  import.meta.env.PROD &&
+  import.meta.env.VITE_DD_RUM_APPLICATION_ID &&
+  import.meta.env.VITE_DD_RUM_CLIENT_TOKEN
+) {
+  void import("./lib/rum")
+    .then(({ startRum }) => startRum(router.routesByPath))
+    .catch(() => console.warn("Pemantauan performa RADAR tidak tersedia."));
+}
+
 if (import.meta.env.VITE_RADAR_PERF === "true") {
   void import("./lib/local-performance")
     .then(({ observePerformance }) => observePerformance(router))

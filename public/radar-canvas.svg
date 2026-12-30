@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-500 -500 1000 1000" fill="none">
+  <title>Radar</title>
+  <defs>
+    <!-- The light catches only the shoulder of each range ring. -->
+    <linearGradient id="etch" gradientUnits="userSpaceOnUse" x1="-445" y1="0" x2="85" y2="360">
+      <stop stop-color="#2762c9" stop-opacity="0"/>
+      <stop offset=".24" stop-color="#397bdd" stop-opacity=".4"/>
+      <stop offset=".48" stop-color="#569bea"/>
+      <stop offset=".7" stop-color="#397bdd" stop-opacity=".32"/>
+      <stop offset="1" stop-color="#2762c9" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="bevel">
+      <stop offset=".91" stop-color="#397bdd" stop-opacity="0"/>
+      <stop offset=".987" stop-color="#397bdd" stop-opacity=".15"/>
+      <stop offset="1" stop-color="#85caff" stop-opacity=".44"/>
+    </radialGradient>
+    <linearGradient id="bearing" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="-58">
+      <stop stop-color="#559eef" stop-opacity=".55"/>
+      <stop offset=".16" stop-color="#397bdd" stop-opacity=".24"/>
+      <stop offset="1" stop-color="#397bdd" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="light" style="mask-type:alpha">
+      <circle r="480" fill="url(#etch)"/>
+    </mask>
+  </defs>
+  <g mask="url(#light)">
+    <circle r="360" fill="url(#bevel)"/>
+    <g stroke="#387fe5">
+      <circle r="120" opacity=".56"/>
+      <circle r="240" opacity=".72"/>
+      <circle r="360" stroke-width="1.3"/>
+      <circle r="378" opacity=".36"/>
+      <circle r="369" pathLength="180" stroke-dasharray=".075 .925" stroke-width="4" opacity=".5"/>
+      <circle r="369" pathLength="36" stroke-dasharray=".018 .982" stroke-width="11"/>
+    </g>
+    <g transform="rotate(147)">
+      <path d="M0 0 355.3 -58 A360 360 0 0 1 360 0Z" fill="url(#bearing)"/>
+      <path d="M0 0H360" stroke="#438de9"/>
+      <path d="M240 0 A240 240 0 0 0 231.82 -62.12" stroke="#78c3ff" stroke-width="2"/>
+    </g>
+  </g>
+</svg>

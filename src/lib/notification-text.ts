@@ -1,6 +1,7 @@
 // Teks notifikasi. Fungsi murni dengan impor relatif, supaya bisa diuji Vitest.
 import { daysBetween, type IsoDate, toJakartaDate } from "../../shared/dates";
 import { formatNumber } from "../../shared/format";
+import { serviceLabels } from "../../shared/renewal-labels";
 import type { AutomationJob } from "../../shared/schemas/notification";
 import type {
   AutomationView,
@@ -66,6 +67,11 @@ export const KIND_INFO: Record<
     label: "Masa Berlaku Sertifikat",
     description:
       "Sertifikat yang akan berakhir dalam 90 hari atau baru kedaluwarsa.",
+  },
+  contract: {
+    label: "Pengingat Kontrak",
+    description:
+      "Layanan yang mendekati tanggal berakhir dan belum ditautkan ke deal renewal.",
   },
   renewal: {
     label: "Saran Renewal",
@@ -147,6 +153,8 @@ export function notificationTitle({
       return `${n} deal perlu diperbarui`;
     case "certification":
       return `${n} sertifikat segera berakhir`;
+    case "contract":
+      return `${n} kontrak perlu ditindaklanjuti`;
     case "renewal":
       return `${n} deal siap untuk renewal`;
     case "next_stage":
@@ -189,6 +197,7 @@ export function priorityOf(view: NotificationView, today: string) {
     items.some(
       (i) =>
         (i.kind === "poc" && i.state === "overdue") ||
+        (i.kind === "contract" && i.state === "30") ||
         ((i.kind === "license" || i.kind === "certification") &&
           i.due &&
           i.due < today),
@@ -258,6 +267,11 @@ export function notificationCopy(
         certification?.issuer
           ? `Periksa ketentuan perpanjangan dari ${certification.issuer}.`
           : "Periksa persyaratan perpanjangan sertifikat.",
+      );
+    case "contract":
+      return message(
+        `Kontrak ${name} ${expiryPhrase(days)}`,
+        "Tinjau kontrak dan koordinasikan perpanjangan dengan PIC Commercial.",
       );
     case "renewal":
       return message(
@@ -356,6 +370,8 @@ export function notificationAction(item: NotificationItem) {
   switch (item.kind) {
     case "license":
       return "Buka project";
+    case "contract":
+      return "Buka kontrak";
     case "renewal":
       return "Tinjau deal";
     case "certification":
@@ -406,8 +422,11 @@ export function itemName({
   state,
   due,
   project,
+  contract,
   certification,
 }: NotificationItem): string {
+  if (contract)
+    return `${contract.customer} (${contract.product}, ${serviceLabels[contract.kind]})`;
   if (kind === "dq" && due) return `DQ ${monthLabel(due)}`;
   if (kind === "google") {
     return due

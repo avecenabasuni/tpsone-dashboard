@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Mail, MessagesSquare, Sparkles } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { InfoHint } from "@/components/info-hint";
 import { aiProvidersQueryOptions } from "@/lib/ai-providers";
 import { api } from "@/lib/api";
 import { unwrap } from "@/lib/api-error";
+import { externalToolsEnabled } from "@/lib/external-tools";
 import { queryKeys } from "@/lib/query-keys";
 import { QueryError } from "./query-error";
 import { SmtpSettings, SmtpStatus } from "./smtp-settings";
@@ -31,25 +31,23 @@ function IntegrationRow({
   onClick: () => void;
 }) {
   return (
-    <section className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-3 border-t py-5 first-of-type:border-0 first-of-type:pt-0 last:pb-0 lg:first-of-type:border-t lg:first-of-type:pt-5 md:gap-y-1 md:grid-cols-[auto_1fr_auto_auto] md:gap-x-4">
-      <span className="text-primary md:row-span-2 md:grid md:size-11 md:place-items-center md:rounded-xl md:bg-primary/10">
-        <Icon aria-hidden className="size-5" />
-      </span>
-      <div className="flex min-w-0 items-center gap-1">
-        <h3 className="font-semibold">{title}</h3>
-        <InfoHint label={`Tentang ${title}`}>{info}</InfoHint>
-      </div>
-      {description && (
-        <p className="col-span-full row-start-2 text-sm text-muted-foreground [overflow-wrap:anywhere] md:col-span-1 md:col-start-2">
-          {description}
-        </p>
-      )}
-      <span className="col-start-3 row-start-1 text-xs text-muted-foreground md:row-span-2">
+    <section className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 @lg:grid-cols-[minmax(0,1fr)_auto_13rem] @lg:gap-x-6">
+      <h3 className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+        <Icon aria-hidden className="size-4 shrink-0 text-primary" />
+        {title}
+      </h3>
+      <span
+        className="max-w-28 text-right text-xs text-muted-foreground"
+        aria-live="polite"
+      >
         {status}
       </span>
+      <p className="col-span-2 row-start-2 min-w-0 pl-6 text-xs text-muted-foreground [overflow-wrap:anywhere] @lg:-mt-2">
+        {description || info}
+      </p>
       <Button
         variant="outline"
-        className="col-span-full justify-self-start text-primary md:col-span-1 md:col-start-4 md:row-span-2 md:row-start-1 md:w-44"
+        className="col-span-full mt-2 w-full @sm:w-52 @sm:justify-self-end @lg:col-span-1 @lg:col-start-3 @lg:row-start-1 @lg:mt-0"
         onClick={onClick}
         disabled={disabled}
       >
@@ -78,12 +76,13 @@ export function IntegrationSettings({
     enabled: !editing,
   });
   const whatsapp = useQuery({
+    enabled: externalToolsEnabled,
     queryKey: queryKeys.intelligence.whatsapp,
     queryFn: () => unwrap(api.api.intelligence.whatsapp.$get()),
   });
   const ai = useQuery({
     ...aiProvidersQueryOptions,
-    enabled: canViewProviders,
+    enabled: externalToolsEnabled && canViewProviders,
   });
   const provider =
     ai.data?.providers.find((p) => p.priority === 1)?.name ??
@@ -105,65 +104,78 @@ export function IntegrationSettings({
       />
     );
   return (
-    <Card className="gap-0 px-(--panel-space)">
-      <header className="hidden pb-5 lg:block">
-        <div className="flex min-w-0 items-center gap-1">
-          <h2 className="font-semibold text-lg">Integrasi</h2>
-          <InfoHint label="Tentang Integrasi">
-            Semua tim menggunakan layanan ini bersama.
-          </InfoHint>
-        </div>
+    <Card className="@container w-full min-w-0 px-(--panel-space)">
+      <header className="grid gap-1">
+        <h2 className="font-semibold text-lg">Integrasi</h2>
+        <p className="text-xs text-muted-foreground">
+          Semua tim menggunakan layanan ini bersama.
+        </p>
       </header>
-      <IntegrationRow
-        icon={MessagesSquare}
-        title="WhatsApp"
-        status={
-          wa &&
-          (!wa.available ? "Tidak Tersedia" : wa.live ? "WAHA" : "Impor Manual")
-        }
-        info="Kelola akun dan grup WhatsApp untuk Update Inbox."
-        action="Kelola WhatsApp"
-        onClick={() => choose("whatsapp")}
-      />
-      {smtp.isError ? (
-        <QueryError error={smtp.error} onRetry={() => void smtp.refetch()} />
-      ) : (
-        <IntegrationRow
-          icon={Mail}
-          title="Email (SMTP)"
-          info="Atur pengirim email untuk notifikasi RADAR."
-          status={smtp.data && <SmtpStatus config={smtp.data} />}
-          description={
-            smtp.isPending
-              ? "Memuat pengaturan email…"
-              : smtp.data.from || undefined
-          }
-          action="Kelola email"
-          onClick={() => setEditing(true)}
-          disabled={smtp.isPending}
-        />
-      )}
-      {canViewAi && (
-        <IntegrationRow
-          icon={Sparkles}
-          title="API & AI"
-          info="Kelola pengaturan RADAR AI."
-          description={
-            canViewProviders && provider
-              ? `Provider utama ${provider}`
-              : undefined
-          }
-          status={
-            ai.data && canViewProviders
-              ? provider
-                ? "Dikonfigurasi"
-                : "Belum Diatur"
-              : undefined
-          }
-          action="Kelola API & AI"
-          onClick={() => choose("api")}
-        />
-      )}
+      <div className="grid gap-4">
+        {externalToolsEnabled && (
+          <IntegrationRow
+            icon={MessagesSquare}
+            title="WhatsApp"
+            status={
+              wa
+                ? !wa.available
+                  ? "Tidak Tersedia"
+                  : wa.live
+                    ? "WAHA"
+                    : "Impor Manual"
+                : whatsapp.isError
+                  ? "Gagal memuat"
+                  : "Memuat…"
+            }
+            info="Kelola akun dan grup WhatsApp untuk Update Inbox."
+            action="Kelola WhatsApp"
+            onClick={() => choose("whatsapp")}
+          />
+        )}
+        {smtp.isError ? (
+          <QueryError error={smtp.error} onRetry={() => void smtp.refetch()} />
+        ) : (
+          <IntegrationRow
+            icon={Mail}
+            title="Email (SMTP)"
+            info="Atur pengirim email untuk notifikasi RADAR."
+            status={smtp.data ? <SmtpStatus config={smtp.data} /> : "Memuat…"}
+            description={
+              smtp.data?.from
+                ? `Email dikirim dari ${smtp.data.from}`
+                : undefined
+            }
+            action="Kelola email"
+            onClick={() => setEditing(true)}
+            disabled={smtp.isPending}
+          />
+        )}
+        {canViewAi && (
+          <IntegrationRow
+            icon={Sparkles}
+            title="API & AI"
+            info="Kelola pengaturan RADAR AI."
+            description={
+              canViewProviders && provider
+                ? `Provider utama ${provider}`
+                : undefined
+            }
+            status={
+              !canViewProviders
+                ? undefined
+                : ai.data
+                  ? provider
+                    ? "Dikonfigurasi"
+                    : "Belum Diatur"
+                  : ai.isError
+                    ? "Gagal memuat"
+                    : "Memuat…"
+            }
+            action="Kelola API & AI"
+            onClick={() => choose("api")}
+          />
+        )}
+      </div>
     </Card>
   );
 }

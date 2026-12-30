@@ -11,7 +11,7 @@ import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { ChevronDown, ListFilter, Settings2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { SegmentedControl } from "@/components/segmented-control";
+import { PanelTabs } from "@/components/panel-patterns";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -25,7 +25,8 @@ import {
   SheetDescription,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { apiErrorToastMessage, errorMessage } from "@/lib/api-error";
+import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs";
+import { apiErrorToastMessage, toastApiError } from "@/lib/api-error";
 import { saveTenantSelection } from "@/lib/me";
 import { teamsToOpen } from "@/lib/notification-links";
 import { priorityLabels } from "@/lib/notification-text";
@@ -81,7 +82,7 @@ function PanelBody({ me, onClose }: { me: MeResponse; onClose: () => void }) {
     } catch (error) {
       if (panel.current?.isConnected)
         setOutcome({ error: true, message: apiErrorToastMessage(error) });
-      else toast.error(apiErrorToastMessage(error));
+      else toastApiError(error);
     } finally {
       setPending((ids) => {
         const next = new Set(ids);
@@ -104,22 +105,26 @@ function PanelBody({ me, onClose }: { me: MeResponse; onClose: () => void }) {
   }
 
   return (
-    <>
+    <Tabs
+      value={tab}
+      onValueChange={(value) => setTab(value as NotificationTab)}
+      className="min-h-0 flex-1 gap-0"
+    >
       <div
         ref={panel}
-        className="flex flex-col gap-2 border-b bg-raised/40 px-4 pt-3 pb-1"
+        className="panel-cover flex max-h-[55dvh] shrink-0 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-4 pb-2 sm:px-6 sm:pt-6"
       >
         <Link
-          className="control-focus absolute top-1.5 right-12 flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-raised sm:top-3 sm:size-8"
+          className="control-focus absolute top-2.5 right-[3.375rem] flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-raised sm:top-6 sm:right-12 sm:size-8"
           to="/settings"
           search={{ tab: "notifications" }}
           onClick={onClose}
           title="Atur notifikasi"
           aria-label="Atur notifikasi"
         >
-          <Settings2 className="size-4" />
+          <Settings2 aria-hidden className="size-4" />
         </Link>
-        <SheetTitle className="flex min-h-8 flex-wrap items-center gap-x-2 pr-20">
+        <SheetTitle className="flex min-h-8 flex-wrap items-center gap-x-2 pr-[5.5rem] sm:pr-20">
           Notifikasi
           {first?.unread ? (
             <span className="font-normal text-muted-foreground text-xs">
@@ -130,21 +135,17 @@ function PanelBody({ me, onClose }: { me: MeResponse; onClose: () => void }) {
         <SheetDescription className="sr-only">
           Pengingat deal, komentar, dan ringkasan mingguan Anda.
         </SheetDescription>
-        <SegmentedControl<NotificationTab>
-          label="Tampilkan notifikasi"
-          className="h-10 w-full [&>button]:grow [&>button]:px-1 [&>button]:text-sm max-[360px]:[&>button]:text-xs"
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: "inbox", label: "Masuk" },
-            { value: "unread", label: "Belum Dibaca" },
-            {
-              value: "snoozed",
-              label: first?.snoozed ? `Ditunda (${first.snoozed})` : "Ditunda",
-            },
-          ]}
-        />
-        <div className="flex flex-wrap items-center gap-1 text-[13px]">
+        <PanelTabs
+          aria-label="Tampilkan notifikasi"
+          className="mt-1 max-sm:[&>button]:px-1"
+        >
+          <TabsTrigger value="inbox">Masuk</TabsTrigger>
+          <TabsTrigger value="unread">Belum Dibaca</TabsTrigger>
+          <TabsTrigger value="snoozed">
+            {first?.snoozed ? `Ditunda (${first.snoozed})` : "Ditunda"}
+          </TabsTrigger>
+        </PanelTabs>
+        <div className="flex flex-wrap items-center gap-1 text-xs">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
@@ -173,11 +174,11 @@ function PanelBody({ me, onClose }: { me: MeResponse; onClose: () => void }) {
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                className="inline-flex min-h-10 items-center gap-1 hover:text-primary"
+                className="inline-flex min-h-11 items-center gap-1 hover:text-primary"
                 aria-label="Urutkan notifikasi"
               >
                 {sort === "priority" ? "Prioritas" : "Terbaru"}
-                <ChevronDown className="size-4" />
+                <ChevronDown aria-hidden className="size-4" />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
@@ -193,7 +194,7 @@ function PanelBody({ me, onClose }: { me: MeResponse; onClose: () => void }) {
             <Button
               variant="ghost"
               size="sm"
-              className="ml-auto min-h-10 px-0 text-[13px] text-primary"
+              className="ml-auto min-h-11 px-0 text-xs text-primary"
               aria-busy={pending.has("all")}
               disabled={!first?.unread || pending.size > 0}
               onClick={() =>
@@ -217,7 +218,11 @@ function PanelBody({ me, onClose }: { me: MeResponse; onClose: () => void }) {
           {pending.size ? "Menyimpan…" : !outcome?.error && outcome?.message}
         </span>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3 pb-4">
+      <TabsContent
+        key={tab}
+        value={tab}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-2 pb-4 sm:px-6 sm:pb-6"
+      >
         <NotificationList
           pending={pending}
           teamNames={
@@ -255,8 +260,8 @@ function PanelBody({ me, onClose }: { me: MeResponse; onClose: () => void }) {
             )
           }
         />
-      </div>
-    </>
+      </TabsContent>
+    </Tabs>
   );
 }
 
@@ -274,37 +279,45 @@ function useOpenItem(me: MeResponse, onClose: () => void) {
         await saveTenantSelection(queryClient, teams);
         await router.invalidate();
       } catch (error) {
-        toast.error(errorMessage(error));
+        toastApiError(error);
         return;
       }
       const name = me.tenants.access.find(
-        (team) => team.id === item.project?.tenant_id,
+        (team) => team.id === (item.contract ?? item.project)?.tenant_id,
       )?.name;
-      toast.info(`Tim ${name ?? "deal ini"} ditambahkan ke lingkup data.`, {
-        duration: 9000,
-        action: {
-          label: "Kembalikan",
-          onClick: async () => {
-            const current = getSelected();
-            if (
-              current.length !== teams.length ||
-              current.some((id) => !teams.includes(id))
-            ) {
-              toast.info("Lingkup tim sudah berubah.");
-              return;
-            }
-            try {
-              await saveTenantSelection(queryClient, [...before]);
-              await router.invalidate();
-            } catch (error) {
-              toast.error(errorMessage(error));
-            }
+      toast.info(
+        `Tim ${name ?? (item.contract ? "kontrak ini" : "deal ini")} ditambahkan ke lingkup data.`,
+        {
+          duration: 9000,
+          action: {
+            label: "Kembalikan",
+            onClick: async () => {
+              const current = getSelected();
+              if (
+                current.length !== teams.length ||
+                current.some((id) => !teams.includes(id))
+              ) {
+                toast.info("Lingkup tim sudah berubah.");
+                return;
+              }
+              try {
+                await saveTenantSelection(queryClient, [...before]);
+                await router.invalidate();
+              } catch (error) {
+                toastApiError(error);
+              }
+            },
           },
         },
-      });
+      );
     }
     onClose();
-    if (item.project) {
+    if (item.contract) {
+      await navigate({
+        to: "/renewals",
+        search: { contract: item.contract.id },
+      });
+    } else if (item.project) {
       await navigate({ to: "/funnel", search: { project: item.project.id } });
     } else if (item.certification) {
       await navigate({

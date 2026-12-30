@@ -1,3 +1,13 @@
+import { Link } from "@tanstack/react-router";
+import {
+  Activity,
+  FlaskConical,
+  Layers,
+  TrendingDown,
+  TrendingUp,
+} from "lucide-react";
+import { DataPopover } from "@/components/charts/data-popup";
+import { MetricLabel, metricTarget, ReportScope } from "./report-drilldown";
 import "./dashboard/data-motion.css";
 import { formatRupiah, formatUsd } from "@shared/format";
 import type {
@@ -37,11 +47,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -65,6 +71,58 @@ import { teamScope, teamScopeLabel } from "@/lib/team-scope";
 import { cn } from "@/lib/utils";
 import { weekLabel } from "@/lib/week-label";
 
+function ProjectTrend({ trend }: { trend: ReportSummary["trend"] }) {
+  if (!trend || trend.length < 2) return null;
+  const counts = trend.map(({ kpi }) => kpi.projects_handled);
+  const low = Math.min(...counts);
+  const range = Math.max(...counts) - low;
+  const points = counts.map((count, i) => [
+    6 + (120 * i) / (counts.length - 1),
+    range ? 44 - ((count - low) / range) * 36 : 26,
+  ]);
+  const lastPoint = points.at(-1);
+  if (!lastPoint) return null;
+  const line = points.map((point) => point.join(",")).join(" ");
+  return (
+    <figure className="motion-fade w-[34%] max-w-40 shrink-0 text-primary">
+      <svg viewBox="0 0 132 54" className="w-full" aria-hidden>
+        <polygon
+          points={"6,52 " + line + " 126,52"}
+          fill="currentColor"
+          opacity=".08"
+        />
+        <polyline
+          points={line}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+        <circle
+          cx="126"
+          cy={lastPoint[1]}
+          r="6"
+          fill="currentColor"
+          opacity=".16"
+        />
+        <circle cx="126" cy={lastPoint[1]} r="3" fill="currentColor" />
+      </svg>
+      <figcaption className="text-right text-xs text-deck-muted">
+        Tren {trend.length} bulan
+        <span className="sr-only">
+          {trend
+            .map(
+              ({ month, kpi }) =>
+                monthLabel(month) + ": " + kpi.projects_handled,
+            )
+            .join(", ")}
+        </span>
+      </figcaption>
+    </figure>
+  );
+}
+
 const ReportSummaryPanel = memo(function ReportSummaryPanel({
   report,
   loadingMonth,
@@ -75,13 +133,14 @@ const ReportSummaryPanel = memo(function ReportSummaryPanel({
   const { kpi, kpi_delta: delta, previous_month: previous } = report;
   const [view, setView] = useState<ChartOrTable>("chart");
   const change = delta?.projects_handled;
+  const closed = kpi.close_won + kpi.close_lost;
   const metrics = [
-    ["poc", REPORT_LABELS.poc],
-    ["bundle", REPORT_LABELS.bundle],
-    ["pipeline_count", REPORT_LABELS.pipeline_count],
-    ["win_rate", REPORT_LABELS.win_rate],
-    ["close_won", REPORT_LABELS.close_won],
-    ["close_lost", REPORT_LABELS.close_lost],
+    "poc",
+    "bundle",
+    "pipeline_count",
+    "win_rate",
+    "close_won",
+    "close_lost",
   ] as const;
 
   return (
@@ -107,52 +166,70 @@ const ReportSummaryPanel = memo(function ReportSummaryPanel({
           </div>
           <div key={view} className="motion-fade flex min-w-0 flex-1 flex-col">
             {view === "chart" ? (
-              <TeamFunnelChart
-                funnel={report.funnel}
-                handled={kpi.projects_handled}
-              />
+              <TeamFunnelChart report={report} />
             ) : (
-              <FunnelTable funnel={report.funnel} />
+              <FunnelTable report={report} />
             )}
           </div>
         </div>
       }
     >
       <div className="flex flex-1 min-w-0 flex-col justify-between gap-4 p-1.5">
-        <div>
-          <h2 className="text-lg font-semibold">
-            {REPORT_LABELS.projects_handled}
-          </h2>
-          <p
-            key={kpi.projects_handled}
-            className="metric-value mt-3 text-[clamp(2.375rem,5cqi,3rem)] font-bold leading-tight tabular-nums tracking-tight"
-          >
-            <ReportNumber value={kpi.projects_handled} />
-          </p>
-          {loadingMonth ? (
-            <p role="status" className="mt-1 text-sm text-deck-muted">
-              {reportLoadingText(report.month, loadingMonth)}
-            </p>
-          ) : change != null && previous ? (
+        <div
+          className={cn(
+            metricTarget,
+            "flex items-center justify-between gap-2 bg-gradient-to-bl from-primary/10 via-transparent to-transparent py-2",
+          )}
+        >
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold">
+              <MetricLabel metric="projects_handled" report={report} />
+            </h2>
             <p
-              className={cn(
-                "mt-1 text-sm font-medium tabular-nums",
-                change > 0 ? "text-positive" : "text-deck-muted",
-              )}
+              key={kpi.projects_handled}
+              className="metric-value mt-3 text-[clamp(2.375rem,5cqi,3rem)] font-bold leading-tight tabular-nums tracking-tight"
             >
-              {change === 0
-                ? "Tidak berubah"
-                : (change > 0 ? "Naik " : "Turun ") +
-                  Math.abs(change).toLocaleString("id-ID")}{" "}
-              dari {monthLabel(previous)}
+              <ReportNumber value={kpi.projects_handled} />
             </p>
-          ) : null}
+            {loadingMonth ? (
+              <p role="status" className="mt-1 text-sm text-deck-muted">
+                {reportLoadingText(report.month, loadingMonth)}
+              </p>
+            ) : change != null && previous ? (
+              <p
+                className={cn(
+                  "mt-1 flex items-center gap-1.5 text-sm font-medium tabular-nums",
+                  change > 0 ? "text-positive" : "text-deck-muted",
+                )}
+              >
+                {change !== 0 &&
+                  (change > 0 ? (
+                    <TrendingUp aria-hidden className="size-4 shrink-0" />
+                  ) : (
+                    <TrendingDown aria-hidden className="size-4 shrink-0" />
+                  ))}
+                {change === 0
+                  ? "Tidak berubah"
+                  : (change > 0 ? "Naik " : "Turun ") +
+                    Math.abs(change).toLocaleString("id-ID")}{" "}
+                dari {monthLabel(previous)}
+              </p>
+            ) : null}
+          </div>
+          <ProjectTrend key={report.month} trend={report.trend} />
         </div>
-        <dl className="grid grid-cols-[.85fr_1.15fr] gap-x-3 gap-y-4 text-sm">
-          {metrics.map(([key, label]) => {
+        <dl className="grid grid-cols-2 gap-x-5 gap-y-4 text-sm">
+          {metrics.map((key) => {
             const value = kpi[key];
             const rate = key === "win_rate";
-            const prominent = key === "pipeline_count" || rate;
+            const Icon =
+              key === "poc"
+                ? FlaskConical
+                : key === "bundle"
+                  ? Layers
+                  : key === "pipeline_count"
+                    ? Activity
+                    : null;
             const diff = delta?.[key];
             const score =
               (diff ?? 0) *
@@ -161,23 +238,58 @@ const ReportSummaryPanel = memo(function ReportSummaryPanel({
               <div
                 key={key}
                 className={cn(
-                  "flex min-w-0 flex-wrap gap-x-2 gap-y-1 items-baseline",
-                  prominent && "flex-col",
-                  (key === "close_won" || key === "close_lost") &&
-                    "text-deck-muted",
+                  metricTarget,
+                  "row-span-2 grid grid-rows-subgrid gap-y-1 min-w-0",
                 )}
               >
-                <dt className={prominent ? "text-deck-muted" : "font-medium"}>
-                  {label}
+                <dt
+                  className={cn(
+                    "flex items-center gap-1.5 text-deck-muted",
+                    key === "close_won" && "text-positive",
+                    key === "close_lost" && "text-negative",
+                  )}
+                >
+                  {Icon && (
+                    <Icon
+                      aria-hidden
+                      className="hidden @lg/dashboard:block size-4 shrink-0 text-primary"
+                    />
+                  )}
+                  <MetricLabel metric={key} report={report} />
                 </dt>
-                <dd className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
+                <dd className="flex flex-wrap items-center gap-x-2 tabular-nums">
                   <span
-                    key={value}
+                    key={rate ? key : value}
                     className={cn(
                       "metric-value font-semibold",
-                      prominent && "text-xl @xl/dashboard:text-2xl",
+                      rate
+                        ? "relative inline-grid size-16 place-items-center text-base"
+                        : "text-xl @xl/dashboard:text-2xl",
                     )}
                   >
+                    {rate && (
+                      <svg
+                        aria-hidden
+                        viewBox="0 0 64 64"
+                        className="absolute inset-0 size-full -rotate-90 text-primary"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="4"
+                      >
+                        <circle cx="32" cy="32" r="29" opacity=".12" />
+                        {value != null && (
+                          <circle
+                            cx="32"
+                            cy="32"
+                            r="29"
+                            pathLength="100"
+                            strokeDasharray="100"
+                            strokeDashoffset={100 * (1 - value)}
+                            className="motion-safe:transition-[stroke-dashoffset] motion-safe:duration-500"
+                          />
+                        )}
+                      </svg>
+                    )}
                     {value == null ? (
                       "–"
                     ) : rate ? (
@@ -212,22 +324,34 @@ const ReportSummaryPanel = memo(function ReportSummaryPanel({
             );
           })}
         </dl>
-        <div className="text-sm text-deck-muted">
-          Nilai project yang masih aktif hari ini
+        {closed > 0 && (
+          <div
+            aria-hidden
+            className="-mt-2 flex h-1.5 overflow-hidden rounded-full"
+          >
+            <div
+              className="bg-current text-positive motion-safe:transition-[width] motion-safe:duration-500"
+              style={{ width: (100 * kpi.close_won) / closed + "%" }}
+            />
+            <div className="flex-1 bg-current text-negative" />
+          </div>
+        )}
+        <div className="rounded-xl bg-primary/[0.055] px-4 py-3 text-sm text-deck-muted">
+          Nilai Pipeline Aktif Hari Ini
           <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 font-medium text-foreground tabular-nums [overflow-wrap:anywhere]">
             <Popover>
-              <PopoverTrigger className="control-focus flex flex-wrap gap-x-4 rounded text-left underline decoration-dotted underline-offset-4">
+              <PopoverTrigger className="control-focus flex flex-wrap gap-x-4 rounded text-left text-lg font-semibold underline decoration-dotted underline-offset-4">
                 <span className="sr-only">Lihat nilai lengkap pipeline</span>
                 <span>{formatCompactMoney(kpi.pipeline_value_idr, "IDR")}</span>
                 <span>{formatCompactMoney(kpi.pipeline_value_usd, "USD")}</span>
               </PopoverTrigger>
-              <PopoverContent
+              <DataPopover
                 aria-label="Nilai Pipeline Aktif"
                 className="w-auto max-w-[90vw] text-sm tabular-nums"
               >
                 <p>{formatRupiah(kpi.pipeline_value_idr)}</p>
                 <p>{formatUsd(kpi.pipeline_value_usd)}</p>
-              </PopoverContent>
+              </DataPopover>
             </Popover>
           </div>
         </div>
@@ -249,15 +373,7 @@ const CHART_OR_TABLE: { value: ChartOrTable; label: string }[] = [
   { value: "table", label: "Tabel" },
 ];
 
-function FunnelCard({
-  funnel,
-  handled,
-  info,
-}: {
-  funnel: ReportSummary["funnel"];
-  handled: number;
-  info: string;
-}) {
+function FunnelCard({ report, info }: { report: ReportSummary; info: string }) {
   const [view, setView] = useState<ChartOrTable>("chart");
   return (
     <Card className="min-w-0 @5xl/dashboard:h-[480px]">
@@ -276,9 +392,9 @@ function FunnelCard({
       <CardContent className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div key={view} className="motion-fade flex min-h-0 flex-1 flex-col">
           {view === "chart" ? (
-            <FunnelChart funnel={funnel} handled={handled} />
+            <FunnelChart report={report} />
           ) : (
-            <FunnelTable funnel={funnel} />
+            <FunnelTable report={report} />
           )}
         </div>
       </CardContent>
@@ -684,6 +800,28 @@ function ProductivityCard({
   );
 }
 
+function WeekLink({
+  week,
+  person,
+  count,
+}: {
+  week: ReportSummary["productivity"]["weeks"][number] | undefined;
+  person: ReportSummary["productivity"]["series"][number];
+  count: number;
+}) {
+  if (!week) return count;
+  return (
+    <Link
+      className="control-focus flex min-h-11 min-w-11 items-center justify-center rounded-md px-2 hover:bg-control-hover hover:text-link hover:underline"
+      to="/activities"
+      search={{ from: week.start, to: week.end, tps: person.personnel_id }}
+      aria-label={`${count} aktivitas ${person.short_name}, ${weekLabel(week)}`}
+    >
+      {count}
+    </Link>
+  );
+}
+
 /** Heatmap aktivitas per TPS per minggu, pelengkap grafik produktivitas. */
 function ProductivityHeatmap({
   productivity,
@@ -722,7 +860,13 @@ function ProductivityHeatmap({
                       ? weekLabel(productivity.weeks[index])
                       : index + 1}
                   </dt>
-                  <dd className="tabular-nums">{count}</dd>
+                  <dd className="tabular-nums">
+                    <WeekLink
+                      week={productivity.weeks[index]}
+                      person={series}
+                      count={count}
+                    />
+                  </dd>
                 </div>
               ))}
             </dl>
@@ -757,10 +901,14 @@ function ProductivityHeatmap({
                     className="p-px"
                   >
                     <div
-                      className="rounded-sm px-2 py-1.5 text-center tabular-nums"
+                      className="rounded-sm text-center tabular-nums"
                       style={heatStyle(count, max)}
                     >
-                      {count}
+                      <WeekLink
+                        week={productivity.weeks[index]}
+                        person={series}
+                        count={count}
+                      />
                     </div>
                   </TableCell>
                 ))}
@@ -950,173 +1098,194 @@ export function ReportView({
     );
 
   return (
-    <div className="@container/dashboard page-stack">
-      {embedded ? null : (
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <PageHeader
-            title={title}
-            description={
-              personal
-                ? undefined
-                : [description, teamLabel].filter(Boolean).join(", ")
-            }
-          />
-          <MonthPicker
-            personal={personal}
-            value={month}
-            onChange={onMonthChange}
-            className="w-full sm:w-auto"
-          />
-        </div>
-      )}
-
-      {query.isError ? (
-        <QueryError error={query.error} onRetry={() => void query.refetch()} />
-      ) : null}
-      {embedded && !me.data && me.isError ? (
-        <QueryError error={me.error} onRetry={() => void me.refetch()} />
-      ) : me.data && teamIds?.length === 0 ? (
-        <EmptyState
-          title="Belum ada tim yang dipilih untuk divisi ini."
-          description="Pilih tim lain untuk melihat laporan."
-        />
-      ) : query.isPending ? (
-        <div
-          role="status"
-          className="flex flex-col gap-4 @min-[900px]/dashboard:gap-6"
-        >
-          <span className="sr-only">Memuat laporan…</span>
-          <SummarySkeleton />
-          {personal ? (
-            <div className="grid gap-4 @min-[840px]/dashboard:grid-cols-2 @min-[900px]/dashboard:gap-6">
-              <Skeleton className="h-80 rounded-xl" />
-              <Skeleton className="h-80 rounded-xl" />
-            </div>
-          ) : (
-            <>
-              <Skeleton className="h-52 rounded-xl @min-[900px]/dashboard:h-32" />
-              {multiTenant && <Skeleton className="h-80 rounded-xl" />}
-            </>
-          )}
-        </div>
-      ) : null}
-
-      {report ? (
-        <div
-          className={
-            personal
-              ? "dashboard-groups page-stack"
-              : "dashboard-groups flex flex-col gap-4 @min-[900px]/dashboard:gap-6"
-          }
-        >
-          {isEmpty && query.isPlaceholderData && (
-            <p role="status" className="text-sm text-muted-foreground">
-              {reportLoadingText(report.month, month)}
-            </p>
-          )}
-          {isEmpty ? (
-            <EmptyState
-              title="Belum ada data untuk periode ini."
-              description="Pilih periode lain untuk melihat laporan."
+    <ReportScope.Provider
+      value={{ tps, team: embedded ? division : undefined }}
+    >
+      <div className="@container/dashboard page-stack">
+        {embedded ? null : (
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <PageHeader
+              title={title}
+              description={
+                personal
+                  ? undefined
+                  : [description, teamLabel].filter(Boolean).join(", ")
+              }
             />
-          ) : null}
-
-          {isEmpty ? (
-            <>
-              {Object.values(report.attention).some(
-                (items) => items.length > 0,
-              ) && (
-                <AttentionCard
-                  division={division}
-                  compact={!personal}
-                  attention={report.attention}
-                  tps={tps}
-                  queue={queue}
-                  onQueueChange={onQueueChange}
-                />
-              )}
-              {personal &&
-                report.trend?.some(({ kpi }) => kpi.projects_handled > 0) && (
-                  <PersonalTrend trend={report.trend} />
-                )}
-            </>
-          ) : personal ? (
-            <PersonalReport
-              loadingMonth={query.isPlaceholderData ? month : undefined}
-              report={report}
-              tps={tps}
-              queue={queue}
-              onQueueChange={(value) => onQueueChange?.(value)}
-              attention={
-                <AttentionCard
-                  division={division}
-                  attention={report.attention}
-                  tps={tps}
-                  queue={queue}
-                  onQueueChange={onQueueChange}
-                />
-              }
-              funnel={
-                <>
-                  <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-                    <div className="flex gap-2">
-                      <dt>{REPORT_LABELS.close_lost}</dt>
-                      <dd className="font-semibold">{report.kpi.close_lost}</dd>
-                    </div>
-                    <div className="flex gap-2">
-                      <dt>{REPORT_LABELS.bundle}</dt>
-                      <dd className="font-semibold">{report.kpi.bundle}</dd>
-                    </div>
-                  </dl>
-                  <FunnelCard
-                    funnel={report.funnel}
-                    handled={report.kpi.projects_handled}
-                    info="Jumlah project yang mencapai setiap stage"
-                  />
-                </>
-              }
-              breakdown={
-                <BreakdownCard
-                  personal
-                  scoped
-                  breakdown={report.breakdown}
-                  info="Project yang saya tangani"
-                />
-              }
-              comparison={
-                comparison ? <TeamComparison rows={comparison} /> : null
-              }
-              productivity={
-                <ProductivityHeatmap productivity={report.productivity} />
-              }
-              certificates={<CertRecapCard recap={report.cert_recap} scoped />}
+            <MonthPicker
+              personal={personal}
+              value={month}
+              onChange={onMonthChange}
+              className="w-full sm:w-auto"
             />
-          ) : (
-            <>
-              <ReportSummaryPanel
-                report={report}
-                loadingMonth={query.isPlaceholderData ? month : undefined}
-              />
-              <div id="tindakan" className="min-w-0 scroll-mt-24">
-                <AttentionCard
-                  division={division}
-                  compact
-                  attention={report.attention}
-                  tps={tps}
-                  queue={queue}
-                  onQueueChange={onQueueChange}
-                />
+          </div>
+        )}
+
+        {query.isError ? (
+          <QueryError
+            error={query.error}
+            onRetry={() => void query.refetch()}
+          />
+        ) : null}
+        {embedded && !me.data && me.isError ? (
+          <QueryError error={me.error} onRetry={() => void me.refetch()} />
+        ) : me.data && teamIds?.length === 0 ? (
+          <EmptyState
+            title="Belum ada tim yang dipilih untuk divisi ini."
+            description="Pilih tim lain untuk melihat laporan."
+          />
+        ) : query.isPending ? (
+          <div
+            role="status"
+            className="flex flex-col gap-4 @min-[900px]/dashboard:gap-6"
+          >
+            <span className="sr-only">Memuat laporan…</span>
+            <SummarySkeleton />
+            {personal ? (
+              <div className="grid gap-4 @min-[840px]/dashboard:grid-cols-2 @min-[900px]/dashboard:gap-6">
+                <Skeleton className="h-80 rounded-xl" />
+                <Skeleton className="h-80 rounded-xl" />
               </div>
-              <TeamReportDetails
-                report={report}
-                comparison={comparison}
-                scoped={scoped}
+            ) : (
+              <>
+                <Skeleton className="h-52 rounded-xl @min-[900px]/dashboard:h-32" />
+                {multiTenant && <Skeleton className="h-80 rounded-xl" />}
+              </>
+            )}
+          </div>
+        ) : null}
+
+        {report ? (
+          <div
+            className={
+              personal
+                ? "dashboard-groups page-stack"
+                : "dashboard-groups flex flex-col gap-4 @min-[900px]/dashboard:gap-6"
+            }
+          >
+            {isEmpty && query.isPlaceholderData && (
+              <p role="status" className="text-sm text-muted-foreground">
+                {reportLoadingText(report.month, month)}
+              </p>
+            )}
+            {isEmpty ? (
+              <EmptyState
+                title="Belum ada data untuk periode ini."
+                description="Pilih periode lain untuk melihat laporan."
               />
-            </>
-          )}
-        </div>
-      ) : null}
-    </div>
+            ) : null}
+
+            {isEmpty ? (
+              <>
+                {Object.values(report.attention).some(
+                  (items) => items.length > 0,
+                ) && (
+                  <AttentionCard
+                    division={division}
+                    compact={!personal}
+                    attention={report.attention}
+                    tps={tps}
+                    queue={queue}
+                    onQueueChange={onQueueChange}
+                  />
+                )}
+                {personal &&
+                  report.trend?.some(({ kpi }) => kpi.projects_handled > 0) && (
+                    <PersonalTrend
+                      trend={report.trend}
+                      month={report.month}
+                      onMonthChange={onMonthChange}
+                    />
+                  )}
+              </>
+            ) : personal ? (
+              <PersonalReport
+                onMonthChange={onMonthChange}
+                loadingMonth={query.isPlaceholderData ? month : undefined}
+                report={report}
+                tps={tps}
+                queue={queue}
+                onQueueChange={(value) => onQueueChange?.(value)}
+                attention={
+                  <AttentionCard
+                    division={division}
+                    attention={report.attention}
+                    tps={tps}
+                    queue={queue}
+                    onQueueChange={onQueueChange}
+                  />
+                }
+                funnel={
+                  <>
+                    <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                      {(["close_lost", "bundle"] as const).map((metric) => (
+                        <div
+                          key={metric}
+                          className={cn(
+                            metricTarget,
+                            "flex items-center gap-2 py-1.5",
+                          )}
+                        >
+                          <dt>
+                            <MetricLabel metric={metric} report={report} />
+                          </dt>
+                          <dd className="font-semibold">
+                            {report.kpi[metric]}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                    <FunnelCard
+                      report={report}
+                      info="Jumlah project yang mencapai setiap stage"
+                    />
+                  </>
+                }
+                breakdown={
+                  <BreakdownCard
+                    personal
+                    scoped
+                    breakdown={report.breakdown}
+                    info="Project yang saya tangani"
+                  />
+                }
+                comparison={
+                  comparison ? <TeamComparison rows={comparison} /> : null
+                }
+                productivity={
+                  <ProductivityHeatmap productivity={report.productivity} />
+                }
+                certificates={
+                  <CertRecapCard recap={report.cert_recap} scoped />
+                }
+              />
+            ) : (
+              <>
+                <ReportSummaryPanel
+                  report={report}
+                  loadingMonth={query.isPlaceholderData ? month : undefined}
+                />
+                <div id="tindakan" className="min-w-0 scroll-mt-24">
+                  <AttentionCard
+                    division={division}
+                    compact
+                    attention={report.attention}
+                    tps={tps}
+                    queue={queue}
+                    onQueueChange={onQueueChange}
+                  />
+                </div>
+                <TeamReportDetails
+                  report={report}
+                  comparison={comparison}
+                  scoped={scoped}
+                />
+              </>
+            )}
+          </div>
+        ) : null}
+      </div>
+    </ReportScope.Provider>
   );
 }
 

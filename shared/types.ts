@@ -218,6 +218,7 @@ export type MeResponse = {
 /** Produk ringkas yang ditampilkan di profil personnel. */
 export type PersonnelProduct = {
   id: string;
+  brand_key?: string;
   name: string;
   color: string;
   active: boolean;
@@ -269,6 +270,8 @@ export type SalesPersonView = {
 /** Project untuk tabel Funnel dan detail. Nilai turunan dihitung server. */
 export type ProjectView = {
   id: string;
+  /** Versi saat data dibaca, untuk mendeteksi perubahan oleh pengguna lain. */
+  revision?: number;
   project_name?: string | null;
   /** Tenant pemilik project (kolom Tim saat Pilihan_Tenant > 1). */
   tenant: TenantRef;
@@ -381,6 +384,32 @@ export type ProjectCreateResponse = ProjectView & { joined: boolean };
 /** Detail satu project: `ProjectView` plus riwayat stage terbaru di atas. */
 export type ProjectDetailView = ProjectView & {
   stages: ProjectStageView[];
+  quotation_sent_on?: string | null;
+  legacy_renewal?: boolean;
+  renewal_entries?: ProjectService[];
+};
+
+/** Periode milik project atau layanan yang masih menunggu periode baru. */
+export type ProjectService = {
+  id: string;
+  revision: number;
+  kind:
+    | "principal"
+    | "jsl"
+    | "license"
+    | "subscription"
+    | "managed_services"
+    | "other";
+  product: string;
+  product_id: string;
+  contract_number: string | null;
+  pending: boolean;
+  ends_on: string;
+  starts_on: string | null;
+  amount: number | null;
+  full_value: boolean;
+  initial: boolean | null;
+  locked: boolean;
 };
 
 /** Respons `GET /api/projects`. */
@@ -1223,6 +1252,7 @@ export const NOTIFICATION_KINDS = [
   "stale",
   "certification",
   "renewal",
+  "contract",
   "next_stage",
   "dq",
   "follow_up",
@@ -1242,6 +1272,7 @@ export type NotificationItem = {
   kind: Exclude<NotificationKind, "escalation" | "digest">;
   /**
    * `license`, `renewal`, dan `certification`: "past" | "30" | "60" | "90".
+   * `contract`: tahap jadwal "120" | "90" | "60" | "30".
    * `next_stage`: stage yang disarankan ("poc" | "tech_proposal").
    * `poc`: "soon" | "overdue" | "long" | "unresolved". `google`: "reconnect" bila izin
    * Google perlu dihubungkan ulang. `backup` (khusus admin): "failed" | "late". Selain itu null.
@@ -1254,6 +1285,13 @@ export type NotificationItem = {
   count: number | null;
   /** `google`: batch yang dibuka. Null bersama `count`. */
   batch_id: string | null;
+  contract?: {
+    id: string;
+    tenant_id: string;
+    customer: string;
+    product: string;
+    kind: ProjectService["kind"];
+  } | null;
   /** Tanggal yang relevan (`YYYY-MM-DD`), atau bulan (`YYYY-MM`) untuk `overdue` dan `dq`.
    * `google`: hari yang dipindai. `backup`: hari backup berhasil terakhir, null bila belum pernah.
    */
@@ -1355,6 +1393,8 @@ export type AutomationView = {
   enabled: boolean;
   /** Berapa hari sampai pengingat yang tidak ditindak diteruskan ke atasan. */
   escalate_days: number;
+  renewal_days: number[];
+  renewal_preview: { services: number; new: number };
   /** Batas biaya AI pindai Google otomatis per hari, dalam USD (0 sampai 100). */
   autoscan_daily_usd: number;
   email: {

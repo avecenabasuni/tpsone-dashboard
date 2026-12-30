@@ -11,12 +11,14 @@ import { Merge, MoreHorizontal, Pencil, Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { CopyContact } from "@/components/copy-contact";
 import { EmptyState } from "@/components/empty-state";
 import { FormDialog } from "@/components/form-dialog";
 import { IconAction } from "@/components/icon-action";
-import { PageJump } from "@/components/list-pagination";
 import { QueryError } from "@/components/query-error";
+import { SalesProfile } from "@/components/sales-profile";
 import { SaveLabel } from "@/components/save-label";
+import { SettingsTable } from "@/components/settings-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -236,7 +238,11 @@ function MergeDialog({
       }
     },
     onSuccess: async () => {
-      toast.success(`${row?.name} digabungkan ke ${target?.label}.`);
+      toast.success(
+        row && target
+          ? `${row.name} digabungkan ke ${target.label}.`
+          : "Data digabungkan.",
+      );
       await queryClient.invalidateQueries({
         queryKey:
           kind === "customer"
@@ -465,26 +471,15 @@ export function CustomerSalesMaster({
           ),
   });
 
-  const currentPage = Math.min(
-    page - 1,
-    Math.max(0, Math.ceil((data?.length ?? 0) / 10) - 1),
-  );
-
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        {kind === "customer" && (
-          <p className="text-muted-foreground text-sm">
-            Tambahkan customer melalui formulir project. Admin bisa mengubah
-            nama atau menggabungkan data ganda di sini.
-          </p>
-        )}
-        <div className="relative min-w-0 flex-1 basis-64">
-          <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
+      <div className="flex flex-col gap-3 @lg:flex-row @lg:items-center @lg:justify-between">
+        <div className="relative min-w-0 @lg:flex-1 @lg:max-w-sm">
+          <Search className="absolute top-1/2 -translate-y-1/2 left-3 size-4 text-muted-foreground" />
           <Input
             type="search"
             aria-label={`Cari ${LABELS[kind].noun}`}
-            className="pl-8"
+            className="h-10 pl-9"
             placeholder={`Cari ${LABELS[kind].noun}`}
             value={input}
             onChange={(event) => {
@@ -495,7 +490,7 @@ export function CustomerSalesMaster({
           />
         </div>
         {kind === "sales" && (
-          <Button onClick={() => setAdding(true)}>
+          <Button className="@lg:w-52" onClick={() => setAdding(true)}>
             <Plus aria-hidden />
             Tambah sales
           </Button>
@@ -545,112 +540,126 @@ export function CustomerSalesMaster({
           }
         />
       ) : (
-        <div className="rounded-xl table-surface px-2 pb-2">
-          {kind === "customer" && data.length > 10 ? (
-            <div className="flex justify-between px-3 pt-2 sm:hidden">
-              <PageJump
-                total={data.length}
-                noun="customer"
-                page={currentPage + 1}
-                pageCount={Math.ceil(data.length / 10)}
-                onPage={(next) => onPageChange?.(next)}
-              />
-            </div>
-          ) : null}
-          <Table className="max-sm:table-fixed">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Nama</TableHead>
-                {kind === "sales" ? (
-                  <>
-                    <TableHead className="hidden sm:table-cell">
-                      Divisi Sales
-                    </TableHead>
-                    <TableHead className="hidden sm:table-cell">
-                      Email
-                    </TableHead>
-                  </>
-                ) : null}
-                <TableHead className="w-16 sm:w-40" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.map((row, index) => (
-                <TableRow
-                  key={row.id}
-                  className={
-                    kind === "customer" &&
-                    (index < currentPage * 10 ||
-                      index >= (currentPage + 1) * 10)
-                      ? "hidden sm:table-row"
-                      : undefined
-                  }
-                >
-                  <TableCell className="whitespace-normal [overflow-wrap:anywhere]">
-                    {row.name}
-                    {kind === "sales" ? (
-                      <div className="mt-1 text-xs text-muted-foreground sm:hidden">
-                        {row.divisionCode}
-                        <br />
-                        {row.email ?? "Belum diisi"}
-                      </div>
-                    ) : null}
-                  </TableCell>
+        <SettingsTable
+          rows={data}
+          key={q}
+          noun={LABELS[kind].noun}
+          page={kind === "customer" ? page : undefined}
+          onPage={onPageChange}
+        >
+          {(visibleRows) => (
+            <Table className="max-sm:table-fixed">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Nama</TableHead>
                   {kind === "sales" ? (
                     <>
-                      <TableCell className="hidden sm:table-cell">
-                        <Badge variant="outline" className="font-mono">
-                          {row.divisionCode}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="hidden text-muted-foreground sm:table-cell">
-                        {row.email ?? "Belum diisi"}
-                      </TableCell>
+                      <TableHead className="hidden sm:table-cell">
+                        Divisi Sales
+                      </TableHead>
+                      <TableHead className="hidden sm:table-cell">
+                        Email
+                      </TableHead>
                     </>
                   ) : null}
-                  <TableCell className="text-right">
-                    <div className="sm:hidden">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <IconAction
-                            variant="ghost"
-                            label={`Aksi untuk ${row.name}`}
-                          >
-                            <MoreHorizontal />
-                          </IconAction>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onSelect={() => setRenaming(row)}>
-                            Ubah
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => setMerging(row)}>
-                            Gabungkan
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                    <div className="hidden sm:block">
-                      <IconAction
-                        variant="ghost"
-                        label="Ubah"
-                        onClick={() => setRenaming(row)}
-                      >
-                        <Pencil />
-                      </IconAction>
-                      <IconAction
-                        variant="ghost"
-                        label="Gabungkan"
-                        onClick={() => setMerging(row)}
-                      >
-                        <Merge />
-                      </IconAction>
-                    </div>
-                  </TableCell>
+                  <TableHead className="w-16 sm:w-40">
+                    <span className="sr-only">Aksi</span>
+                  </TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+              </TableHeader>
+              <TableBody>
+                {visibleRows.map((row) => (
+                  <TableRow key={row.id}>
+                    <TableCell className="whitespace-normal [overflow-wrap:anywhere]">
+                      {kind === "sales" ? (
+                        <SalesProfile
+                          id={row.id}
+                          name={row.name}
+                          divisionId={row.divisionId}
+                        />
+                      ) : (
+                        row.name
+                      )}
+                      {kind === "sales" ? (
+                        <div className="mt-1 text-xs text-muted-foreground sm:hidden">
+                          {row.divisionCode}
+                          <br />
+                          {row.email ? (
+                            <CopyContact
+                              compact
+                              kind="email"
+                              value={row.email}
+                            />
+                          ) : (
+                            "Email belum diisi"
+                          )}
+                        </div>
+                      ) : null}
+                    </TableCell>
+                    {kind === "sales" ? (
+                      <>
+                        <TableCell className="hidden sm:table-cell">
+                          <Badge variant="outline" className="font-mono">
+                            {row.divisionCode}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="hidden whitespace-normal text-muted-foreground sm:table-cell">
+                          {row.email ? (
+                            <CopyContact
+                              compact
+                              kind="email"
+                              value={row.email}
+                            />
+                          ) : (
+                            "Belum diisi"
+                          )}
+                        </TableCell>
+                      </>
+                    ) : null}
+                    <TableCell className="text-right">
+                      <div className="sm:hidden">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <IconAction
+                              variant="ghost"
+                              label={`Aksi untuk ${row.name}`}
+                            >
+                              <MoreHorizontal />
+                            </IconAction>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onSelect={() => setRenaming(row)}>
+                              Ubah
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => setMerging(row)}>
+                              Gabungkan
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                      <div className="hidden sm:block">
+                        <IconAction
+                          variant="ghost"
+                          label="Ubah"
+                          onClick={() => setRenaming(row)}
+                        >
+                          <Pencil />
+                        </IconAction>
+                        <IconAction
+                          variant="ghost"
+                          label="Gabungkan"
+                          onClick={() => setMerging(row)}
+                        >
+                          <Merge />
+                        </IconAction>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </SettingsTable>
       )}
       <RenameDialog
         kind={kind}

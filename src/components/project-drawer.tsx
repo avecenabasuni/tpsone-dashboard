@@ -1,4 +1,4 @@
-import { DEAL_TYPE_LABELS } from "@shared/deal-fields";
+import { DEAL_TYPE_LABELS, targetCloseQuarter } from "@shared/deal-fields";
 import { formatDealValue, formatTanggal } from "@shared/format";
 import { dealParticipant } from "@shared/project-owners";
 import { TENANT_DIVISIONS } from "@shared/tenant";
@@ -9,17 +9,24 @@ import type {
   RenewalDraft,
 } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouteContext, useRouter } from "@tanstack/react-router";
-import { LockKeyhole, Pencil } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { Link, useRouteContext, useRouter } from "@tanstack/react-router";
+import { ArrowRight, LockKeyhole, Pencil } from "lucide-react";
+import { useLayoutEffect, useRef } from "react";
 import { AgingCell } from "@/components/aging-cell";
 import { DealSuggestions } from "@/components/deal-suggestions";
-import {
-  FunnelStatusBadge,
-  SharedDealBadge,
-} from "@/components/funnel-status-badge";
+import { FunnelStatusBadge } from "@/components/funnel-status-badge";
+import { ProfileName } from "@/components/member-profile";
 import { NextStepsSection } from "@/components/next-steps";
+import {
+  PanelField,
+  PanelPeople,
+  PanelPerson,
+  PanelTabs,
+  panelFieldGrid,
+  panelTabViewport,
+} from "@/components/panel-patterns";
 import { PocResultBadge } from "@/components/poc-result-badge";
+import { ProductLogo } from "@/components/product-logo";
 import { ProjectAttachments } from "@/components/project-attachments";
 import { ProjectComments } from "@/components/project-comments";
 import { ProjectHistory } from "@/components/project-history";
@@ -37,13 +44,18 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useWideScreen } from "@/hooks/use-wide-screen";
+import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs";
 import { ApiError, toastApiError } from "@/lib/api-error";
 import { saveTenantSelection } from "@/lib/me";
-import { PIC_LABELS, PROJECT_LABELS } from "@/lib/project-labels";
+import {
+  PIC_LABELS,
+  PROJECT_LABELS,
+  SALES_PIC_LABEL,
+} from "@/lib/project-labels";
 import { type ProjectTab, projectDetailQueryOptions } from "@/lib/projects";
+import { serviceLabels } from "@/lib/renewals";
 import { getSelected } from "@/lib/tenant-selection";
+import { SalesProfile } from "./sales-profile";
 
 type DrawerTabs = {
   onEdit: (project: ProjectDetailView) => void;
@@ -124,7 +136,6 @@ function ProjectDrawerBody({
 }) {
   const { me } = useRouteContext({ from: "/_authed" });
   const query = useQuery(projectDetailQueryOptions(projectId));
-  const wide = useWideScreen();
 
   if (query.isPending) {
     return (
@@ -135,7 +146,7 @@ function ProjectDrawerBody({
             Memuat detail project…
           </SheetDescription>
         </SheetHeader>
-        <div className="flex flex-col gap-2 px-4">
+        <div className="flex flex-col gap-2 px-4 sm:px-6">
           <Skeleton className="h-8" />
           <Skeleton className="h-24" />
           <Skeleton className="h-40" />
@@ -159,7 +170,7 @@ function ProjectDrawerBody({
             Detail project belum tersedia.
           </SheetDescription>
         </SheetHeader>
-        <div className="px-4">
+        <div className="px-4 sm:px-6">
           <QueryError
             error={query.error}
             onRetry={() => void query.refetch()}
@@ -172,22 +183,56 @@ function ProjectDrawerBody({
   const project = query.data;
   return (
     <>
-      <SheetHeader className="flex-row flex-wrap items-start justify-between gap-x-3 gap-y-2 px-4 pt-4 pr-14 pb-3 sm:pl-6">
+      <SheetHeader className="panel-cover max-h-[35dvh] overflow-y-auto overscroll-contain flex-row flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <div className="min-w-0 flex-1 basis-44 space-y-1">
           <SheetTitle>
-            {project.project_name || project.customer.name}
+            {project.project_name || (
+              <Link
+                to="/funnel"
+                search={{ q: project.customer.name }}
+                className="panel-data-link"
+                title="Cari customer di Funnel"
+              >
+                {project.customer.name}
+              </Link>
+            )}
           </SheetTitle>
           <SheetDescription className="[overflow-wrap:anywhere]">
             {project.project_name && (
               <span className="block text-foreground">
-                {project.customer.name}
+                <Link
+                  to="/funnel"
+                  search={{ q: project.customer.name }}
+                  className="panel-data-link"
+                  title="Cari customer di Funnel"
+                >
+                  {project.customer.name}
+                </Link>
               </span>
             )}
             {project.products.length === 0
               ? "Belum ada produk"
-              : project.products
-                  .map((p) => (p.active ? p.name : `${p.name} (nonaktif)`))
-                  .join(", ")}
+              : project.products.map((p, index) => (
+                  <span key={p.id}>
+                    {index > 0 && " "}
+                    {p.active ? (
+                      <Link
+                        to="/funnel"
+                        search={{ product: p.id }}
+                        className="panel-data-link"
+                        title="Filter Funnel berdasarkan produk"
+                      >
+                        <ProductLogo name={p.name} />
+                        {p.name}
+                      </Link>
+                    ) : (
+                      <>
+                        <ProductLogo name={p.name} />
+                        {p.name} (nonaktif)
+                      </>
+                    )}
+                  </span>
+                ))}
             {project.products.length > 0 && project.is_bundle
               ? " (Bundle)"
               : ""}
@@ -200,7 +245,7 @@ function ProjectDrawerBody({
           </Button>
         ) : (
           <span
-            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground sm:min-h-8"
+            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground min-h-8"
             title="Anda tidak memiliki izin untuk mengedit project ini."
           >
             <LockKeyhole aria-hidden className="size-3.5" /> Hanya Baca
@@ -212,26 +257,18 @@ function ProjectDrawerBody({
         onValueChange={(value) => onTabChange(value as ProjectTab)}
         className="min-h-0 flex-1 gap-0 px-4 sm:px-6"
       >
-        <TabsList
+        <PanelTabs
           aria-label="Informasi Project"
-          variant={wide ? "line" : "default"}
-          className={
-            wide
-              ? "w-full shrink-0 justify-between border-b px-0 [&>button]:flex-none [&>button]:px-0.5 [&>button]:text-muted-foreground [&>button[data-state=active]]:text-foreground [&>button]:after:bg-primary"
-              : "h-auto! w-full shrink-0 flex-wrap justify-start [&>button]:h-9 [&>button]:flex-auto [&>button]:px-1 [&>button]:text-xs"
-          }
+          className="max-sm:[&>button]:px-1"
         >
           <TabsTrigger value="detail">Detail</TabsTrigger>
           <TabsTrigger value="updates">Perkembangan</TabsTrigger>
           <TabsTrigger value="history">Riwayat Perubahan</TabsTrigger>
           <TabsTrigger value="comments">Komentar</TabsTrigger>
           <TabsTrigger value="attachments">Lampiran</TabsTrigger>
-        </TabsList>
-        <div
-          key={tab}
-          className="-mx-4 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-5 pb-8 sm:-mx-6 sm:px-6"
-        >
-          <TabsContent value="detail" className="flex flex-col gap-5">
+        </PanelTabs>
+        <div key={tab} className={panelTabViewport}>
+          <TabsContent value="detail" className="flex flex-col gap-4">
             <ProjectSummary project={project} />
             <DealSuggestions
               project={project}
@@ -240,14 +277,14 @@ function ProjectDrawerBody({
             />
             <NextStepsSection projectId={project.id} />
             {project.notes && (
-              <section className="space-y-1.5">
+              <section className="space-y-2">
                 <h3 className="font-semibold text-base">Catatan</h3>
                 <p className="whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]">
                   {project.notes}
                 </p>
               </section>
             )}
-            <div className="divide-y border-y">
+            <div className="space-y-1">
               <DealDetails project={project} />
               <ProjectTimeline project={project} />
             </div>
@@ -273,6 +310,9 @@ function ProjectDrawerBody({
   );
 }
 
+const summaryLink =
+  "panel-data-link inline-flex min-h-11 items-center min-[391px]:-my-2";
+
 function ProjectSummary({ project }: { project: ProjectDetailView }) {
   const sameStatus =
     (project.current_stage === "close_won" &&
@@ -282,67 +322,127 @@ function ProjectSummary({ project }: { project: ProjectDetailView }) {
   return (
     <section
       aria-label="Ringkasan Project"
-      className="flex flex-col gap-5 text-sm"
+      className="flex flex-col gap-4 text-sm"
     >
-      <div className="surface-hero flex flex-col gap-4 rounded-xl p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-muted-foreground text-xs">
-              {PROJECT_LABELS.deal_value}
-            </p>
-            <p className="mt-1 font-semibold text-2xl tabular-nums leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-3xl">
-              {formatDealValue(project.deal_value, project.deal_currency)}
-            </p>
-          </div>
-          <SharedDealBadge project={project} />
+      <div className="flex flex-col gap-4">
+        <div className="min-w-0">
+          <p className="text-muted-foreground text-xs">
+            {PROJECT_LABELS.deal_value}
+          </p>
+          <p className="mt-1 font-semibold text-2xl tabular-nums leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-3xl">
+            {formatDealValue(project.deal_value, project.deal_currency)}
+          </p>
         </div>
-        <dl className="flex flex-wrap gap-x-5 gap-y-3 [&>div]:flex-auto max-[390px]:flex-col max-[390px]:gap-y-2 max-[390px]:[&>div]:flex-row max-[390px]:[&>div]:items-center max-[390px]:[&>div]:justify-between max-[390px]:[&>div]:gap-2">
+        <dl className="flex flex-wrap gap-x-5 gap-y-3 [&>div]:flex-auto max-[390px]:flex-col max-[390px]:gap-y-1 max-[390px]:[&>div]:flex-row max-[390px]:[&>div]:items-center max-[390px]:[&>div]:justify-between max-[390px]:[&>div]:gap-2">
           {project.current_stage && (
-            <Field label="Stage">
-              <StageChip stage={project.current_stage} />
-            </Field>
+            <PanelField label="Stage">
+              <Link
+                to="/funnel"
+                search={{ stage: project.current_stage }}
+                className={summaryLink}
+                title="Filter Funnel berdasarkan stage"
+              >
+                <StageChip stage={project.current_stage} />
+              </Link>
+            </PanelField>
           )}
           {!sameStatus && (
-            <Field label={PROJECT_LABELS.funnel_status}>
-              <FunnelStatusBadge status={project.funnel_status} />
-            </Field>
+            <PanelField label={PROJECT_LABELS.funnel_status}>
+              <Link
+                to="/funnel"
+                search={{ funnel_status: project.funnel_status }}
+                className={summaryLink}
+                title="Filter Funnel berdasarkan status"
+              >
+                <FunnelStatusBadge status={project.funnel_status} />
+              </Link>
+            </PanelField>
           )}
           {project.closed_on ? (
-            <Field
+            <PanelField
               label={
                 project.funnel_status === "dropped" ? "Dihentikan" : "Ditutup"
               }
             >
-              {formatTanggal(project.closed_on)}
-            </Field>
+              <Link
+                to="/funnel"
+                search={{
+                  closed_quarter:
+                    targetCloseQuarter(project.closed_on.slice(0, 7)) ??
+                    undefined,
+                  funnel_status: project.funnel_status,
+                }}
+                className={summaryLink}
+                title="Lihat deal dengan status dan kuartal penutupan yang sama"
+              >
+                {formatTanggal(project.closed_on)}
+              </Link>
+            </PanelField>
           ) : project.target_close_month ? (
-            <Field label={PROJECT_LABELS.target_close_month}>
-              <TargetClose value={project.target_close_month} />
-            </Field>
+            <PanelField label={PROJECT_LABELS.target_close_month}>
+              <Link
+                to="/funnel"
+                search={{
+                  target_quarter:
+                    targetCloseQuarter(project.target_close_month) ?? undefined,
+                }}
+                className={summaryLink}
+                title="Filter Funnel berdasarkan kuartal target close"
+              >
+                <TargetClose value={project.target_close_month} />
+              </Link>
+            </PanelField>
           ) : null}
         </dl>
       </div>
-      <dl className="grid grid-cols-2 gap-x-5 gap-y-4">
+      <PanelPeople>
         {TENANT_DIVISIONS.map((role) => {
           const participant = dealParticipant(project, role);
           return (
-            <Field key={role} label={PIC_LABELS[role]}>
-              {participant?.owner.full_name ?? "Belum ditugaskan"}
-              {participant && (
-                <span className="block text-xs text-muted-foreground">
-                  {participant.tenant.name}
-                </span>
-              )}
-            </Field>
+            <PanelPerson
+              key={role}
+              roleLabel={PIC_LABELS[role]}
+              name={participant?.owner.full_name}
+              nameContent={
+                participant && <ProfileName person={participant.owner} />
+              }
+              team={participant?.tenant.name}
+            />
           );
         })}
+        {project.sales_person && (
+          <PanelPerson
+            name={project.sales_person.name}
+            roleLabel={SALES_PIC_LABEL}
+            nameContent={
+              <SalesProfile
+                {...project.sales_person}
+                divisionId={project.sales_division?.id}
+              />
+            }
+          />
+        )}
+      </PanelPeople>
+      <dl className={`${panelFieldGrid} empty:hidden`}>
         {project.deal_type && (
-          <Field label={PROJECT_LABELS.deal_type}>
-            {DEAL_TYPE_LABELS[project.deal_type]}
-          </Field>
+          <PanelField label={PROJECT_LABELS.deal_type}>
+            <Link
+              to="/funnel"
+              search={{ deal_type: project.deal_type }}
+              className="panel-data-link"
+              title="Filter Funnel berdasarkan jenis deal"
+            >
+              {DEAL_TYPE_LABELS[project.deal_type]}
+            </Link>
+          </PanelField>
+        )}
+        {project.quotation_sent_on && (
+          <PanelField label={PROJECT_LABELS.quotation_sent_on}>
+            {formatTanggal(project.quotation_sent_on)}
+          </PanelField>
         )}
         {project.last_update !== project.closed_on && (
-          <Field
+          <PanelField
             label={
               project.stages.length
                 ? "Tanggal Stage Terakhir"
@@ -353,14 +453,65 @@ function ProjectSummary({ project }: { project: ProjectDetailView }) {
             {project.is_stale && (
               <AgingCell value={project.days_since_update} flag />
             )}
-          </Field>
+          </PanelField>
         )}
         {project.is_poc_too_long && project.aging_poc !== null && (
-          <Field label="Durasi POC">
-            <AgingCell value={project.aging_poc} flag />
-          </Field>
+          <PanelField label="Durasi POC">
+            <Link
+              to="/funnel"
+              search={{ focus: "poc" }}
+              className="panel-data-link"
+              title="Lihat POC yang perlu perhatian"
+            >
+              <AgingCell value={project.aging_poc} flag />
+            </Link>
+          </PanelField>
         )}
       </dl>
+      {!!project.renewal_entries?.length && (
+        <section>
+          <h3 className="mb-2 text-base font-semibold leading-snug">
+            Kontrak Terkait
+          </h3>
+          <ul className="space-y-1">
+            {project.renewal_entries.map((row) => (
+              <li key={row.id}>
+                <Link
+                  to="/renewals"
+                  search={{ contract: row.id }}
+                  className="radar-action-row -mx-2 flex items-center gap-2 p-2 [overflow-wrap:anywhere]"
+                >
+                  <ProductLogo name={row.product} />
+                  <span className="min-w-0 flex-1 space-y-1">
+                    <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                      <span className="font-semibold">{row.product}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {serviceLabels[row.kind]}
+                      </span>
+                    </span>
+                    <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
+                      {row.contract_number && (
+                        <span>{row.contract_number}</span>
+                      )}
+                      <span>
+                        {row.pending && project.funnel_status === "won"
+                          ? "Menunggu tanggal periode baru"
+                          : (row.pending
+                              ? "Periode lama berakhir "
+                              : "Berakhir ") + formatTanggal(row.ends_on)}
+                      </span>
+                    </span>
+                  </span>
+                  <ArrowRight
+                    aria-hidden
+                    className="size-4 shrink-0 text-muted-foreground"
+                  />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </section>
   );
 }
@@ -368,83 +519,76 @@ function ProjectSummary({ project }: { project: ProjectDetailView }) {
 function DealDetails({ project }: { project: ProjectDetailView }) {
   return (
     <Disclosure label="Rincian Deal" className="open:pb-4">
-      <dl className="mt-2 grid grid-cols-2 gap-x-5 gap-y-4 text-sm">
+      <dl className={`mt-2 ${panelFieldGrid}`}>
         {project.closed_on && project.target_close_month && (
-          <Field label={PROJECT_LABELS.target_close_month}>
-            <TargetClose value={project.target_close_month} />
-          </Field>
+          <PanelField label={PROJECT_LABELS.target_close_month}>
+            <Link
+              to="/funnel"
+              search={{
+                target_quarter:
+                  targetCloseQuarter(project.target_close_month) ?? undefined,
+              }}
+              className="panel-data-link"
+              title="Filter Funnel berdasarkan kuartal target close"
+            >
+              <TargetClose value={project.target_close_month} />
+            </Link>
+          </PanelField>
         )}
         {project.deal_reg ? (
-          <Field label="Registrasi Deal">{project.deal_reg}</Field>
+          <PanelField label={PROJECT_LABELS.deal_reg}>
+            {project.deal_reg}
+          </PanelField>
         ) : null}
         {project.license_end ? (
-          <Field label={PROJECT_LABELS.license_end}>
+          <PanelField label={PROJECT_LABELS.license_end}>
             {formatTanggal(project.license_end)}
-          </Field>
+          </PanelField>
         ) : null}
         {project.poc_start ? (
-          <Field label="Periode POC">
+          <PanelField label="Periode POC">
             {formatTanggal(project.poc_start)} –{" "}
             {project.poc_end ? formatTanggal(project.poc_end) : "berjalan"}
-          </Field>
+          </PanelField>
         ) : null}
         {project.aging_poc !== null && !project.is_poc_too_long ? (
-          <Field label="Durasi POC">{project.aging_poc} hari</Field>
+          <PanelField label="Durasi POC">{project.aging_poc} hari</PanelField>
         ) : null}
         {project.poc_result ? (
-          <Field label={PROJECT_LABELS.poc_result}>
+          <PanelField label={PROJECT_LABELS.poc_result}>
             <PocResultBadge result={project.poc_result} />
-          </Field>
-        ) : null}
-        {project.sales_person ? (
-          <Field label="Sales">{project.sales_person.name}</Field>
+          </PanelField>
         ) : null}
         {project.sales_division ? (
-          <Field label={PROJECT_LABELS.sales_division_id}>
-            {project.sales_division.code}
-          </Field>
+          <PanelField label={PROJECT_LABELS.sales_division_id}>
+            <Link
+              to="/funnel"
+              search={{ division: project.sales_division.id }}
+              className="panel-data-link"
+              title="Filter Funnel berdasarkan divisi Sales"
+            >
+              {project.sales_division.code}
+            </Link>
+          </PanelField>
         ) : null}
         {project.distributor ? (
-          <Field label="Distributor">{project.distributor}</Field>
+          <PanelField label="Distributor">{project.distributor}</PanelField>
         ) : null}
-        <Field label="BANT">{project.bant_total}</Field>
-        <Field label="Usia Project">{project.aging_card} hari</Field>
+        <PanelField label="BANT">{project.bant_total}</PanelField>
+        <PanelField label="Usia Project">{project.aging_card} hari</PanelField>
         {!project.is_closed &&
         !project.is_stale &&
         project.stages.length > 0 &&
         project.days_since_update !== null ? (
-          <Field label="Sejak Stage Terakhir">
+          <PanelField label="Sejak Stage Terakhir">
             {project.days_since_update} hari
-          </Field>
+          </PanelField>
         ) : null}
-        <Field label="ID Project" wide>
+        <PanelField label="ID Project" wide>
           <code className="select-all text-xs">{project.id}</code>
-        </Field>
+        </PanelField>
       </dl>
     </Disclosure>
-  );
-}
-
-function Field({
-  label,
-  children,
-  wide,
-}: {
-  label: string;
-  children: ReactNode;
-  wide?: boolean;
-}) {
-  return (
-    <div
-      className={
-        wide ? "col-span-2 flex flex-col gap-0.5" : "flex flex-col gap-0.5"
-      }
-    >
-      <dt className="text-muted-foreground text-xs">{label}</dt>
-      <dd className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium tabular-nums [overflow-wrap:anywhere]">
-        {children}
-      </dd>
-    </div>
   );
 }
 
@@ -456,7 +600,7 @@ function ProjectTimeline({ project }: { project: ProjectDetailView }) {
   if (!stages.length) return null;
   return (
     <Disclosure label="Riwayat Stage">
-      <ol className="mt-2 divide-y">
+      <ol className="mt-2 space-y-1">
         {stages.map((stage) => (
           <li key={stage.id}>
             <StageEntry stage={stage} />
@@ -469,12 +613,17 @@ function ProjectTimeline({ project }: { project: ProjectDetailView }) {
 
 function StageEntry({ stage }: { stage: ProjectStageView }) {
   return (
-    <div className="flex items-center justify-between gap-2 py-2">
+    <Link
+      to="/funnel"
+      search={{ stage: stage.stage }}
+      className="radar-action-row -mx-2 flex flex-wrap items-center justify-between gap-2 px-2"
+      title="Filter Funnel berdasarkan stage"
+    >
       <StageChip stage={stage.stage} />
       <span className="text-muted-foreground text-xs tabular-nums">
         {formatTanggal(stage.date)}
       </span>
-    </div>
+    </Link>
   );
 }
 
@@ -503,7 +652,7 @@ function ProjectNotFound({ me }: { me: MeResponse }) {
         </SheetDescription>
       </SheetHeader>
       {hasMore ? (
-        <div className="px-4">
+        <div className="px-4 sm:px-6">
           <Button
             variant="outline"
             disabled={widen.isPending}

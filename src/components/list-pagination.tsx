@@ -64,23 +64,27 @@ export function ListPagination({
   noun,
   onPage,
   onNextBatch,
+  showTotal = true,
 }: {
   page: number;
   pageCount: number;
   total: number;
   onNextBatch?: () => void;
+  showTotal?: boolean;
   noun: string;
   onPage: (page: number) => void;
 }) {
   return (
     <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-sm">
-      <span className="text-muted-foreground tabular-nums">
-        {total} {noun}
-      </span>
+      {showTotal && (
+        <span className="text-muted-foreground tabular-nums">
+          {total} {noun}
+        </span>
+      )}
       {pageCount > 1 || onNextBatch ? (
         <nav
           aria-label={`Halaman ${noun}`}
-          className="flex w-full items-center justify-between gap-0.5 sm:w-auto sm:gap-1.5"
+          className="ml-auto flex w-full items-center justify-between gap-0.5 sm:w-auto sm:gap-1.5"
         >
           <IconAction
             variant="outline"

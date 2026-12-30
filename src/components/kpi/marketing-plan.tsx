@@ -61,6 +61,7 @@ export type MarketingPlanSearch = {
   year?: number;
   kpi?: string;
   /** Akun atau `name:` diikuti nama di file. */
+  level?: "main" | "child";
   pic?: string;
   category?: string;
   show?: MarketingFilter;
@@ -262,6 +263,7 @@ function Plan({
   setDialog: (next: DialogState) => void;
 }) {
   const List = useWideScreen() ? KpiTable : KpiCards;
+  const [picOpen, setPicOpen] = useState(false);
   const text = search.kpi ?? "";
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const roots = useMemo(() => kpiTree(data.items, today), [data.items, today]);
@@ -290,15 +292,40 @@ function Plan({
     matches({ ...search, show: "check" }, text, today),
   ).length;
   const unlinked = people.filter((person) => !person.linked);
-  const nested = !(search.pic || search.category || search.show || text.trim());
+  const nested = !(
+    search.level ||
+    search.pic ||
+    search.category ||
+    search.show ||
+    text.trim()
+  );
   const resetFilters = () =>
     setSearch({
+      level: undefined,
       kpi: undefined,
       pic: undefined,
       category: undefined,
       show: undefined,
     });
-  const nodes = nested ? roots : all.filter(matches(search, text, today));
+  const candidates =
+    search.level === "main"
+      ? roots
+      : search.level === "child"
+        ? all.filter((node) => !roots.includes(node))
+        : all;
+  const nodes = nested
+    ? roots
+    : candidates.filter(matches(search, text, today));
+  function drill(level: "main" | "child", show?: MarketingFilter) {
+    setSearch({
+      level,
+      show,
+      pic: undefined,
+      category: undefined,
+      kpi: undefined,
+    });
+    document.getElementById("marketing-kpis")?.focus();
+  }
   const due = all
     .flatMap((node) => {
       const [month] = unreportedMonths(node, today);
@@ -316,6 +343,8 @@ function Plan({
       <Summary
         roots={roots}
         all={all}
+        drill={drill}
+        onPeople={() => setPicOpen(true)}
         people={people.length}
         {...{ year, today }}
       />
@@ -370,7 +399,11 @@ function Plan({
         className="flex min-w-0 flex-col gap-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="marketing-kpis" className="text-lg font-semibold">
+          <h2
+            id="marketing-kpis"
+            tabIndex={-1}
+            className="scroll-mt-24 text-lg font-semibold control-focus"
+          >
             Target dan Capaian Bulanan
           </h2>
           {nested && parents.length > 0 ? (
@@ -403,6 +436,20 @@ function Plan({
             }
           />
           <Filter
+            label="Tingkat KPI"
+            all="Semua tingkat"
+            value={search.level}
+            onChange={(level) =>
+              setSearch({ level: level as MarketingPlanSearch["level"] })
+            }
+            options={[
+              { value: "main", label: "KPI Utama" },
+              { value: "child", label: "KPI Turunan" },
+            ]}
+          />
+          <Filter
+            open={picOpen}
+            onOpenChange={setPicOpen}
             label="PIC"
             all="Semua PIC"
             value={search.pic}
@@ -514,6 +561,8 @@ function Plan({
 }
 
 function Filter({
+  open,
+  onOpenChange,
   label,
   all,
   value,
@@ -521,6 +570,8 @@ function Filter({
   onChange,
 }: {
   label: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   all: string;
   value: string | undefined;
   options: readonly { value: string; label: string }[];
@@ -528,6 +579,8 @@ function Filter({
 }) {
   return (
     <Select
+      open={open}
+      onOpenChange={onOpenChange}
       value={value ?? ALL}
       onValueChange={(next) => onChange(next === ALL ? undefined : next)}
     >
@@ -550,12 +603,16 @@ function Filter({
 }
 
 function Summary({
+  drill,
+  onPeople,
   roots,
   all,
   people,
   year,
   today,
 }: {
+  drill: (level: "main" | "child", show?: MarketingFilter) => void;
+  onPeople: () => void;
   roots: readonly KpiNode[];
   all: readonly KpiNode[];
   people: number;
@@ -572,11 +629,16 @@ function Summary({
       items={[
         {
           label: "Pencapaian KPI Tahunan",
+          onActivate: () => drill("main", "achieved"),
           value: `${counts.achieved} dari ${roots.length}`,
           detail: `${Math.round(achieved * 100)}% KPI utama mencapai target tahun ${year}.`,
         },
-        { label: "KPI Turunan", value: String(all.length - roots.length) },
-        { label: "PIC", value: String(people) },
+        {
+          label: "KPI Turunan",
+          onActivate: () => drill("child"),
+          value: String(all.length - roots.length),
+        },
+        { label: "PIC", onActivate: onPeople, value: String(people) },
       ]}
     >
       <KpiStatusChart
@@ -584,6 +646,7 @@ function Summary({
         title="Status KPI Utama"
         year={year}
         counts={counts}
+        onSelect={(status) => drill("main", status)}
       />
     </KpiStrip>
   );

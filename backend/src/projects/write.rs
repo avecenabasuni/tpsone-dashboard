@@ -128,7 +128,7 @@ async fn links(conn: &mut PgConnection, key: &str, t: &str, pids: &[String]) -> 
     sqlx::query("insert into project_products(project_id,tenant_id,product_id) select $1,$2,unnest($3::text[]) on conflict do nothing").bind(key).bind(t).bind(pids).execute(conn).await?;
     Ok(())
 }
-async fn partners(
+pub(super) async fn partners(
     conn: &mut PgConnection,
     team: &str,
     person: &str,
@@ -465,6 +465,11 @@ pub(crate) async fn insert(
             ));
         }
         if let Some(choice) = choices.first() {
+            if renewals::FIELDS.iter().any(|k| v.get(k).is_some()) {
+                return Err(conflict(
+                    "Tinjau dan tautkan layanan pada deal yang sudah ada.",
+                ));
+            }
             let key = field(choice, "id")?;
             sqlx::query_scalar::<_,String>("select id from projects where id=$1 and not is_closed and deleted_at is null for update").bind(key).fetch_one(&mut *conn).await?;
             if find(conn, &t, &customer, &pids, &person, Some(key))
@@ -511,6 +516,10 @@ pub(crate) async fn insert(
     renew(conn, &key, renews.as_deref()).await?;
     let base = json!({"id":key,"tenant":{"id":t},"stages":[]});
     stages::sync(conn, a, &base, &v).await?;
+    let mut audit_input = v.clone();
+    if let Some(fields) = audit_input.as_object_mut() {
+        fields.retain(|name, _| !renewals::FIELDS.contains(&name.as_str()));
+    }
     audit(
         conn,
         a,
@@ -518,12 +527,16 @@ pub(crate) async fn insert(
         "project",
         &key,
         "create",
-        json!({"after":v}),
+        json!({"after":audit_input}),
     )
     .await?;
     pair(conn, a, &key, &t, &person, &pids, &v).await?;
     notifications::tell(conn, a, &person, "assigned", &key).await?;
     let mut view = one(conn, a, &key).await?;
+    renewals::sync(conn, a, &view, &v).await?;
+    if renewals::FIELDS.iter().any(|k| v.get(k).is_some()) {
+        view = one(conn, a, &key).await?;
+    }
     view["joined"] = json!(false);
     Ok(view)
 }
@@ -550,11 +563,26 @@ pub(crate) async fn modify(
     if !SIMPLE
         .iter()
         .chain(["stage_keys", "product_ids", "funnel_status", "partner"].iter())
+        .chain(renewals::FIELDS)
         .any(|k| v.get(*k).is_some())
     {
         return Err(Error::bad("Tidak ada perubahan yang dikirim."));
     }
     let p = lock(conn, a, key, true).await?;
+    // Compare under the row lock, before changing stages, assignments or services.
+    if let Some(revision) = v.get("revision") {
+        if !revision.is_u64() {
+            return Err(Error::bad("Versi project tidak valid."));
+        }
+        if revision != &p["revision"] {
+            return Err(Error(
+                409,
+                "project_revision_conflict",
+                "Project sudah diperbarui. Salin perubahan Anda, lalu buka kembali project untuk melihat data terbaru.",
+                None,
+            ));
+        }
+    }
     let t = field(&p["tenant"], "id")?;
     normalize(conn, &mut v, &p).await?;
     let person = v["owner_id"].as_str().unwrap_or(field(&p["owner"], "id")?);
@@ -633,7 +661,18 @@ pub(crate) async fn modify(
     if person != p["owner"]["id"] {
         notifications::tell(conn, a, person, "assigned", key).await?;
     }
-    let after = one(conn, a, key).await?;
+    let mut after = one(conn, a, key).await?;
+    if after["license_end"] != p["license_end"] && v.get("renewal_periods").is_none() {
+        renewals::correct_license(conn, a, &p, &after).await?;
+    }
+    renewals::sync(conn, a, &after, &v).await?;
+    if renewals::FIELDS.iter().any(|k| v.get(k).is_some())
+        || after["renewal_entries"]
+            .as_array()
+            .is_some_and(|rows| !rows.is_empty())
+    {
+        after = one(conn, a, key).await?;
+    }
     let mut changes = json!({"before":{},"after":{}});
     for k in SIMPLE.iter().chain(["funnel_status"].iter()) {
         let k = *k;
@@ -681,6 +720,15 @@ pub(super) async fn remove(
     let p = lock(&mut tx, &a, &key, false).await?;
     if p["can_delete"] != true {
         return Err(Error::forbidden());
+    }
+    if sqlx::query_scalar::<_, bool>(
+        "select exists(select from renewal_periods where source_id=$1 or successor_id=$1)",
+    )
+    .bind(&key)
+    .fetch_one(&mut *tx)
+    .await?
+    {
+        return Err(conflict("Project masih terkait dengan riwayat layanan."));
     }
     sqlx::query("update projects set deleted_at=$1 where id=$2")
         .bind(now())

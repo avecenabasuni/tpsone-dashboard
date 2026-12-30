@@ -9,14 +9,18 @@ export function PageHeader({
   description,
   controls,
   actions,
+  compactActions = false,
 }: {
   title: string;
   description?: string;
   controls?: ReactNode;
   actions?: ReactNode;
+  compactActions?: boolean;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-4 sm:gap-x-6">
+    <div
+      className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-4 ${compactActions ? "sm:gap-x-4" : "sm:gap-x-6"}`}
+    >
       <div className="flex min-w-0 flex-col gap-2">
         <h1 className="font-semibold text-[28px] leading-tight tracking-tight md:text-[32px]">
           {title}

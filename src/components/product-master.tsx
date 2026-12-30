@@ -14,6 +14,7 @@ import { FormDialog } from "@/components/form-dialog";
 import { IconAction } from "@/components/icon-action";
 import { QueryError } from "@/components/query-error";
 import { SaveLabel } from "@/components/save-label";
+import { SettingsTable } from "@/components/settings-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -257,15 +258,18 @@ export function ProductMaster() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-4">
-        <p className="text-muted-foreground text-sm">
-          Produk nonaktif tidak muncul sebagai pilihan baru, tetapi tetap tampil
-          di data lama.
-        </p>
+      <div className="flex flex-col gap-4 @lg:flex-row @lg:items-center @lg:justify-between">
+        <header className="grid min-w-0 gap-1">
+          <h2 className="font-semibold text-lg">Produk</h2>
+          <p className="text-xs text-muted-foreground">
+            Produk nonaktif tetap tampil di data lama dan tidak bisa dipilih
+            untuk project baru.
+          </p>
+        </header>
         {canAdd ? (
-          <IconAction label="Tambah produk" onClick={openCreate}>
-            <Plus />
-          </IconAction>
+          <Button className="@lg:w-52" onClick={openCreate}>
+            <Plus aria-hidden /> Tambah produk
+          </Button>
         ) : null}
       </div>
 
@@ -295,91 +299,95 @@ export function ProductMaster() {
           }
         />
       ) : (
-        <div className="rounded-xl table-surface px-2 pb-2">
-          <Table className="max-sm:table-fixed">
-            <TableHeader>
-              <TableRow>
-                {multiTenant ? (
-                  <TableHead className="hidden sm:table-cell">Tim</TableHead>
-                ) : null}
-                <TableHead>Produk</TableHead>
-                <TableHead className="hidden sm:table-cell">Status</TableHead>
-                <TableHead className="w-16 sm:w-12" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.map((product) => (
-                <TableRow key={product.id}>
+        <SettingsTable rows={data} noun="produk">
+          {(visibleRows) => (
+            <Table className="max-sm:table-fixed">
+              <TableHeader>
+                <TableRow>
                   {multiTenant ? (
-                    <TableCell className="hidden sm:table-cell">
-                      {product.tenant.name}
-                    </TableCell>
+                    <TableHead className="hidden sm:table-cell">Tim</TableHead>
                   ) : null}
-                  <TableCell className="whitespace-normal [overflow-wrap:anywhere]">
-                    <ProductBadge
-                      className="max-sm:max-w-full max-sm:whitespace-normal max-sm:wrap-anywhere"
-                      name={product.name}
-                      color={product.color}
-                      active={product.active}
-                    />
-                    <div className="mt-1 text-xs text-muted-foreground sm:hidden">
-                      {multiTenant ? (
-                        <span className="block">{product.tenant.name}</span>
-                      ) : null}
-                      {product.active ? "Aktif" : "Nonaktif"}
-                    </div>
-                  </TableCell>
-
-                  <TableCell className="hidden sm:table-cell">
-                    {product.active ? (
-                      <span className="text-muted-foreground">Aktif</span>
-                    ) : (
-                      <Badge variant="outline">Nonaktif</Badge>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <IconAction
-                          variant="ghost"
-                          label={`Aksi untuk ${product.name}`}
-                        >
-                          <MoreHorizontal />
-                        </IconAction>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem
-                          onSelect={() => {
-                            setEditing(product);
-                            setDialogOpen(true);
-                          }}
-                        >
-                          Edit
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onSelect={() =>
-                            setAction({ kind: "toggle", product })
-                          }
-                        >
-                          {product.active ? "Nonaktifkan" : "Aktifkan"}
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          variant="destructive"
-                          onSelect={() =>
-                            setAction({ kind: "delete", product })
-                          }
-                        >
-                          Hapus
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
+                  <TableHead>Produk</TableHead>
+                  <TableHead className="hidden sm:table-cell">Status</TableHead>
+                  <TableHead className="w-16 sm:w-12">
+                    <span className="sr-only">Aksi</span>
+                  </TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+              </TableHeader>
+              <TableBody>
+                {visibleRows.map((product) => (
+                  <TableRow key={product.id}>
+                    {multiTenant ? (
+                      <TableCell className="hidden sm:table-cell">
+                        {product.tenant.name}
+                      </TableCell>
+                    ) : null}
+                    <TableCell className="whitespace-normal [overflow-wrap:anywhere]">
+                      <ProductBadge
+                        className="max-sm:max-w-full max-sm:whitespace-normal max-sm:wrap-anywhere"
+                        name={product.name}
+                        color={product.color}
+                        active={product.active}
+                      />
+                      <div className="mt-1 text-xs text-muted-foreground sm:hidden">
+                        {multiTenant ? (
+                          <span className="block">{product.tenant.name}</span>
+                        ) : null}
+                        {product.active ? "Aktif" : "Nonaktif"}
+                      </div>
+                    </TableCell>
+
+                    <TableCell className="hidden sm:table-cell">
+                      {product.active ? (
+                        <span className="text-muted-foreground">Aktif</span>
+                      ) : (
+                        <Badge variant="outline">Nonaktif</Badge>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <IconAction
+                            variant="ghost"
+                            label={`Aksi untuk ${product.name}`}
+                          >
+                            <MoreHorizontal />
+                          </IconAction>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem
+                            onSelect={() => {
+                              setEditing(product);
+                              setDialogOpen(true);
+                            }}
+                          >
+                            Edit
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              setAction({ kind: "toggle", product })
+                            }
+                          >
+                            {product.active ? "Nonaktifkan" : "Aktifkan"}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onSelect={() =>
+                              setAction({ kind: "delete", product })
+                            }
+                          >
+                            Hapus
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </SettingsTable>
       )}
 
       <ProductDialog

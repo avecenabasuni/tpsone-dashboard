@@ -3,8 +3,9 @@
 // chip yang bisa dihapus satu per satu.
 
 import { PROJECT_SORTS, type ProjectSort } from "@shared/schemas/project";
-import { Search, SlidersHorizontal, X } from "lucide-react";
+import { Search, SlidersHorizontal } from "lucide-react";
 import { useRef, useState } from "react";
+import { FilterChip } from "@/components/filter-chip";
 import { FilterField } from "@/components/filter-field";
 import { IconAction } from "@/components/icon-action";
 import { MobileFilters } from "@/components/mobile-filters";
@@ -139,32 +140,6 @@ function FilterSelect({
         ))}
       </SelectContent>
     </Select>
-  );
-}
-
-function FilterChip({
-  label,
-  value,
-  color,
-  onRemove,
-}: {
-  label: string;
-  value: string;
-  color?: string;
-  onRemove: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      data-slot="filter-chip"
-      aria-label={`Hapus filter ${label}: ${value}`}
-      onClick={onRemove}
-      className="inline-flex h-10 lg:h-7 max-w-64 items-center gap-1.5 rounded-sm bg-raised pr-2 pl-3 text-xs outline-none transition-colors hover:bg-raised/70 focus-visible:ring-[3px] focus-visible:ring-ring/50"
-    >
-      <span className="shrink-0 text-muted-foreground">{label}:</span>
-      <span className={cn("truncate font-medium", color)}>{value}</span>
-      <X className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-    </button>
   );
 }
 

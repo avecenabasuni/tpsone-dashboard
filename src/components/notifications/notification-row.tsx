@@ -53,6 +53,7 @@ const ICONS: Record<NotificationKind, LucideIcon> = {
   stale: Clock,
   certification: Award,
   renewal: RefreshCw,
+  contract: RefreshCw,
   next_stage: Milestone,
   dq: Target,
   follow_up: ListTodo,
@@ -112,24 +113,24 @@ export function NotificationRow({
   return (
     <li
       aria-busy={saving}
-      className="group/notification relative py-2.5 pl-11 max-[360px]:pl-9"
+      className="group/notification relative py-3 pl-12 max-[360px]:pl-10"
     >
       {unread && (
-        <span className="absolute left-0 top-4.5 size-1.5 rounded-full bg-primary">
+        <span className="absolute left-0 top-3 z-10 size-2 rounded-full bg-primary ring-2 ring-popover">
           <span className="sr-only">Belum dibaca</span>
         </span>
       )}
       <Icon
         className={cn(
-          "absolute left-4 top-3 size-[18px] max-[360px]:left-3",
+          "absolute left-0 top-3 size-9 rounded-full bg-raised/70 p-2 max-[360px]:size-8",
           tone,
         )}
         aria-hidden="true"
       />
-      <div className="flex items-baseline justify-between gap-2 pb-1">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 pb-1">
         <h4
           className={cn(
-            "min-w-0 text-balance text-[15px] leading-5 [overflow-wrap:anywhere]",
+            "min-w-0 flex-1 basis-40 text-sm leading-5 [overflow-wrap:anywhere]",
             unread ? "font-bold" : "font-medium",
           )}
         >
@@ -151,15 +152,16 @@ export function NotificationRow({
         <DigestCard digest={view.digest} onFollow={() => onFollow(view)} />
       )}
       {shown.length > 0 && (
-        <ul>
+        <ul className="space-y-3">
           {rows.map(({ item, title: itemTitle, body }) => {
-            const team = item.project && teamNames?.get(item.project.tenant_id);
+            const target = item.contract ?? item.project;
+            const team = target && teamNames?.get(target.tenant_id);
             return (
               <li
                 key={item.id}
                 className={cn(
                   !single && "relative",
-                  "text-[13px] leading-5 [overflow-wrap:anywhere]",
+                  "text-xs leading-5 [overflow-wrap:anywhere]",
                 )}
               >
                 {!single && <p className="font-semibold">{itemTitle}</p>}
@@ -173,7 +175,7 @@ export function NotificationRow({
                 <button
                   type="button"
                   onClick={() => onOpenItem(view, item)}
-                  className="min-h-10 max-w-[calc(100%-6rem)] text-left font-semibold text-primary before:absolute before:inset-0 before:rounded-md hover:underline focus-visible:before:ring-2 focus-visible:before:ring-ring max-sm:min-h-11"
+                  className="min-h-11 max-w-[calc(100%-6rem)] text-left font-semibold text-primary before:absolute before:inset-0 before:rounded-xl hover:before:bg-control-hover/30 hover:underline focus-visible:before:ring-2 focus-visible:before:ring-ring"
                   title={team ? `Buka di tim ${team}` : undefined}
                   aria-label={`${notificationAction(item)}: ${itemName(item)}${team ? ` di tim ${team}` : ""}`}
                 >

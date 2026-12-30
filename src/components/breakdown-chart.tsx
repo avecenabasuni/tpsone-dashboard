@@ -8,6 +8,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { dataPopup } from "@/components/charts/data-popup";
 import {
   type ChartConfig,
   ChartContainer,
@@ -73,7 +74,7 @@ function SegmentTooltip({
   if (!active || !entry || !datum) return null;
   const key = String(entry.dataKey ?? "");
   return (
-    <div className="grid min-w-[10rem] gap-1 rounded-lg glass-popup bg-popover px-3 py-2 text-popover-foreground text-xs shadow-popover">
+    <div className={`${dataPopup} grid min-w-[10rem] gap-2`}>
       <div className="font-medium">{datum.name}</div>
       <div className="flex justify-between gap-4">
         <span className="text-muted-foreground">

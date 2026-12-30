@@ -47,6 +47,7 @@ const DAYS_HINT = { error: "Isi 1 sampai 90 hari." };
 const USD_HINT = { error: "Isi 0 sampai 100 USD." };
 export const automationUpdateSchema = z
   .object({
+    renewal_days: z.array(z.literal([120, 90, 60, 30])).max(4),
     escalate_days: z
       .number(DAYS_HINT)
       .int(DAYS_HINT)

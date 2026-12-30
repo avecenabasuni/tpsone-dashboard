@@ -24,6 +24,7 @@ import {
 } from "@/components/inline-edit";
 import { ListPagination, PagedResults } from "@/components/list-pagination";
 import { PageHeader } from "@/components/page-header";
+import { activityProjectOptions } from "@/components/project-select";
 import { QueryError } from "@/components/query-error";
 import { RecordSearch } from "@/components/record-search";
 import { Button } from "@/components/ui/button";
@@ -153,13 +154,19 @@ function ActivitiesPage() {
       search: { ...search, batch: next || undefined },
     });
   const items = activities.data?.items ?? [];
+  const filteredProject = items.find(
+    (item) => item.project_id === search.project_id,
+  )?.project_name;
+  const projects = useQuery({
+    ...activityProjectOptions(),
+    enabled: !!search.project_id && activities.isSuccess && !filteredProject,
+  });
+  const project = projects.data?.projects.find(
+    (p) => p.id === search.project_id,
+  );
   const filtered = Object.values(search).some(Boolean);
-  const range =
-    activities.isSuccess && (batch > 0 || activities.data.has_more)
-      ? items.length
-        ? `Aktivitas ${offset + 1}–${offset + items.length}`
-        : "Tidak ada aktivitas di rentang ini."
-      : undefined;
+  const hasBatches =
+    activities.isSuccess && (batch > 0 || activities.data.has_more);
   const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
   const page = Math.min(requestedPage, pageCount);
   const visible = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -211,7 +218,7 @@ function ActivitiesPage() {
       <RecordSearch
         failed={activities.isError}
         total={activities.data?.items.length}
-        range={range}
+        range={hasBatches ? "" : undefined}
         value={search.q}
         label="Cari aktivitas"
         apply={(next) => setFilter("q", next)}
@@ -254,40 +261,42 @@ function ActivitiesPage() {
         ]}
       />
       {search.project_id && (
-        <Button
-          className="self-start"
-          variant="outline"
-          onClick={() => setFilter("project_id", "")}
-        >
-          Tampilkan semua project
-        </Button>
-      )}
-      {activities.isPending ? (
-        (wide || batch > 0) && (
-          <div
-            aria-hidden="true"
-            className={batch > 0 ? "h-11 sm:h-8" : "h-5"}
-          />
-        )
-      ) : range && activities.isSuccess && (wide || batch > 0) ? (
-        <div className="flex flex-wrap items-center gap-2">
-          {wide && (
-            <p role="status" className="mr-auto text-muted-foreground text-sm">
-              {range}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="min-w-0 flex-1 basis-60 text-sm [overflow-wrap:anywhere]">
+            <p className="font-semibold">Project</p>
+            <p>
+              {filteredProject ||
+                project?.label ||
+                (activities.isPending ||
+                (activities.isSuccess && projects.isPending)
+                  ? "Memuat project…"
+                  : "Nama project tidak tersedia")}
             </p>
-          )}
-          {batch > 0 && (
-            <Button
-              variant="outline"
-              className="max-sm:min-h-11"
-              size="sm"
-              onClick={() => changeBatch(batch - 1)}
-            >
-              Lebih baru
-            </Button>
-          )}
+          </div>
+          <Button
+            className="self-start"
+            variant="outline"
+            onClick={() => setFilter("project_id", "")}
+          >
+            Tampilkan semua project
+          </Button>
         </div>
-      ) : null}
+      )}
+      {batch > 0 && activities.isPending && (
+        <div aria-hidden="true" className="h-11 sm:h-8" />
+      )}
+      {batch > 0 && activities.isSuccess && (
+        <div className="flex lg:justify-end">
+          <Button
+            variant="outline"
+            className="max-sm:min-h-11"
+            size="sm"
+            onClick={() => changeBatch(batch - 1)}
+          >
+            Lebih baru
+          </Button>
+        </div>
+      )}
       {activities.isPending ? <ListSkeleton kind="aktivitas" /> : null}
       {activities.isError ? (
         <QueryError
@@ -301,7 +310,7 @@ function ActivitiesPage() {
           page={page}
           size={PAGE_SIZE}
           total={items.length}
-          noun={range ? "aktivitas dalam rentang ini" : "aktivitas"}
+          noun={hasBatches ? "aktivitas dalam rentang ini" : "aktivitas"}
         >
           {activities.data && !wide ? (
             <ul className="flex flex-col gap-2 lg:hidden">
@@ -471,7 +480,10 @@ function ActivitiesPage() {
               {canCreate ? (
                 addRowOpen ? (
                   <div className="mt-2">
-                    <ActivityQuickAdd onDirtyChange={setAddRowDirty} />
+                    <ActivityQuickAdd
+                      projectId={search.project_id}
+                      onDirtyChange={setAddRowDirty}
+                    />
                     <Button
                       type="button"
                       variant="ghost"
@@ -517,8 +529,9 @@ function ActivitiesPage() {
           }
           page={page}
           pageCount={pageCount}
+          showTotal={!hasBatches}
           total={items.length}
-          noun={range ? "aktivitas dalam rentang ini" : "aktivitas"}
+          noun={hasBatches ? "aktivitas dalam rentang ini" : "aktivitas"}
           onPage={(next) =>
             void navigate({
               search: (prev) => ({
@@ -570,6 +583,7 @@ function ActivitiesPage() {
           </DialogDescription>
         </DialogHeader>
         <ActivityQuickAdd
+          projectId={search.project_id}
           onDone={() => setQuickAddOpen(false)}
           onPendingChange={setSavingActivity}
           draftRef={draft}

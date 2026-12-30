@@ -106,7 +106,7 @@ export function ChatChart({ spec }: { spec: ChartSpec }) {
   const exportPng = async () => {
     const svg = chartRef.current?.querySelector("svg.recharts-surface");
     if (!(svg instanceof SVGSVGElement)) {
-      toast.error("Buka tampilan Grafik untuk mengunduh PNG.");
+      toast.info("Buka tampilan Grafik untuk mengunduh PNG.");
       return;
     }
     try {

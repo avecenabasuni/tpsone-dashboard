@@ -11,6 +11,7 @@ import { FormDialog } from "@/components/form-dialog";
 import { IconAction } from "@/components/icon-action";
 import { QueryError } from "@/components/query-error";
 import { SaveLabel } from "@/components/save-label";
+import { SettingsTable } from "@/components/settings-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -167,11 +168,12 @@ export function DivisionMaster() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="text-muted-foreground text-sm">
+      <div className="flex flex-col gap-3 @lg:flex-row @lg:items-center @lg:justify-between">
+        <p className="text-muted-foreground text-xs">
           Hanya divisi aktif yang bisa dipilih saat menambahkan sales.
         </p>
         <Button
+          className="@lg:w-52"
           onClick={() => {
             setEditing(null);
             setDialogOpen(true);
@@ -192,58 +194,62 @@ export function DivisionMaster() {
           description="Tambahkan divisi sebelum mendaftarkan sales."
         />
       ) : (
-        <div className="rounded-xl table-surface px-2 pb-2">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Kode</TableHead>
-                <TableHead>Nama</TableHead>
-                <TableHead>Aktif</TableHead>
-                <TableHead className="w-20">
-                  <span className="sr-only">Tindakan</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.map((division) => (
-                <TableRow key={division.id}>
-                  <TableCell>
-                    <Badge variant="outline" className="font-mono">
-                      {division.code}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>{division.name}</TableCell>
-                  <TableCell>
-                    <label
-                      htmlFor={`division-active-${division.id}`}
-                      className="flex min-h-11 min-w-11 items-center"
-                    >
-                      <Switch
-                        id={`division-active-${division.id}`}
-                        checked={division.active}
-                        disabled={toggleMutation.isPending}
-                        onCheckedChange={() => toggleMutation.mutate(division)}
-                        aria-label={`Status aktif ${division.code}`}
-                      />
-                    </label>
-                  </TableCell>
-                  <TableCell>
-                    <IconAction
-                      variant="ghost"
-                      label="Edit divisi sales"
-                      onClick={() => {
-                        setEditing(division);
-                        setDialogOpen(true);
-                      }}
-                    >
-                      <Pencil />
-                    </IconAction>
-                  </TableCell>
+        <SettingsTable rows={data} noun="divisi">
+          {(visibleRows) => (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Kode</TableHead>
+                  <TableHead>Nama</TableHead>
+                  <TableHead>Aktif</TableHead>
+                  <TableHead className="w-20">
+                    <span className="sr-only">Tindakan</span>
+                  </TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+              </TableHeader>
+              <TableBody>
+                {visibleRows.map((division) => (
+                  <TableRow key={division.id}>
+                    <TableCell>
+                      <Badge variant="outline" className="font-mono">
+                        {division.code}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>{division.name}</TableCell>
+                    <TableCell>
+                      <label
+                        htmlFor={`division-active-${division.id}`}
+                        className="flex min-h-11 min-w-11 items-center"
+                      >
+                        <Switch
+                          id={`division-active-${division.id}`}
+                          checked={division.active}
+                          disabled={toggleMutation.isPending}
+                          onCheckedChange={() =>
+                            toggleMutation.mutate(division)
+                          }
+                          aria-label={`Status aktif ${division.code}`}
+                        />
+                      </label>
+                    </TableCell>
+                    <TableCell>
+                      <IconAction
+                        variant="ghost"
+                        label="Edit divisi sales"
+                        onClick={() => {
+                          setEditing(division);
+                          setDialogOpen(true);
+                        }}
+                      >
+                        <Pencil />
+                      </IconAction>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </SettingsTable>
       )}
       <DivisionDialog
         open={dialogOpen}

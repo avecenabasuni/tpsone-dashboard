@@ -211,7 +211,7 @@ export default function ChatPanel({
   const savedThread = threads.data?.some((t) => t.id === threadId) ?? false;
   const PanelTitle = wide ? "h2" : Dialog.Title;
   const header = (
-    <header className="border-b px-4 py-3">
+    <header className="px-4 pt-4 pb-3 sm:px-6 sm:pt-6">
       <div className="flex items-center gap-2.5">
         <span
           aria-hidden="true"
@@ -220,7 +220,7 @@ export default function ChatPanel({
           <RadarAiMark className="size-6" />
         </span>
         <div className="min-w-0 flex-1">
-          <PanelTitle className="truncate text-lg leading-snug font-semibold">
+          <PanelTitle className="wrap-anywhere text-lg leading-snug font-semibold">
             RADAR AI
           </PanelTitle>
         </div>
@@ -393,7 +393,7 @@ export default function ChatPanel({
 
   if (!isNew && detail.isPending) {
     return renderPanel(
-      <div className="flex flex-1 flex-col gap-3 p-4" role="status">
+      <div className="flex flex-1 flex-col gap-3 p-4 sm:px-6" role="status">
         <span className="sr-only">Memuat chat…</span>
         <Skeleton className="h-12 w-3/4 self-end" />
         <Skeleton className="h-24 w-full" />
@@ -403,7 +403,7 @@ export default function ChatPanel({
   }
   if (!isNew && detail.isError) {
     return renderPanel(
-      <div className="flex flex-1 flex-col items-start gap-3 p-4">
+      <div className="flex flex-1 flex-col items-start gap-3 p-4 sm:px-6">
         <QueryError
           error={detail.error}
           onRetry={() => void detail.refetch()}
@@ -549,7 +549,7 @@ function ChatSession({
   return renderPanel(
     <>
       <Conversation className="min-h-0" contextRef={scrollRef}>
-        <ConversationContent className="gap-5">
+        <ConversationContent className="gap-4 sm:px-6">
           {messages.length === 0 ? (
             <ChatEmptyState
               context={pageContext}

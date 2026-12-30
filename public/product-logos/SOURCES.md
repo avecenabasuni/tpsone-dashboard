@@ -1,0 +1,1 @@
+Logo marks from [Simple Icons](https://github.com/simple-icons/simple-icons) under [CC0](https://github.com/simple-icons/simple-icons/blob/13.21.0/LICENSE.md). SVG paths from 13.21.0, except amazonaws, microsoft and ibm from 9.21.0. Brand names and marks belong to their respective owners.

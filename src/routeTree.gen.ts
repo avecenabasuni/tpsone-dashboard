@@ -23,6 +23,7 @@ import { Route as AuthedGoogleImportRouteImport } from './routes/_authed/google-
 import { Route as AuthedHoshinRouteImport } from './routes/_authed/hoshin'
 import { Route as AuthedMeRouteImport } from './routes/_authed/me'
 import { Route as AuthedProfileRouteImport } from './routes/_authed/profile'
+import { Route as AuthedRenewalsRouteImport } from './routes/_authed/renewals'
 import { Route as AuthedSettingsRouteImport } from './routes/_authed/settings'
 import { Route as AuthedSuggestionsRouteImport } from './routes/_authed/suggestions'
 import { Route as AuthedTeamRouteImport } from './routes/_authed/team'
@@ -98,6 +99,11 @@ const AuthedProfileRoute = AuthedProfileRouteImport.update({
   path: '/profile',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedRenewalsRoute = AuthedRenewalsRouteImport.update({
+  id: '/renewals',
+  path: '/renewals',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedSettingsRoute = AuthedSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -138,6 +144,7 @@ export interface FileRoutesByFullPath {
   '/hoshin': typeof AuthedHoshinRoute
   '/me': typeof AuthedMeRoute
   '/profile': typeof AuthedProfileRoute
+  '/renewals': typeof AuthedRenewalsRoute
   '/settings': typeof AuthedSettingsRouteWithChildren
   '/suggestions': typeof AuthedSuggestionsRoute
   '/team': typeof AuthedTeamRoute
@@ -157,6 +164,7 @@ export interface FileRoutesByTo {
   '/hoshin': typeof AuthedHoshinRoute
   '/me': typeof AuthedMeRoute
   '/profile': typeof AuthedProfileRoute
+  '/renewals': typeof AuthedRenewalsRoute
   '/settings': typeof AuthedSettingsRouteWithChildren
   '/suggestions': typeof AuthedSuggestionsRoute
   '/team': typeof AuthedTeamRoute
@@ -179,6 +187,7 @@ export interface FileRoutesById {
   '/_authed/hoshin': typeof AuthedHoshinRoute
   '/_authed/me': typeof AuthedMeRoute
   '/_authed/profile': typeof AuthedProfileRoute
+  '/_authed/renewals': typeof AuthedRenewalsRoute
   '/_authed/settings': typeof AuthedSettingsRouteWithChildren
   '/_authed/suggestions': typeof AuthedSuggestionsRoute
   '/_authed/team': typeof AuthedTeamRoute
@@ -202,6 +211,7 @@ export interface FileRouteTypes {
     | '/hoshin'
     | '/me'
     | '/profile'
+    | '/renewals'
     | '/settings'
     | '/suggestions'
     | '/team'
@@ -221,6 +231,7 @@ export interface FileRouteTypes {
     | '/hoshin'
     | '/me'
     | '/profile'
+    | '/renewals'
     | '/settings'
     | '/suggestions'
     | '/team'
@@ -242,6 +253,7 @@ export interface FileRouteTypes {
     | '/_authed/hoshin'
     | '/_authed/me'
     | '/_authed/profile'
+    | '/_authed/renewals'
     | '/_authed/settings'
     | '/_authed/suggestions'
     | '/_authed/team'
@@ -355,6 +367,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedProfileRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/renewals': {
+      id: '/_authed/renewals'
+      path: '/renewals'
+      fullPath: '/renewals'
+      preLoaderRoute: typeof AuthedRenewalsRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/settings': {
       id: '/_authed/settings'
       path: '/settings'
@@ -430,6 +449,7 @@ interface AuthedRouteChildren {
   AuthedHoshinRoute: typeof AuthedHoshinRoute
   AuthedMeRoute: typeof AuthedMeRoute
   AuthedProfileRoute: typeof AuthedProfileRoute
+  AuthedRenewalsRoute: typeof AuthedRenewalsRoute
   AuthedSettingsRoute: typeof AuthedSettingsRouteWithChildren
   AuthedSuggestionsRoute: typeof AuthedSuggestionsRoute
   AuthedTeamRoute: typeof AuthedTeamRoute
@@ -448,6 +468,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedHoshinRoute: AuthedHoshinRoute,
   AuthedMeRoute: AuthedMeRoute,
   AuthedProfileRoute: AuthedProfileRoute,
+  AuthedRenewalsRoute: AuthedRenewalsRoute,
   AuthedSettingsRoute: AuthedSettingsRouteWithChildren,
   AuthedSuggestionsRoute: AuthedSuggestionsRoute,
   AuthedTeamRoute: AuthedTeamRoute,

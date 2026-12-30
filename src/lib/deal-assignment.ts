@@ -6,16 +6,10 @@ import type {
 
 /** ID katalog berlaku per tim. Hanya kunci brand dari server yang boleh
  * menyatukan produk lintas tim, bukan kemiripan nama. */
-export function dealAssignment(
+export function dealCatalog(
   teams: TenantAccessView[],
   products: ProductView[],
-  people: Pick<
-    PersonnelView,
-    "id" | "full_name" | "memberships" | "active" | "role" | "product_ids"
-  >[],
-  ownerId: string,
-  selectedIds: readonly string[],
-  preferredTeam?: string,
+  selectedIds: readonly string[] = [],
 ) {
   const eligible = new Set(teams.map((t) => t.id));
   const catalog = products.filter((p) => p.active && eligible.has(p.tenant.id));
@@ -44,6 +38,21 @@ export function dealAssignment(
       for (const p of group) byId.set(p.id, variants);
     }
   }
+  return { choices, byId };
+}
+
+export function dealAssignment(
+  teams: TenantAccessView[],
+  products: ProductView[],
+  people: Pick<
+    PersonnelView,
+    "id" | "full_name" | "memberships" | "active" | "role" | "product_ids"
+  >[],
+  ownerId: string,
+  selectedIds: readonly string[],
+  preferredTeam?: string,
+) {
+  const { choices, byId } = dealCatalog(teams, products, selectedIds);
   const selected = selectedIds.map((id) => byId.get(id));
   const compatible = teams.filter((team) =>
     selected.every((variants) => variants?.has(team.id)),
@@ -54,6 +63,8 @@ export function dealAssignment(
       person.memberships.some((m) => m.active && m.tenant.id === team.id),
     );
     if (!memberships.length) return [];
+    // Utamakan penugasan yang sudah ada. Penugasan baru hanya diperlukan
+    // bila belum ada tim PIC yang memegang seluruh produk terpilih.
     const assigned = memberships.filter((team) =>
       selected.every((variants) => {
         const product = variants?.get(team.id);

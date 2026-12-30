@@ -29,6 +29,7 @@ import { DashboardCard } from "./dashboard-card";
 import { DashboardSkeleton } from "./dashboard-skeleton";
 import { BrandChart } from "./executive-charts";
 import { ExecutiveLower } from "./executive-lower";
+import { ExecutiveRenewals } from "./executive-renewals";
 import { ExecutiveSummary } from "./executive-summary";
 import { PipelineChanges } from "./pipeline-changes";
 
@@ -105,6 +106,7 @@ export function ExecutiveDashboard({
           <BrandChart targets={targets.data} currency={currency} />
           <PipelineChanges report={data} expanded />
         </div>
+        <ExecutiveRenewals />
         <ExecutiveLower {...view} technical={technical.data} />
         {admin ? <DataQualityCard data={data} scope={scope} /> : null}
       </div>

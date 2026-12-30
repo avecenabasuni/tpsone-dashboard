@@ -15,6 +15,7 @@ import type {
 } from "@shared/types";
 import {
   keepPreviousData,
+  type QueryClient,
   queryOptions,
   useQueryClient,
 } from "@tanstack/react-query";
@@ -48,6 +49,8 @@ export type FunnelFilters = {
   target_quarter?: string;
   /** Kuartal deal selesai `YYYY-Qn`. */
   closed_quarter?: string;
+  report_filter?: string;
+  poc_quarter?: string;
   team?: TenantDivision;
   focus?: ProjectFocus;
   /** `1` = hanya deal bersama. */
@@ -173,6 +176,30 @@ export function linkCandidatesQueryOptions(input: {
   });
 }
 
+export async function saveProjectChanges(
+  queryClient: QueryClient,
+  project: ProjectView,
+  patch: Partial<ProjectUpdateInput>,
+) {
+  const body = { ...patch, revision: project.revision };
+  try {
+    return await unwrap(
+      api.api.projects[":id"].$patch({
+        param: { id: project.id },
+        json: body,
+      }),
+    );
+  } catch (error) {
+    if (
+      error instanceof ApiError &&
+      error.code === "project_revision_conflict"
+    ) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+    }
+    throw error;
+  }
+}
+
 /**
  * Simpan satu perubahan dari edit langsung di tabel Funnel: PATCH yang sama
  * dengan form. Baris di semua daftar yang sudah dimuat diganti dengan respons
@@ -182,12 +209,7 @@ export function useProjectInlineSave() {
   const queryClient = useQueryClient();
   return useCallback(
     async (project: ProjectView, patch: Partial<ProjectUpdateInput>) => {
-      const saved = await unwrap(
-        api.api.projects[":id"].$patch({
-          param: { id: project.id },
-          json: patch,
-        }),
-      );
+      const saved = await saveProjectChanges(queryClient, project, patch);
       // Fetch list yang sedang jalan (mis. saat window fokus) bisa membawa
       // data lama dan menimpa baris yang baru disimpan: batalkan dulu.
       const listKey = [...queryKeys.projects.all, "list"];

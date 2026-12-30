@@ -4,7 +4,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { ChevronDown, ChevronsUpDown, Layers2 } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -17,6 +16,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { toastApiError } from "@/lib/api-error";
 import { saveTenantSelection } from "@/lib/me";
 import { groupByDivision, teamScope, teamScopeLabel } from "@/lib/team-scope";
 import { getSelected, subscribeSelection } from "@/lib/tenant-selection";
@@ -95,9 +95,7 @@ export function TenantPicker({ tenants }: { tenants: MeResponse["tenants"] }) {
       await router.invalidate();
       if (close) setOpen(false);
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Gagal menyimpan pilihan tim.",
-      );
+      toastApiError(error);
     } finally {
       setSaving(false);
     }

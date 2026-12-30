@@ -4,11 +4,15 @@ import { Bell } from "lucide-react";
 import { useState } from "react";
 import { IconAction } from "@/components/icon-action";
 import { badgeLabel, bellLabel } from "@/lib/notification-text";
-import { unreadCountQueryOptions } from "@/lib/notifications";
+import {
+  unreadCountQueryOptions,
+  useNotificationSync,
+} from "@/lib/notifications";
 import { NotificationPanel } from "./notification-panel";
 
 /** Lonceng di topbar: jumlah belum dibaca, dan panel notifikasi saat diklik. */
 export function NotificationBell({ me }: { me: MeResponse }) {
+  useNotificationSync();
   const [open, setOpen] = useState(false);
   const unread = useQuery(unreadCountQueryOptions).data?.unread ?? 0;
 

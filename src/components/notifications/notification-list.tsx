@@ -102,18 +102,15 @@ export function NotificationList({
       {groups.map(
         ({ priority, rows }) =>
           rows.length > 0 && (
-            <section
-              key={priority ?? "newest"}
-              className="border-b last:border-0"
-            >
+            <section key={priority ?? "newest"} className="mb-4 last:mb-0">
               {priority && (
                 <h3
-                  className={`pt-4 pb-1 font-bold text-sm ${priorityTone[priority]}`}
+                  className={`pb-2 font-semibold text-base leading-snug ${priorityTone[priority]}`}
                 >
                   {priorityLabels[priority]}
                 </h3>
               )}
-              <ul className="divide-y divide-border/60">
+              <ul className="space-y-1">
                 {rows.map((view) => (
                   <NotificationRow
                     key={view.id}

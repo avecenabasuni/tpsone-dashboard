@@ -1,9 +1,9 @@
 import { KIND_LABELS, STATUS_LABELS } from "@shared/schemas/certification";
 import type { ReportCertCounts, ReportCertRow } from "@shared/types";
 import { type CSSProperties, useState } from "react";
+import { DataTooltip } from "@/components/charts/data-popup";
 import {
   Tooltip,
-  TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
@@ -91,10 +91,10 @@ function StackedBar({
                   style={{ ...segment.style, flexGrow: segment.value }}
                 />
               </TooltipTrigger>
-              <TooltipContent>
+              <DataTooltip>
                 <span className="block">{name}</span>
                 {segment.label}: {segment.value}
-              </TooltipContent>
+              </DataTooltip>
             </Tooltip>
           ))}
       </div>

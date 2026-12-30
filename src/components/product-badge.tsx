@@ -1,3 +1,4 @@
+import { ProductLogo } from "@/components/product-logo";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -30,11 +31,9 @@ export function ProductBadge({
       )}
       title={label ? `${name} (${label})` : name}
     >
-      <span
-        aria-hidden
-        className="size-2 shrink-0 rounded-[2px]"
-        style={{ backgroundColor: color }}
-      />
+      <span style={{ color }} className="-mr-1.5 inline-flex">
+        <ProductLogo name={name} />
+      </span>
       {name}
       {label ? <span className="text-muted-foreground">({label})</span> : null}
     </Badge>

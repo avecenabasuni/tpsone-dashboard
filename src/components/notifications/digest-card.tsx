@@ -8,8 +8,7 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { type DigestRow, digestRows } from "@/lib/notification-links";
 import { gapPeriod, gapText } from "@/lib/notification-text";
 
-const ROW =
-  "flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm outline-none transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50";
+const ROW = "radar-action-row flex items-center gap-2 px-2 py-1.5 text-sm";
 
 /** Ringkasan Senin pagi: angka minggu lalu dan hal yang menunggu di semua tim orang itu. */
 export function DigestCard({
@@ -25,7 +24,7 @@ export function DigestCard({
 
   return (
     <div className="flex flex-col">
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         Minggu sebelumnya tercatat {formatNumber(last_week.created)} deal baru,{" "}
         {formatNumber(last_week.won)} deal Close Won, dan{" "}
         {formatNumber(last_week.activities)} aktivitas.
@@ -133,7 +132,7 @@ export function DigestCard({
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
-      <h4 className="px-2 pb-1 font-medium text-muted-foreground text-xs">
+      <h4 className="px-2 pb-2 font-semibold text-base leading-snug">
         {title}
       </h4>
       {children}

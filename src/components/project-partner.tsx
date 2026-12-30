@@ -1,6 +1,7 @@
 import type { ProjectPartnerOption } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { FormField } from "@/components/form-field";
 import {
   Select,
   SelectContent,
@@ -21,6 +22,7 @@ export function useProjectPartner(
   ownerId: string,
   productIds: readonly string[],
   enabled = true,
+  preferred?: { ownerId?: string | null; teamId?: string | null },
 ) {
   const query = {
     tenant_id: team,
@@ -42,19 +44,21 @@ export function useProjectPartner(
   const selected =
     options.length === 1
       ? options[0]
-      : options.find(
-          (p) => choice.scope === scope && optionKey(p) === choice.id,
-        );
+      : choice.scope === scope
+        ? options.find((p) => optionKey(p) === choice.id)
+        : options.find(
+            (p) =>
+              p.owner_id === preferred?.ownerId &&
+              p.tenant_id === preferred?.teamId,
+          );
   const partner = selected && {
     tenant_id: selected.tenant_id,
     owner_id: selected.owner_id,
   };
   const message = !ready
-    ? !ownerId
-      ? "Pilih PIC tim asal dulu"
-      : !team
-        ? "Pilih tim dulu"
-        : "Pilih produk dulu"
+    ? !productIds.length
+      ? "Pilih produk dulu"
+      : "Pilih PIC terlebih dahulu"
     : result.isPending
       ? "Mencari PIC…"
       : result.isError
@@ -64,6 +68,7 @@ export function useProjectPartner(
           : null;
   return {
     options,
+    changed: choice.scope === scope && !!choice.id,
     partner,
     selected,
     choose: (id: string) => choose({ scope, id }),
@@ -78,25 +83,35 @@ export function useProjectPartner(
 export function PartnerPicker({
   state,
   label,
+  id,
+  error,
+  allowUnassigned = false,
 }: {
   state: ReturnType<typeof useProjectPartner>;
   label: string;
+  id?: string;
+  error?: string;
+  allowUnassigned?: boolean;
 }) {
+  const generatedId = useId();
+  const fieldId = id ?? generatedId;
+  const unassigned =
+    allowUnassigned &&
+    state.ready &&
+    !state.failed &&
+    !state.loading &&
+    state.options.length === 0;
   return (
-    <div className="flex min-w-0 flex-col gap-1.5 text-sm">
-      <span className="font-semibold leading-snug">
-        {label}{" "}
-        <span aria-hidden="true" className="text-destructive">
-          *
-        </span>
-      </span>
+    <FormField id={fieldId} label={label} error={error} required={!unassigned}>
       {state.message && state.ready && !state.options.length ? (
         <span className="text-muted-foreground text-xs" role="status">
-          {state.message}
+          {unassigned
+            ? "Belum ada TPS yang menangani produk ini. Kontrak bisa disimpan tanpa PIC Technical."
+            : state.message}
           {state.failed && (
             <button
               type="button"
-              className="ml-2 underline"
+              className="ml-2 min-h-8 underline control-focus hover:text-primary"
               onClick={() => void state.retry()}
             >
               Coba lagi
@@ -110,21 +125,29 @@ export function PartnerPicker({
           onValueChange={state.choose}
         >
           <SelectTrigger
+            id={fieldId}
             aria-label={label}
             aria-required="true"
-            className="w-full min-w-0"
+            className="w-full min-w-0 data-[size=default]:h-auto min-h-10 whitespace-normal text-left [overflow-wrap:anywhere]"
           >
             <SelectValue placeholder={state.message ?? "Pilih PIC"} />
           </SelectTrigger>
           <SelectContent>
             {state.options.map((p) => (
               <SelectItem key={optionKey(p)} value={optionKey(p)}>
-                {p.full_name} ({p.tenant_name})
+                {p.full_name}
+                {state.options.some(
+                  (other) =>
+                    other.full_name === p.full_name &&
+                    other.tenant_id !== p.tenant_id,
+                )
+                  ? ` (${p.tenant_name})`
+                  : ""}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
       )}
-    </div>
+    </FormField>
   );
 }

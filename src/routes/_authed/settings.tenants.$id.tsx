@@ -16,17 +16,21 @@ import {
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { CopyContact } from "@/components/copy-contact";
 import { EmptyState } from "@/components/empty-state";
 import { FormDialog } from "@/components/form-dialog";
 import { FormField } from "@/components/form-field";
 import { IconAction } from "@/components/icon-action";
+import { ProfileName } from "@/components/member-profile";
 import { ProductBadge } from "@/components/product-badge";
 import { ProductChecklist } from "@/components/product-checklist";
 import { QueryError } from "@/components/query-error";
 import { SaveLabel } from "@/components/save-label";
+import { SettingsTable } from "@/components/settings-table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Command,
@@ -76,7 +80,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { api } from "@/lib/api";
-import { errorMessage, unwrap } from "@/lib/api-error";
+import { errorMessage, toastApiError, unwrap } from "@/lib/api-error";
 import {
   allPersonnelQueryOptions,
   tenantMembersQueryOptions,
@@ -164,7 +168,7 @@ function TenantMembersPage() {
       );
       await refresh();
     },
-    onError: (error) => toast.error(errorMessage(error)),
+    onError: toastApiError,
   });
 
   const deactivateMutation = useMutation({
@@ -179,7 +183,7 @@ function TenantMembersPage() {
     },
     onError: (error) => {
       // 409 berisi jumlah project open dari server, ditampilkan apa adanya.
-      toast.error(errorMessage(error));
+      toastApiError(error);
       setDeactivating(null);
     },
   });
@@ -193,7 +197,7 @@ function TenantMembersPage() {
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div>
-        <Button asChild variant="ghost" size="sm">
+        <Button asChild variant="link" className="h-auto p-0 has-[>svg]:px-0">
           <Link to="/settings/tenants">
             <ArrowLeft />
             <span className="sm:hidden">Tim</span>
@@ -201,251 +205,269 @@ function TenantMembersPage() {
           </Link>
         </Button>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="min-w-0 text-lg font-semibold [overflow-wrap:anywhere]">
-          {tenant ? `Anggota ${tenant.name}` : "Anggota Tim"}
-        </h2>
-        {!archived && (
-          <IconAction
-            label="Tambah anggota"
-            disabled={!tenant}
-            onClick={() => setAdding(true)}
-          >
-            <Plus />
-          </IconAction>
-        )}
-      </div>
-      {archived ? (
-        <Alert>
-          <AlertDescription>
-            Tim ini diarsip. Aktifkan kembali tim di Tim dan Anggota untuk
-            menambah, mengaktifkan kembali, atau memindahkan anggota.
-          </AlertDescription>
-        </Alert>
-      ) : null}
+      <Card className="@container w-full min-w-0 px-(--panel-space)">
+        <div className="flex flex-col gap-3 @lg:flex-row @lg:items-center @lg:justify-between">
+          <h2 className="min-w-0 text-lg font-semibold [overflow-wrap:anywhere]">
+            {tenant ? `Anggota ${tenant.name}` : "Anggota Tim"}
+          </h2>
+          {!archived && (
+            <Button
+              className="w-full @lg:w-52"
+              disabled={!tenant}
+              onClick={() => setAdding(true)}
+            >
+              <Plus aria-hidden /> Tambah anggota
+            </Button>
+          )}
+        </div>
+        {archived ? (
+          <Alert>
+            <AlertDescription>
+              Tim ini diarsip. Aktifkan kembali tim di Tim dan Anggota untuk
+              menambah, mengaktifkan kembali, atau memindahkan anggota.
+            </AlertDescription>
+          </Alert>
+        ) : null}
 
-      {members.isPending || tenants.isPending ? (
-        <LoadingBlock label="Memuat anggota tim…">
-          <Skeleton className="h-40" />
-        </LoadingBlock>
-      ) : members.isError ? (
-        <QueryError
-          error={members.error}
-          onRetry={() => void members.refetch()}
-        />
-      ) : (
-        <>
-          <section className="flex flex-col gap-3">
-            <h2 className="font-medium text-base">Anggota Aktif</h2>
-            {activeMembers.length === 0 ? (
-              <EmptyState
-                title="Belum ada anggota aktif."
-                description="Tambahkan anggota untuk memberi akses ke tim ini."
-              />
-            ) : (
-              <div className="rounded-xl table-surface px-2 pb-2">
-                <Table className="max-lg:table-fixed">
-                  <TableHeader className="hidden lg:table-header-group">
-                    <TableRow>
-                      <TableHead>Nama</TableHead>
-                      <TableHead className="hidden lg:table-cell">
-                        Peran
-                      </TableHead>
-                      <TableHead className="hidden lg:table-cell">
-                        Produk
-                      </TableHead>
-                      <TableHead className="hidden lg:table-cell">
-                        Admin Tim
-                      </TableHead>
-                      <TableHead className="w-16">
-                        <span className="sr-only">Aksi</span>
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {activeMembers.map((member) => (
-                      <TableRow key={member.personnel.id}>
-                        <TableCell className="whitespace-normal">
-                          <MemberName member={member} />
-                          <Disclosure
-                            className="mt-1 text-sm lg:hidden [&>summary]:text-primary"
-                            label={
-                              <span className="flex flex-wrap gap-x-2 text-xs">
-                                <span>
-                                  {ROLE_LABELS[member.personnel.role]}
-                                </span>
-                                {member.is_tenant_admin && (
-                                  <span>Admin Tim</span>
-                                )}
-                                <span className="whitespace-nowrap">
-                                  {member.products.length} produk
-                                </span>
-                              </span>
-                            }
-                          >
-                            <div className="mt-2 flex flex-col gap-2">
-                              <MemberProducts member={member} />
-                              <label
-                                htmlFor={`mobile-admin-${member.personnel.id}`}
-                                className="flex min-h-11 items-center gap-2"
+        {members.isPending || tenants.isPending ? (
+          <LoadingBlock label="Memuat anggota tim…">
+            <Skeleton className="h-40" />
+          </LoadingBlock>
+        ) : members.isError ? (
+          <QueryError
+            error={members.error}
+            onRetry={() => void members.refetch()}
+          />
+        ) : (
+          <>
+            <section className="flex flex-col gap-3">
+              <h2 className="font-semibold text-base">Anggota Aktif</h2>
+              {activeMembers.length === 0 ? (
+                <EmptyState
+                  title="Belum ada anggota aktif."
+                  description="Tambahkan anggota untuk memberi akses ke tim ini."
+                />
+              ) : (
+                <SettingsTable
+                  rows={activeMembers}
+                  noun="anggota aktif"
+                  key={id}
+                >
+                  {(visibleRows) => (
+                    <Table className="max-lg:table-fixed">
+                      <TableHeader className="hidden lg:table-header-group">
+                        <TableRow>
+                          <TableHead>Nama</TableHead>
+                          <TableHead className="hidden lg:table-cell">
+                            Peran
+                          </TableHead>
+                          <TableHead className="hidden lg:table-cell">
+                            Produk
+                          </TableHead>
+                          <TableHead className="hidden lg:table-cell">
+                            Admin Tim
+                          </TableHead>
+                          <TableHead className="w-16">
+                            <span className="sr-only">Aksi</span>
+                          </TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {visibleRows.map((member) => (
+                          <TableRow key={member.personnel.id}>
+                            <TableCell className="whitespace-normal">
+                              <MemberName member={member} />
+                              <Disclosure
+                                className="mt-1 text-sm lg:hidden [&>summary]:text-primary"
+                                label={
+                                  <span className="flex flex-wrap gap-x-2 text-xs">
+                                    <span>
+                                      {ROLE_LABELS[member.personnel.role]}
+                                    </span>
+                                    {member.is_tenant_admin && (
+                                      <span>Admin Tim</span>
+                                    )}
+                                    <span className="whitespace-nowrap">
+                                      {member.products.length} produk
+                                    </span>
+                                  </span>
+                                }
                               >
-                                <Switch
-                                  id={`mobile-admin-${member.personnel.id}`}
-                                  checked={member.is_tenant_admin}
-                                  disabled={adminMutation.isPending}
-                                  onCheckedChange={() =>
-                                    setChangingAdmin(member)
-                                  }
-                                  aria-label={`Admin Tim ${member.personnel.full_name}`}
-                                />
-                                Admin Tim
-                              </label>
-                            </div>
-                          </Disclosure>
-                        </TableCell>
-                        <TableCell className="hidden lg:table-cell">
-                          {ROLE_LABELS[member.personnel.role]}
-                        </TableCell>
-                        <TableCell className="hidden lg:table-cell">
-                          <MemberProducts member={member} />
-                        </TableCell>
-                        <TableCell className="hidden lg:table-cell">
-                          <Switch
-                            checked={member.is_tenant_admin}
-                            disabled={adminMutation.isPending}
-                            onCheckedChange={() => setChangingAdmin(member)}
-                            aria-label={`Admin Tim ${member.personnel.full_name}`}
-                          />
-                        </TableCell>
-                        <TableCell className="max-lg:w-16 max-lg:align-top">
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <IconAction
-                                variant="ghost"
-                                label={`Aksi untuk ${member.personnel.full_name}`}
-                              >
-                                <MoreHorizontal />
-                              </IconAction>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              {archived ? null : (
-                                <>
-                                  <DropdownMenuItem
-                                    disabled={otherActiveTenants.length === 0}
-                                    onSelect={() => setMoving(member)}
+                                <div className="mt-2 flex flex-col gap-2">
+                                  <MemberProducts member={member} />
+                                  <label
+                                    htmlFor={`mobile-admin-${member.personnel.id}`}
+                                    className="flex min-h-11 items-center gap-2"
                                   >
-                                    Pindahkan ke tim lain
+                                    <Switch
+                                      id={`mobile-admin-${member.personnel.id}`}
+                                      checked={member.is_tenant_admin}
+                                      disabled={adminMutation.isPending}
+                                      onCheckedChange={() =>
+                                        setChangingAdmin(member)
+                                      }
+                                      aria-label={`Admin Tim ${member.personnel.full_name}`}
+                                    />
+                                    Admin Tim
+                                  </label>
+                                </div>
+                              </Disclosure>
+                            </TableCell>
+                            <TableCell className="hidden lg:table-cell">
+                              {ROLE_LABELS[member.personnel.role]}
+                            </TableCell>
+                            <TableCell className="hidden lg:table-cell">
+                              <MemberProducts member={member} />
+                            </TableCell>
+                            <TableCell className="hidden lg:table-cell">
+                              <Switch
+                                checked={member.is_tenant_admin}
+                                disabled={adminMutation.isPending}
+                                onCheckedChange={() => setChangingAdmin(member)}
+                                aria-label={`Admin Tim ${member.personnel.full_name}`}
+                              />
+                            </TableCell>
+                            <TableCell className="max-lg:w-16 max-lg:align-top">
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <IconAction
+                                    variant="ghost"
+                                    label={`Aksi untuk ${member.personnel.full_name}`}
+                                  >
+                                    <MoreHorizontal />
+                                  </IconAction>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  {archived ? null : (
+                                    <>
+                                      <DropdownMenuItem
+                                        disabled={
+                                          otherActiveTenants.length === 0
+                                        }
+                                        onSelect={() => setMoving(member)}
+                                      >
+                                        Pindahkan ke tim lain
+                                      </DropdownMenuItem>
+                                      <DropdownMenuSeparator />
+                                    </>
+                                  )}
+                                  <DropdownMenuItem
+                                    variant="destructive"
+                                    onSelect={() => setDeactivating(member)}
+                                  >
+                                    Nonaktifkan
                                   </DropdownMenuItem>
-                                  <DropdownMenuSeparator />
-                                </>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </SettingsTable>
+              )}
+            </section>
+
+            <section className="flex flex-col gap-3">
+              <h2 className="font-semibold text-base">Anggota Nonaktif</h2>
+              {inactiveMembers.length === 0 ? (
+                <p className="text-muted-foreground text-sm">
+                  Tidak ada anggota nonaktif.
+                </p>
+              ) : (
+                <SettingsTable
+                  rows={inactiveMembers}
+                  noun="anggota nonaktif"
+                  key={id}
+                >
+                  {(visibleRows) => (
+                    <Table className="max-lg:table-fixed">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Nama</TableHead>
+                          <TableHead className="hidden lg:table-cell">
+                            Peran
+                          </TableHead>
+                          <TableHead className="hidden lg:table-cell">
+                            Status Akun
+                          </TableHead>
+                          <TableHead className="w-28 lg:w-40">
+                            <span className="sr-only">Aksi</span>
+                          </TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {visibleRows.map((member) => (
+                          <TableRow key={member.personnel.id}>
+                            <TableCell>
+                              <MemberName member={member} />
+                              <p className="mt-1 whitespace-normal text-muted-foreground text-xs lg:hidden">
+                                {ROLE_LABELS[member.personnel.role]}, akun{" "}
+                                {member.personnel.active ? "aktif" : "nonaktif"}
+                              </p>
+                            </TableCell>
+                            <TableCell className="hidden lg:table-cell">
+                              {ROLE_LABELS[member.personnel.role]}
+                            </TableCell>
+                            <TableCell className="hidden lg:table-cell">
+                              {member.personnel.active ? (
+                                <Badge variant="secondary">Akun Aktif</Badge>
+                              ) : (
+                                <Badge variant="outline">Akun Nonaktif</Badge>
                               )}
-                              <DropdownMenuItem
-                                variant="destructive"
-                                onSelect={() => setDeactivating(member)}
-                              >
-                                Nonaktifkan
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
-          </section>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              {archived || !member.personnel.active ? null : (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="max-lg:h-auto max-lg:w-full max-lg:whitespace-normal max-lg:px-2 max-lg:py-1"
+                                  onClick={() => setReactivating(member)}
+                                >
+                                  Aktifkan kembali
+                                </Button>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </SettingsTable>
+              )}
+            </section>
+          </>
+        )}
 
-          <section className="flex flex-col gap-3">
-            <h2 className="font-medium text-base">Anggota Nonaktif</h2>
-            {inactiveMembers.length === 0 ? (
-              <p className="text-muted-foreground text-sm">
-                Tidak ada anggota nonaktif.
-              </p>
-            ) : (
-              <div className="rounded-xl table-surface px-2 pb-2">
-                <Table className="max-lg:table-fixed">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Nama</TableHead>
-                      <TableHead className="hidden lg:table-cell">
-                        Peran
-                      </TableHead>
-                      <TableHead className="hidden lg:table-cell">
-                        Status Akun
-                      </TableHead>
-                      <TableHead className="w-28 lg:w-40">
-                        <span className="sr-only">Aksi</span>
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {inactiveMembers.map((member) => (
-                      <TableRow key={member.personnel.id}>
-                        <TableCell>
-                          <MemberName member={member} />
-                          <p className="mt-1 whitespace-normal text-muted-foreground text-xs lg:hidden">
-                            {ROLE_LABELS[member.personnel.role]}, akun{" "}
-                            {member.personnel.active ? "aktif" : "nonaktif"}
-                          </p>
-                        </TableCell>
-                        <TableCell className="hidden lg:table-cell">
-                          {ROLE_LABELS[member.personnel.role]}
-                        </TableCell>
-                        <TableCell className="hidden lg:table-cell">
-                          {member.personnel.active ? (
-                            <Badge variant="secondary">Akun Aktif</Badge>
-                          ) : (
-                            <Badge variant="outline">Akun Nonaktif</Badge>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {archived || !member.personnel.active ? null : (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="max-lg:h-auto max-lg:w-full max-lg:whitespace-normal max-lg:px-2 max-lg:py-1"
-                              onClick={() => setReactivating(member)}
-                            >
-                              Aktifkan kembali
-                            </Button>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
-          </section>
-        </>
-      )}
-
-      {tenant && !archived ? (
-        <>
-          <AddMemberDialog
-            open={adding}
-            onOpenChange={setAdding}
-            tenant={tenant}
-            activeMemberIds={new Set(activeMembers.map((m) => m.personnel.id))}
-          />
-          <ReactivateMemberDialog
-            member={reactivating}
-            tenant={tenant}
-            onOpenChange={(open) => {
-              if (!open) setReactivating(null);
-            }}
-          />
-          <MoveWizard
-            member={moving}
-            from={tenant}
-            targets={otherActiveTenants}
-            onOpenChange={(open) => {
-              if (!open) setMoving(null);
-            }}
-          />
-        </>
-      ) : null}
+        {tenant && !archived ? (
+          <>
+            <AddMemberDialog
+              open={adding}
+              onOpenChange={setAdding}
+              tenant={tenant}
+              activeMemberIds={
+                new Set(activeMembers.map((m) => m.personnel.id))
+              }
+            />
+            <ReactivateMemberDialog
+              member={reactivating}
+              tenant={tenant}
+              onOpenChange={(open) => {
+                if (!open) setReactivating(null);
+              }}
+            />
+            <MoveWizard
+              member={moving}
+              from={tenant}
+              targets={otherActiveTenants}
+              onOpenChange={(open) => {
+                if (!open) setMoving(null);
+              }}
+            />
+          </>
+        ) : null}
+      </Card>
       <ConfirmDialog
         open={changingAdmin !== null}
         onOpenChange={(next) => {
@@ -486,13 +508,20 @@ function TenantMembersPage() {
 
 function MemberName({ member }: { member: TenantMemberView }) {
   return (
-    <div className="flex min-w-0 flex-col">
-      <span className="whitespace-normal font-medium [overflow-wrap:anywhere]">
-        {member.personnel.full_name}
-      </span>
-      <span className="whitespace-normal text-muted-foreground text-xs [overflow-wrap:anywhere]">
-        {member.personnel.email}
-      </span>
+    <div className="flex min-w-0 flex-col items-start whitespace-normal [overflow-wrap:anywhere]">
+      <ProfileName
+        person={{
+          id: member.personnel.id,
+          full_name: member.personnel.full_name,
+        }}
+      >
+        <span className="font-semibold text-link">
+          {member.personnel.full_name}
+        </span>
+      </ProfileName>
+      {member.personnel.email && (
+        <CopyContact compact kind="email" value={member.personnel.email} />
+      )}
     </div>
   );
 }
@@ -878,9 +907,9 @@ function StepLine({ label, state }: { label: string; state: StepState }) {
             ? "Tidak dijalankan"
             : "Gagal";
   return (
-    <li className="flex flex-col gap-1 rounded-lg bg-raised p-4">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-sm">{label}</span>
+    <li className="flex min-w-0 flex-col gap-1 py-1">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-sm [overflow-wrap:anywhere]">{label}</span>
         <Badge
           variant={
             state.status === "failed"
@@ -992,8 +1021,9 @@ function MoveWizard({
             Pindahkan {member?.personnel.full_name} ke tim lain
           </DialogTitle>
           <DialogDescription>
-            Dua langkah berurutan: nonaktifkan keanggotaan di {from.name}, lalu
-            tambahkan ke tim tujuan. Project lama tetap di {from.name}.
+            RADAR akan menonaktifkan keanggotaan di {from.name}, lalu
+            menambahkan anggota ke tim tujuan. Project lama tetap di {from.name}
+            .
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-4">
@@ -1045,7 +1075,7 @@ function MoveWizard({
             <Alert variant="destructive">
               <AlertDescription>
                 Langkah 1 sudah terjadi: keanggotaan di {from.name} sudah
-                nonaktif dan produknya di tim itu dilepas. Personnel ini belum
+                nonaktif dan produknya di tim itu dilepas. Anggota ini belum
                 punya keanggotaan aktif di tim tujuan. Perbaiki lalu ulangi
                 langkah 2.
               </AlertDescription>

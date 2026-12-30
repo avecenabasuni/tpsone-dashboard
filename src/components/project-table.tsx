@@ -29,9 +29,10 @@ import {
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
-import { ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronRight, MoreHorizontal } from "lucide-react";
+import { memo, useMemo, useRef } from "react";
 import { IconAction } from "@/components/icon-action";
+import { PageCheckbox, registerColumns } from "@/components/register-table";
 import { TargetClose } from "@/components/target-close";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -60,7 +61,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useMultiTenant } from "@/hooks/use-multi-tenant";
 import { useWideScreen } from "@/hooks/use-wide-screen";
-import { PROJECT_LABELS } from "@/lib/project-labels";
+import { PROJECT_LABELS, SALES_PIC_LABEL } from "@/lib/project-labels";
 import { funnelText } from "@/lib/status-colors";
 import { cn } from "@/lib/utils";
 import { AgingCell } from "./aging-cell";
@@ -209,8 +210,7 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
         <ProjectActionsMenu project={row.original} actions={actions} />
       ),
       meta: {
-        className:
-          "w-12 min-w-12 max-w-12 table-sticky md:sticky md:left-0 md:z-10",
+        className: registerColumns.actions,
       },
     }),
     helper.display({
@@ -218,8 +218,7 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
       header: "PIC",
       cell: ({ row }) => <ProjectOwners project={row.original} stacked />,
       meta: {
-        className:
-          "w-32 min-w-32 max-w-32 table-sticky md:sticky md:left-12 md:z-10",
+        className: registerColumns.owners,
       },
     }),
     helper.accessor((row) => row.customer.name, {
@@ -242,8 +241,7 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
         </Button>
       ),
       meta: {
-        className:
-          "w-52 min-w-52 max-w-52 table-sticky @[48rem]/funnel:sticky @[48rem]/funnel:left-44 @[48rem]/funnel:z-10",
+        className: registerColumns.customer,
       },
     }),
     helper.display({
@@ -251,8 +249,7 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
       header: "Produk",
       cell: ({ row }) => <ProjectProducts project={row.original} />,
       meta: {
-        className:
-          "funnel-products w-48 min-w-48 max-w-48 table-sticky @[68rem]/funnel:sticky @[68rem]/funnel:left-96 @[68rem]/funnel:z-10 @[68rem]/funnel:border-r",
+        className: registerColumns.product,
       },
     }),
     helper.accessor("current_stage", {
@@ -319,7 +316,7 @@ function buildColumns(actions: ProjectTableActions, showTenant: boolean) {
       : []),
     helper.accessor((row) => row.sales_person?.name ?? "—", {
       id: "sales",
-      header: "Sales",
+      header: SALES_PIC_LABEL,
     }),
     helper.accessor((row) => row.sales_division?.code ?? "—", {
       id: "division",
@@ -779,17 +776,13 @@ function selectColumn(
     header: () => {
       const selection = selectionRef.current;
       const editable = editableRef.current;
-      const all =
-        editable.length > 0 &&
-        editable.every((id) => selection?.selected.has(id));
+      if (!selection) return null;
       return (
-        <Checkbox
-          checked={all}
-          disabled={editable.length === 0}
-          aria-label="Pilih semua deal di halaman ini"
-          onCheckedChange={(checked) =>
-            selection?.onToggleAll(editable, checked === true)
-          }
+        <PageCheckbox
+          label="Pilih semua deal di halaman ini"
+          ids={editable}
+          selected={selection.selected}
+          onChange={(checked) => selection.onToggleAll(editable, checked)}
         />
       );
     },
@@ -808,7 +801,7 @@ function selectColumn(
       );
     },
     meta: {
-      className: "w-10 min-w-10 max-w-10",
+      className: registerColumns.select,
     },
   });
 }
@@ -819,7 +812,7 @@ export const FUNNEL_COLUMN_OPTIONS: { id: string; label: string }[] = [
   { id: "current_stage", label: "Stage" },
   { id: "deal_value", label: PROJECT_LABELS.deal_value },
   { id: "tenant", label: "Tim" },
-  { id: "sales", label: "Sales" },
+  { id: "sales", label: SALES_PIC_LABEL },
   { id: "division", label: PROJECT_LABELS.sales_division_id },
   { id: "deal_type", label: PROJECT_LABELS.deal_type },
   { id: "target_close_month", label: PROJECT_LABELS.target_close_month },
@@ -919,71 +912,7 @@ export type ProjectSelection = {
   onToggleAll: (ids: string[], checked: boolean) => void;
 };
 
-export function TableScrollButtons({
-  viewport,
-}: {
-  viewport: HTMLElement | null;
-}) {
-  const [edges, setEdges] = useState({ left: true, right: true });
-  useEffect(() => {
-    if (!viewport) return;
-    const sync = () => {
-      const left = viewport.scrollLeft <= 1;
-      const right =
-        viewport.scrollLeft + viewport.clientWidth >= viewport.scrollWidth - 1;
-      setEdges((prev) =>
-        prev.left === left && prev.right === right ? prev : { left, right },
-      );
-    };
-    const observer = new ResizeObserver(sync);
-    observer.observe(viewport);
-    if (viewport.firstElementChild)
-      observer.observe(viewport.firstElementChild);
-    viewport.addEventListener("scroll", sync);
-    sync();
-    return () => {
-      observer.disconnect();
-      viewport.removeEventListener("scroll", sync);
-    };
-  }, [viewport]);
-  if (!viewport || (edges.left && edges.right)) return null;
-  const move = (direction: number) => {
-    const frozen = Array.from(
-      viewport.querySelectorAll("thead .table-sticky"),
-    ).filter((cell) => getComputedStyle(cell).position === "sticky");
-    const last = frozen[frozen.length - 1];
-    const width = last
-      ? last.getBoundingClientRect().right -
-        viewport.getBoundingClientRect().left
-      : 0;
-    viewport.scrollBy({
-      left: direction * Math.max(120, (viewport.clientWidth - width) * 0.8),
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? "instant"
-        : "smooth",
-    });
-  };
-  return (
-    <>
-      <IconAction
-        variant="outline"
-        label="Geser kolom ke kiri"
-        disabled={edges.left}
-        onClick={() => move(-1)}
-      >
-        <ChevronLeft />
-      </IconAction>
-      <IconAction
-        variant="outline"
-        label="Geser kolom ke kanan"
-        disabled={edges.right}
-        onClick={() => move(1)}
-      >
-        <ChevronRight />
-      </IconAction>
-    </>
-  );
-}
+export { TableScrollButtons } from "@/components/table-scroll-buttons";
 
 export function ProjectTable({
   viewportRef,
@@ -1069,7 +998,7 @@ export function ProjectTable({
       aria-label="Tabel Project"
       // biome-ignore lint/a11y/noNoninteractiveTabindex: fokus di area gulir memungkinkan navigasi dua arah dengan tombol panah.
       tabIndex={0}
-      className="funnel-scroll table-surface hidden min-h-48 flex-1 overflow-auto rounded-xl focus-visible:outline-2 focus-visible:outline-ring lg:block"
+      className="funnel-scroll table-surface register-viewport hidden min-h-48 flex-1 overflow-auto rounded-xl focus-visible:outline-2 focus-visible:outline-ring lg:block"
     >
       <table
         data-slot="table"

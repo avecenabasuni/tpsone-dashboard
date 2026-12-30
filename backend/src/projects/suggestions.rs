@@ -147,7 +147,8 @@ pub(super) async fn source(
         ));
     }
     let taken: bool = sqlx::query_scalar(
-        "select exists(select from projects where renewed_from=$1 and deleted_at is null)",
+        "select exists(select from projects where renewed_from=$1 and deleted_at is null)
+            or exists(select from renewal_periods where source_id=$1)",
     )
     .bind(key)
     .fetch_one(conn)

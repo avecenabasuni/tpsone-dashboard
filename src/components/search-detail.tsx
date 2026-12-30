@@ -6,8 +6,16 @@ import type {
   PersonnelView,
 } from "@shared/types";
 import { Link } from "@tanstack/react-router";
+import { ArrowUpRight } from "lucide-react";
 import { ExpiryBadge } from "@/components/expiry-badge";
-import { MemberProfileContent } from "@/components/member-profile";
+import { MemberProfileContent, ProfileName } from "@/components/member-profile";
+import {
+  PanelField,
+  PanelPerson,
+  panelBody,
+  panelFieldGrid,
+} from "@/components/panel-patterns";
+import { ProductLogo } from "@/components/product-logo";
 import {
   Sheet,
   SheetClose,
@@ -35,7 +43,7 @@ export function SearchDetailSheet({
   const back = onBack && (
     <button
       type="button"
-      className="mb-2 min-h-11 self-start text-sm font-medium text-primary hover:underline"
+      className="control-focus -my-1 min-h-11 self-start text-sm font-medium text-primary hover:underline"
       onClick={onBack}
     >
       Kembali ke hasil pencarian
@@ -52,40 +60,68 @@ export function SearchDetailSheet({
         <MemberProfileContent person={detail.item} beforeTitle={back} />
       ) : (
         <SheetContent className="w-full gap-0 overflow-y-auto [overflow-wrap:anywhere] sm:max-w-lg">
-          <SheetHeader className="pr-12">
+          <SheetHeader className="panel-cover">
             {back}
             <SheetTitle>
-              {detail.kind === "activity"
-                ? activityLabel(detail.item.type.name)
-                : detail.item.name}
+              {detail.kind === "activity" ? (
+                <SheetClose asChild>
+                  <Link
+                    to="/activities"
+                    search={{ type: detail.item.type.id }}
+                    className="panel-data-link"
+                    title="Lihat aktivitas sejenis"
+                  >
+                    {activityLabel(detail.item.type.name)}
+                  </Link>
+                </SheetClose>
+              ) : (
+                detail.item.name
+              )}
             </SheetTitle>
             <SheetDescription>
-              {detail.item.personnel.full_name}
-              <br />
-              {formatTanggal(detail.item.date)}
+              <time dateTime={detail.item.date} className="tabular-nums">
+                {formatTanggal(detail.item.date)}
+              </time>
             </SheetDescription>
           </SheetHeader>
-          <div className="space-y-4 border-t p-4 text-sm">
+          <div className={panelBody}>
+            <PanelPerson
+              name={detail.item.personnel.full_name}
+              nameContent={<ProfileName person={detail.item.personnel} />}
+              roleLabel={
+                detail.kind === "activity"
+                  ? detail.item.tenant.name
+                  : "Pemegang Sertifikat"
+              }
+            />
             {detail.kind === "activity" ? (
               <>
-                <p className="text-muted-foreground">
-                  {detail.item.tenant.name}
-                </p>
-                <p className="whitespace-pre-wrap">{detail.item.summary}</p>
+                <section className="space-y-2">
+                  <h3 className="text-base font-semibold">
+                    Ringkasan Aktivitas
+                  </h3>
+                  <p className="whitespace-pre-wrap leading-relaxed">
+                    {detail.item.summary}
+                  </p>
+                </section>
                 {detail.item.project_id && (
-                  <SheetClose asChild>
-                    <Link
-                      className="block font-medium text-primary hover:underline"
-                      to="/funnel"
-                      search={{ project: detail.item.project_id }}
-                    >
-                      {detail.item.project_name ?? "Buka project"}
-                    </Link>
-                  </SheetClose>
+                  <dl>
+                    <PanelField label="Project">
+                      <SheetClose asChild>
+                        <Link
+                          className="control-focus rounded-sm text-link underline-offset-4 hover:underline"
+                          to="/funnel"
+                          search={{ project: detail.item.project_id }}
+                        >
+                          {detail.item.project_name?.trim() || "Buka project"}
+                        </Link>
+                      </SheetClose>
+                    </PanelField>
+                  </dl>
                 )}
                 <SheetClose asChild>
                   <Link
-                    className="block font-medium text-primary hover:underline"
+                    className="radar-action-row -mx-2 flex items-center justify-between gap-3 p-2 font-medium text-link"
                     to="/activities"
                     search={{
                       tps: detail.item.personnel.id,
@@ -94,33 +130,81 @@ export function SearchDetailSheet({
                     }}
                   >
                     Lihat aktivitas pada {formatTanggal(detail.item.date)}
+                    <ArrowUpRight aria-hidden className="size-4 shrink-0" />
                   </Link>
                 </SheetClose>
               </>
             ) : (
               <>
-                <p>
-                  {KIND_LABELS[detail.item.kind]}
-                  {" — "}
-                  {STATUS_LABELS[detail.item.status]}
-                </p>
-                {detail.item.issuer && <p>Penerbit {detail.item.issuer}</p>}
-                {detail.item.product && (
-                  <p>Produk {detail.item.product.name}</p>
-                )}
-                {detail.item.expiry && (
-                  <p className="flex flex-wrap items-center gap-2">
-                    Berlaku Hingga {formatTanggal(detail.item.expiry)}
-                    <ExpiryBadge status={detail.item.expiry_status} />
-                  </p>
-                )}
+                <dl className={panelFieldGrid}>
+                  <PanelField label="Jenis">
+                    <SheetClose asChild>
+                      <Link
+                        to="/certifications"
+                        search={{ kind: detail.item.kind }}
+                        className="panel-data-link"
+                        title="Filter sertifikasi"
+                      >
+                        {KIND_LABELS[detail.item.kind]}
+                      </Link>
+                    </SheetClose>
+                  </PanelField>
+                  <PanelField label="Status">
+                    <SheetClose asChild>
+                      <Link
+                        to="/certifications"
+                        search={{ status: detail.item.status }}
+                        className="panel-data-link"
+                        title="Filter sertifikasi"
+                      >
+                        {STATUS_LABELS[detail.item.status]}
+                      </Link>
+                    </SheetClose>
+                  </PanelField>
+                  {detail.item.issuer && (
+                    <PanelField label="Penerbit">
+                      <SheetClose asChild>
+                        <Link
+                          to="/certifications"
+                          search={{ issuer: detail.item.issuer }}
+                          className="panel-data-link"
+                          title="Filter sertifikasi"
+                        >
+                          {detail.item.issuer}
+                        </Link>
+                      </SheetClose>
+                    </PanelField>
+                  )}
+                  {detail.item.product && (
+                    <PanelField label="Produk">
+                      <SheetClose asChild>
+                        <Link
+                          to="/funnel"
+                          search={{ product: detail.item.product.id }}
+                          className="panel-data-link"
+                          title="Lihat produk di Funnel"
+                        >
+                          <ProductLogo name={detail.item.product.name} />
+                          {detail.item.product.name}
+                        </Link>
+                      </SheetClose>
+                    </PanelField>
+                  )}
+                  {detail.item.expiry && (
+                    <PanelField label="Berlaku Hingga" wide>
+                      {formatTanggal(detail.item.expiry)}
+                      <ExpiryBadge status={detail.item.expiry_status} />
+                    </PanelField>
+                  )}
+                </dl>
                 <SheetClose asChild>
                   <Link
-                    className="block font-medium text-primary hover:underline"
+                    className="radar-action-row -mx-2 flex items-center justify-between gap-3 p-2 font-medium text-link"
                     to="/certifications"
                     search={{ tps: detail.item.personnel.id }}
                   >
                     Lihat sertifikasi {detail.item.personnel.short_name}
+                    <ArrowUpRight aria-hidden className="size-4 shrink-0" />
                   </Link>
                 </SheetClose>
               </>

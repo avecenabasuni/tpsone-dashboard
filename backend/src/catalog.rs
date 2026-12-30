@@ -486,6 +486,14 @@ async fn merge(
     .execute(&mut *tx)
     .await?
     .rows_affected();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "update renewal_services set {0}=$2, revision=revision+1 where {0}=$1",
+        m.column
+    )))
+    .bind(&key)
+    .bind(target)
+    .execute(&mut *tx)
+    .await?;
     if m.entity == "sales_person" {
         sqlx::query(
             "update sales_people r set email=coalesce(r.email,s.email) from sales_people s where r.id=$2 and s.id=$1",

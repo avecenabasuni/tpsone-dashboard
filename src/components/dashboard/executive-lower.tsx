@@ -21,6 +21,7 @@ import {
   NextStepsBody,
   useNextSteps,
 } from "@/components/next-steps";
+import { ProductNames } from "@/components/product-logo";
 import { Card } from "@/components/ui/card";
 import {
   Dialog,
@@ -319,7 +320,7 @@ function DealRow({
           {deal.customer}
         </span>
         <span className="col-span-full row-start-2 @4xl/dashboard:col-auto @4xl/dashboard:row-auto">
-          {deal.products.filter(Boolean).join(", ") || "Produk belum diisi"}
+          <ProductNames names={deal.products} />
         </span>
         <span className="col-span-full row-start-3 max-[374px]:row-start-4 flex flex-wrap gap-x-5 @4xl/dashboard:col-auto @4xl/dashboard:row-auto @4xl/dashboard:grid @4xl/dashboard:grid-cols-2">
           {deal.pics?.length ? (

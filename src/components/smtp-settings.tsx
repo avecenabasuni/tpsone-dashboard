@@ -138,7 +138,7 @@ export function SmtpSettings({
     }
   }
   return (
-    <Card className="px-(--panel-space) text-sm">
+    <Card className="w-full min-w-0 px-(--panel-space) text-sm">
       <header className="space-y-2">
         <Button
           type="button"
@@ -154,7 +154,7 @@ export function SmtpSettings({
           <h2 className="font-semibold text-lg">Email (SMTP)</h2>
           <SmtpStatus config={config} />
         </div>
-        <p className="text-muted-foreground">
+        <p className="text-muted-foreground text-xs">
           {locked
             ? "Pengaturan email dikelola di server. Hubungi pengelola server untuk mengubahnya."
             : config.enabled
@@ -163,7 +163,7 @@ export function SmtpSettings({
         </p>
       </header>
       <form
-        className="grid min-w-0 gap-5 border-t pt-5"
+        className="grid min-w-0 gap-5"
         autoComplete="off"
         onSubmit={(event) => {
           event.preventDefault();
@@ -288,7 +288,7 @@ export function SmtpSettings({
             />
           </FormField>
         </fieldset>
-        <div className="grid gap-3 border-t pt-5">
+        <div className="grid gap-3 empty:hidden">
           {result && (
             <p role="status" className="text-positive">
               {result}
@@ -311,7 +311,7 @@ export function SmtpSettings({
             </p>
           )}
         </div>
-        <div className="flex flex-col flex-wrap gap-3 sm:flex-row">
+        <div className="flex flex-col flex-wrap gap-3 sm:flex-row sm:justify-end">
           <Button
             type="submit"
             variant="outline"

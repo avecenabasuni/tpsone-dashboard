@@ -1,3 +1,5 @@
+export const SALES_PIC_LABEL = "Sales PIC";
+
 export const PIC_LABELS = {
   tps: "PIC Technical (TPS)",
   ps: "PIC Commercial (PS)",
@@ -12,6 +14,7 @@ export const PROJECT_LABELS = {
   deal_type: "Jenis Deal",
   target_close_month: "Target Close",
   deal_reg: "Deal Reg",
+  quotation_sent_on: "Tanggal Kirim Quotation",
   license_end: "Lisensi Berakhir",
   funnel_status: "Status Funnel",
   last_update: "Terakhir Diperbarui",

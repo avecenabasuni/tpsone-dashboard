@@ -147,6 +147,11 @@ services:
     build:
       context: .
       dockerfile: deploy/web.Dockerfile
+      args:
+        VITE_DD_SITE: ${DD_SITE:-datadoghq.com}
+        VITE_DD_RUM_APPLICATION_ID: ${DD_RUM_APPLICATION_ID:-}
+        VITE_DD_RUM_CLIENT_TOKEN: ${DD_RUM_CLIENT_TOKEN:-}
+        VITE_RADAR_GOOGLE_WHATSAPP_AI: ${VITE_RADAR_GOOGLE_WHATSAPP_AI:-on}
       labels:
         org.opencontainers.image.version: ${RADAR_RELEASE}
         org.opencontainers.image.revision: ${RADAR_REVISION:-unknown}

@@ -88,7 +88,7 @@
   --card-solid: #f5f9ff;
   /*
    * Kanvas: mesh safir dan biru laut yang cukup kuat supaya kaca punya warna untuk
-   * diburamkan, garis kontur di sudut kanan atas, dan grain tipis.
+   * diburamkan, sapuan radar di sudut kanan atas, dan grain tipis.
    */
   --canvas-mesh:
     radial-gradient(48% 58% at 0% 0%, rgb(47 107 255 / 0.16), transparent 72%),
@@ -99,8 +99,7 @@
       transparent 72%
     ),
     radial-gradient(40% 50% at 0% 100%, rgb(66 172 245 / 0.09), transparent 72%);
-  --canvas-contour: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='320'%3E%3Cpath d='M28 0V90C28 120 10 120 10 150V170C10 200 28 200 28 230V320' fill='none' stroke='%230b2a6f' stroke-opacity='0.16'/%3E%3C/svg%3E");
-  --canvas-contour-opacity: 0.9;
+  --canvas-radar-opacity: 0.26;
   --grain-opacity: 0.06;
   /* Spektrum: dekorasi, bukan pembawa arti data. */
   --spectrum-1: #123f9e;
@@ -222,8 +221,7 @@
   --canvas-mesh:
     radial-gradient(45% 55% at 50% -10%, rgb(29 78 216 / 0.28), transparent 70%),
     radial-gradient(35% 45% at 100% 100%, rgb(40 87 183 / 0.1), transparent 72%);
-  --canvas-contour: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='320'%3E%3Cpath d='M28 0V90C28 120 10 120 10 150V170C10 200 28 200 28 230V320' fill='none' stroke='%23ffffff' stroke-opacity='0.1'/%3E%3C/svg%3E");
-  --canvas-contour-opacity: 0.85;
+  --canvas-radar-opacity: 0.12;
   --grain-opacity: 0.08;
   --spectrum-1: #2f6bff;
   --spectrum-2: #5b8cff;
@@ -472,7 +470,7 @@ body {
   }
   /*
    * Lapisan dekoratif kanvas (di belakang semua konten, tidak ikut digeser):
-   * ::before = garis kontur bergelombang di sudut kanan atas dan kiri bawah,
+   * ::before = lingkaran radar di sudut kanan atas dan kiri bawah,
    * ::after = grain halus supaya gradien tidak terlihat banding.
    */
   body::before,
@@ -484,15 +482,11 @@ body {
     pointer-events: none;
   }
   body::before {
-    background-image: var(--canvas-contour);
-    background-size: 56px 320px;
-    opacity: var(--canvas-contour-opacity);
-    -webkit-mask-image:
-      radial-gradient(42% 58% at 100% 0%, #000 10%, transparent 78%),
-      radial-gradient(30% 40% at 0% 100%, rgb(0 0 0 / 0.6) 0%, transparent 78%);
-    mask-image:
-      radial-gradient(42% 58% at 100% 0%, #000 10%, transparent 78%),
-      radial-gradient(30% 40% at 0% 100%, rgb(0 0 0 / 0.6) 0%, transparent 78%);
+    --scope-size: clamp(32rem, 84vw, 82rem);
+    background:
+      url("/radar-canvas.svg") right calc(var(--scope-size) * -0.53) top
+      calc(var(--scope-size) * -0.54) / var(--scope-size) auto no-repeat;
+    opacity: var(--canvas-radar-opacity);
   }
   body::after {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -961,6 +955,27 @@ main :focus-visible:not(section) {
     inset 0 0 0 1px var(--glass-edge),
     var(--shadow-popover);
 }
+/* Sonner tetap mengatur posisi dan gerakan saat notifikasi bertumpuk. */
+.toaster[data-sonner-toaster] {
+  font-family: inherit;
+  & [data-sonner-toast][data-expanded="false"][data-front="false"] > * {
+    opacity: 0;
+  }
+  /* Modal menonaktifkan pointer pada body. Hanya tombol tutup yang dikecualikan. */
+  &
+    [data-sonner-toast][data-visible="true"]:is(
+      [data-front="true"],
+      [data-expanded="true"]
+    ):not([data-removed="true"])
+    [data-close-button] {
+    pointer-events: auto;
+  }
+  & [data-sonner-toast] [data-close-button] {
+    --normal-bg: transparent;
+    --normal-bg-hover: var(--control-hover);
+    --normal-text: var(--muted-foreground);
+  }
+}
 /* Sidebar desktop: panel kaca dengan tepi kanan tipis. */
 [data-slot="sidebar-inner"] {
   box-shadow: inset -1px 0 0 var(--glass-edge);
@@ -1009,6 +1024,28 @@ main :focus-visible:not(section) {
 .table-surface {
   background-color: var(--card);
 }
+/* Keep pinned cells opaque while the other columns scroll behind them. */
+.register-viewport {
+  isolation: isolate;
+  border: 1px solid var(--glass-edge);
+  background-color: var(--card-solid);
+  scroll-padding-block-start: 2.75rem;
+}
+.register-viewport
+  [data-slot="table-body"]
+  [data-slot="table-row"]:is(
+    :hover,
+    :focus-within,
+    :has([aria-expanded="true"]),
+    [data-state="selected"]
+  )
+  > .table-sticky {
+  background-color: var(--card-solid);
+  background-image: linear-gradient(var(--control-hover), var(--control-hover));
+}
+.register-viewport thead [data-slot="table-row"]:is(:hover, :focus-within) {
+  background-color: transparent;
+}
 /* A table inside an existing glass card already has a filtered backdrop. */
 [data-slot="sidebar-wrapper"] .glass-card .table-surface {
   -webkit-backdrop-filter: none;
@@ -1029,6 +1066,40 @@ main :focus-visible:not(section) {
     var(--brand-bright)
   );
   background-image: none;
+}
+.panel-cover {
+  isolation: isolate;
+  position: relative;
+  background: linear-gradient(
+    115deg,
+    color-mix(in srgb, var(--primary) 7%, transparent),
+    color-mix(in srgb, var(--brand-bright) 14%, transparent)
+  );
+}
+.panel-cover::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: repeating-radial-gradient(
+    circle at calc(100% - 3rem) 100%,
+    transparent 0 29px,
+    color-mix(in srgb, var(--brand-bright) 18%, transparent) 29px 30px
+  );
+  mask-image: radial-gradient(
+    circle at calc(100% - 3rem) 100%,
+    black,
+    transparent 11rem
+  );
+}
+[data-slot="sheet-content"] [data-slot="disclosure"][open] > summary {
+  margin-bottom: 0.5rem;
+}
+[data-slot="sheet-content"]
+  [data-slot="disclosure"]
+  > summary:is(:hover, :focus-visible) {
+  background-color: var(--control-hover);
 }
 .funnel-scroll {
   scroll-padding-left: 11rem;
@@ -1240,5 +1311,57 @@ main :focus-visible:not(section) {
         inset 0 0 0 1px var(--brand-bright),
         var(--shadow-soft);
     }
+  }
+}
+
+.panel-data-link {
+  color: inherit;
+  border-radius: var(--radius-sm);
+  text-underline-offset: 0.2em;
+}
+.panel-data-link:is(:hover, :focus-visible) {
+  color: var(--link);
+  text-decoration: underline;
+}
+.panel-data-link:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+.panel-data-link:hover [data-slot="badge"] {
+  background-color: var(--control-hover);
+}
+
+.panel-person-action button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-xl);
+}
+@supports selector(:has(:focus-visible)) {
+  .panel-person-action button:focus-visible {
+    /* Fokus sudah terlihat di seluruh baris profil. */
+    outline: none;
+  }
+}
+.panel-person-action button:is(:hover, :focus-visible) {
+  text-decoration: none;
+}
+
+.radar-action-row {
+  min-height: 2.75rem;
+  border-radius: var(--radius-xl);
+  cursor: pointer;
+}
+.radar-action-row:is(:hover, :focus-within) {
+  background-color: var(--control-hover);
+}
+.radar-action-row:focus-visible,
+.radar-action-row:has(:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .radar-action-row {
+    transition: background-color 150ms ease;
   }
 }

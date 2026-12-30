@@ -34,6 +34,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { usePageTitle } from "@/hooks/use-page-title";
 import {
   DASHBOARD_ROLE_LABELS,
   DASHBOARD_ROLES,
@@ -136,6 +137,7 @@ function DashboardPage() {
   // Laporan lengkap berisi angka deal, yang tidak dimiliki Marketing.
   const marketing = division === "marketing";
   const tab: Tab = marketing ? "summary" : (search.tab ?? "summary");
+  usePageTitle(tab === "report" ? "Report" : "Dashboard");
   const mobile = useIsMobile();
   const reportLabel = tps ? "Laporan Saya" : "Laporan Tim";
   const title = tab === "report" ? reportLabel : pageTitle(role, division);

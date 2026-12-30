@@ -26,6 +26,8 @@ openssl rand -hex 32
 - Isi `RADAR_ORIGIN` dengan alamat publik HTTPS tanpa slash akhir. Daftarkan `<origin>/api/auth/callback/google` di Google OAuth lalu isi kedua kredensial. Gunakan alamat Workspace aktif yang berwenang di `RADAR_INITIAL_ADMIN`. Hanya tabel personel kosong yang mendapat satu admin global dan keanggotaan TPS 1. Kosongkan variabel itu setelah login pertama. Database berisi personel tidak akan mendapat promosi otomatis.
 - Hanya Nginx dipublikasikan. Default `127.0.0.1:8080` cocok untuk akses lokal di VM. Untuk tunnel existing pada mesin lain, gunakan IP LAN VM pada `RADAR_BIND_IP`. Batasi port TCP tersebut dari sisi jaringan ke host tunnel dan periksa dari host lain. Tidak ada container tunnel di stack. Trafik LAN ke Nginx memakai HTTP.
 - Datadog wajib aktif. Isi `DD_HOSTNAME` dengan nama VM yang unik dan stabil, serta `DD_SITE` sesuai [wilayah organisasi](https://docs.datadoghq.com/getting_started/site/). Isi `DD_API_KEY` langsung di `.env.production` dengan API key 32 digit heksadesimal. Hanya Agent yang menerima variabel ini. Pengguna dengan akses Docker dapat membaca nilainya lewat inspeksi container.
+- Browser RUM bersifat opsional. Isi `DD_RUM_APPLICATION_ID` dan `DD_RUM_CLIENT_TOKEN` di `.env.production` dari aplikasi Browser RUM di organisasi `DD_SITE` yang sama. Keduanya terlihat di browser. Jangan masukkan API key atau application key. Kosongkan keduanya untuk menonaktifkan RUM. Setiap perubahan memerlukan build ulang image web dan penggantian container.
+- Setelah rilis, buka RADAR dan periksa RUM Explorer dengan filter `service:radar-web env:production` dan versi aplikasi. Browser harus bisa mengakses host intake regional lewat HTTPS. RUM mengambil 100% sesi saat aktif, termasuk halaman login. Pastikan kebijakan privasi dan anggaran sesi mengizinkannya. Session Replay, pelacakan klik, dan identitas pengguna lintas sesi dinonaktifkan. URL halaman disaring dan pesan error diganti dengan jenis error. Error dengan penyebab bertingkat dilewati.
 - Untuk mengelola SMTP dari Pengaturan → Administrasi → Integrasi, biarkan `RADAR_SMTP_HOST` kosong. Jika diisi, pengaturan server berlaku dan formulir terkunci. Pertahankan `BETTER_AUTH_SECRET` saat restore agar konfigurasi SMTP tetap terbaca. Lihat [panduan email](../MIGRATION.md#email).
 - WhatsApp memakai impor manual secara default. Untuk pairing dari RADAR, ikuti [konfigurasi WAHA](#whatsapp-dengan-waha).
 - Skrip mengabaikan variabel konfigurasi RADAR yang diwarisi dari shell dan menetapkan tag sendiri. Jangan bagikan keluaran `docker compose config` atau `docker inspect` karena keduanya bisa memuat secret.
@@ -68,6 +70,14 @@ Semua layanan memakai `unless-stopped`. Container yang dihentikan manual dapat t
 | `RADAR_SMTP_HOST`, `RADAR_SMTP_PORT`, `RADAR_SMTP_SECURITY` | Override SMTP dari server. Gunakan `starttls` atau `tls` dan port sesuai penyedia.                                 |
 | `RADAR_SMTP_USER`, `RADAR_SMTP_PASSWORD`, `RADAR_MAIL_FROM` | Isi username dan password berpasangan. Alamat pengirim wajib untuk override.                                       |
 | `RADAR_RELEASE`                                             | Khusus skrip lama. Biarkan dikomentari untuk `deploy.sh`.                                                          |
+
+### Rilis tanpa pemindaian Google, WhatsApp dan Tanya RADAR AI
+
+Atur `VITE_RADAR_GOOGLE_WHATSAPP_AI=off` dan `RADAR_WHATSAPP=off` di `.env.production`. Jangan aktifkan profil `waha`. Bangun ulang image web. Tanpa pengaturan pertama, image web tetap memakai perilaku lengkap. Login Google, pengingat kontrak, SMTP dan tinjauan manual di Update Inbox tetap tersedia.
+
+Pengaturan build menyembunyikan kontrol ketiga integrasi dan menutup jalur terkait di Nginx. Tetap batasi akses ke API melalui Nginx. Sebelum beralih dari instalasi yang sudah terhubung, nonaktifkan pemindaian otomatis, pastikan batas harian Pindai Google bernilai 0, putuskan WhatsApp dan pastikan tidak ada penyedia AI aktif. Pengaturan web tidak menghapus koneksi lama atau menghentikan pekerjaan latar belakang API. Pertahankan kredensial login Google dan kunci enkripsi yang diperlukan untuk pemulihan.
+
+Periksa dengan akun yang hanya memiliki izin login Google. Pastikan Renewals dapat dibuka tanpa memberikan izin Gmail dan Calendar, tab integrasi yang dikecualikan tidak tersedia, dan admin tetap dapat membuka pengaturan email.
 
 ## WhatsApp dengan WAHA
 

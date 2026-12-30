@@ -6,11 +6,12 @@ import type { DigestCounts, NotificationItem } from "../../shared/types";
  * `null` bila tidak perlu diubah.
  */
 export function teamsToOpen(
-  { project }: Pick<NotificationItem, "project">,
+  { project, contract }: Pick<NotificationItem, "project" | "contract">,
   selected: readonly string[],
 ): string[] | null {
-  if (!project || selected.includes(project.tenant_id)) return null;
-  return [...selected, project.tenant_id];
+  const team = contract?.tenant_id ?? project?.tenant_id;
+  if (!team || selected.includes(team)) return null;
+  return [...selected, team];
 }
 
 export type DigestLink =

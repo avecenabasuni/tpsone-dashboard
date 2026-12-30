@@ -1,3 +1,4 @@
+import { ColumnChooser as TableColumnChooser } from "./column-chooser";
 // Kontrol tambahan Funnel: mode Tabel/Kanban, pilihan kolom, tampilan
 // tersimpan, dan bulk edit deal terpilih.
 
@@ -17,15 +18,7 @@ import type {
 } from "@shared/schemas/saved-views";
 import type { SavedViewView } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Bookmark,
-  Columns3,
-  Kanban,
-  Loader2,
-  Rows3,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Bookmark, Kanban, Loader2, Rows3, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ActionHint, IconAction } from "@/components/icon-action";
@@ -33,7 +26,6 @@ import { TargetClose } from "@/components/target-close";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -95,58 +87,17 @@ export function ViewModeToggle({
   );
 }
 
-export function ColumnChooser({
-  hidden,
-  onChange,
-}: {
+export function ColumnChooser(props: {
   hidden: readonly string[];
   onChange: (hidden: string[]) => void;
 }) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          aria-label="Pilih kolom"
-          variant="outline"
-          className="hidden border-border lg:inline-flex"
-        >
-          <Columns3 />
-          Kolom
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="max-h-96 overflow-y-auto">
-        <DropdownMenuItem onSelect={() => onChange(compactHiddenColumns())}>
-          Ringkas TPS dan PS
-        </DropdownMenuItem>
-        {hidden.length > 0 ? (
-          <DropdownMenuItem onSelect={() => onChange([])}>
-            Tampilkan semua kolom
-          </DropdownMenuItem>
-        ) : null}
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel className="font-normal text-muted-foreground text-xs">
-          Kolom yang tampil di tabel
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {FUNNEL_COLUMN_OPTIONS.map((column) => (
-          <DropdownMenuCheckboxItem
-            key={column.id}
-            checked={!hidden.includes(column.id)}
-            // Menu tetap terbuka supaya bisa memilih beberapa kolom sekaligus.
-            onSelect={(event) => event.preventDefault()}
-            onCheckedChange={(checked) =>
-              onChange(
-                checked
-                  ? hidden.filter((id) => id !== column.id)
-                  : [...hidden, column.id],
-              )
-            }
-          >
-            {column.label}
-          </DropdownMenuCheckboxItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <TableColumnChooser
+      {...props}
+      columns={FUNNEL_COLUMN_OPTIONS}
+      compact={compactHiddenColumns()}
+      compactLabel="Ringkas TPS dan PS"
+    />
   );
 }
 
@@ -309,12 +260,18 @@ export function BulkEditBar({
     onSuccess: async (result) => {
       const ok = result.items.filter((r) => r.ok).length;
       const failed = result.items.filter((r) => !r.ok);
-      if (ok > 0) toast.success(`${ok} deal diperbarui.`);
       if (failed.length > 0) {
-        toast.error(`${failed.length} deal gagal: ${failed[0]?.error ?? ""}`, {
-          duration: 8000,
-        });
-      }
+        const reason = failed[0]?.error?.trim();
+        const options = { duration: 8000, description: reason || undefined };
+        if (ok > 0) {
+          toast.warning(
+            `${ok} deal diperbarui. ${failed.length} gagal diperbarui.`,
+            options,
+          );
+        } else {
+          toast.error(`${failed.length} deal gagal diperbarui.`, options);
+        }
+      } else if (ok > 0) toast.success(`${ok} deal diperbarui.`);
       setStatus(KEEP);
       setDealType(KEEP);
       setTargetClose("");

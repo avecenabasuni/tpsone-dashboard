@@ -210,9 +210,13 @@ export function RecordSearch({
           ref={summary}
           tabIndex={-1}
           aria-live={total === undefined ? "off" : "polite"}
-          className="text-muted-foreground text-sm scroll-mt-20"
+          className={
+            range === ""
+              ? "sr-only"
+              : "text-muted-foreground text-sm scroll-mt-20"
+          }
         >
-          {range ?? (total === undefined ? "Memuat hasil…" : `${total} hasil`)}
+          {range || (total === undefined ? "Memuat hasil…" : `${total} hasil`)}
         </p>
       )}
     </div>

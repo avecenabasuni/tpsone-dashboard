@@ -4,6 +4,7 @@ import { todayJakarta } from "../shared/dates";
 import { expiryStatus } from "../shared/expiry";
 import { isClosedFunnelStatus, statusOfStage } from "../shared/funnel-status";
 import { splitEvenly, sum } from "../shared/hoshin";
+import { AI_DAILY_LIMIT_DEFAULT } from "../shared/schemas/settings";
 import { STAGES, type StageKey } from "../shared/stages";
 import { TENANT_HEADER, type TenantDivision } from "../shared/tenant";
 import type {
@@ -36,6 +37,7 @@ import {
 } from "./mock-dashboard";
 import { kpis, marketingTeam } from "./mock-kpis";
 import { notificationFixture } from "./mock-notifications";
+import { previewRenewals } from "./mock-renewals";
 
 type DealTeam = TenantAccessView & { division: TenantDivision };
 const teams: DealTeam[] = [
@@ -858,6 +860,26 @@ function matchesOwners(
     (!ps || p.divisions.some((d) => d.division === "ps" && d.owner.id === ps))
   );
 }
+function matchesReport(p: (typeof projects)[number], filter: string) {
+  const [month, key] = filter.split(":");
+  const stages = p.stages.filter(
+    (s) => month === "ALL" || s.date.startsWith(month!),
+  );
+  if (
+    month !== "ALL" &&
+    !stages.length &&
+    !new Date(p.created_at + 7 * 3600000).toISOString().startsWith(month!)
+  )
+    return false;
+  if (key === "projects_handled") return true;
+  if (key === "bundle") return p.products.length >= 2;
+  if (key === "pipeline_count") return !p.is_closed;
+  return stages.some((s) =>
+    key === "win_rate"
+      ? s.stage === "close_won" || s.stage === "close_lost"
+      : s.stage === key,
+  );
+}
 function filteredProjects(url: URL, ids: string[]) {
   const q = url.searchParams;
   const owner = q.get("tps") || undefined;
@@ -887,6 +909,14 @@ function filteredProjects(url: URL, ids: string[]) {
       (!q.get("division") || p.sales_division?.id === q.get("division")) &&
       (!q.get("stage") || p.current_stage === q.get("stage")) &&
       (!q.get("funnel_status") || p.funnel_status === q.get("funnel_status")) &&
+      (!q.get("report_filter") || matchesReport(p, q.get("report_filter")!)) &&
+      (!q.get("poc_quarter") ||
+        (p.poc_result &&
+          dealQuarter(
+            p.poc_end ??
+              p.stages.find((_, i) => p.stages[i - 1]?.stage === "poc")?.date ??
+              null,
+          ) === q.get("poc_quarter"))) &&
       (!q.get("closed_quarter") ||
         dealQuarter(p.closed_on) === q.get("closed_quarter")) &&
       (!q.get("target_quarter") ||
@@ -1070,6 +1100,56 @@ globalThis.fetch = async (input, init) => {
       providers: [],
       builtin: { configured: false, model: null, fallback: true },
     });
+  if (p === "/api/settings/system")
+    return Response.json({
+      checkedAt: Date.now(),
+      googleConfigured: true,
+      postgres: true,
+      backup: { state: "none", last: null },
+      datadog: {
+        reachable: true,
+        lastFailure: null,
+        url: "https://app.datadoghq.com/apm/services",
+      },
+    });
+  if (p === "/api/settings/integration-audit") {
+    const service = q.get("service") ?? "all";
+    const entries = [
+      {
+        id: "audit-1",
+        service: "ai",
+        actor: "Admin Demo",
+        action: "test_connection",
+        ok: false,
+        at: now.getTime() - 600000,
+        provider: "Provider Demo",
+      },
+      {
+        id: "audit-2",
+        service: "whatsapp",
+        actor: "Admin Demo",
+        action: "map",
+        ok: null,
+        at: now.getTime() - 3600000,
+        provider: null,
+      },
+      {
+        id: "audit-3",
+        service: "smtp",
+        actor: "Admin Demo",
+        action: "send_test",
+        ok: true,
+        at: now.getTime() - 86400000,
+        provider: null,
+      },
+    ];
+    return Response.json({
+      entries: entries.filter(
+        (entry) => service === "all" || entry.service === service,
+      ),
+      more: false,
+    });
+  }
   if (p === "/api/settings/ai-usage")
     return Response.json({
       month: q.get("month") ?? currentMonth,
@@ -1247,6 +1327,8 @@ globalThis.fetch = async (input, init) => {
       return Response.json(technical(q, deals));
     return Response.json(insights(q, deals, targets(Number(q.get("year")))));
   }
+  if (p === "/api/renewals" || p.startsWith("/api/renewals/"))
+    return previewRenewals(projects, ids, url);
   if (p === "/api/projects/summary")
     return Response.json(funnelSummary(filteredProjects(url, ids)));
   if (p === "/api/projects/participants") {
@@ -1288,7 +1370,18 @@ globalThis.fetch = async (input, init) => {
           staff
             .filter(
               (p) =>
-                p.memberships.some((m) => m.tenant.id === t.id) &&
+                p.active &&
+                p.role === "staff" &&
+                p.memberships.some((m) => m.active && m.tenant.id === t.id) &&
+                brands.every((brand) =>
+                  products.some(
+                    (product) =>
+                      product.active &&
+                      product.tenant.id === t.id &&
+                      product.brand_key === brand &&
+                      p.product_ids.includes(product.id),
+                  ),
+                ) &&
                 p.id !== q.get("owner_id"),
             )
             .map((p) => ({
@@ -1418,7 +1511,7 @@ globalThis.fetch = async (input, init) => {
       stale_days: 14,
       poc_warn_days: 21,
       ai_model: null,
-      ai_daily_limit: 0,
+      ai_daily_limit: AI_DAILY_LIMIT_DEFAULT,
       ai_zdr_only: true,
     });
   return Response.json(

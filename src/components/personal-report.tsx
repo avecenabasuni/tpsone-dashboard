@@ -24,11 +24,11 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { REPORT_LABELS } from "@/lib/dashboard-labels";
 import { ALL_MONTHS, monthLabel, reportLoadingText } from "@/lib/report-month";
 import { cn } from "@/lib/utils";
 import { weekLabel } from "@/lib/week-label";
 import { PersonalTrend } from "./personal-trend";
+import { MetricLabel, metricTarget } from "./report-drilldown";
 
 const personalPanel =
   "min-w-0 rounded-[18px] gap-0 px-4 py-5 @min-[840px]/dashboard:px-6 @min-[840px]/dashboard:py-6";
@@ -51,12 +51,7 @@ function Summary({
   loadingMonth?: string;
 }) {
   const { kpi, kpi_delta: delta, previous_month: previous } = report;
-  const metrics = [
-    ["projects_handled", REPORT_LABELS.projects_handled],
-    ["poc", REPORT_LABELS.poc],
-    ["close_won", REPORT_LABELS.close_won],
-    ["win_rate", REPORT_LABELS.win_rate],
-  ] as const;
+  const metrics = ["projects_handled", "poc", "close_won", "win_rate"] as const;
   return (
     <Card
       id="ringkasan"
@@ -83,7 +78,7 @@ function Summary({
         )}
       </div>
       <dl className="mt-5 grid grid-cols-2 gap-x-3 gap-y-6 pb-3 sm:mt-6 sm:pb-0 @min-[840px]/dashboard:grid-cols-4 @min-[840px]/dashboard:gap-x-8">
-        {metrics.map(([key, label]) => {
+        {metrics.map((key) => {
           const rate = key === "win_rate";
           const value = kpi[key];
           const change = delta?.[key];
@@ -95,9 +90,9 @@ function Summary({
               ? `${formatNumber(value - change)} pada ${monthLabel(previous).split(" ")[0]}`
               : null;
           return (
-            <div key={key} className="min-w-0">
+            <div key={key} className={cn(metricTarget, "min-w-0 py-1.5")}>
               <dt className="font-medium text-muted-foreground text-xs sm:text-sm">
-                {label}
+                <MetricLabel metric={key} report={report} />
               </dt>
               <dd className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 sm:gap-x-5">
                 <strong
@@ -338,9 +333,11 @@ function Priorities({
 }
 
 function Weekly({
+  tps,
   report,
   children,
 }: {
+  tps: string;
   report: ReportSummary;
   children: ReactNode;
 }) {
@@ -356,7 +353,16 @@ function Weekly({
   const total = counts.reduce((sum, n) => sum + n, 0);
   return (
     <Card id="produktivitas" className={cn(personalPanel, "scroll-mt-24")}>
-      <h2 className={title}>Aktivitas Mingguan</h2>
+      <div className={heading}>
+        <h2 className={title}>Aktivitas Mingguan</h2>
+        <Link
+          className={action}
+          to="/activities"
+          search={{ tps, from: weeks[0]?.start, to: weeks.at(-1)?.end }}
+        >
+          Buka Aktivitas <ArrowRight aria-hidden className="size-5" />
+        </Link>
+      </div>
       <p className={cn(muted, "mt-1")}>
         {formatNumber(total)} aktivitas{" "}
         {all
@@ -412,6 +418,7 @@ function Weekly({
 }
 
 export function PersonalReport({
+  onMonthChange,
   loadingMonth,
   report,
   tps,
@@ -427,6 +434,7 @@ export function PersonalReport({
   report: ReportSummary;
   tps: string;
   loadingMonth?: string;
+  onMonthChange: (month: string) => void;
   attention: ReactNode;
   funnel: ReactNode;
   breakdown: ReactNode;
@@ -463,7 +471,11 @@ export function PersonalReport({
           >
             {attention}
           </Priorities>
-          <PersonalTrend trend={report.trend} />
+          <PersonalTrend
+            trend={report.trend}
+            month={report.month}
+            onMonthChange={onMonthChange}
+          />
         </div>
         <Card className={personalPanel}>
           <div className={heading}>
@@ -471,7 +483,7 @@ export function PersonalReport({
             <Link
               className={action}
               to="/funnel"
-              search={{ status: "open", tps }}
+              search={{ report_filter: month + ":pipeline_count", tps }}
             >
               Buka Funnel <ArrowRight className="size-5" />
             </Link>
@@ -480,7 +492,7 @@ export function PersonalReport({
             {formatNumber(kpi.pipeline_count)} dari{" "}
             {formatNumber(kpi.projects_handled)} project masih aktif
           </p>
-          <p className={cn(muted, "mt-2 border-b pb-6")}>
+          <p className={cn(muted, "mt-2")}>
             Project yang ditangani{" "}
             {month === ALL_MONTHS ? "selama semua periode" : `pada ${period}`}
           </p>
@@ -497,7 +509,9 @@ export function PersonalReport({
             Per {formatTanggal(todayJakarta())}
           </p>
         </Card>
-        <Weekly report={report}>{productivity}</Weekly>
+        <Weekly report={report} tps={tps}>
+          {productivity}
+        </Weekly>
         <Card id="sertifikasi" className={cn(personalPanel, "scroll-mt-24")}>
           <div className={heading}>
             <h2 className={title}>Pelatihan dan Sertifikasi</h2>
@@ -573,7 +587,11 @@ export function PersonalReport({
           ].map(
             ({ label, content, id }) =>
               content && (
-                <div key={id} id={id} className="border-t">
+                <div
+                  key={id}
+                  id={id}
+                  className="flex items-center gap-2 border-t"
+                >
                   <Detail
                     label={label}
                     className={cn(
@@ -589,6 +607,27 @@ export function PersonalReport({
                   >
                     {content}
                   </Detail>
+                  {id === "tim" ? (
+                    <Link
+                      to="/team"
+                      className={action}
+                      aria-label="Buka Struktur Tim"
+                    >
+                      <ArrowRight aria-hidden className="size-5" />
+                    </Link>
+                  ) : (
+                    <Link
+                      to="/funnel"
+                      search={{
+                        tps,
+                        report_filter: month + ":projects_handled",
+                      }}
+                      className={action}
+                      aria-label={`Buka Funnel untuk ${label}`}
+                    >
+                      <ArrowRight aria-hidden className="size-5" />
+                    </Link>
+                  )}
                 </div>
               ),
           )}

@@ -3,15 +3,12 @@ import { holdsDeals, TENANT_DIVISION_LABELS } from "@shared/tenant";
 import type { ReportSummary } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { DataPopover } from "@/components/charts/data-popup";
 import { ReportCardHeader, ViewToggle } from "@/components/report-card-header";
 import { SegmentedControl } from "@/components/segmented-control";
 import { TenantKpiTable } from "@/components/tenant-kpi-table";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { REPORT_LABELS } from "@/lib/dashboard-labels";
 import { meQueryOptions } from "@/lib/me";
 import {
@@ -124,13 +121,11 @@ function TeamBar({
   const { kpi } = team;
   return (
     <li>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          {/* Seluruh baris jadi target hover/fokus, lebih besar dari bar-nya. */}
-          <div
-            // biome-ignore lint/a11y/noNoninteractiveTabindex: baris perlu fokus keyboard supaya tooltip rincian KPI bisa dibuka tanpa mouse.
-            tabIndex={0}
-            className="grid min-h-14 grid-cols-[minmax(0,min(30%,14rem))_minmax(0,1fr)_minmax(5rem,auto)] items-center gap-3 rounded-lg px-2 py-2.5 outline-none transition-colors duration-150 ease-enterprise hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring"
+      <Popover>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className="w-full text-left cursor-pointer grid min-h-14 grid-cols-[minmax(0,min(30%,14rem))_minmax(0,1fr)_minmax(5rem,auto)] items-center gap-3 rounded-lg px-2 py-2.5 outline-none transition-colors duration-150 ease-enterprise hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span className="wrap-anywhere text-sm">{team.name}</span>
             <span className="h-2 overflow-hidden rounded-full bg-muted">
@@ -145,12 +140,9 @@ function TeamBar({
             <span className="min-w-16 text-right font-medium text-sm tabular-nums">
               {formatMetric(value, metric)}
             </span>
-          </div>
-        </TooltipTrigger>
-        <TooltipContent
-          side="top"
-          className="flex flex-col gap-1 rounded-xl px-3 py-2 text-xs"
-        >
+          </button>
+        </PopoverTrigger>
+        <DataPopover side="top" aria-label={`Kinerja ${team.name}`}>
           <span className="font-medium">
             {team.name} ({TENANT_DIVISION_LABELS[team.division]})
           </span>
@@ -169,8 +161,8 @@ function TeamBar({
           <span>
             {REPORT_LABELS.win_rate} {formatMetric(kpi.win_rate, "win_rate")}
           </span>
-        </TooltipContent>
-      </Tooltip>
+        </DataPopover>
+      </Popover>
     </li>
   );
 }

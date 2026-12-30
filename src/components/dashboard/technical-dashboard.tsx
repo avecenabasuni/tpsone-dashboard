@@ -6,9 +6,13 @@ import type { DashboardPoc, TechnicalReport } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowUpRight, Award, Clock, FlaskConical } from "lucide-react";
+import type { BarItem } from "@/components/charts/bar-list";
 import { BarList } from "@/components/charts/bar-list";
+import { DataPopover } from "@/components/charts/data-popup";
+import { ProductLogo, ProductNames } from "@/components/product-logo";
 import { QueryError } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
+import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -19,6 +23,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useReportTeams } from "@/hooks/use-report-teams";
+import { activityTypesQueryOptions } from "@/lib/activities";
 import { activityLabel } from "@/lib/activity-label";
 import { technicalQueryOptions } from "@/lib/dashboard-data";
 import { buildTasks } from "@/lib/dashboard-insights";
@@ -175,10 +180,36 @@ export function winRateKpi({ data: { kpi }, scope }: View): Kpi {
   };
 }
 
-export function pocSuccessKpi({ kpi }: TechnicalReport): Kpi {
+function PocBreakdown({ kpi }: { kpi: TechnicalReport["kpi"] }) {
+  return (
+    <dl className="space-y-2">
+      {(
+        [
+          ["Berhasil", kpi.poc_success],
+          ["Gagal", kpi.poc_failed],
+          ["Total Selesai", kpi.poc_success + kpi.poc_failed],
+        ] as const
+      ).map(([label, value]) => (
+        <div key={label} className="flex justify-between gap-4">
+          <dt>{label}</dt>
+          <dd className="font-semibold">{formatNumber(value)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+export function pocSuccessKpi(
+  { kpi }: TechnicalReport,
+  scope: DashboardScope,
+): Kpi {
   const finished = kpi.poc_success + kpi.poc_failed;
   return {
     label: "Keberhasilan POC",
+    link: {
+      to: "/funnel",
+      search: dealSearch(scope, { poc_quarter: quarterKey(scope) }),
+    },
+    breakdown: <PocBreakdown kpi={kpi} />,
     value: percentText(ratio(kpi.poc_success, finished)),
     detail:
       finished === 0
@@ -229,7 +260,7 @@ function workKpis(view: View): Kpi[] {
         kpi.activities_previous,
         formatNumber,
       ),
-      link: { to: "/activities" },
+      link: { to: "/activities", search: activityPeriod(view.scope) },
     },
     winRateKpi(view),
     certsKpi(view),
@@ -239,9 +270,28 @@ function workKpis(view: View): Kpi[] {
 function managerKpis(view: View): Kpi[] {
   const { kpi } = view.data;
   return [
-    pocSuccessKpi(view.data),
+    pocSuccessKpi(view.data, view.scope),
     {
       label: "Lama POC",
+      link: {
+        to: "/funnel",
+        search: dealSearch(view.scope, { poc_quarter: quarterKey(view.scope) }),
+      },
+      breakdown: (
+        <>
+          <PocBreakdown kpi={kpi} />
+          <p>
+            Rata-rata {quarterLabel(view.scope)}:{" "}
+            {kpi.poc_days === null ? "belum tersedia" : days(kpi.poc_days)}
+          </p>
+          <p>
+            Kuartal sebelumnya:{" "}
+            {kpi.poc_days_previous === null
+              ? "belum tersedia"
+              : days(kpi.poc_days_previous)}
+          </p>
+        </>
+      ),
       value: kpi.poc_days === null ? "–" : days(kpi.poc_days),
       detail: "Rata-rata durasi POC yang sudah selesai",
       comparison: compare(kpi.poc_days, kpi.poc_days_previous, days, "down"),
@@ -281,8 +331,8 @@ export function PocCard({ data, scope }: View) {
                   {poc.customer}
                 </span>
                 <span className="block truncate text-muted-foreground text-xs">
+                  <ProductNames names={poc.products} />{" "}
                   {[
-                    poc.products.join(", "),
                     poc.owner,
                     poc.end ? `tanggal selesai ${formatTanggal(poc.end)}` : "",
                   ]
@@ -420,6 +470,22 @@ function StageChart({ data, scope, by }: View & { by: "count" | "days" }) {
 }
 
 function ActivityCard({ data, scope }: View) {
+  const types = useQuery({
+    ...activityTypesQueryOptions,
+    enabled: data.activity_types.length > 0,
+  });
+  const search = activityPeriod(scope);
+  function activityRow(name: string): BarItem["renderRow"] {
+    const matches = types.data?.filter((type) => type.name === name);
+    if (matches?.length !== 1 || !matches[0]) return undefined;
+    const type = matches[0].id;
+    return (content, className) => (
+      <Link to="/activities" search={{ ...search, type }} className={className}>
+        {content}
+      </Link>
+    );
+  }
+
   return (
     <DashboardCard
       title="Aktivitas per Jenis"
@@ -429,7 +495,7 @@ function ActivityCard({ data, scope }: View) {
         "Belum ada aktivitas di kuartal ini."
       }
       footer={
-        <Link to="/activities" className={CARD_LINK}>
+        <Link to="/activities" search={search} className={CARD_LINK}>
           Lihat semua aktivitas
         </Link>
       }
@@ -439,6 +505,7 @@ function ActivityCard({ data, scope }: View) {
         items={data.activity_types.slice(0, 6).map(({ name, count }) => ({
           key: name,
           label: activityLabel(name),
+          renderRow: activityRow(name),
           value: count,
           text: formatNumber(count),
         }))}
@@ -570,7 +637,10 @@ function Workload({ data, scope }: View) {
           </TableHeader>
           <TableBody>
             {data.people.map((row) => (
-              <TableRow key={row.personnel.id}>
+              <TableRow
+                key={row.personnel.id}
+                className="relative hover:bg-control-hover focus-within:bg-control-hover"
+              >
                 <TableCell>
                   <Link
                     to="/funnel"
@@ -578,7 +648,7 @@ function Workload({ data, scope }: View) {
                       tps: row.personnel.id,
                       status: "open",
                     })}
-                    className="font-medium underline-offset-4 hover:underline"
+                    className="font-medium after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring"
                   >
                     {row.personnel.full_name}
                   </Link>
@@ -622,7 +692,7 @@ function SpvCards(view: View) {
   );
 }
 
-function CertificationCoverage({ data }: View) {
+function CertificationCoverage({ data, scope }: View) {
   const { brands } = data.certifications;
   return (
     <DashboardCard
@@ -637,6 +707,21 @@ function CertificationCoverage({ data }: View) {
         items={brands.slice(0, 8).map((brand) => ({
           key: brand.name,
           label: brand.name,
+          icon: <ProductLogo name={brand.name} />,
+          renderRow: (content: React.ReactNode, className: string) => (
+            <Link
+              to="/certifications"
+              search={{
+                q: brand.name,
+                tps: scope.owner,
+                kind: "certification",
+                status: "pass",
+              }}
+              className={className}
+            >
+              {content}
+            </Link>
+          ),
           note: `${formatNumber(brand.open)} deal aktif`,
           value: brand.holders,
           text: brand.holders === 0 ? "Belum ada" : `${brand.holders} orang`,
@@ -676,6 +761,29 @@ function ManagerCards(view: View) {
             label="Jumlah POC per Status"
             items={statuses.map((item) => ({
               ...item,
+              renderRow: (content: React.ReactNode, className: string) =>
+                item.key === "running" ? (
+                  <Link
+                    className={className}
+                    to="/funnel"
+                    search={dealSearch(view.scope, {
+                      stage: "poc",
+                      status: "open",
+                    })}
+                  >
+                    {content}
+                  </Link>
+                ) : (
+                  <Popover>
+                    <PopoverTrigger className={className}>
+                      {content}
+                    </PopoverTrigger>
+                    <DataPopover aria-label="Status POC">
+                      <strong>POC Selesai {quarterLabel(view.scope)}</strong>
+                      <PocBreakdown kpi={view.data.kpi} />
+                    </DataPopover>
+                  </Popover>
+                ),
               text: formatNumber(item.value),
             }))}
           />
@@ -697,4 +805,14 @@ function ManagerCards(view: View) {
       </div>
     </>
   );
+}
+
+function activityPeriod(scope: DashboardScope) {
+  const date = (month: number, day: number) =>
+    new Date(Date.UTC(scope.year, month, day)).toISOString().slice(0, 10);
+  return {
+    from: date((scope.quarter - 1) * 3, 1),
+    to: date(scope.quarter * 3, 0),
+    ...(scope.owner ? { tps: scope.owner } : {}),
+  };
 }

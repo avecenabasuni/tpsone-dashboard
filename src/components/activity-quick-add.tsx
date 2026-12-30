@@ -33,8 +33,10 @@ import { queryKeys } from "@/lib/query-keys";
 import { useTenantField } from "@/lib/tenant-create";
 
 import type { EntityOption } from "./entity-combobox";
+import { FormField } from "./form-field";
 import { ActivityTypeCombobox } from "./master-comboboxes";
-import { ActivityProjectField } from "./project-select";
+import { ActivityProjectField, activityProjectOptions } from "./project-select";
+import { SaveLabel } from "./save-label";
 import { TenantField } from "./tenant-field";
 
 /** Nilai pilihan kosong. Radix Select tidak menerima string kosong sebagai nilai. */
@@ -61,11 +63,13 @@ type FormValues = z.infer<typeof formSchema>;
  * memilih personnel. Staff selalu mencatat atas namanya sendiri di server.
  */
 export function ActivityQuickAdd({
+  projectId,
   draftRef,
   onDone,
   onDirtyChange,
   onPendingChange,
 }: {
+  projectId?: string;
   draftRef?: Ref<() => boolean>;
   onDone?: () => void;
   onPendingChange?: (pending: boolean) => void;
@@ -104,6 +108,25 @@ export function ActivityQuickAdd({
   } = form;
 
   const initialTenant = useRef(tenantField.tenantId);
+  const options = useQuery({
+    ...activityProjectOptions(),
+    enabled: !!projectId,
+  });
+  const { resetField } = form;
+  const tenantId = tenantField.tenantId;
+  const suggested = projectId
+    ? options.data?.projects.find(
+        (p) => p.id === projectId && p.tenant_id === tenantId,
+      )?.id
+    : undefined;
+  // Only use a project confirmed for this team. A manual choice, including
+  // clearing the project, takes priority over later background refetches.
+  const waitingForProject = !!projectId && options.isPending;
+  useLayoutEffect(() => {
+    if (waitingForProject || form.getFieldState("project_id").isDirty) return;
+    if (form.getValues("project_id") !== (suggested ?? ""))
+      resetField("project_id", { defaultValue: suggested ?? "" });
+  }, [form, suggested, waitingForProject, resetField]);
   const tenantChanged = tenantField.tenantId !== initialTenant.current;
   const dirty = form.formState.isDirty || tenantChanged;
   useLayoutEffect(() => {
@@ -147,7 +170,7 @@ export function ActivityQuickAdd({
   }, [create.isPending, onPendingChange]);
 
   const onSubmit = (values: FormValues) => {
-    if (create.isPending) return;
+    if (create.isPending || waitingForProject) return;
     create.mutate({
       project_id: values.project_id || undefined,
       tenant_id: tenantField.tenantId ?? undefined,
@@ -199,9 +222,13 @@ export function ActivityQuickAdd({
       form={idPrefix}
       aria-busy={create.isPending}
       size={draftRef ? "default" : "sm"}
-      disabled={create.isPending}
+      disabled={create.isPending || waitingForProject}
     >
-      Simpan aktivitas
+      <SaveLabel
+        label="Simpan aktivitas"
+        pending={create.isPending}
+        saved={false}
+      />
     </Button>
   );
   return (
@@ -209,7 +236,12 @@ export function ActivityQuickAdd({
       <form
         id={idPrefix}
         className="flex flex-col gap-3"
-        onSubmit={handleSubmit(onSubmit)}
+        onSubmit={handleSubmit(onSubmit, (errors) => {
+          if (errors.type_id)
+            requestAnimationFrame(() =>
+              document.getElementById(`${idPrefix}-type`)?.focus(),
+            );
+        })}
       >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {tenantField.visible ? (
@@ -221,7 +253,10 @@ export function ActivityQuickAdd({
               onChange={(next) => {
                 if (next === tenantField.tenantId) return;
                 tenantField.setTenantId(next);
-                setValue("project_id", "", { shouldDirty: true });
+                const matching = options.data?.projects.find(
+                  (p) => p.id === projectId && p.tenant_id === next,
+                );
+                resetField("project_id", { defaultValue: matching?.id ?? "" });
                 // Personnel milik Tenant sebelumnya tidak berlaku.
                 setValue("personnel_id", "", { shouldDirty: true });
               }}
@@ -229,8 +264,11 @@ export function ActivityQuickAdd({
           ) : null}
 
           {canPickPersonnel ? (
-            <div className="flex flex-col gap-1 sm:col-span-2">
-              <span className="text-muted-foreground text-xs">Anggota Tim</span>
+            <FormField
+              id={`${idPrefix}-person`}
+              label="Anggota Tim"
+              className="sm:col-span-2"
+            >
               <Controller
                 control={control}
                 name="personnel_id"
@@ -239,7 +277,11 @@ export function ActivityQuickAdd({
                     value={field.value || NONE}
                     onValueChange={field.onChange}
                   >
-                    <SelectTrigger aria-label="Anggota Tim" className="w-full">
+                    <SelectTrigger
+                      id={`${idPrefix}-person`}
+                      aria-label="Anggota Tim"
+                      className="w-full"
+                    >
                       <SelectValue placeholder="Pilih anggota tim" />
                     </SelectTrigger>
                     <SelectContent>
@@ -260,16 +302,15 @@ export function ActivityQuickAdd({
                   </Select>
                 )}
               />
-            </div>
+            </FormField>
           ) : null}
 
-          <div className="flex flex-col gap-1">
-            <label
-              className="text-muted-foreground text-xs"
-              htmlFor={`${idPrefix}-type`}
-            >
-              Tipe
-            </label>
+          <FormField
+            id={`${idPrefix}-type`}
+            label="Tipe"
+            required
+            error={errors.type_id?.message}
+          >
             <ActivityTypeCombobox
               id={`${idPrefix}-type`}
               value={type}
@@ -282,26 +323,22 @@ export function ActivityQuickAdd({
                 });
               }}
             />
-            {errors.type_id ? (
-              <p className="text-destructive text-xs">
-                {errors.type_id.message}
-              </p>
-            ) : null}
-          </div>
+          </FormField>
 
-          <div className="flex flex-col gap-1">
-            <label
-              className="text-muted-foreground text-xs"
-              htmlFor={`${idPrefix}-date`}
-            >
-              Tanggal
-            </label>
+          <FormField
+            id={`${idPrefix}-date`}
+            label="Tanggal"
+            required
+            error={errors.date?.message}
+          >
             <Controller
               control={control}
               name="date"
               render={({ field }) => (
                 <DateInput
                   id={`${idPrefix}-date`}
+                  name="date"
+                  autoComplete="off"
                   max={today}
                   value={field.value}
                   onValueChange={field.onChange}
@@ -310,41 +347,38 @@ export function ActivityQuickAdd({
                 />
               )}
             />
-            {errors.date ? (
-              <p className="text-destructive text-xs">{errors.date.message}</p>
-            ) : null}
-          </div>
+          </FormField>
 
           <Controller
             control={control}
             name="project_id"
             render={({ field }) => (
               <ActivityProjectField
+                hint={
+                  projectId && options.isSuccess && !suggested && !field.value
+                    ? "Project dari filter tidak tersedia di tim ini. Pilih tim atau project yang sesuai."
+                    : undefined
+                }
                 value={field.value}
                 onChange={field.onChange}
                 tenantId={tenantField.tenantId}
               />
             )}
           />
-          <div className="flex flex-col gap-1 sm:col-span-2">
-            <label
-              className="text-muted-foreground text-xs"
-              htmlFor={`${idPrefix}-summary`}
-            >
-              Ringkasan
-            </label>
+          <FormField
+            id={`${idPrefix}-summary`}
+            label="Ringkasan"
+            required
+            error={errors.summary?.message}
+            className="sm:col-span-2"
+          >
             <Textarea
               id={`${idPrefix}-summary`}
               rows={3}
-              placeholder="Contoh: bantu customer konfigurasi fitur di luar scope kontrak"
+              placeholder="Tulis hasil pekerjaan atau tindak lanjut…"
               {...register("summary")}
             />
-            {errors.summary ? (
-              <p className="text-destructive text-xs">
-                {errors.summary.message}
-              </p>
-            ) : null}
-          </div>
+          </FormField>
         </div>
         {create.isError &&
           !(

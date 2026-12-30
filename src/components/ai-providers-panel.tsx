@@ -23,11 +23,11 @@ import { toast } from "sonner";
 import { AiProviderFormDialog } from "@/components/ai-provider-form";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { IconAction } from "@/components/icon-action";
-import { InfoHint } from "@/components/info-hint";
 import { QueryError } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
 
-import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { aiProvidersQueryOptions } from "@/lib/ai-providers";
@@ -115,27 +115,30 @@ export function AiProvidersPanel() {
   const chainFull = (chain?.order.length ?? 0) >= MAX_PROVIDER_CHAIN;
 
   return (
-    <section className="flex flex-col gap-4" aria-labelledby="ai-providers-h">
-      <div className="flex items-start justify-between gap-3">
+    <Card
+      className="@container w-full min-w-0 px-(--panel-space)"
+      aria-labelledby="ai-providers-h"
+    >
+      <div className="flex flex-col gap-3 @lg:flex-row @lg:items-center @lg:justify-between">
         <div className="flex max-w-2xl flex-col gap-1">
-          <div className="flex min-w-0 items-center gap-1">
-            <h2 id="ai-providers-h" className="font-medium text-lg">
+          <div className="grid min-w-0 gap-1">
+            <h2 id="ai-providers-h" className="font-semibold text-lg">
               Urutan Provider AI
             </h2>
-            <InfoHint label="Tentang Urutan Provider AI">
+            <p className="text-xs text-muted-foreground">
               Jika satu provider gagal, RADAR mencoba provider berikutnya.
-            </InfoHint>
+            </p>
           </div>
         </div>
-        <IconAction
-          label="Tambah provider"
+        <Button
+          className="w-full @lg:w-52"
           onClick={() => {
             setEditing(null);
             setFormOpen(true);
           }}
         >
-          <Plus />
-        </IconAction>
+          <Plus aria-hidden /> Tambah provider
+        </Button>
       </div>
 
       {query.isPending ? (
@@ -147,12 +150,12 @@ export function AiProvidersPanel() {
         <QueryError error={query.error} onRetry={() => void query.refetch()} />
       ) : data && chain ? (
         <fieldset
-          className="flex flex-col gap-3"
+          className="flex min-w-0 flex-col gap-6"
           aria-busy={saveChain.isPending || undefined}
         >
           <legend className="sr-only">Urutan Failover</legend>
           {active && active.length > 0 ? (
-            <ol className="flex flex-col gap-3">
+            <ol className="flex min-w-0 flex-col gap-6">
               {active.map((provider, index) => (
                 <li key={`${provider.id}:${provider.updated_at}`}>
                   <ProviderCard
@@ -256,7 +259,7 @@ export function AiProvidersPanel() {
           if (deleting) remove.mutate(deleting);
         }}
       />
-    </section>
+    </Card>
   );
 }
 
@@ -275,29 +278,27 @@ function BuiltinCard({
 }) {
   const id = useId();
   return (
-    <Card>
-      <CardContent className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-1">
-          <span className="flex flex-wrap items-center gap-2 font-medium">
-            OpenRouter (bawaan server)
-            {primary ? <Badge variant="outline">Utama</Badge> : null}
-          </span>
-          <span className="text-muted-foreground text-sm">
-            {configured
-              ? `Model ${model}`
-              : "Belum siap. Pilih model di pengaturan OpenRouter."}
-          </span>
+    <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex min-w-0 flex-col gap-1">
+        <span className="flex flex-wrap items-center gap-2 font-medium">
+          OpenRouter (bawaan server)
+          {primary ? <Badge variant="outline">Utama</Badge> : null}
+        </span>
+        <span className="text-muted-foreground text-sm">
+          {configured
+            ? `Model ${model}`
+            : "Belum siap. Pilih model di pengaturan OpenRouter."}
+        </span>
+      </div>
+      {!primary && (
+        <div className="flex items-center gap-2">
+          <label htmlFor={id} className="text-sm">
+            Cadangan terakhir
+          </label>
+          <Switch id={id} checked={fallback} onCheckedChange={onToggle} />
         </div>
-        {!primary && (
-          <div className="flex items-center gap-2">
-            <label htmlFor={id} className="text-sm">
-              Cadangan terakhir
-            </label>
-            <Switch id={id} checked={fallback} onCheckedChange={onToggle} />
-          </div>
-        )}
-      </CardContent>
-    </Card>
+      )}
+    </div>
   );
 }
 
@@ -344,155 +345,153 @@ function ProviderCard({
   const enabled = position !== null;
 
   return (
-    <Card className={cn(position === 1 && "ring-2 ring-brand")}>
-      <CardContent className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 items-start gap-3">
-            {enabled ? (
-              <span
-                className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-raised font-medium text-sm tabular-nums"
-                aria-hidden="true"
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
+          {enabled ? (
+            <span
+              className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-raised font-medium text-sm tabular-nums"
+              aria-hidden="true"
+            >
+              {position}
+            </span>
+          ) : null}
+          <div className="flex min-w-0 flex-col gap-1">
+            <span className="flex flex-wrap items-center gap-2 font-medium">
+              {provider.name}
+              <Badge variant="outline">
+                {AI_PROVIDER_KIND_LABELS[provider.kind]}
+              </Badge>
+              {position === 1 ? <Badge>Utama</Badge> : null}
+              {position !== null && position > 1 ? (
+                <Badge variant="outline">Cadangan</Badge>
+              ) : null}
+            </span>
+            <span className="break-all text-muted-foreground text-sm">
+              {baseUrl}
+            </span>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {onMove ? (
+            <>
+              <IconAction
+                type="button"
+                variant="outline"
+                size="icon-sm"
+                className="border-border"
+                label={`Naikkan ${provider.name}`}
+                disabled={isFirst}
+                onClick={() => onMove(-1)}
               >
-                {position}
-              </span>
-            ) : null}
-            <div className="flex min-w-0 flex-col gap-1">
-              <span className="flex flex-wrap items-center gap-2 font-medium">
-                {provider.name}
-                <Badge variant="outline">
-                  {AI_PROVIDER_KIND_LABELS[provider.kind]}
-                </Badge>
-                {position === 1 ? <Badge>Utama</Badge> : null}
-                {position !== null && position > 1 ? (
-                  <Badge variant="outline">Cadangan</Badge>
-                ) : null}
-              </span>
-              <span className="break-all text-muted-foreground text-sm">
-                {baseUrl}
-              </span>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {onMove ? (
-              <>
-                <IconAction
-                  type="button"
-                  variant="outline"
-                  size="icon-sm"
-                  className="border-border"
-                  label={`Naikkan ${provider.name}`}
-                  disabled={isFirst}
-                  onClick={() => onMove(-1)}
-                >
-                  <ArrowUp />
-                </IconAction>
-                <IconAction
-                  type="button"
-                  variant="outline"
-                  size="icon-sm"
-                  className="border-border"
-                  label={`Turunkan ${provider.name}`}
-                  disabled={isLast}
-                  onClick={() => onMove(1)}
-                >
-                  <ArrowDown />
-                </IconAction>
-              </>
-            ) : null}
-            <div className="flex items-center gap-2 pl-1">
-              <label htmlFor={switchId} className="text-sm">
-                Aktif
-              </label>
-              <Switch
-                id={switchId}
-                checked={enabled}
-                disabled={!enabled && enableBlocked}
-                aria-label={`${enabled ? "Nonaktifkan" : "Aktifkan"} ${provider.name}`}
-                onCheckedChange={onToggle}
-              />
-            </div>
+                <ArrowUp />
+              </IconAction>
+              <IconAction
+                type="button"
+                variant="outline"
+                size="icon-sm"
+                className="border-border"
+                label={`Turunkan ${provider.name}`}
+                disabled={isLast}
+                onClick={() => onMove(1)}
+              >
+                <ArrowDown />
+              </IconAction>
+            </>
+          ) : null}
+          <div className="flex items-center gap-2 pl-1">
+            <label htmlFor={switchId} className="text-sm">
+              Aktif
+            </label>
+            <Switch
+              id={switchId}
+              checked={enabled}
+              disabled={!enabled && enableBlocked}
+              aria-label={`${enabled ? "Nonaktifkan" : "Aktifkan"} ${provider.name}`}
+              onCheckedChange={onToggle}
+            />
           </div>
         </div>
-        <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <dt className="text-muted-foreground text-xs">Model</dt>
-            <dd className="break-all">{provider.model}</dd>
-          </div>
-          <div className="flex flex-col gap-0.5">
-            <dt className="text-muted-foreground text-xs">API Key</dt>
-            <dd className="flex items-center gap-1.5 tabular-nums">
-              <KeyRound
-                className="size-3.5 text-muted-foreground"
-                aria-hidden="true"
-              />
-              Tersimpan {provider.api_key_hint}
-            </dd>
-          </div>
-        </dl>
-        <div className="flex flex-wrap gap-2">
-          <IconAction
-            label="Tes koneksi"
-            variant="outline"
-            disabled={test.isPending}
-            onClick={() => test.mutate()}
-          >
-            {test.isPending ? (
-              <Loader2 className="motion-safe:animate-spin" />
-            ) : (
-              <PlugZap />
-            )}
-          </IconAction>
-          <IconAction label="Ubah" variant="outline" onClick={onEdit}>
-            <Pencil />
-          </IconAction>
-          <IconAction
-            label="Hapus"
-            variant="ghost"
-            className="text-destructive hover:text-destructive"
-            onClick={onDelete}
-          >
-            <Trash2 />
-          </IconAction>
+      </div>
+      <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <dt className="text-muted-foreground text-xs">Model</dt>
+          <dd className="break-all">{provider.model}</dd>
         </div>
-        {test.isPending && (
-          <p role="status" className="text-sm text-muted-foreground">
-            Menguji koneksi ke {provider.name}…
-          </p>
-        )}
-        {result ? (
-          <div
-            role="status"
-            className={cn(
-              "flex items-start gap-2 rounded-xl px-3 py-2 text-sm",
-              result.ok ? "bg-positive/10" : "bg-destructive/10",
+        <div className="flex flex-col gap-0.5">
+          <dt className="text-muted-foreground text-xs">API Key</dt>
+          <dd className="flex items-center gap-1.5 tabular-nums">
+            <KeyRound
+              className="size-3.5 text-muted-foreground"
+              aria-hidden="true"
+            />
+            Tersimpan {provider.api_key_hint}
+          </dd>
+        </div>
+      </dl>
+      <div className="flex flex-wrap gap-2">
+        <IconAction
+          label="Tes koneksi"
+          variant="outline"
+          disabled={test.isPending}
+          onClick={() => test.mutate()}
+        >
+          {test.isPending ? (
+            <Loader2 className="motion-safe:animate-spin" />
+          ) : (
+            <PlugZap />
+          )}
+        </IconAction>
+        <IconAction label="Ubah" variant="outline" onClick={onEdit}>
+          <Pencil />
+        </IconAction>
+        <IconAction
+          label="Hapus"
+          variant="ghost"
+          className="text-destructive hover:text-destructive"
+          onClick={onDelete}
+        >
+          <Trash2 />
+        </IconAction>
+      </div>
+      {test.isPending && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Menguji koneksi ke {provider.name}…
+        </p>
+      )}
+      {result ? (
+        <div
+          role="status"
+          className={cn(
+            "flex items-start gap-2 rounded-xl px-3 py-2 text-sm",
+            result.ok ? "bg-positive/10" : "bg-destructive/10",
+          )}
+        >
+          {result.ok ? (
+            <CheckCircle2
+              className="mt-0.5 size-4 shrink-0 text-positive"
+              aria-hidden="true"
+            />
+          ) : (
+            <CircleAlert
+              className="mt-0.5 size-4 shrink-0 text-destructive"
+              aria-hidden="true"
+            />
+          )}
+          <div className="min-w-0 [overflow-wrap:anywhere]">
+            <p>{result.message}</p>
+            {!result.ok && (
+              <button
+                type="button"
+                onClick={() => test.mutate()}
+                className="control-focus min-h-10 font-semibold text-primary hover:underline"
+              >
+                Coba lagi
+              </button>
             )}
-          >
-            {result.ok ? (
-              <CheckCircle2
-                className="mt-0.5 size-4 shrink-0 text-positive"
-                aria-hidden="true"
-              />
-            ) : (
-              <CircleAlert
-                className="mt-0.5 size-4 shrink-0 text-destructive"
-                aria-hidden="true"
-              />
-            )}
-            <div className="min-w-0 [overflow-wrap:anywhere]">
-              <p>{result.message}</p>
-              {!result.ok && (
-                <button
-                  type="button"
-                  onClick={() => test.mutate()}
-                  className="control-focus min-h-10 font-semibold text-primary hover:underline"
-                >
-                  Coba lagi
-                </button>
-              )}
-            </div>
           </div>
-        ) : null}
-      </CardContent>
-    </Card>
+        </div>
+      ) : null}
+    </div>
   );
 }

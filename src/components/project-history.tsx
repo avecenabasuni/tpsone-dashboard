@@ -1,3 +1,4 @@
+import { PanelChange } from "./panel-change";
 // Riwayat perubahan deal (dari audit log): siapa mengubah apa dan kapan.
 
 import { DEAL_TYPE_LABELS } from "@shared/deal-fields";
@@ -12,19 +13,21 @@ import { useState } from "react";
 import { QueryError } from "@/components/query-error";
 import { TargetClose } from "@/components/target-close";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import {
   activityDateFormat,
   projectHistoryQueryOptions,
 } from "@/lib/project-activity";
-import { PROJECT_LABELS } from "@/lib/project-labels";
+import { PROJECT_LABELS, SALES_PIC_LABEL } from "@/lib/project-labels";
 
 const FIELD_SUBJECTS: Record<string, string> = {
   customer_id: "Customer",
   project_name: "Nama project",
   owner_id: "Pemilik",
-  sales_person_id: "Sales",
-  sales_division_id: "Divisi sales",
+  sales_person_id: SALES_PIC_LABEL,
+  sales_division_id: "Divisi Sales",
+  quotation_sent_on: "Tanggal kirim quotation",
+  closed_on: "Tanggal penutupan",
   deal_value: "Nilai deal",
   deal_currency: "Mata uang",
   bant_budget: "BANT Budget",
@@ -49,6 +52,7 @@ const FIELD_SUBJECTS: Record<string, string> = {
 const FIELD_LABELS: Record<string, string> = {
   ...FIELD_SUBJECTS,
   ...PROJECT_LABELS,
+  closed_on: "Tanggal Penutupan",
 };
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -76,7 +80,14 @@ function formatValue(
   if (field === "poc_result") return lookup(POC_RESULT_LABELS, text);
   if (field === "target_close_month") return <TargetClose value={text} />;
   if (
-    ["date", "poc_start", "poc_end", "license_end"].includes(field) &&
+    [
+      "date",
+      "poc_start",
+      "poc_end",
+      "license_end",
+      "quotation_sent_on",
+      "closed_on",
+    ].includes(field) &&
     ISO_DATE.test(text)
   )
     return formatTanggal(text);
@@ -136,11 +147,11 @@ export function ProjectHistory({
   const [visible, setVisible] = useState(10);
   if (query.isPending) {
     return (
-      <div className="flex flex-col gap-2">
+      <LoadingBlock label="Memuat riwayat perubahan…">
         <Skeleton className="h-16" />
         <Skeleton className="h-16" />
         <Skeleton className="h-16" />
-      </div>
+      </LoadingBlock>
     );
   }
   if (query.isError) {
@@ -158,95 +169,82 @@ export function ProjectHistory({
   }
   return (
     <>
-      <ol className="flex flex-col" aria-label="Riwayat Perubahan">
+      <ol className="flex flex-col gap-1" aria-label="Riwayat Perubahan">
         {withCurrencies(items.slice(0, visible), currency).map(
           ({ entry, before, after }) => (
-            <li
+            <PanelChange
               key={entry.id}
-              className="relative flex gap-3 pb-5 last:pb-0 before:absolute before:top-3 before:bottom-0 before:left-[5px] before:w-px before:bg-border last:before:hidden"
-            >
-              <span
-                aria-hidden="true"
-                className="mt-1.5 size-[11px] shrink-0 rounded-xs border-2 border-card bg-brand-gradient"
-              />
-              <div className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm [overflow-wrap:anywhere]">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                  <span className="font-semibold">{title(entry)}</span>
-                  <time
-                    className="text-muted-foreground text-xs tabular-nums"
-                    dateTime={new Date(entry.at).toISOString()}
-                  >
-                    {activityDateFormat.format(entry.at)}
-                  </time>
-                </div>
-                <span className="flex items-center gap-1 text-muted-foreground text-xs">
+              title={title(entry)}
+              actor={entry.actor?.short_name ?? "Sistem"}
+              actorId={entry.actor?.id}
+              metadata={
+                <>
                   {entry.source === "ai" ? (
                     <Bot className="size-3.5" aria-label="Lewat Asisten AI" />
                   ) : entry.source !== "manual" ? (
                     updateSources[entry.source]
                   ) : null}
-                  {entry.actor?.short_name ?? "Sistem"}
-                </span>
-                {entry.changes.length > 0 ? (
-                  <dl className="mt-1 flex flex-col gap-3 rounded-xl bg-raised p-3 text-xs">
-                    {entry.changes.map((change) => (
-                      <div key={change.field} className="grid gap-1">
-                        <dt
-                          className={
-                            entry.changes.length === 1
-                              ? "sr-only"
-                              : "font-semibold"
-                          }
-                        >
-                          {FIELD_LABELS[change.field] ?? change.field}
-                        </dt>
-                        <dd className="min-w-0">
-                          {entry.kind === "updated" ||
-                          entry.kind === "stage_changed" ? (
-                            <div className="grid gap-2 sm:grid-cols-2 sm:gap-4 [&>div]:min-w-0 [overflow-wrap:anywhere]">
-                              <div>
-                                <span className="block text-muted-foreground">
-                                  Sebelum
-                                </span>
-                                <span className="whitespace-pre-wrap">
-                                  {formatValue(
-                                    change.field,
-                                    change.before,
-                                    before,
-                                  )}
-                                </span>
-                              </div>
-                              <div>
-                                <span className="block text-muted-foreground">
-                                  Sesudah
-                                </span>
-                                <span className="whitespace-pre-wrap font-semibold">
-                                  {formatValue(
-                                    change.field,
-                                    change.after,
-                                    after,
-                                  )}
-                                </span>
-                              </div>
+                  <time dateTime={new Date(entry.at).toISOString()}>
+                    {activityDateFormat.format(entry.at)}
+                  </time>
+                </>
+              }
+            >
+              {entry.changes.length > 0 ? (
+                <dl className="flex flex-col gap-3 text-xs">
+                  {entry.changes.map((change) => (
+                    <div key={change.field} className="grid gap-1">
+                      <dt
+                        className={
+                          entry.changes.length === 1
+                            ? "sr-only"
+                            : "font-semibold"
+                        }
+                      >
+                        {FIELD_LABELS[change.field] ?? "Atribut Project"}
+                      </dt>
+                      <dd className="min-w-0 text-sm tabular-nums">
+                        {entry.kind === "updated" ||
+                        entry.kind === "stage_changed" ? (
+                          <div className="grid gap-2 sm:grid-cols-2 sm:gap-4 [&>div]:min-w-0 [overflow-wrap:anywhere]">
+                            <div>
+                              <span className="mb-1 block text-xs text-muted-foreground">
+                                Sebelum
+                              </span>
+                              <span className="whitespace-pre-wrap">
+                                {formatValue(
+                                  change.field,
+                                  change.before,
+                                  before,
+                                )}
+                              </span>
                             </div>
-                          ) : (
-                            <span>
-                              {formatValue(
-                                change.field,
-                                entry.kind === "stage_removed"
-                                  ? change.before
-                                  : change.after,
-                                currency,
-                              )}
-                            </span>
-                          )}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                ) : null}
-              </div>
-            </li>
+                            <div>
+                              <span className="mb-1 block text-xs text-muted-foreground">
+                                Sesudah
+                              </span>
+                              <span className="whitespace-pre-wrap font-semibold">
+                                {formatValue(change.field, change.after, after)}
+                              </span>
+                            </div>
+                          </div>
+                        ) : (
+                          <span>
+                            {formatValue(
+                              change.field,
+                              entry.kind === "stage_removed"
+                                ? change.before
+                                : change.after,
+                              currency,
+                            )}
+                          </span>
+                        )}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : null}
+            </PanelChange>
           ),
         )}
       </ol>

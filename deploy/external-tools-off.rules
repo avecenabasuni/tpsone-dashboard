@@ -1,0 +1,2 @@
+# Keep Google sign-in, the manual inbox and SMTP available.
+location ~ ^/api/(?:auth/link-social|google-import|google/test|intelligence/(?:google|whatsapp)|chat|ai-providers|settings/ai-(?:models|usage))(?:/|$) { return 404; }

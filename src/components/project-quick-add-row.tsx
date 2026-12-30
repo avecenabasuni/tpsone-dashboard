@@ -13,7 +13,7 @@ import {
 import { ProductCombobox } from "@/components/product-picker";
 import { PartnerPicker, useProjectPartner } from "@/components/project-partner";
 import { SaveLabel } from "@/components/save-label";
-import { TenantField } from "@/components/tenant-field";
+
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -68,7 +68,7 @@ export function ProjectQuickAddRow({
   }, []);
   const canPickOwner = me.permissions.manageTeamRecords;
   const [ownerId, setOwnerId] = useState<string>(
-    canPickOwner ? "" : me.actor.personnelId,
+    canPickOwner && me.actor.role !== "staff" ? "" : me.actor.personnelId,
   );
   const [customer, setCustomer] = useState<EntityOption | null>(null);
   const [sales, setSales] = useState<SalesOption | null>(null);
@@ -106,7 +106,7 @@ export function ProjectQuickAddRow({
     !needsReview,
   );
   const ownerLabel = !tenantId
-    ? "PIC Tim Asal"
+    ? "PIC PS atau TPS"
     : technical
       ? PIC_LABELS.tps
       : PIC_LABELS.ps;
@@ -229,11 +229,17 @@ export function ProjectQuickAddRow({
             teamHasNoProducts ? "Tim belum punya produk" : "Pilih produk"
           }
         />
-        {canPickOwner ? (
+        {canPickOwner || dealProducts.options.length > 1 ? (
           <Select
-            value={dealProducts.ownerValid ? ownerId : ""}
-            onValueChange={(next) => {
-              setOwnerId(next);
+            value={
+              tenantId && dealProducts.ownerValid
+                ? JSON.stringify([ownerId, tenantId])
+                : ""
+            }
+            onValueChange={(value) => {
+              const [person, team] = JSON.parse(value) as [string, string];
+              setOwnerId(person);
+              dealProducts.chooseTeam(team, person);
               setConflict(false);
             }}
           >
@@ -241,11 +247,16 @@ export function ProjectQuickAddRow({
               <SelectValue placeholder={ownerLabel} />
             </SelectTrigger>
             <SelectContent>
-              {staff.map((person) => (
-                <SelectItem key={person.id} value={person.id}>
-                  {person.caption}
-                </SelectItem>
-              ))}
+              {dealProducts.assignments
+                .filter((a) => canPickOwner || a.ownerId === ownerId)
+                .map((a) => {
+                  const value = JSON.stringify([a.ownerId, a.teamId]);
+                  return (
+                    <SelectItem key={value} value={value}>
+                      {a.caption}
+                    </SelectItem>
+                  );
+                })}
             </SelectContent>
           </Select>
         ) : (
@@ -253,28 +264,10 @@ export function ProjectQuickAddRow({
             {me.actor.fullName} {tenantId && (technical ? "(TPS)" : "(PS)")}
           </span>
         )}
-        {dealProducts.options.length > 1 && (
-          <TenantField
-            id="quick-team"
-            required
-            value={tenantId ?? null}
-            options={dealProducts.options}
-            onChange={(id) => {
-              dealProducts.chooseTeam(id);
-              setConflict(false);
-            }}
-          />
-        )}
-        {!needsReview && (
+        {!needsReview && tenantId && (
           <PartnerPicker
             state={partner}
-            label={
-              !tenantId
-                ? "PIC Pasangan"
-                : technical
-                  ? PIC_LABELS.ps
-                  : PIC_LABELS.tps
-            }
+            label={technical ? PIC_LABELS.ps : PIC_LABELS.tps}
           />
         )}
         <SalesCombobox

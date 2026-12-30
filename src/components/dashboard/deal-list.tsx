@@ -5,6 +5,7 @@ import { ArrowUpRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { pickMoney } from "@/components/charts/currency-toggle";
 import { FunnelStatusBadge } from "@/components/funnel-status-badge";
+import { ProductNames } from "@/components/product-logo";
 import { type DashboardScope, dealSearch } from "@/lib/dashboard-views";
 import { formatCompactMoney } from "@/lib/insights";
 
@@ -53,8 +54,7 @@ export function DealList({
                   {detail}
                 </span>
                 <span className="block break-words text-muted-foreground text-xs">
-                  {deal.products.filter(Boolean).join(", ") ||
-                    "Produk belum diisi"}
+                  <ProductNames names={deal.products} />
                 </span>
               </span>
               <FunnelStatusBadge

@@ -1,9 +1,12 @@
+import { DataPopover } from "@/components/charts/data-popup";
+import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import "./data-motion.css";
 import { todayJakarta } from "@shared/dates";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, TrendingDown, TrendingUp } from "lucide-react";
 import type { ReactNode } from "react";
 import { FocusPoint } from "@/components/focus-point";
+import { InfoHint } from "@/components/info-hint";
 import { Disclosure } from "@/components/ui/disclosure";
 import {
   type Comparison,
@@ -23,9 +26,46 @@ export type Kpi = {
   value: string;
   /** Penjelas angka, misalnya "12 deal" atau "US$2 jt dari US$5 jt". */
   detail?: string;
+  info?: string;
+  onActivate?: () => void;
+  breakdown?: ReactNode;
   comparison?: Comparison | null;
   link?: DashboardLink;
 };
+
+export function MetricLink({
+  link,
+  label,
+}: {
+  link: DashboardLink;
+  label: string;
+}) {
+  return (
+    <Link
+      to={link.to}
+      search={link.search ?? {}}
+      aria-label={label}
+      title={label}
+      className="control-focus inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-link hover:bg-control-hover"
+    >
+      <ArrowUpRight aria-hidden className="size-4" />
+    </Link>
+  );
+}
+export function MetricHeading({
+  label,
+  info,
+}: {
+  label: string;
+  info: string;
+}) {
+  return (
+    <div className="flex items-center gap-1 px-1.5 text-sm text-deck-muted">
+      {label}
+      <InfoHint label={`Cara menghitung ${label}`}>{info}</InfoHint>
+    </div>
+  );
+}
 
 export function ComparisonText({ comparison }: { comparison: Comparison }) {
   const Icon = comparison.direction === "down" ? TrendingDown : TrendingUp;
@@ -64,7 +104,7 @@ function KpiBody({
         )}
       >
         {kpi.label}
-        {kpi.link && (
+        {(kpi.onActivate || kpi.link) && (
           <ArrowUpRight
             aria-hidden="true"
             className="size-4 shrink-0 text-primary"
@@ -130,6 +170,59 @@ export function KpiStrip({
       "flex min-w-0 flex-col gap-1 rounded-lg p-1.5 text-left",
       primary && "gap-2",
     );
+    if (kpi.onActivate)
+      return (
+        <button
+          type="button"
+          className={cn(cell, "radar-action-row w-full")}
+          onClick={kpi.onActivate}
+        >
+          {body}
+        </button>
+      );
+    if (kpi.breakdown)
+      return (
+        <div className="flex min-w-0 items-start">
+          <Popover>
+            <PopoverTrigger className={cn(cell, "radar-action-row w-full")}>
+              {body}
+            </PopoverTrigger>
+            <DataPopover aria-label={kpi.label}>
+              <strong>{kpi.label}</strong>
+              {kpi.breakdown}
+            </DataPopover>
+          </Popover>
+          {kpi.link && (
+            <MetricLink
+              link={kpi.link}
+              label={`Buka Funnel untuk ${kpi.label}`}
+            />
+          )}
+        </div>
+      );
+    if (kpi.info && kpi.link)
+      return (
+        <div>
+          <MetricHeading label={kpi.label} info={kpi.info} />
+          <Link
+            to={kpi.link.to}
+            search={kpi.link.search ?? {}}
+            className="flex min-h-11 items-center gap-1 rounded-lg px-1.5 hover:bg-deck-tint focus-visible:ring-2"
+          >
+            <span className="sr-only">{kpi.label} </span>
+            <span
+              key={kpi.value}
+              className="metric-value min-w-0 text-xl font-semibold tabular-nums tracking-tight [overflow-wrap:anywhere] @min-[330px]/dashboard:text-[22px] @xl/dashboard:text-[26px]"
+            >
+              {kpi.value}
+            </span>
+            <ArrowUpRight
+              aria-hidden
+              className="size-4 shrink-0 text-primary"
+            />
+          </Link>
+        </div>
+      );
     return kpi.link ? (
       <Link
         to={kpi.link.to}

@@ -7,9 +7,10 @@ import type {
   TechnicalReport,
 } from "@shared/types";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Info } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { useState } from "react";
 import { pickMoney } from "@/components/charts/currency-toggle";
+import { ProductLogo } from "@/components/product-logo";
 import { DisclosureChevron } from "@/components/ui/disclosure";
 import {
   Sheet,
@@ -30,10 +31,16 @@ import {
 } from "@/lib/dashboard-views";
 import { formatCompactMoney } from "@/lib/insights";
 import { cn } from "@/lib/utils";
-import { quarterAmounts } from "./brand-targets";
+import { projectionInfo, quarterAmounts } from "./brand-targets";
 import { periodCaption, pipelineKpi } from "./commercial-dashboard";
 import { SalesChart } from "./executive-charts";
-import { ComparisonText, type Kpi } from "./kpi-strip";
+import {
+  ComparisonText,
+  type DashboardLink,
+  type Kpi,
+  MetricHeading,
+  MetricLink,
+} from "./kpi-strip";
 import { SummaryPanel } from "./summary-panel";
 import { TargetScale } from "./target-scale";
 import { pocSuccessKpi, winRateKpi } from "./technical-dashboard";
@@ -108,7 +115,7 @@ export function ExecutiveSummary({
           key: "open",
         },
     { ...winRateKpi({ data: technical, scope }), key: "rate" },
-    { ...pocSuccessKpi(technical), key: "poc" },
+    { ...pocSuccessKpi(technical, scope), key: "poc" },
   ];
   const compared = !isFutureQuarter(scope, todayJakarta());
   const current = items.find((item) => item.key === active);
@@ -126,10 +133,13 @@ export function ExecutiveSummary({
           ? { closed_quarter: period }
           : { target_quarter: period, status: "open" }),
       })}
-      className="flex min-h-10 items-center justify-between gap-3 py-1 underline decoration-border underline-offset-4 hover:decoration-current"
+      className="radar-action-row -mx-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1.5"
     >
-      {label}
-      <span className="font-medium tabular-nums">{value}</span>
+      <span className="flex min-w-0 items-center gap-1.5 text-link">
+        {label}
+        <ArrowUpRight aria-hidden className="size-3.5 shrink-0" />
+      </span>
+      <span className="ml-auto font-medium tabular-nums">{value}</span>
     </Link>
   );
   const renderMetric = ({
@@ -140,9 +150,61 @@ export function ExecutiveSummary({
     comparison,
     link,
   }: Metric) => {
+    const destination: DashboardLink =
+      link ??
+      (key === "won"
+        ? {
+            to: "/funnel",
+            search: dealSearch(scope, {
+              funnel_status: "won",
+              closed_quarter: period,
+            }),
+          }
+        : {
+            to: "/hoshin",
+            search: { year: String(scope.year), currency, source: "won" },
+          });
+    const direct = (
+      <MetricLink
+        link={destination}
+        label={
+          destination.to === "/hoshin"
+            ? `Buka Hoshin Plan untuk ${label}`
+            : key === "won"
+              ? `Buka Close Won di Funnel untuk ${label}`
+              : `Buka Funnel untuk ${label}`
+        }
+      />
+    );
     const style =
       "flex min-w-0 flex-col gap-1 rounded-lg p-1.5 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
-    const projected = key === "projection" || key === "forecast";
+    if (key === "projection" || key === "forecast")
+      return (
+        <div key={key} className="min-w-0">
+          <div className="flex items-center justify-between">
+            <MetricHeading label={label} info={projectionInfo[key]} />
+            {direct}
+          </div>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => setActive(key)}
+            className={cn(
+              style,
+              "min-h-11 w-full justify-center py-0 hover:bg-deck-tint",
+            )}
+          >
+            <span className="sr-only">{label} </span>
+            <span
+              key={detail}
+              className="metric-value text-xl font-semibold tabular-nums leading-tight tracking-tight [overflow-wrap:anywhere] @min-[330px]/dashboard:text-[22px] @xl/dashboard:text-[26px]"
+            >
+              {detail}
+            </span>
+            {target ? <span className="sr-only">{value}</span> : null}
+          </button>
+        </div>
+      );
     const body =
       key === "won" ? (
         <>
@@ -200,14 +262,12 @@ export function ExecutiveSummary({
             {label}
             {key === "open" ? (
               <ArrowUpRight aria-hidden="true" className="size-4 shrink-0" />
-            ) : projected ? (
-              <Info className="size-5 shrink-0" aria-hidden="true" />
             ) : (
               <DisclosureChevron />
             )}
           </span>
           <span
-            key={projected ? detail : value}
+            key={value}
             className={cn(
               "metric-value font-semibold tabular-nums leading-tight tracking-tight [overflow-wrap:anywhere]",
               key === "rate" || key === "poc"
@@ -215,17 +275,16 @@ export function ExecutiveSummary({
                 : "text-xl @min-[330px]/dashboard:text-[22px] @xl/dashboard:text-[26px]",
             )}
           >
-            {projected ? detail : value}
+            {value}
           </span>
 
           <span
             className={cn(
               "text-xs text-deck-muted [overflow-wrap:anywhere]",
-              projected && "sr-only",
               (key === "poc" || key === "rate") && "hidden @xl/dashboard:block",
             )}
           >
-            {projected ? (target ? value : null) : detail}
+            {detail}
           </span>
           {compared && comparison && (
             <span className="hidden @xl/dashboard:block">
@@ -249,19 +308,21 @@ export function ExecutiveSummary({
         </Link>
       );
     return (
-      <button
-        type="button"
-        key={key}
-        className={cn(
-          style,
-          key === "won" && "justify-center gap-2",
-          "group/disclosure hover:bg-deck-tint",
-        )}
-        aria-haspopup="dialog"
-        onClick={() => setActive(key)}
-      >
-        {body}
-      </button>
+      <div key={key} className="flex min-w-0 items-start">
+        <button
+          type="button"
+          className={cn(
+            style,
+            key === "won" && "justify-center gap-2",
+            "group/disclosure flex-1 hover:bg-deck-tint",
+          )}
+          aria-haspopup="dialog"
+          onClick={() => setActive(key)}
+        >
+          {body}
+        </button>
+        {direct}
+      </div>
     );
   };
   return (
@@ -281,35 +342,40 @@ export function ExecutiveSummary({
           if (!open) setActive(null);
         }}
       >
-        <SheetContent className="w-full overflow-y-auto sm:max-w-md">
-          <SheetHeader>
+        <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-md">
+          <SheetHeader className="panel-cover">
             <SheetTitle>Rincian {current?.label}</SheetTitle>
             <SheetDescription>
               <span className="block">{quarterLabel(scope)}</span>
               {periodCaption(scope, data.usd_idr_rate)}
             </SheetDescription>
+            {current && (
+              <p className="mt-3 text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums [overflow-wrap:anywhere]">
+                {active === "won"
+                  ? money(won)
+                  : active === "projection"
+                    ? money(projection)
+                    : active === "forecast"
+                      ? money(forecast)
+                      : current.value}
+              </p>
+            )}
           </SheetHeader>
-          <div className="px-5 pb-6 text-sm">
+          <div className="space-y-1 p-4 sm:pb-6 text-sm [overflow-wrap:anywhere] sm:px-6">
             {current && (
               <>
-                <p className="mb-4 text-3xl font-semibold tabular-nums">
-                  {active === "won"
-                    ? money(won)
-                    : active === "projection"
-                      ? money(projection)
-                      : active === "forecast"
-                        ? money(forecast)
-                        : current.value}
-                </p>
                 {active === "won" && (
                   <>
                     {deal("won", REPORT_LABELS.close_won, money(won))}
                     <Link
                       to="/hoshin"
                       search={{ year: scope.year, source: "won", currency }}
-                      className="flex min-h-10 items-center justify-between gap-3 underline underline-offset-4"
+                      className="radar-action-row -mx-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-2 py-1.5 text-link tabular-nums"
                     >
-                      Target {quarterLabel(scope)} di Hoshin Plan
+                      <span>
+                        Target {quarterLabel(scope)} di Hoshin Plan{" "}
+                        <ArrowUpRight aria-hidden className="inline size-3.5" />
+                      </span>
                       <span>{target ? money(target) : "Belum ditetapkan"}</span>
                     </Link>
                     {target > 0 && (
@@ -325,22 +391,17 @@ export function ExecutiveSummary({
                 )}
                 {active === "projection" && (
                   <>
-                    <p className="text-deck-muted">
-                      Forecast adalah jumlah Close Won dan nilai deal Commit
-                      dengan target close pada kuartal ini.
+                    <p className="mb-3 text-muted-foreground leading-relaxed">
+                      {projectionInfo.projection}
                     </p>
                     {deal("won", REPORT_LABELS.close_won, money(won))}
                     {deal("commit", FUNNEL_STATUS_LABELS.commit, money(commit))}
-                    <p className="flex justify-between gap-2 font-semibold">
-                      Total Forecast <span>{money(projection)}</span>
-                    </p>
                   </>
                 )}
                 {active === "forecast" && (
                   <>
-                    <p className="text-deck-muted">
-                      Potensi maksimum adalah jumlah forecast dan nilai deal In
-                      Funnel dengan target close pada kuartal ini.
+                    <p className="mb-3 text-muted-foreground leading-relaxed">
+                      {projectionInfo.forecast}
                     </p>
                     {deal("won", REPORT_LABELS.close_won, money(won))}
                     {deal("commit", FUNNEL_STATUS_LABELS.commit, money(commit))}
@@ -349,9 +410,6 @@ export function ExecutiveSummary({
                       FUNNEL_STATUS_LABELS.in_funnel,
                       money(inFunnel),
                     )}
-                    <p className="flex justify-between gap-2 font-semibold">
-                      Total Potensi <span>{money(forecast)}</span>
-                    </p>
                   </>
                 )}
                 {(active === "rate" || active === "poc") &&
@@ -383,12 +441,12 @@ export function ExecutiveSummary({
                 )}
                 {active === "gap" && (
                   <>
-                    <p className="text-deck-muted">
+                    <p className="mb-3 text-muted-foreground leading-relaxed">
                       Total potensi {money(forecast)} dikurangi target{" "}
                       {money(target)}. Nilai deal dengan beberapa produk dibagi
                       per brand.
                     </p>
-                    <ul className="mt-2 max-h-64 divide-y divide-border/60 overflow-y-auto">
+                    <ul className="mt-2 space-y-1">
                       {targets.products
                         .map((p) => ({
                           name: p.name,
@@ -402,28 +460,40 @@ export function ExecutiveSummary({
                           (a, b) => a.amount - a.target - (b.amount - b.target),
                         )
                         .map((row) => (
-                          <li
-                            key={row.name}
-                            className="flex flex-wrap justify-between gap-x-3 py-2"
-                          >
-                            <span className="break-words">{row.name}</span>
-                            <span className="tabular-nums">
-                              {!row.target
-                                ? "Tanpa target, potensi "
-                                : row.amount < row.target
-                                  ? "Kurang "
-                                  : row.amount > row.target
-                                    ? "Lebih "
-                                    : "Sesuai target"}
-                              {row.amount !== row.target &&
-                                money(Math.abs(row.amount - row.target))}
-                            </span>
+                          <li key={row.name}>
+                            <Link
+                              to="/hoshin"
+                              search={{
+                                year: scope.year,
+                                currency,
+                                brand: row.name,
+                                source: "won",
+                                plan: "product",
+                              }}
+                              className="radar-action-row -mx-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 p-2"
+                            >
+                              <span className="break-words">
+                                <ProductLogo name={row.name} />
+                                {row.name}
+                              </span>
+                              <span className="tabular-nums">
+                                {!row.target
+                                  ? "Tanpa target, potensi "
+                                  : row.amount < row.target
+                                    ? "Kurang "
+                                    : row.amount > row.target
+                                      ? "Lebih "
+                                      : "Sesuai target"}
+                                {row.amount !== row.target &&
+                                  money(Math.abs(row.amount - row.target))}
+                              </span>
+                            </Link>
                           </li>
                         ))}
                     </ul>
                   </>
                 )}
-                <div className="mt-5 grid gap-2 border-t border-border pt-3">
+                <div className="mt-4 grid gap-4">
                   {items
                     .slice(3)
                     .filter((item) => item.key !== active)

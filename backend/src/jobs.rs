@@ -202,7 +202,11 @@ async fn remind(db: &PgPool) -> Result<i64, Error> {
         .execute(&mut *tx)
         .await?;
     let time = now();
-    sqlx::query("create temp table due on commit drop as select * from radar_due(null)")
+    // Keep contract scans out of unrelated Funnel suggestion queries.
+    sqlx::query("create temp table due on commit drop as
+        select * from radar_due(null)
+        union all
+        select personnel_id,'contract',service_id,milestone,days::text,ends_on::text from renewal_alerts")
         .execute(&mut *tx)
         .await?;
     sqlx::query(sqlx::AssertSqlSafe(format!(
@@ -235,7 +239,11 @@ async fn remind(db: &PgPool) -> Result<i64, Error> {
             on conflict(personnel_id,kind,subject,milestone) do update set resolved_at=null,
                 notification_id=excluded.notification_id,created_at=excluded.created_at,
                 escalation_id=null,escalated_at=null
-            returning id
+            returning kind,subject,milestone,notification_id,personnel_id
+         ), logged as (
+            insert into renewal_alert_log(id,service_id,milestone,happened_at,escalation,recipient_id)
+            select notification_id,subject,milestone,$1,false,personnel_id from saved
+            where kind='contract' and notification_id is not null
          ) select count(*) from saved",
     )
     .bind(time)
@@ -278,13 +286,23 @@ async fn escalate(tx: &mut sqlx::PgConnection, time: i64) -> Result<(), Error> {
             left join notification_preferences pref on pref.personnel_id=s.id
             where r.resolved_at is null and r.escalated_at is null and r.created_at<=$1 and r.kind=any($2)
             and r.kind not in ('next_stage','dq','follow_up')
+            and (r.kind<>'contract' or exists (
+                select from renewal_alerts a where a.service_id=r.subject and a.personnel_id=r.personnel_id
+                and a.division='ps' and a.days=30 and a.milestone=r.milestone
+                and s.id<>p.id and not exists (
+                    select from renewal_alerts other where other.service_id=a.service_id and other.personnel_id=s.id)))
             and (r.kind not in ('license','renewal','certification') or r.milestone !~ '^(60|90):')
          ), sent as (
             insert into notifications(id,personnel_id,kind,created_at)
             select nid,supervisor,'escalation',$3 from late where nid is not null returning id
+         ), updated as (
+            update reminders r set escalation_id=s.id,escalated_at=$3
+            from late l left join sent s on l.nid=s.id where r.id=l.id
+            returning r.kind,r.subject,r.milestone,r.escalation_id,l.supervisor
          )
-         update reminders r set escalation_id=s.id,escalated_at=$3
-         from late l left join sent s on l.nid=s.id where r.id=l.id",
+         insert into renewal_alert_log(id,service_id,milestone,happened_at,escalation,recipient_id)
+         select escalation_id,subject,milestone,$3,true,supervisor from updated
+         where kind='contract' and escalation_id is not null",
     )
     .bind(time - days * 24 * 3_600_000)
     .bind(notifications::RULES)
@@ -314,9 +332,22 @@ async fn view(db: &PgPool, mail: &mail::Mail) -> Reply {
     let mut conn = db.acquire().await?;
     let days = escalate_days(&mut conn).await?;
     let usd = autoscan_daily_usd(&mut conn).await?;
+    let renewal_days: Vec<i32> = sqlx::query_scalar("select radar_renewal_days()")
+        .fetch_one(&mut *conn)
+        .await?;
+    let preview: Value = sqlx::query_scalar(
+        "select jsonb_build_object('services',count(distinct a.service_id),
+           'new',count(*) filter (where r.id is null and not ('contract'=any(coalesce(p.muted,'{}')))))
+         from renewal_alerts a left join notification_preferences p using(personnel_id)
+         left join reminders r on r.kind='contract' and r.subject=a.service_id and r.personnel_id=a.personnel_id
+           and r.milestone=a.milestone and r.resolved_at is null"
+    ).fetch_one(&mut *conn).await?;
+    drop(conn);
     Ok(Json(json!({
         "enabled": enabled(),
         "escalate_days": days,
+        "renewal_days": renewal_days,
+        "renewal_preview": preview,
         "autoscan_daily_usd": usd,
         "email": mail::stats(db, mail).await?,
         "backup": backup::view(db).await?,
@@ -368,10 +399,35 @@ async fn configure(
                 .ok_or(Error::field("escalate_days", "Isi 1 sampai 90 hari."))
         })
         .transpose()?;
-    if usd.is_none() && days.is_none() {
+    let schedule = v
+        .get("renewal_days")
+        .map(|value| {
+            let invalid = || Error::field("renewal_days", "Pilih jadwal pengingat yang tersedia.");
+            let mut values: Vec<i32> =
+                serde_json::from_value(value.clone()).map_err(|_| invalid())?;
+            if values.len() > 4 || values.iter().any(|n| !matches!(n, 30 | 60 | 90 | 120)) {
+                return Err(invalid());
+            }
+            values.sort_unstable_by(|a, b| b.cmp(a));
+            values.dedup();
+            Ok(values)
+        })
+        .transpose()?;
+    if usd.is_none() && days.is_none() && schedule.is_none() {
         return Err(Error::field("escalate_days", "Isi 1 sampai 90 hari."));
     }
     let mut tx = db.begin().await?;
+    if let Some(schedule) = schedule {
+        sqlx::query("select pg_advisory_xact_lock(hashtextextended('radar:reminders',0))")
+            .execute(&mut *tx)
+            .await?;
+        let before: Vec<i32> = sqlx::query_scalar("select radar_renewal_days()")
+            .fetch_one(&mut *tx)
+            .await?;
+        if schedule != before {
+            save_setting(&mut tx, &a, "renewal_days", json!(before), json!(schedule)).await?;
+        }
+    }
     if let Some(days) = days {
         let before = escalate_days(&mut tx).await?;
         if before != days {

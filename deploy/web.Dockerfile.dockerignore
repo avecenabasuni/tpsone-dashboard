@@ -13,4 +13,6 @@
 !deploy/
 deploy/**
 !deploy/nginx.conf
+!deploy/rum.mjs
+!deploy/external-tools-off.rules
 !deploy/trial.rules

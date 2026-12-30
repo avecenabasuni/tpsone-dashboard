@@ -33,6 +33,7 @@ const searchSchema = z.object({
   kpi: z.string().optional().catch(undefined),
   columns: z.enum(["summary", "monthly"]).optional().catch(undefined),
   /** Filter Marketing. */
+  level: z.enum(["main", "child"]).optional().catch(undefined),
   pic: z.string().max(200).optional().catch(undefined),
   category: z.string().max(60).optional().catch(undefined),
   show: z.enum(MARKETING_FILTERS).optional().catch(undefined),

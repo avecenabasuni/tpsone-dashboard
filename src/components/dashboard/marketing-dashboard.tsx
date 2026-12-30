@@ -229,6 +229,11 @@ function Content({
               .slice(0, QUARTER_LIMIT)
               .map(({ row: { item }, target, actual }) => ({
                 key: item.id,
+                renderRow: (content: React.ReactNode, className: string) => (
+                  <Link {...link({ kpi: item.code })} className={className}>
+                    {content}
+                  </Link>
+                ),
                 label: item.title,
                 note: [picName(item), item.unit].filter(Boolean).join(", "),
                 value: Math.min(1, actual / target),
@@ -266,11 +271,12 @@ function Content({
       </div>
       <AttentionPanel
         actions={
-          <Button asChild>
-            <Link {...link()}>
-              Lihat rincian <ChevronRight aria-hidden="true" />
-            </Link>
-          </Button>
+          <Link
+            {...link()}
+            className="control-focus inline-flex min-h-9 items-center gap-1 rounded-md text-sm font-medium text-link hover:underline"
+          >
+            Lihat semua KPI <ChevronRight className="size-4" aria-hidden />
+          </Link>
         }
         items={[
           {
@@ -289,9 +295,9 @@ function Content({
             link: link({ show: "unreported" }),
           },
           {
-            label: "Periksa target KPI",
+            label: "Target KPI Tidak Sesuai",
             count: role === "staff" ? 0 : check,
-            detail: "Target atau satuan KPI induk dan turunannya berbeda",
+            detail: "Target atau satuan berbeda dari KPI induk",
             icon: SearchCheck,
             link: link({ show: "check" }),
           },

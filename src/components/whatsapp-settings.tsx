@@ -389,7 +389,7 @@ function Connection({
               disconnect={() => setConfirm("disconnect")}
             />
           )}
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t pt-3 text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-muted-foreground">
             {!inbox && (
               <Button
                 variant="link"
@@ -499,7 +499,7 @@ function Connection({
           )}
         </div>
         {!inbox && (
-          <div hidden={!showGroups} className="min-w-0 border-t pb-1">
+          <div hidden={!showGroups} className="min-w-0 pb-1">
             <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
               <h4 className="font-semibold">Grup {name}</h4>
               <IconAction
@@ -644,7 +644,7 @@ function Connection({
                 <span>Izin Pemrosesan</span>
               </div>
             )}
-            <ul className="divide-y px-4 sm:px-5">
+            <ul className="grid gap-2 px-4 sm:px-5">
               {c.groups.map((g) => {
                 const label =
                   labels.get(g.project_id) ?? "Project tidak tersedia";
@@ -987,7 +987,7 @@ function Pairing({
     );
   if (state === "SCAN_QR_CODE")
     return (
-      <div className="flex flex-wrap items-center gap-5 border-t pt-4">
+      <div className="flex flex-wrap items-center gap-5 pt-4">
         {gateway?.qr ? (
           <img
             width="240"
@@ -1019,7 +1019,7 @@ function Pairing({
   if (state === "STARTING" || state === "WORKING")
     return <p role="status">Menyiapkan koneksi WhatsApp…</p>;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+    <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
       <p>Siapkan ponsel dengan akun WhatsApp khusus organisasi.</p>
       <Button disabled={busy} onClick={connect}>
         {state === "ABSENT" ? "Hubungkan WhatsApp" : "Hubungkan ulang"}

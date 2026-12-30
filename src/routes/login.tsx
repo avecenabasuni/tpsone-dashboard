@@ -12,6 +12,7 @@ import { LoginScene } from "@/components/login/login-scene";
 import { TrialLogin } from "@/components/login/trial-login";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { usePageTitle } from "@/hooks/use-page-title";
 import { authClient } from "@/lib/auth-client";
 import { loginCallbacks, loginDestination } from "@/lib/login-destination";
 import { meQueryOptions } from "@/lib/me";
@@ -57,6 +58,8 @@ function LoginPage() {
       toast.error("Gagal memulai login Google. Silakan coba lagi.");
     }
   }
+
+  usePageTitle("Login");
 
   return (
     <div className="login-page grid min-h-svh grid-rows-[auto_1fr] bg-background text-foreground lg:grid-cols-[11fr_13fr] lg:grid-rows-1">

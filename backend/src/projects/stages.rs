@@ -266,6 +266,7 @@ async fn mutate(
         sqlx::query("update audit_log set source='ai' where entity='project_stage' and entity_id=$1 and action='create' and actor_personnel_id=$2").bind(&event_id).bind(&a.id).execute(&mut *tx).await?;
     }
     let res = one(&mut tx, &a, &key).await?;
+    renewals::sync(&mut tx, &a, &res, &Value::Null).await?;
     tx.commit().await?;
     Ok(Json(res))
 }

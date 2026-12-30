@@ -53,6 +53,7 @@ import { UpdateInbox } from "@/components/update-inbox";
 import { WhatsAppSettings } from "@/components/whatsapp-settings";
 import { api } from "@/lib/api";
 import { toastApiError, unwrap } from "@/lib/api-error";
+import { externalToolsEnabled } from "@/lib/external-tools";
 import { refreshProjectData } from "@/lib/intelligence";
 import { queryKeys } from "@/lib/query-keys";
 import { selectionKey } from "@/lib/tenant-selection";
@@ -77,9 +78,16 @@ function UpdateInboxPage() {
   const { me } = Route.useRouteContext();
   const { tab, batch } = Route.useSearch();
   const navigate = Route.useNavigate();
+  if (!externalToolsEnabled) {
+    return (
+      <div className="page-stack">
+        <PageHeader title="Update Inbox" />
+        <UpdateInbox />
+      </div>
+    );
+  }
   return (
     <div className="page-stack">
-      <PageHeader title="Update Inbox" />
       <Tabs
         value={
           tab === "whatsapp" && !me.actor.isAdmin ? "review" : (tab ?? "review")
@@ -94,16 +102,19 @@ function UpdateInboxPage() {
         }
         className="min-w-0 gap-5"
       >
-        <TabsList
-          aria-label="Update Inbox"
-          className="max-w-full justify-start overflow-x-auto"
-        >
-          <TabsTrigger value="review">Usulan</TabsTrigger>
-          <TabsTrigger value="google">Google</TabsTrigger>
-          {me.actor.isAdmin && (
-            <TabsTrigger value="whatsapp">WhatsApp</TabsTrigger>
-          )}
-        </TabsList>
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <PageHeader title="Update Inbox" />
+          <TabsList
+            aria-label="Update Inbox"
+            className="max-w-full justify-start overflow-x-auto"
+          >
+            <TabsTrigger value="review">Usulan</TabsTrigger>
+            <TabsTrigger value="google">Google</TabsTrigger>
+            {me.actor.isAdmin && (
+              <TabsTrigger value="whatsapp">WhatsApp</TabsTrigger>
+            )}
+          </TabsList>
+        </div>
         <TabsContent className="min-w-0" value="review">
           <UpdateInbox />
         </TabsContent>
@@ -184,75 +195,97 @@ function GoogleImportPage({ initialBatch }: { initialBatch?: string }) {
   });
 
   return (
-    <div className="flex flex-col gap-6">
-      <Card>
-        <CardContent className="flex flex-col gap-4">
-          <form
-            className="grid gap-4 sm:grid-cols-2 xl:grid-cols-[repeat(2,minmax(0,10rem))_auto_auto] sm:items-end"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (sources.length > 0) scan.mutate();
-            }}
-          >
-            <label htmlFor="gi-from" className="flex flex-col gap-1.5 text-sm">
-              Dari
-              <DateInput
-                id="gi-from"
-                value={from}
-                max={to}
-                onValueChange={setFrom}
-              />
-            </label>
-            <label htmlFor="gi-to" className="flex flex-col gap-1.5 text-sm">
-              Sampai
-              <DateInput
-                id="gi-to"
-                value={to}
-                min={from}
-                max={today}
-                onValueChange={setTo}
-              />
-            </label>
-            <ToggleGroup
-              type="multiple"
-              variant="outline"
-              value={sources}
-              onValueChange={setSources}
-              aria-label="Sumber"
-              className="justify-start"
+    <div className="@container/import flex flex-col gap-6">
+      <div className="grid gap-4 @min-[1180px]/import:grid-cols-[minmax(48rem,1.7fr)_minmax(0,1fr)]">
+        <Card className="@container/scan min-w-0">
+          <CardContent className="flex flex-col gap-4">
+            <h2 className="text-lg font-semibold">Pemindaian Manual</h2>
+            <form
+              className="grid items-end gap-4 @min-[400px]/scan:grid-cols-2 @min-[768px]/scan:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_max-content]"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (sources.length > 0) scan.mutate();
+              }}
             >
-              <ToggleGroupItem value="calendar">
-                <CalendarDays />
-                Calendar
-              </ToggleGroupItem>
-              <ToggleGroupItem value="gmail">
-                <Mail />
-                Gmail
-              </ToggleGroupItem>
-            </ToggleGroup>
-            <Button
-              type="submit"
-              className="sm:justify-self-start"
-              aria-busy={scan.isPending}
-              disabled={scan.isPending || sources.length === 0}
-            >
-              {scan.isPending ? (
-                <Loader2 className="motion-safe:animate-spin" />
-              ) : (
-                <ScanSearch />
-              )}
-              {scan.isPending ? "Memindai…" : "Pindai"}
-            </Button>
-          </form>
-          <p className="text-muted-foreground text-xs">
-            Maksimal 31 hari dan 50 item per pindai. AI menggunakan judul,
-            tanggal, pengirim atau peserta, dan cuplikan email untuk mengusulkan
-            aktivitas, perubahan deal, dan sertifikasi. Agenda/email yang sudah
-            pernah dipindai tidak diusulkan lagi.
-          </p>
-        </CardContent>
-      </Card>
-      <GoogleAutoScanCard />
+              <label
+                htmlFor="gi-from"
+                className="flex min-w-0 flex-col gap-1.5 text-sm font-semibold"
+              >
+                Tanggal Mulai
+                <DateInput
+                  id="gi-from"
+                  value={from}
+                  max={to}
+                  onValueChange={setFrom}
+                />
+              </label>
+              <label
+                htmlFor="gi-to"
+                className="flex min-w-0 flex-col gap-1.5 text-sm font-semibold"
+              >
+                Tanggal Akhir
+                <DateInput
+                  id="gi-to"
+                  value={to}
+                  min={from}
+                  max={today}
+                  onValueChange={setTo}
+                />
+              </label>
+              <div className="grid items-end gap-4 @min-[400px]/scan:col-span-2 @min-[400px]/scan:grid-cols-[max-content_1fr] @min-[768px]/scan:col-span-1">
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <span id="gi-source" className="text-sm font-semibold">
+                    Sumber
+                  </span>
+                  <ToggleGroup
+                    type="multiple"
+                    variant="outline"
+                    value={sources}
+                    onValueChange={setSources}
+                    aria-labelledby="gi-source"
+                    className="w-full @min-[400px]/scan:w-fit [&>button]:flex-1"
+                  >
+                    <ToggleGroupItem value="calendar">
+                      <CalendarDays />
+                      Calendar
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="gmail">
+                      <Mail />
+                      Gmail
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                </div>
+                <Button
+                  type="submit"
+                  className="@min-[768px]/scan:min-w-32"
+                  aria-busy={scan.isPending}
+                  disabled={scan.isPending || sources.length === 0}
+                >
+                  {scan.isPending ? (
+                    <Loader2 className="motion-safe:animate-spin" />
+                  ) : (
+                    <ScanSearch />
+                  )}
+                  {scan.isPending ? "Memindai…" : "Pindai"}
+                </Button>
+              </div>
+            </form>
+            <div className="space-y-1 text-sm text-muted-foreground">
+              <p>
+                Pilih rentang hingga 31 hari. RADAR memindai maksimal 50 item
+                sekaligus. Agenda dan email yang sudah dipindai tidak diusulkan
+                lagi.
+              </p>
+              <p>
+                AI menggunakan judul, tanggal, pengirim atau peserta, dan
+                cuplikan email untuk mengusulkan aktivitas, perubahan deal, dan
+                sertifikasi.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+        <GoogleAutoScanCard />
+      </div>
 
       {batches.isPending ? (
         <LoadingBlock label="Memuat data impor…">
@@ -290,8 +323,8 @@ function GoogleImportPage({ initialBatch }: { initialBatch?: string }) {
         </>
       ) : (
         <EmptyState
-          title="Belum ada hasil pindai"
-          description="Pilih rentang tanggal dan sumber di atas, lalu tekan Pindai."
+          title="Belum ada hasil pemindaian"
+          description="Pilih rentang tanggal dan sumber, lalu tekan Pindai."
         />
       )}
     </div>
@@ -461,10 +494,20 @@ function BatchReview({ batchId }: { batchId: string }) {
           total: ids.length,
         });
       }
-      if (imported > 0) toast.success(`${imported} baris tersimpan.`);
       if (failed > 0) {
-        toast.error(`${failed} baris gagal. Lihat alasannya di kolom Status.`);
-      }
+        const options = {
+          duration: 8000,
+          description: "Lihat alasannya di kolom Status.",
+        };
+        if (imported > 0) {
+          toast.warning(
+            `${imported} baris tersimpan. ${failed} gagal disimpan.`,
+            options,
+          );
+        } else {
+          toast.error(`${failed} baris gagal disimpan.`, options);
+        }
+      } else if (imported > 0) toast.success(`${imported} baris tersimpan.`);
       setSelected(
         (prev) => new Set([...prev].filter((id) => !ids.includes(id))),
       );
