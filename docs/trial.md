@@ -39,15 +39,49 @@ Perintah ini menambahkan data ke Trial yang sudah ada, termasuk instalasi awal
 menggandakan data atau mengembalikan contoh yang sudah diedit atau dihapus.
 Jika ada konflik, seluruh impor dibatalkan. Data lama tetap ada.
 
-Demo memakai 10 nama produk dari referensi RADAR, termasuk Datadog dan
-[Cisco](https://www.berca.co.id/cisco/). Daftar ini hanya contoh portofolio.
-Semua orang, customer, nilai, target dan transaksi tambahan bersifat fiktif.
-Ada 5 TPS, 5 PS, 5 Sales, 40 customer, 240 project bersama, 480 aktivitas dan
-100 kontrak. Tanggal mengikuti hari impor di Jakarta. Target mencakup tahun
-sebelumnya, tahun berjalan dan tahun berikutnya. Target yang sudah ada dipertahankan.
+Perintah yang sama meningkatkan demo V1 ke V2 tanpa reset. Penanda di `trial_imports` mencegah impor ulang untuk setiap paket.
+Perubahan dan penghapusan contoh V1 tetap berlaku.
 
-Muat ulang Dashboard, pilih semua tim dan rentang 12 bulan terakhir untuk
-melihat riwayat. Pilih tim PS untuk memeriksa kontrak di Renewals.
+Jumlah berikut untuk paket lengkap pada tanggal impor, di luar data bawaan
+instalasi dan data yang sudah ada di VM.
+
+| Data | Jumlah |
+| --- | ---: |
+| Nama produk | 30 |
+| Tim TPS, PS dan Marketing | 3, 3 dan 2 |
+| Personel, termasuk 1 GM dan 8 manajer | 79 |
+| Sales dan customer | 30 dan 200 |
+| Project bersama TPS dan PS | 1.500 |
+| Aktivitas tim, termasuk 240 kegiatan Marketing | 5.000 |
+| Kontrak Renewals | 500 |
+| Target produk dan KPI Marketing selama tiga tahun | 90 dan 60 |
+| Sertifikasi dan pelatihan tim | 120 |
+| Komentar dan catatan Project Intelligence | 60 dan 60 |
+| Saran Next Steps, usulan Update Inbox dan notifikasi | 20, 20 dan 10 |
+
+Untuk instalasi V1 atau V2, perbarui kode dan jalankan `./deploy.sh trial`
+sebelum `./deploy.sh trial demo-full` agar backend laporan ikut diperbarui.
+Paket `berca-org-v1` menghubungkan staf contoh ke manajer dan GM tanpa
+mengganti atasan yang sudah dipilih. Admin tetap di luar hierarki.
+
+Paket `berca-personal-v1` menambahkan 12 project historis yang sudah ditutup,
+24 aktivitas, 4 sertifikasi dan 4 pelatihan untuk Admin Trial selama empat
+bulan hingga bulan impor. Pilih TPS 1 atau semua tim untuk Laporan Saya.
+Deal yang menang berkontribusi pada realisasi target produk yang sudah ada.
+PIC deal aktif tetap staf. Jumlah contoh pribadi bisa berkurang jika produk,
+customer atau Sales contoh sudah dihapus.
+
+Nama produk mengacu pada [referensi RADAR](../shared/brands.ts) dan
+[ekosistem teknologi Berca](https://www.berca.co.id/). Daftar ini merupakan
+contoh portofolio. Orang, customer, nilai, target dan transaksi bersifat fiktif.
+Personel tambahan tidak memiliki akun login. Target yang sudah ada dipertahankan.
+
+Muat ulang Dashboard dan pilih semua tim. Untuk riwayat, gunakan rentang
+12 bulan terakhir. Pilih PS untuk Renewals dan Marketing untuk KPI di Hoshin Plan.
+Tanggal mengikuti hari impor di Jakarta. Target mencakup tahun sebelumnya,
+tahun berjalan dan tahun berikutnya. Data bersifat statis. Saran Next Steps
+dapat kedaluwarsa. Usulan manual dan notifikasi untuk Admin Trial bisa diperiksa
+tanpa mengaktifkan integrasi eksternal.
 
 ## Pilihan saat instalasi pertama
 

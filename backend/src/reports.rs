@@ -391,6 +391,7 @@ fn report_tables(
     people: &[Person],
     current: &Measure<'_>,
     week_count: usize,
+    self_id: Option<&str>,
 ) -> (Value, Vec<Value>, Value, Vec<Value>) {
     let total = json!({"id":"total","short_name":"TOTAL","full_name":"TOTAL","active":true});
     let mut breakdown = vec![];
@@ -416,7 +417,8 @@ fn report_tables(
             let historical = measures.is_some()
                 || p.activity_teams.contains(&team.id)
                 || (p.cert_teams.contains(&team.id) && p.counts.is_some());
-            if (active && p.role == "staff") || (!active && historical) {
+            let own_report = self_id == Some(p.id.as_str());
+            if (active && p.role == "staff") || (historical && (!active || own_report)) {
                 let mut row = json!(measures.unwrap_or(&empty));
                 row["personnel"] = info.clone();
                 row["personnel"]["active_member"] = json!(active);
@@ -479,6 +481,7 @@ async fn summary_on(db: PgPool, a: Actor, q: Params, today: NaiveDate) -> Reply 
         return Err(Error::field("tps", "Filter TPS tidak valid."));
     }
     let reach = a.scope(tps);
+    let self_id = tps.filter(|&id| id == a.id);
     // Keep projects, membership, settings and certifications on one snapshot.
     let mut tx = db.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
@@ -494,7 +497,7 @@ async fn summary_on(db: PgPool, a: Actor, q: Params, today: NaiveDate) -> Reply 
          ORDER BY lower(t.name), t.id",
     )
     .bind(a.deal_teams())
-    .bind(tps.filter(|&id| id == a.id))
+    .bind(self_id)
     .fetch_all(&mut *tx)
     .await?;
     let selected: Vec<_> = teams.iter().map(|t| &t.id).collect();
@@ -542,7 +545,7 @@ async fn summary_on(db: PgPool, a: Actor, q: Params, today: NaiveDate) -> Reply 
     );
     let (by_tenant, by_division) = team_metrics(&teams, &people, &projects, month, end, &ids);
     let (breakdown, series, cert_recap, expiring) =
-        report_tables(&teams, &people, &current, ranges.len());
+        report_tables(&teams, &people, &current, ranges.len(), self_id);
     Ok(Json(json!({
         "month":label,"previous_month":previous,"kpi":current.kpi,
         "trend":trend(&projects,end),"kpi_delta":change,"funnel":funnel,
@@ -587,6 +590,34 @@ mod tests {
         assert_eq!(w[0], json!({"start":"2026-01-01","end":"2026-01-04"}));
         assert_eq!(w[4], json!({"start":"2026-01-26","end":"2026-01-31"}));
         assert_eq!(weeks(None, day).1.len(), 12);
+    }
+
+    #[test]
+    fn admin_activity_is_included_only_in_own_report() {
+        let teams = [Team {
+            id: "a".into(),
+            name: "A".into(),
+            division: "tps".into(),
+        }];
+        let people = [Person {
+            id: "admin".into(),
+            short_name: "Admin".into(),
+            full_name: "Admin Trial".into(),
+            active: true,
+            role: "admin".into(),
+            active_teams: vec!["a".into()],
+            cert_teams: vec!["a".into()],
+            activity_teams: vec!["a".into()],
+            buckets: vec![(0, 3)],
+            counts: Some(json!({"training":1})),
+            expiring: vec![],
+        }];
+        let current = measure(&[], None);
+        let (_, series, certs, _) = report_tables(&teams, &people, &current, 1, Some("admin"));
+        assert_eq!(series[0]["counts"], json!([3]));
+        assert_eq!(certs["total"]["training"], 1);
+        let (_, series, _, _) = report_tables(&teams, &people, &current, 1, None);
+        assert!(series.is_empty());
     }
 
     #[sqlx::test]
